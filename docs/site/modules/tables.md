@@ -18,7 +18,9 @@ Delete.
 - Delete is gated by `ctx.canDelete(doc)` — never `doc.owner === ctx.selfId`.
 - Quick Draw disables while `firstChannel(ctx.documents)` is `null` (the
   pre-resync window); a rejected draw's player-presentable reason
-  (`DrawTableError`) surfaces via `ctx.notify`.
+  (`DrawTableError`) surfaces via `ctx.notify`. Quick Draw always posts to
+  everyone; the table sheet's Audience select is the only way to draw
+  privately.
 - Search sends `ctx.searchDocuments(q, { limit: 20, docTypes: ["table"] })` —
   the one server-side filter, no client-side re-filter.
 - Create dispatches `buildTableDoc(ctx.world, name, { draw: { kind:

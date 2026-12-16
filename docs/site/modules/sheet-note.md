@@ -25,6 +25,8 @@ remote change surfaces as a conflict rather than being silently overwritten.
 - Sharing is edited only through `PermissionsEditor`, which writes `/permissions/default` and
   per-user levels and is gated by `ctx.canEdit(doc, "/permissions")`, distinct from the body's own
   write gate. The sheet has no separate Private/Shared select.
+- An image, PDF or video note shows its asset in place of a text body; "Change media" swaps the asset
+  through `ctx.pickAsset`. The notes panel's create form makes these notes (see the `notes` module).
 - Draft-base flow: opening the sheet seeds both a live `draft` and an
   immutable `draftBase` snapshot; Save writes with `draftBase` (not the live
   stored value) as the OCC `old`, so a concurrent remote edit rejects with

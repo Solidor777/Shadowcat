@@ -82,6 +82,65 @@ describe("NotesPanel create", () => {
     expect(opened).toEqual([{ docId: created.doc.id }]);
   });
 
+  /** Mounts the panel with a recording `dispatchIntent` and the given asset picker.
+   * @param pickAsset The picker stand-in.
+   * @returns The render result plus the dispatched op batches.
+   * @example
+   * ```
+   * const { calls } = mountForMedia(() => Promise.resolve("a1"));
+   * ```
+   */
+  function mountForMedia(pickAsset: (opts: unknown) => Promise<string | null>) {
+    const calls: unknown[] = [];
+    const context = setAppContextForTest({
+      documents: storeWith(),
+      canCreate: () => true,
+      selfId: SELF,
+      world: "w1",
+      dispatchIntent: (ops) => calls.push(ops),
+      pickAsset: pickAsset as never,
+    });
+    return { ...render(NotesPanel, { context }), calls };
+  }
+
+  it("Image kind opens the image picker, then creates a note whose page kind is that asset", async () => {
+    const picks: unknown[] = [];
+    const r = mountForMedia((opts) => { picks.push(opts); return Promise.resolve("a1"); });
+    await pickOption(r.getByTestId("notes-kind"), { value: "image" });
+    await fireEvent.input(r.getByTestId("notes-name"), { target: { value: "Poster" } });
+    await fireEvent.click(r.getByTestId("notes-create"));
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(picks).toEqual([{ kind: "image" }]);
+    const created = (r.calls[0] as [{ doc: WireDocument }])[0];
+    expect((created.doc.engine as { kind: unknown }).kind).toEqual({ kind: "image", asset_id: "a1" });
+  });
+
+  it("PDF and Video kinds ask the picker for only PDFs and only videos", async () => {
+    const picks: unknown[] = [];
+    const r = mountForMedia((opts) => { picks.push(opts); return Promise.resolve("a2"); });
+    await fireEvent.input(r.getByTestId("notes-name"), { target: { value: "Handout" } });
+    await pickOption(r.getByTestId("notes-kind"), { value: "pdf" });
+    await fireEvent.click(r.getByTestId("notes-create"));
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    await pickOption(r.getByTestId("notes-kind"), { value: "video" });
+    await fireEvent.input(r.getByTestId("notes-name"), { target: { value: "Clip" } });
+    await fireEvent.click(r.getByTestId("notes-create"));
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    expect(picks).toEqual([{ kind: "pdf" }, { kind: "video" }]);
+    const second = (r.calls[1] as [{ doc: WireDocument }])[0];
+    expect((second.doc.engine as { kind: unknown }).kind).toEqual({ kind: "video", asset_id: "a2" });
+  });
+
+  it("closing the picker without a choice creates nothing and keeps the typed name", async () => {
+    const r = mountForMedia(() => Promise.resolve(null));
+    await pickOption(r.getByTestId("notes-kind"), { value: "image" });
+    await fireEvent.input(r.getByTestId("notes-name"), { target: { value: "Poster" } });
+    await fireEvent.click(r.getByTestId("notes-create"));
+    await new Promise((res) => setTimeout(res, 20));
+    expect(r.calls).toHaveLength(0);
+    expect((r.getByTestId("notes-name") as HTMLInputElement).value).toBe("Poster");
+  });
+
   it("hides the create form when canCreate is false", () => {
     const context = setAppContextForTest({ documents: storeWith(), canCreate: () => false });
     const { queryByTestId } = render(NotesPanel, { context });

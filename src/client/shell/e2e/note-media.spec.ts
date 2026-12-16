@@ -2,14 +2,16 @@ import { readFileSync } from "node:fs";
 import { randomUuid } from "@shadowcat/core";
 import { fileURLToPath } from "node:url";
 import { test, expect, login, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 
 // Media pages of the note sheet. A note whose `engine.kind` is an image, a PDF or a video renders
 // that asset in place of a text body: an `<img>`, a link to the PDF and a
 // `<video>`. When the asset is deleted the sheet shows the missing-media placeholder instead, and
-// "Change media" swaps an image page to another asset of the same kind. The UI has no control that
-// creates a media page, so the notes are created through the documents API by cloning a note the
-// UI made (the same document shape the server validates on ingress).
+// "Change media" swaps an image page to another asset of the same kind. The notes panel's create form makes
+// a media page by asking for its asset through the picker; the fixture notes are instead created
+// through the documents API by cloning a note the form made (the same document shape the server
+// validates on ingress).
 
 const PNG_A = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -231,6 +233,18 @@ test("note media: image, PDF and video pages render, a deleted asset shows the p
     asset_id: idOf("second.png"),
   });
   await expect(poster.getByTestId("note-media").locator("img")).toHaveAttribute("src", new RegExp(idOf("second.png")));
+
+  // The create form makes an image page: the Image kind opens the picker and the choice is stored.
+  await pickDropdown(page.getByTestId("notes-kind"), "image");
+  await page.getByTestId("notes-name").fill("Made in form");
+  await page.getByTestId("notes-create").click();
+  await expect(pickDialog).toBeVisible();
+  await pickDialog.locator('[data-testid="asset-tile"][title="first.png"]').click();
+  await page.getByTestId("pick-confirm").click();
+  await expect.poll(() => storedKind(page, worldName, "Made in form")).toEqual({
+    kind: "image",
+    asset_id: idOf("first.png"),
+  });
 
   // Deleting the video asset swaps its page for the placeholder.
   const status = await page.evaluate(async (id) => (await fetch(`/api/assets/${id}`, { method: "DELETE" })).status, idOf("clip.webm"));

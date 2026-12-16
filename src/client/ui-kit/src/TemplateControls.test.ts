@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/svelte";
 import TemplateControls from "./TemplateControls.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
-import { DocumentStore, type WireDocument, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, stampInstance, type WireDocument, type WireOperation } from "@shadowcat/core";
 
 function doc(over: Partial<WireDocument> & { id: string }): WireDocument {
   return {
@@ -19,11 +19,73 @@ function storeWith(docs: WireDocument[]): DocumentStore {
   return s;
 }
 
+describe("TemplateControls new copy", () => {
+  const perms: WireDocument["permissions"] = { default: "observer", users: { MOCK_USER_B: "owner" }, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null };
+
+  function copyContext(source: WireDocument, over: Record<string, unknown> = {}) {
+    const store = storeWith([source]);
+    const dispatched: WireOperation[][] = [];
+    const opened: unknown[] = [];
+    const context = setAppContextForTest({
+      store, documents: store, world: "w1", selfId: "MOCK_USER_A", canCreate: () => true,
+      dispatchIntent: (ops: WireOperation[]) => { dispatched.push(ops); },
+      openDocument: (ref: unknown) => { opened.push(ref); },
+      templates: {
+        stampInstance, pull: () => {}, push: () => {}, revert: () => {},
+        findInstances: () => [], syncState: () => "none", canPull: () => false, canPush: () => false,
+      },
+      ...over,
+    });
+    return { context, dispatched, opened };
+  }
+
+  it("creates a linked copy of an actor and opens it", async () => {
+    const source = { ...doc({ id: "A", name: "Goblin" }), parent_id: "P", permissions: perms };
+    const { context, dispatched, opened } = copyContext(source);
+    const { getByText } = render(TemplateControls, { props: { docId: "A", systemPrefix: "/system" }, context });
+    await fireEvent.click(getByText("templates.action.copy"));
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]).toHaveLength(1);
+    const op = dispatched[0][0] as Extract<WireOperation, { op: "create" }>;
+    expect(op.op).toBe("create");
+    expect(op.doc.source?.id).toBe("A");
+    expect(op.doc.parent_id).toBe("P");
+    expect(op.doc.permissions).toEqual(perms);
+    expect(op.doc.owner).toBe("MOCK_USER_A");
+    expect(op.doc.scope).toEqual({ kind: "world", world_id: "w1" });
+    expect(opened).toEqual([{ docId: op.doc.id }]);
+  });
+
+  it("offers the copy for an item", () => {
+    const { context } = copyContext({ ...doc({ id: "I" }), doc_type: "item" });
+    const { getByText } = render(TemplateControls, { props: { docId: "I", systemPrefix: "/system" }, context });
+    expect(getByText("templates.action.copy")).toBeTruthy();
+  });
+
+  it("offers no copy for a note", () => {
+    const { context } = copyContext({ ...doc({ id: "N" }), doc_type: "note" });
+    const { queryByText } = render(TemplateControls, { props: { docId: "N", systemPrefix: "/system" }, context });
+    expect(queryByText("templates.action.copy")).toBeNull();
+  });
+
+  it("offers no copy for an embedded document", () => {
+    const { context } = copyContext(doc({ id: "A" }));
+    const { queryByText } = render(TemplateControls, { props: { docId: "A", systemPrefix: "/embedded/actor/0/system" }, context });
+    expect(queryByText("templates.action.copy")).toBeNull();
+  });
+
+  it("offers no copy to a user who cannot create actors", () => {
+    const { context } = copyContext(doc({ id: "A" }), { canCreate: (t: string) => t !== "actor" });
+    const { queryByText } = render(TemplateControls, { props: { docId: "A", systemPrefix: "/system" }, context });
+    expect(queryByText("templates.action.copy")).toBeNull();
+  });
+});
+
 describe("TemplateControls", () => {
-  it("renders nothing for a document with no source and no instances", () => {
+  it("renders nothing for a document with no source, no instances and no create right", () => {
     const store = storeWith([doc({ id: "C" })]);
-    const context = setAppContextForTest({ store, documents: store });
-    const { queryByRole } = render(TemplateControls, { props: { docId: "C" }, context });
+    const context = setAppContextForTest({ store, documents: store, canCreate: () => false });
+    const { queryByRole } = render(TemplateControls, { props: { docId: "C", systemPrefix: "/system" }, context });
     expect(queryByRole("button")).toBeNull();
   });
 
@@ -39,7 +101,7 @@ describe("TemplateControls", () => {
         findInstances: () => [], syncState: () => "template_changed", canPull: () => true, canPush: () => false,
       },
     });
-    const { getByText } = render(TemplateControls, { props: { docId: "C" }, context });
+    const { getByText } = render(TemplateControls, { props: { docId: "C", systemPrefix: "/system" }, context });
     expect(getByText("templates.badge.source")).toBeTruthy();
     fireEvent.click(getByText("templates.action.pull"));
     expect(pulled).toEqual(["C"]);
@@ -57,7 +119,7 @@ describe("TemplateControls", () => {
         syncState: () => "none", canPull: () => false, canPush: () => true,
       },
     });
-    const { getByText } = render(TemplateControls, { props: { docId: "T" }, context });
+    const { getByText } = render(TemplateControls, { props: { docId: "T", systemPrefix: "/system" }, context });
     fireEvent.click(getByText("templates.action.push"));
     expect(pushed).toEqual(["T"]);
   });
@@ -86,7 +148,7 @@ describe("TemplateControls", () => {
       },
     });
 
-    const { getByText, queryByText } = render(TemplateControls, { props: { docId: "C" }, context });
+    const { getByText, queryByText } = render(TemplateControls, { props: { docId: "C", systemPrefix: "/system" }, context });
 
     expect(getByText("templates.badge.upToDate")).toBeTruthy();
 

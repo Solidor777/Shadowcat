@@ -1419,6 +1419,31 @@ test("toVisibility filters polygons to the viewed level on the same scene", () =
   expect(backend.visibility).toEqual({ mode: "masked", visible: [{ points: [0, 0, 10, 0, 10, 10] }], explored: [], perceived: [] });
 });
 
+test("the lighting the backend receives follows the viewed level", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
+  const engine = new RenderEngine({
+    store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+    subscribeScene: (_c, cb) => { onUpdate = cb; return { unsubscribe: () => {} }; },
+    viewedLevel: () => "l1",
+  });
+  engine.start();
+  store.applyCommand(sceneCmd(1, "s1"));
+  onUpdate({
+    payload: {
+      mode: "masked", polygons: [], bands: [{ name: "bright", min: 0.67 }, { name: "dark", min: 0 }], renderHints: [],
+      lit: [
+        { scene: "s1", level: "l1", cell: 100, cells: [0, 0, 0, 0, -1] },
+        { scene: "s1", level: "l2", cell: 100, cells: [5, 5, 0, 0, -1] },
+      ],
+    },
+    computedAtSeq: 1,
+  });
+  backend.tick?.(1000); // settle the fade
+  expect(backend.lighting!.cells.map((c) => [c.i, c.j])).toEqual([[0, 0]]);
+});
+
 // Regression: on a hex scene the lighting overlay's `lit` cells are also axial (q,r) — this
 // pins the axial rasterization at the RenderEngine wiring site (`parseLightingPayload` →
 // `Lighting.setTarget/apply` → `backend.setLighting`). It builds the engine with `MockBackend`,

@@ -340,6 +340,33 @@ test("pick mode draws neither the upload nor the new-folder button", async () =>
   expect(screen.queryByTestId("asset-new-folder")).toBeNull();
 });
 
+test("pick mode opened for PDFs queries only the pdf kind", async () => {
+  const q = vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "pick", initialFilters: { kind: "pdf" } }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  expect(q.mock.calls[0][1]).toMatchObject({ kind: "pdf" });
+});
+
+test("a PDF or video pick offers no Kind filter, so only that kind can be listed", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "pick", initialFilters: { kind: "video" } }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
+  expect(screen.queryByTestId("filter-kind")).toBeNull();
+  expect(screen.queryByTestId("filter-count")).toBeNull();
+});
+
+test("clearing the search in a PDF pick keeps the pdf kind", async () => {
+  const q = vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "pick", initialFilters: { kind: "pdf" } }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  await fireEvent.input(screen.getByTestId("filter-query"), { target: { value: "zzz" } });
+  await fireEvent.click(await screen.findByRole("button", { name: "assetBrowser.clearSearch" }));
+  await waitFor(() => expect(q.mock.calls.at(-1)?.[1]).toMatchObject({ q: undefined }));
+  expect(q.mock.calls.length).toBeGreaterThanOrEqual(3);
+  expect(q.mock.calls.every((c) => (c[1] as { kind?: string }).kind === "pdf")).toBe(true);
+});
+
 test("changing kind inside the Filters popover filters the grid", async () => {
   const q = vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });

@@ -3,8 +3,8 @@ import type { Document } from "./Document";
 
 /**
  * `GET /api/worlds/{id}/snapshot` response: every document the caller can currently see,
- * per-recipient filtered exactly like `list_documents`, plus the room's `current_seq` at read
- * time — the client uses this to initialize its own sequence watermark
+ * per-recipient filtered exactly like `list_documents`, plus the room's `current_seq` read
+ * just before the documents — the client uses this to initialize its own sequence watermark
  * (`next_expected = seq + 1`) without replaying history it does not need.
  *
  * # Examples
@@ -23,6 +23,7 @@ export type WorldSnapshot = {
  */
 documents: Array<Document>, 
 /**
- * The room's `current_seq` this snapshot was read as-of.
+ * A floor: every event up to and including this seq is in `documents`; a later event may
+ * also be reflected, and the client applies it again with the same values.
  */
 seq: bigint, };

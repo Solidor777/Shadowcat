@@ -13,7 +13,7 @@ export interface FilterState {
   /** Tag chips; every listed tag must match (explicit or derived). */
   tags: string[];
   /** Kind filter, or undefined = all kinds. */
-  kind?: "image" | "other" | "audio";
+  kind?: "image" | "other" | "audio" | "pdf" | "video";
   /** Sort key. */
   sort: "name" | "modified" | "size";
   /** Sort direction, sent as `dir`. Choosing a sort key resets it to `DEFAULT_SORT_DIRECTION`. */
@@ -45,6 +45,7 @@ export const DEFAULT_FILTER: FilterState = {
  * How many filter groups differ from `DEFAULT_FILTER`: tags, kind, sort (key or direction) and
  * favorites. The search text is not counted, since it has its own field in the controls row.
  * @param filter - The current filter.
+ * @param lockedKind - The kind a pick is fixed to; the kind group is not counted when it is set.
  * @returns The count of groups set away from their defaults, from 0 to 4.
  * @example
  * ```ts
@@ -53,10 +54,10 @@ export const DEFAULT_FILTER: FilterState = {
  * countActiveFilters({ ...DEFAULT_FILTER, favoritesOnly: true });
  * ```
  */
-export function countActiveFilters(filter: FilterState): number {
+export function countActiveFilters(filter: FilterState, lockedKind?: FilterState["kind"]): number {
   return (
     (filter.tags.length > 0 ? 1 : 0) +
-    (filter.kind !== undefined ? 1 : 0) +
+    (filter.kind !== undefined && lockedKind === undefined ? 1 : 0) +
     (filter.sort !== DEFAULT_FILTER.sort || filter.sortDir !== DEFAULT_FILTER.sortDir ? 1 : 0) +
     (filter.favoritesOnly ? 1 : 0)
   );

@@ -249,7 +249,7 @@ impl ServeIo for ConnStream {
     }
 }
 
-/// The connection source `crate::http::serve` drives: every connection has finished sniffing and,
+/// The connection source `crate::http::serve_with` drives: every connection has finished sniffing and,
 /// for TLS, its handshake.
 ///
 /// # Examples

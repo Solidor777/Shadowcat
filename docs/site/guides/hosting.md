@@ -162,7 +162,8 @@ certificate that lists none of the machine's adapter addresses, so they cannot l
 network layout from it; it covers `localhost`, the loopback addresses, every entry of
 `tls_hostnames` and, when port forwarding is on and the router reported it, your router's public
 address. If that public address changes, the second certificate is replaced once (players see the
-browser warning again). The address appears on that certificate at the next one-minute check after the router reports it. The third certificate is for the machine that runs Shadowcat: your own
+browser warning again). The address appears on that certificate at the next one-minute check after
+the router reports it. The third certificate is for the machine that runs Shadowcat: your own
 browser, connecting from `localhost`, gets a certificate that names only `localhost`, `127.0.0.1`
 and `::1`. It carries no adapter address, no `tls_hostnames` entry and no machine name. All three follow the rules below.
 

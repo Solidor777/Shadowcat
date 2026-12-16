@@ -284,8 +284,7 @@
   }
 
   /** Opens the shared asset picker and swaps the page's media asset, keeping its kind. Cancel
-   * writes nothing. The picker's `kind` filter is `image` for an image page and `other` for a
-   * PDF or video page.
+   * writes nothing. The picker's `kind` filter is the page's own kind: `image`, `pdf` or `video`.
    * @example
    * ```
    * // private function; not part of the public API — wired to the "Change media" button
@@ -294,7 +293,7 @@
    */
   async function changeMedia(): Promise<void> {
     if (!doc || pageKind.kind === "text") return;
-    const picked = await ctx.pickAsset({ kind: pageKind.kind === "image" ? "image" : "other" });
+    const picked = await ctx.pickAsset({ kind: pageKind.kind });
     if (!picked) return;
     setField(ctx, docId, kindPath, pageKind, { kind: pageKind.kind, asset_id: picked });
   }

@@ -138,7 +138,11 @@ pub enum AssetKind {
     Image,
     /// `content_type` starts with `audio/`.
     Audio,
-    /// Everything else (pass-through uploads).
+    /// `content_type` is exactly `application/pdf`.
+    Pdf,
+    /// `content_type` starts with `video/`.
+    Video,
+    /// Everything else (pass-through uploads), including PDFs and videos.
     Other,
 }
 

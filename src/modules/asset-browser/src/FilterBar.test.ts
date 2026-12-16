@@ -114,6 +114,10 @@ test("kind and sort selects emit their values", async () => {
   await openFilters();
   await pickOption(screen.getByTestId("filter-kind"), { value: "image" });
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: "image" }));
+  await pickOption(screen.getByTestId("filter-kind"), { value: "pdf" });
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "pdf" }));
+  await pickOption(screen.getByTestId("filter-kind"), { value: "video" });
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "video" }));
   await pickOption(screen.getByTestId("filter-sort"), { value: "size" });
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ sort: "size" }));
 });

@@ -1,6 +1,6 @@
 //! These tests cover search, worlds and accounts in the SQLite repository.
 //!
-//! They check FTS index sync and search-result redaction/pagination, world capability requirements
+//! They check FTS index sync and search-result ranking, redaction, limits and doc-type filters, world capability requirements
 //! and enabled-module sets, admin/user-account setup, world creation/membership/permission-context
 //! resolution, and world export/import, including a round trip through a tar bundle.
 
@@ -746,11 +746,9 @@ async fn search_limit_holds_under_a_doc_types_filter() {
     };
 
     // 3 matching actors and 3 matching notes, all readable; a doc_types
-    // filter of ["actor"] must page over the actors alone without
-    // skipping any (the cursor is a raw-rank offset into the FILTERED
-    // SQL, not a post-filter Rust-side skip). An odd actor count means the
-    // final page is genuinely exhausted (fewer rows than the fetch batch),
-    // the same shape `search_limit_fills_with_readable_hits_despite_hidden_ranking_above` pins.
+    // filter of ["actor"] with a limit of 2 must return two actors and no
+    // note: the filter applies in the query before the limit, not as a
+    // Rust-side filter over an already-limited result.
     for i in 0..3 {
         let mut d = tests_doc(
             PermissionSet {

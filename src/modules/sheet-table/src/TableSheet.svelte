@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, setField, setFields, Select, disabledReason, scrollFade, TextBox } from "@shadowcat/ui-kit";
-  import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule } from "@shadowcat/core";
+  import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule, type WireAudience } from "@shadowcat/core";
   import { addRow, removeRow, moveRow, setRow, normalizeRowsForDraw } from "./rowOps";
   import RowEditor from "./RowEditor.svelte";
 
@@ -46,6 +46,9 @@
   });
 
   let drawCount = $state(1);
+  // Who may read the next draw; never stored on the table. Quick draw and chat table links
+  // stay public.
+  let drawAudience = $state<"public" | "gm_only" | "blind">("public");
 
   /** Update the envelope `name` field.
    * @param value The new name.
@@ -108,7 +111,7 @@
     setField(ctx, docId, rowsPath, engine.rows, value);
   }
 
-  /** Draws `drawCount` rows into chat over `channel`. Surfaces the server's
+  /** Draws `drawCount` rows into chat over `channel` to the picked audience. Surfaces the server's
    * player-presentable refusal reason (over-cap count, empty table, cycle, missing asset, rate
    * limit) via `ctx.notify` — the count input carries no client-side maximum, matching the
    * server's own definition of the cap.
@@ -120,7 +123,7 @@
    */
   function draw(): void {
     if (channel === null) return;
-    ctx.chat.drawTable({ tableId: docId, channel, count: drawCount }).catch((e) => {
+    ctx.chat.drawTable({ tableId: docId, channel, count: drawCount, audience: { kind: drawAudience } satisfies WireAudience }).catch((e) => {
       ctx.notify(String(e instanceof Error ? e.message : e), "error");
     });
   }
@@ -143,6 +146,18 @@
             const v = Number((e.currentTarget as HTMLInputElement).value);
             if (!Number.isNaN(v) && v > 0) drawCount = v;
           }} /></label>
+      <label>{t("sheetTable.audience")}
+        <Select
+          label={t("sheetTable.audience")}
+          options={[
+            { value: "public", label: t("sheetTable.audienceEveryone") },
+            { value: "gm_only", label: t("sheetTable.audienceGm") },
+            { value: "blind", label: t("sheetTable.audienceBlind") },
+          ]}
+          value={drawAudience}
+          onchange={(picked) => { drawAudience = picked as typeof drawAudience; }}
+          testid="table-audience"
+        /></label>
       <button type="button" data-testid="table-draw" use:disabledReason={{ disabled: channel === null, reason: t("sheetTable.noChannel") }} onclick={draw}>{t("sheetTable.draw")}</button>
       {#if channel === null}<span class="no-channel">{t("sheetTable.noChannel")}</span>{/if}
     </div>

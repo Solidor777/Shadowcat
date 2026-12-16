@@ -370,7 +370,7 @@ describe("NoteSheet typed pages", () => {
     });
     await fireEvent.click(getByTestId("note-change-media"));
     await tick();
-    expect(picks).toEqual([{ kind: "other" }]);
+    expect(picks).toEqual([{ kind: "pdf" }]);
     expect(calls).toEqual([[{ op: "update", doc_id: "n1", changes: [{
       path: "/engine/kind",
       old: { kind: "pdf", asset_id: ASSET },
