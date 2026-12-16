@@ -229,10 +229,12 @@ export function pickStreamSrc(el: MediaElementLike, urls: AudioUrls): string {
  * or scene change, which cut at once. */
 export const NATURAL_END_SLACK_SECS = 0.1;
 
-/** The length up to which a streaming sound is heard whole from the position its first sync gave
- * it, whatever its element's load delay, seconds. Position corrections would otherwise pull a
- * late-loading short sound forward past its opening; a longer track is pulled to the shared
- * position. */
+/** The stored length up to which a sound counts as short, seconds. A short sound that was seen at
+ * its start is heard whole from its beginning, whatever its load delay, because a position
+ * correction would otherwise pull a late-loading one forward past its opening; when its entry is
+ * removed at the server's end, the browser plays out what is left. A longer track is pulled to the
+ * shared position and stops with its entry. Shortness is judged by the length the server stores,
+ * never by the element's own `duration`, which is unknown while the file loads. */
 export const SHORT_SOUND_SECS = 5;
 
 /** How close to a track's length, seconds, the element's `currentTime` must be to count as played out. */
@@ -278,6 +280,12 @@ export class TrackPlayer {
   #asset: string;
   /** Whether this entry loops (selects buffered mode). */
   #loop: boolean;
+  /** Whether the buffered source repeats: the latest entry's loop flag, so clearing Loop on a
+   * playing track lets it end instead of playing its opening again. */
+  #repeat: boolean;
+  /** Whether the entry was first seen at its start and is short: it then plays from its beginning
+   * and is never moved to the shared position. */
+  #plays: boolean;
   /** The per-track gain node (routes into the channel bus). */
   #gain: GainNodeLike;
   /** The current target gain (the entry's own gain; `fadeIn` ramps from 0 toward it). */
@@ -336,6 +344,7 @@ export class TrackPlayer {
    * @param gate The engine's playback gate: starts the streaming element and reports an
    * autoplay refusal.
    * @param lengthSecs The track's length the server stored, seconds, or `null` when unknown.
+   * @param fromStart Whether the entry was first seen within `SYNC_SEEK_THRESHOLD_SECS` of its start.
    * @example
    * ```
    * // constructed by `AudioEngine.applyState` — exercised through this package's tests
@@ -350,9 +359,12 @@ export class TrackPlayer {
     onTrackEnded: (id: string) => void,
     gate: PlaybackGate,
     lengthSecs: number | null = null,
+    fromStart = false,
   ) {
     this.#gate = gate;
     this.#lengthSecs = lengthSecs;
+    this.#plays = fromStart && lengthSecs !== null && lengthSecs <= SHORT_SOUND_SECS;
+    this.#repeat = entry.loop;
     this.#context = context;
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
@@ -410,7 +422,7 @@ export class TrackPlayer {
     this.#bufferSource?.stop();
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
-    source.loop = true;
+    source.loop = this.#repeat;
     source.loopStart = 0;
     source.loopEnd = buffer.duration;
     source.playbackRate.value = rate;
@@ -474,6 +486,8 @@ export class TrackPlayer {
     );
 
     if (this.#loop) {
+      this.#repeat = entry.loop;
+      if (this.#bufferSource) this.#bufferSource.loop = entry.loop;
       if (!this.#buffer) {
         this.#pending = { entry, serverNow };
         void this.#ensureBuffer();
@@ -523,8 +537,8 @@ export class TrackPlayer {
     } else if (this.#endReporter.holds(targetSecs, el.duration)) {
       return;
     }
-    if (Number.isFinite(el.duration) && el.duration <= SHORT_SOUND_SECS) {
-      // A short sound plays on from where it started, however late it loaded.
+    if (this.#plays) {
+      // A short sound plays on from its start, however late it loaded.
       if (el.playbackRate !== 1) el.playbackRate = 1;
     } else {
       syncElementPosition(el, targetSecs);
@@ -532,17 +546,16 @@ export class TrackPlayer {
     if (entry.pausedAt == null) this.#gate.play(el);
   }
 
-  /** Handle the removal of this streaming entry: a removal at or after the track's own end by the
-   * server clock (`NATURAL_END_SLACK_SECS`) is the sound ending by itself, so a browser that
-   * loaded it late plays it out instead of cutting it (a sound that has not played yet plays from
-   * its start); a removal before the end is a Stop, Stop all, Next or scene change and cuts at
-   * once. The track's length is the server's stored one when given, else the element's `duration`
-   * (the element's own figure can exceed the stored one for a short sound); while neither is known
-   * the element is paused and the decision waits for its metadata. The player disposes itself once
-   * the element has played that length, or ended, or after `RELEASE_GIVE_UP_SECS` more than the length
-   * should the file never load. A looping or paused entry, or an element that has already played
-   * out, is not released.
-   * @param serverNow The calibrated server-clock ms.
+  /** Handle the removal of this streaming entry of a short sound (stored length at most
+   * `SHORT_SOUND_SECS`): a removal at or after the sound's end by the server clock
+   * (`NATURAL_END_SLACK_SECS`) is the sound ending by itself, so a browser that loaded it late
+   * plays it out instead of cutting it (a sound that has not played yet plays from its start); a
+   * removal before the end is a Stop, Stop all, Next or scene change and cuts at once. The player
+   * disposes itself once the element has played the stored length, or ended, or after
+   * `RELEASE_GIVE_UP_SECS` more than the length should the file never load. A long track, a track
+   * whose length the server does not store, a looping or paused entry, or an element that has
+   * already played out, is not released.
+   * @param serverNow The calibrated server-clock ms of the removal.
    * @param done Called once the player has disposed itself.
    * @returns `true` when the player keeps itself and disposes itself later; `false` when the caller must dispose it.
    * @example
@@ -552,8 +565,10 @@ export class TrackPlayer {
    */
   release(serverNow: number, done: () => void): boolean {
     const el = this.#el;
-    if (!el || this.#paused || this.#disposed) return false;
+    const length = this.#lengthSecs;
+    if (!el || length === null || length > SHORT_SOUND_SECS || this.#paused || this.#disposed) return false;
     const removedAt = (serverNow - this.#startedAt) / 1000;
+    if (removedAt < length - NATURAL_END_SLACK_SECS || el.currentTime >= length - RELEASE_END_EPSILON_SECS) return false;
     const finish = (): void => {
       if (this.#disposed) return;
       clearInterval(poll);
@@ -561,25 +576,12 @@ export class TrackPlayer {
       this.dispose();
       done();
     };
-    let poll: ReturnType<typeof setInterval> | undefined;
-    let giveUp: ReturnType<typeof setTimeout> | undefined;
-    const keep = (): boolean => {
-      const length = this.#lengthSecs ?? el.duration;
-      if (removedAt < length - NATURAL_END_SLACK_SECS || el.currentTime >= length - RELEASE_END_EPSILON_SECS) return false;
-      el.onended = finish;
-      poll = setInterval(() => {
-        if (el.currentTime >= length - RELEASE_END_EPSILON_SECS) finish();
-      }, RELEASE_POLL_MS);
-      giveUp = setTimeout(finish, (length + RELEASE_GIVE_UP_SECS) * 1000);
-      this.#gate.play(el);
-      return true;
-    };
-    if (this.#lengthSecs !== null || Number.isFinite(el.duration)) return keep();
-    el.pause();
-    el.onloadedmetadata = () => {
-      el.onloadedmetadata = null;
-      if (!keep()) finish();
-    };
+    el.onended = finish;
+    const poll = setInterval(() => {
+      if (el.currentTime >= length - RELEASE_END_EPSILON_SECS) finish();
+    }, RELEASE_POLL_MS);
+    const giveUp = setTimeout(finish, (length + RELEASE_GIVE_UP_SECS) * 1000);
+    this.#gate.play(el);
     return true;
   }
 

@@ -546,7 +546,8 @@ describe("AudioEngine", () => {
       return el;
     });
     let now = 1_000;
-    const engine = new AudioEngine(makeOpts({ serverNow: () => now }));
+    const loudness = { get: () => ({ loudness_gain_db: 0, duration_ms: 2_000 }), warm: async () => {} };
+    const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness }));
     await engine.unlock();
     engine.applyState(state(entry("a"), entry("b")));
     now = 500;
@@ -579,5 +580,69 @@ describe("AudioEngine", () => {
     expect(onTrackEnded).not.toHaveBeenCalled();
     els[1].onended?.(new Event("ended"));
     expect(onTrackEnded).toHaveBeenCalledWith("e2");
+  });
+
+  /** A loudness source whose metadata (a stored length of `durationMs`) arrives when `open` runs. */
+  function lateDetails(durationMs: number) {
+    let known = false;
+    let open!: () => void;
+    const gate = new Promise<void>((r) => {
+      open = () => {
+        known = true;
+        r();
+      };
+    });
+    const loudness = { get: () => (known ? { loudness_gain_db: 0, duration_ms: durationMs } : null), warm: () => gate };
+    return { loudness, open };
+  }
+
+  it("plays a short sound from its start when its details arrive after the first syncs", async () => {
+    const els: ReturnType<typeof stubMediaElement>[] = [];
+    setMediaElementFactory(() => {
+      const el = stubMediaElement();
+      els.push(el);
+      return el;
+    });
+    const late = lateDetails(2_000);
+    let now = 50;
+    const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness: late.loudness }));
+    await engine.unlock();
+    engine.applyState(state(entry("e1")));
+    expect(els).toHaveLength(0);
+    now = 700;
+    late.open();
+    await flush();
+    expect(els).toHaveLength(1);
+    expect(els[0].paused).toBe(false);
+    expect(els[0].currentTime).toBe(0);
+    now = 1_700;
+    engine.applyState(state(entry("e1")));
+    expect(els[0].currentTime).toBe(0);
+  });
+
+  it("plays out a short sound that ended meanwhile, but not one that was stopped or first seen part-way", async () => {
+    const els: ReturnType<typeof stubMediaElement>[] = [];
+    setMediaElementFactory(() => {
+      const el = stubMediaElement();
+      els.push(el);
+      return el;
+    });
+    const late = lateDetails(2_000);
+    let now = 50;
+    const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness: late.loudness }));
+    await engine.unlock();
+    engine.applyState(state(entry("ended")));
+    now = 1_500;
+    engine.applyState(state(entry("ended"), entry("stopped", { startedAt: 1_450 }), entry("joined")));
+    now = 2_050;
+    engine.applyState(state());
+    expect(els).toHaveLength(0);
+    late.open();
+    await flush();
+    const heard = els.filter((el) => !el.paused);
+    expect(heard).toHaveLength(1);
+    expect(heard[0].currentTime).toBe(0);
+    heard[0].onended?.(new Event("ended"));
+    expect(heard[0].paused).toBe(true);
   });
 });

@@ -21,7 +21,7 @@ import { EmitterPlayer } from "./emitter-player";
 import { FallbackTrackPlayer } from "./fallback-player";
 import { OneShotPlayer } from "./one-shot-player";
 import { PlaybackGate } from "./playback-gate";
-import { createMediaElement, pickStreamSrc, TrackPlayer } from "./track-player";
+import { createMediaElement, pickStreamSrc, SYNC_SEEK_THRESHOLD_SECS, TrackPlayer } from "./track-player";
 import { createOggOpusDecoder } from "./wasm";
 
 /** A degraded-mode carried emitter's playback state (`AudioEngine.#fallbackEmitters`): the bare
@@ -126,9 +126,10 @@ export interface AudioEngineOpts {
   /** The WASM Ogg/Opus decoder factory behind the WebKit Ogg path — production defaults to
    * `wasm.ts`'s lazy singleton; tests inject a stub. */
   createOggOpusDecoder?: () => Promise<WasmOpusDecoderLike>;
-  /** Called when a non-looping track reaches its natural end on this device — the
-   * client-observed half of track-end advance (the server decides; see
-   * `AudioOp::TrackEnded`). The shell wires this to `WsClient.audioTransport`. */
+  /** Called when a streaming track whose length the server does not store reaches its natural
+   * end on this device; the server acts on it only when a GM sends it (see `AudioOp::TrackEnded`).
+   * A track with a stored length reports nothing, because the server ends it by its own clock. The
+   * shell wires this to `WsClient.audioTransport`. */
   onTrackEnded?: (id: string) => void;
   /** The crossfade duration for a replaced entry, ms, by source playlist id — the playlist
    * document's own `fadeMs`, looked up by the caller (this package never touches the
@@ -156,6 +157,19 @@ export interface AudioEngineOpts {
   /** The page-visibility source: a page returning to the foreground re-applies the latest
    * state immediately, because a background page's timers are throttled. */
   visibility: VisibilitySource;
+}
+
+/** What the engine saw of a playing entry when it first appeared. */
+interface EntrySighting {
+  /** The entry as first seen. */
+  entry: PlayingTrack;
+  /** Whether it appeared within `SYNC_SEEK_THRESHOLD_SECS` of its start, so a short sound plays
+   * from its beginning. */
+  fromStart: boolean;
+  /** Whether a player has been created for it. */
+  started: boolean;
+  /** The server-clock ms of the state that no longer held it, or `null` while it is present. */
+  removedAt: number | null;
 }
 
 /** The per-world mixer graph: `master ← duck ← {music, ambience, sfx, ui}` `GainNode`s, one
@@ -195,6 +209,9 @@ export class AudioEngine implements AudioApi {
   #oneShot: OneShotPlayer | null = null;
   /** Live track players, by `PlayingTrack.id`. */
   #trackPlayers = new Map<string, TrackPlayer>();
+  /** What the engine saw when each entry first appeared, by `PlayingTrack.id`, until the entry's
+   * player exists or its removal has been settled. */
+  #sightings = new Map<string, EntrySighting>();
   /** Players whose entry was removed as their sound ended by itself: they play out the rest of
    * the sound and leave this set when done; `dispose()` stops them. */
   #finishing = new Set<TrackPlayer>();
@@ -827,6 +844,12 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const entry of state.playing) {
       seen.add(entry.id);
+      let sighting = this.#sightings.get(entry.id);
+      if (!sighting) {
+        const position = (entry.pausedAt ?? serverNow) - entry.startedAt;
+        sighting = { entry, fromStart: position / 1000 <= SYNC_SEEK_THRESHOLD_SECS, started: false, removedAt: null };
+        this.#sightings.set(entry.id, sighting);
+      }
       // A track starts only once its correction is known, so it never starts at the wrong volume.
       if (this.#correction(entry.asset) === null) continue;
       const heard = this.#heard(entry);
@@ -847,7 +870,9 @@ export class AudioEngine implements AudioApi {
           this.#endReport(entry.asset),
           this.#playGate,
           this.#knownLengthSecs(entry.asset),
+          sighting.fromStart,
         );
+        sighting.started = true;
         player.sync(heard, serverNow);
         // Crossfade IN when this fresh entry replaces an outgoing one from the same playlist
         // (the server assigns a fresh id on advance — the pair is the playlist id).
@@ -885,6 +910,46 @@ export class AudioEngine implements AudioApi {
         this.#dropLoopReplacement(id);
         this.#trackPlayers.delete(id);
       }
+    }
+    this.#settleRemovedSightings(seen, serverNow);
+  }
+
+  /** Settle the entries that left `playing` before their player existed, because their loudness
+   * correction was still loading. Once it is known, a short sound that was first seen at its start
+   * and ended by its own length is played out from its beginning, as its player would have done;
+   * any other (stopped, or first seen part-way) is dropped unheard.
+   * @param seen The ids in the state being applied.
+   * @param serverNow The calibrated server-clock ms.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s late-details cases
+   * ```
+   */
+  #settleRemovedSightings(seen: Set<string>, serverNow: number): void {
+    for (const [id, sighting] of this.#sightings) {
+      if (seen.has(id)) continue;
+      if (sighting.started) {
+        this.#sightings.delete(id);
+        continue;
+      }
+      sighting.removedAt ??= serverNow;
+      if (this.#correction(sighting.entry.asset) === null) continue;
+      this.#sightings.delete(id);
+      if (!sighting.fromStart) continue;
+      const heard = this.#heard(sighting.entry);
+      const player = new TrackPlayer(
+        this.#context!,
+        this.#opts.resolver,
+        this.#oneShot!,
+        heard,
+        this.#channelNodes.get(channelIdOf(heard))!,
+        this.#endReport(heard.asset),
+        this.#playGate,
+        this.#knownLengthSecs(heard.asset),
+        true,
+      );
+      if (player.release(sighting.removedAt, () => this.#finishing.delete(player))) this.#finishing.add(player);
+      else player.dispose();
     }
   }
 
@@ -1177,6 +1242,7 @@ export class AudioEngine implements AudioApi {
     this.#disposals++;
     for (const player of this.#trackPlayers.values()) player.dispose();
     this.#trackPlayers.clear();
+    this.#sightings.clear();
     for (const player of this.#finishing) player.dispose();
     this.#finishing.clear();
     for (const player of this.#loopReplacements.values()) player.dispose();
