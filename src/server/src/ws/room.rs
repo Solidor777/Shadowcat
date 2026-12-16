@@ -776,6 +776,10 @@ pub struct Room {
     /// adds it to the user's own count, so every connection that joined earlier ends at its next
     /// count check.
     all_evictions: AtomicU64,
+    /// Client frames the connections' readers have taken off their sockets. Read only by the
+    /// tab-close tests, which close a client once the server process holds every frame it sent.
+    #[cfg(test)]
+    pub(crate) frames_read: AtomicU64,
     /// Whether an explicit `ClientMsg::ResyncRequest` is clamped against `resync_floor`
     /// (`ws::conn`'s `Egress::Resync` handler reads this via `Room::resync_floor_enforced`
     /// — the internal `Lagged`-driven auto-resync deliberately does NOT consult it, since
@@ -993,6 +997,8 @@ impl Room {
             presence: std::sync::Mutex::new(HashMap::new()),
             eviction_epochs: std::sync::Mutex::new(HashMap::new()),
             all_evictions: AtomicU64::new(0),
+            #[cfg(test)]
+            frames_read: AtomicU64::new(0),
             resync_floor_enforced_flag: resync_floor_enforced,
             vfx_rate,
             turn_round_dedup: Mutex::new(HashMap::new()),

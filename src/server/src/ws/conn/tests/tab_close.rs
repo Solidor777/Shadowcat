@@ -108,6 +108,9 @@ async fn join() -> (Joined, TlsClient) {
     ));
 
     let io = tokio::net::TcpStream::connect(addr).await.unwrap();
+    // Without this the client's system may hold the end of a burst back until the server answers,
+    // and an abrupt close then loses bytes the server never received.
+    io.set_nodelay(true).unwrap();
     let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
     let tls = tokio_rustls::TlsConnector::from(Arc::new(tls_config))
         .connect(name, io)
@@ -158,6 +161,26 @@ async fn send_burst_and_wait_for_first_event(j: &Joined, ws: &mut TlsClient) {
     }
 }
 
+/// Waits until the server process has taken every edit of the burst off the socket, and fails
+/// unless most of them were still waiting to be handled by then, which is the situation a closing
+/// tab leaves. A close after this cannot lose an edit to the operating system: what is left is the
+/// server's own queue.
+async fn until_taken(room: &crate::ws::room::Room, before: i64) {
+    let handled = tokio::time::timeout(Duration::from_secs(20), async {
+        // Yielding, not sleeping: a timer tick is long enough for the server to handle many edits.
+        while room.frames_read.load(Ordering::Acquire) < BURST as u64 {
+            tokio::task::yield_now().await;
+        }
+        room.current_seq() - before
+    })
+    .await
+    .expect("the server process never took the whole burst");
+    assert!(
+        handled <= BURST as i64 / 2,
+        "the server handled {handled} of {BURST} edits before it had taken them all off the socket"
+    );
+}
+
 /// Waits until the connection has left the room, which is after its last handled message.
 async fn until_left(room: &crate::ws::room::Room) {
     tokio::time::timeout(Duration::from_secs(20), async {
@@ -186,6 +209,7 @@ async fn every_edit_is_applied_when_the_client_sends_a_close_frame_and_leaves() 
     let (j, mut ws) = join().await;
     let before = j.room.current_seq();
     send_burst_and_wait_for_first_event(&j, &mut ws).await;
+    until_taken(&j.room, before).await;
     let _ = ws.close(None).await;
     drop(ws);
     until_left(&j.room).await;
@@ -201,6 +225,7 @@ async fn every_edit_is_applied_when_the_clients_socket_just_goes_away() {
     let (j, mut ws) = join().await;
     let before = j.room.current_seq();
     send_burst_and_wait_for_first_event(&j, &mut ws).await;
+    until_taken(&j.room, before).await;
     drop(ws);
     until_left(&j.room).await;
     let applied = j.room.current_seq() - before;
@@ -266,15 +291,35 @@ async fn a_client_that_keeps_sending_cannot_hold_an_ended_connection_open() {
     j.server.abort();
 }
 
-/// The reader queues frames up to its budget, then waits; handling a queued frame lets it queue
-/// the next.
+/// The reader queues frames up to its budget, then waits and says so; handling a queued frame lets
+/// it queue the next.
 #[tokio::test]
 async fn the_reader_holds_no_more_than_its_budget() {
+    let state = crate::http::tests::initialized_state().await;
+    let user = state
+        .repo
+        .create_user("MOCK_GM", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let world = state
+        .repo
+        .create_world_owned("W", user, 0)
+        .await
+        .unwrap()
+        .id;
+    let room = state
+        .ws
+        .rooms
+        .get_or_create(state.repo.as_ref(), world)
+        .await
+        .unwrap()
+        .unwrap();
     let frames =
         futures_util::stream::iter((0..4).map(|_| Ok::<_, axum::Error>(Message::Text("x".into()))));
     let budget = Arc::new(tokio::sync::Semaphore::new(2 * INBOUND_FRAME_MIN_COST));
+    let waiting = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let reader = tokio::spawn(read_ahead(frames, tx, budget, Uuid::nil(), Uuid::nil()));
+    let reader = tokio::spawn(read_ahead(frames, tx, budget, waiting.clone(), room, user));
     let first = rx.recv().await.unwrap();
     let _second = rx.recv().await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -283,10 +328,36 @@ async fn the_reader_holds_no_more_than_its_budget() {
         "a third frame was queued past the budget"
     );
     assert!(!reader.is_finished());
+    assert!(
+        waiting.load(Ordering::Acquire),
+        "the reader holds a frame that waits for room but does not say so"
+    );
     drop(first);
     let third = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
     assert!(
         matches!(third, Ok(Some(_))),
         "the reader did not resume after a frame was handled"
     );
+}
+
+/// The log says so when the end of a connection drops a message the reader holds, and is silent
+/// after an eviction, which drops it on purpose, and when the reader holds nothing.
+#[test]
+fn a_dropped_message_is_logged_unless_an_eviction_dropped_it() {
+    let sink = crate::backup::tests::LogSink::default();
+    let logged = |waiting: bool, evicted: bool| {
+        sink.0.lock().unwrap().clear();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(sink.clone())
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            log_dropped_inbound(waiting, evicted, Uuid::nil(), Uuid::nil());
+        });
+        let log = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        log.contains("are dropped")
+    };
+    assert!(logged(true, false), "a dropped message was not logged");
+    assert!(!logged(true, true), "an eviction logged a drop");
+    assert!(!logged(false, false), "a drop was logged with nothing held");
 }

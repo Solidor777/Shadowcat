@@ -662,14 +662,17 @@ async fn handle_socket(
     // Set once the send loop has ended; replies then have nowhere to go and are dropped.
     let mut egress_ended = false;
     // `read_ahead` takes frames off the socket in its own task, so what the client already
-    // delivered leaves the operating system's receive buffer while a handler is still working,
-    // and a reset of the connection cannot discard it.
+    // delivered leaves the operating system's receive buffer while a handler is still working.
+    // Bytes the operating system still holds unread when the connection resets can be lost: no
+    // code in this process can take them back.
     let (itx, mut irx) = mpsc::unbounded_channel();
+    let reader_waiting = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let reader = tokio::spawn(read_ahead(
         stream,
         itx,
         Arc::new(tokio::sync::Semaphore::new(INBOUND_QUEUE_BYTES)),
-        world_id,
+        reader_waiting.clone(),
+        room.clone(),
         user_id,
     ));
     loop {
@@ -682,6 +685,15 @@ async fn handle_socket(
                     // check below, which applies to every frame.
                     _ = &mut egress, if !egress_ended => {
                         egress_ended = true;
+                        // An eviction drops what the reader holds on purpose; any other end drops
+                        // a message the reader holds while the queue is full, and everything
+                        // behind it.
+                        log_dropped_inbound(
+                            reader_waiting.load(Ordering::Acquire),
+                            room.eviction_epoch(user_id) != joined_epoch,
+                            world_id,
+                            user_id,
+                        );
                         reader.abort();
                     }
                     frame = irx.recv() => {
@@ -1499,9 +1511,10 @@ async fn handle_socket(
 }
 
 /// Bytes of received client frames the receive loop may have queued and not yet handled. It is one
-/// maximum-size message, so a message of any admitted size fits. It is also the most work a
-/// connection can still cause after it ended, and the most a client that closes can have
-/// delivered and still have applied.
+/// maximum-size message, so a message of any admitted size fits. It bounds what is queued, not
+/// everything a client that closes can still cause: while the send loop runs, a paused reader
+/// resumes as the queue empties and takes what the system still holds. After the send loop ended
+/// reading stops, and this bounds the work that remains.
 const INBOUND_QUEUE_BYTES: usize = WS_MAX_MESSAGE_BYTES;
 
 /// The least a queued frame is charged against `INBOUND_QUEUE_BYTES`, so a stream of empty frames
@@ -1511,8 +1524,9 @@ const INBOUND_FRAME_MIN_COST: usize = 256;
 /// Reads `stream` to its end, queueing each frame with a hold on its cost in `budget`; the receive
 /// loop releases the hold when it has handled the frame. When the queue is full the read waits for
 /// the receive loop, which is the usual back-pressure on the client, and the first time that
-/// happens on a connection is logged. A Close frame, a read error and the end of the stream each
-/// end the task; the queued frames stay for the receive loop.
+/// happens on a connection is logged. `waiting` is true while a frame is held and waits for room.
+/// A Close frame, a read error and the end of the stream each end the task; the queued frames stay
+/// for the receive loop.
 ///
 /// # Examples
 ///
@@ -1523,13 +1537,16 @@ async fn read_ahead<R>(
     mut stream: R,
     queue: mpsc::UnboundedSender<(Message, tokio::sync::OwnedSemaphorePermit)>,
     budget: Arc<tokio::sync::Semaphore>,
-    world_id: Uuid,
+    waiting: Arc<std::sync::atomic::AtomicBool>,
+    room: Arc<Room>,
     user_id: Uuid,
 ) where
     R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
 {
     let mut full_logged = false;
     while let Some(Ok(frame)) = stream.next().await {
+        #[cfg(test)]
+        room.frames_read.fetch_add(1, Ordering::AcqRel);
         let bytes = match &frame {
             Message::Text(t) => t.len(),
             Message::Binary(b) | Message::Ping(b) | Message::Pong(b) => b.len(),
@@ -1542,13 +1559,16 @@ async fn read_ahead<R>(
                 if !full_logged {
                     full_logged = true;
                     tracing::warn!(
-                        world = %world_id,
+                        world = %room.world_id,
                         user = %user_id,
                         limit_bytes = INBOUND_QUEUE_BYTES,
                         "inbound queue full; reading paused until queued messages are handled"
                     );
                 }
-                match budget.clone().acquire_many_owned(cost).await {
+                waiting.store(true, Ordering::Release);
+                let hold = budget.clone().acquire_many_owned(cost).await;
+                waiting.store(false, Ordering::Release);
+                match hold {
                     Ok(hold) => hold,
                     Err(_) => break,
                 }
@@ -1558,6 +1578,26 @@ async fn read_ahead<R>(
         if queue.send((frame, hold)).is_err() || closing {
             break;
         }
+    }
+}
+
+/// Writes the log line for messages the server process holds and drops when a connection's send
+/// loop ends: `reader_waiting` is true while `read_ahead` holds a message that waits for room in a
+/// full queue, and the reader's abort then drops it and every message behind it. Says nothing for
+/// an eviction (`evicted`), which drops them on purpose, or when no message is held.
+///
+/// # Examples
+///
+/// ```text
+/// log_dropped_inbound(reader_waiting.load(Ordering::Acquire), evicted, world_id, user_id);
+/// ```
+fn log_dropped_inbound(reader_waiting: bool, evicted: bool, world_id: Uuid, user_id: Uuid) {
+    if reader_waiting && !evicted {
+        tracing::warn!(
+            world = %world_id,
+            user = %user_id,
+            "connection ended with a received message waiting for room in the inbound queue; it and the messages behind it are dropped"
+        );
     }
 }
 
