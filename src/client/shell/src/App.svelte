@@ -311,8 +311,8 @@
     entryNoticeIds.push(notifications.push("warning", message));
   }
 
-  /** Dismisses every visible notice that carries a button. Such a button acts on the world's
-   * panel manager, which is gone once the session ends, so the notice cannot outlive it.
+  /** Dismisses every visible notice that carries a button. Such a button acts on the
+   * world session, for example its panels or its scenes, so the notice cannot outlive it.
    * @example
    * ```
    * dismissNoticesWithButtons();
