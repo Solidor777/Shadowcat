@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
-  import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
+  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Select, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type CombatantGroupEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
   import { combatMenuItems } from "./combatMenu";
 
@@ -94,6 +94,29 @@
     return visual?.kind === "image" ? visual.asset : null;
   });
 
+  // The combat's groups, for the group picker and the menu's Group entry.
+  const groupDocs = $derived.by(() => {
+    subscribeDocs();
+    return ctx.combat.groups(combatId);
+  });
+  /** Whether the group picker shows under the row. */
+  let groupOpen = $state(false);
+
+  /**
+   * Moves this row's combatant into the chosen group, or out of every group for the empty value,
+   * and closes the picker.
+   * @param picked The chosen group document id, or `""` for no group.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from the group picker
+   * pickGroup("group-1");
+   * ```
+   */
+  function pickGroup(picked: string): void {
+    ctx.combat.setGroup(row.doc.id, picked === "" ? null : picked);
+    groupOpen = false;
+  }
+
   const isHidden = $derived(row.doc.permissions.default === "none");
 
   // Every entry but Update writes to the combat, so the panel's busy flag (which includes the
@@ -101,8 +124,8 @@
   const menuItems = $derived(
     combatMenuItems(
       row,
-      { gm: can.edit, owner: mayRoll, isTurn },
-      { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove() },
+      { gm: can.edit, owner: mayRoll, isTurn, hasGroups: groupDocs.length > 0 },
+      { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove(), group: () => (groupOpen = true) },
     ).map((item): ContextMenuItem => {
       if (item.id === "update") return item;
       // The turn-holder's Remove explains itself; every other busy-disabled entry has no reason to give.
@@ -400,6 +423,18 @@
   {#if menuItems.length > 0}
     <RowMenuButton getItems={() => menuItems} label={ctx.t("combatTracker.rowActions")} onOpen={(request) => onMenu(request)} />
   {/if}
+
+  {#if groupOpen && can.edit}
+    <div class="group-pick">
+      <Select
+        label={ctx.t("combatTracker.group")}
+        options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groupDocs.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name }))]}
+        value={engine.group ?? ""}
+        onchange={pickGroup}
+        testid={"combat-tracker:group-select-" + row.doc.id}
+      />
+    </div>
+  {/if}
 </div>
 
 <style lang="scss">
@@ -418,6 +453,11 @@
     input {
       -webkit-user-select: text;
       user-select: text;
+    }
+
+    // The group picker takes the line under the row's controls.
+    .group-pick {
+      flex: 1 1 100%;
     }
 
     // The identity column (name over the toggles) claims the first line's free width; the numbers and menu wrap beneath it instead of widening the row past its panel.

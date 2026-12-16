@@ -248,6 +248,12 @@ export function fakeCombatApi(
     setGroup(combatantId: string, groupId: string | null) {
       record("setGroup", [combatantId, groupId]);
     },
+    renameGroup(groupId: string, name: string) {
+      record("renameGroup", [groupId, name]);
+    },
+    deleteGroup(groupId: string) {
+      record("deleteGroup", [groupId]);
+    },
   };
   return api;
 }

@@ -8,7 +8,7 @@ import type { ReadableDocuments } from "./store";
 import type { WireDocument, ClientMsg, WireCombatRollEntry, WireResourceOp, WireOperation } from "./wire";
 import type { CombatsView, CombatantView } from "./wire";
 import { EMPTY_COMBATS } from "./wire";
-import type { CombatEngine, CombatantEngine, CombatantKind } from "./scene-docs";
+import type { CombatEngine, CombatantEngine, CombatantGroupEngine, CombatantKind } from "./scene-docs";
 import { buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, COMBATANT_GROUP_DOC_TYPE, newCombatEngine } from "./scene-docs";
 import { effectiveOwner } from "./actor";
 import type { Logger } from "./logger";
@@ -306,6 +306,14 @@ export interface CombatApi {
    * @param combatantId The combatant to update.
    * @param groupId The `combatant-group` document id, or `null` for none. */
   setGroup(combatantId: string, groupId: string | null): void;
+  /** Renames a group: one update of `/engine/name`. Does nothing for an unknown id.
+   * @param groupId The `combatant-group` document id.
+   * @param name The new display name. */
+  renameGroup(groupId: string, name: string): void;
+  /** Deletes a group: one intent that sets `/engine/group` to `null` on every member the store
+   * holds, then deletes the group document. Does nothing for an unknown id.
+   * @param groupId The `combatant-group` document id. */
+  deleteGroup(groupId: string): void;
 }
 
 /**
@@ -692,5 +700,23 @@ export class CombatController implements CombatApi {
     const doc = this.deps.documents.get(combatantId);
     const engine = doc?.engine as CombatantEngine | undefined;
     this.dispatch([buildUpdate(combatantId, [{ path: "/engine/group", old: engine?.group ?? null, value: groupId }])]);
+  }
+
+  renameGroup(groupId: string, name: string): void {
+    const doc = this.deps.documents.get(groupId);
+    if (doc?.doc_type !== COMBATANT_GROUP_DOC_TYPE) return;
+    const engine = doc.engine as CombatantGroupEngine;
+    this.dispatch([buildUpdate(groupId, [{ path: "/engine/name", old: engine.name, value: name }])]);
+  }
+
+  deleteGroup(groupId: string): void {
+    const doc = this.deps.documents.get(groupId);
+    if (doc?.doc_type !== COMBATANT_GROUP_DOC_TYPE) return;
+    const ops: WireOperation[] = this.deps.documents
+      .query("combatant")
+      .filter((d) => (d.engine as CombatantEngine).group === groupId)
+      .map((d) => buildUpdate(d.id, [{ path: "/engine/group", old: groupId, value: null }]));
+    ops.push({ op: "delete", doc });
+    this.dispatch(ops);
   }
 }

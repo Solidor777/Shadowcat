@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
 import { confirmDialog } from "@shadowcat/ui-kit";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, type WireDocument, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
@@ -682,5 +682,73 @@ describe("CombatTrackerPanel row list arrow keys", () => {
     names[0]!.focus();
     await fireEvent.keyDown(names[0]!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(names[1]);
+  });
+});
+
+describe("CombatTrackerPanel groups", () => {
+  /** One combatant `a` (optionally hidden), plus the group `g1` when `withGroup`. */
+  function grouped(opts: { withGroup?: boolean; hidden?: boolean } = {}): DocumentStore {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: opts.withGroup ? "g1" : null, resources: {} };
+    (c.engine as { order: string[] }).order = ["a"];
+    const ops: { op: "create"; doc: WireDocument }[] = [
+      { op: "create", doc: c },
+      { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a", hidden: opts.hidden }) },
+    ];
+    if (opts.withGroup) ops.push({ op: "create", doc: buildCombatantGroupDoc("w1", "c1", "Wolves", undefined, "g1") });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops });
+    return store;
+  }
+
+  function mount(store: DocumentStore, role: "gm" | "player" = "gm") {
+    const combat = fakeCombatApi(store, { role });
+    const view = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role }),
+    });
+    return { ...view, combat };
+  }
+
+  it("the row menu's Group entry opens a picker, and choosing No group calls setGroup with null", async () => {
+    const { getByLabelText, getByTestId, queryByTestId, combat } = mount(grouped({ withGroup: true }));
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    await pickOption(getByTestId("combat-tracker:group-select-a"), { value: "" });
+    expect(combat.calls.setGroup).toEqual([["a", null]]);
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+  });
+
+  it("the row menu has no Group entry while the combat has no group", async () => {
+    const { getByLabelText, queryByTestId } = mount(grouped());
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    expect(queryByTestId("context-menu-item-group")).toBeNull();
+  });
+
+  it("a declined confirmation deletes no group; an accepted one deletes it", async () => {
+    const { getByTestId, combat } = mount(grouped({ withGroup: true }));
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    await fireEvent.click(getByTestId("combat-tracker:group-delete-g1"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(combat.calls.deleteGroup).toBeUndefined();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    await fireEvent.click(getByTestId("combat-tracker:group-delete-g1"));
+    await vi.waitFor(() => expect(combat.calls.deleteGroup).toEqual([["g1"]]));
+  });
+
+  it("renames a group on change and restores the old name when the field is emptied", async () => {
+    const { getByTestId, combat } = mount(grouped({ withGroup: true }));
+    const input = getByTestId("combat-tracker:group-g1").querySelector("input") as HTMLInputElement;
+    await fireEvent.change(input, { target: { value: "Pack" } });
+    expect(combat.calls.renameGroup).toEqual([["g1", "Pack"]]);
+    await fireEvent.change(input, { target: { value: "  " } });
+    expect(combat.calls.renameGroup).toHaveLength(1);
+    expect(input.value).toBe("Wolves");
+  });
+
+  it("shows no group list to a player who may not edit the combat", () => {
+    const { queryByTestId } = mount(grouped({ withGroup: true }), "player");
+    expect(queryByTestId("combat-tracker:groups")).toBeNull();
   });
 });
