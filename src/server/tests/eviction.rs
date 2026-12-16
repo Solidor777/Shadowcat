@@ -2,7 +2,7 @@
 use shadowcat_test_support as common;
 
 use common::drain_until_type;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use shadowcat::ws::protocol::ServerMsg;
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;

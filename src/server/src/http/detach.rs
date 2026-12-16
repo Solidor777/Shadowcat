@@ -14,8 +14,6 @@ use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tracing::Instrument;
@@ -45,9 +43,9 @@ impl Drop for Abandoned {
 /// CONNECT over HTTP/2) run inline.
 ///
 /// A panic in the task is re-raised on the connection's task, as it would have been without the
-/// wrapper. A failure or panic that happens after the client went away has nobody to answer, so
-/// it goes to the server log. The task keeps the request's tracing span, so its log lines still
-/// name the request.
+/// wrapper. A failure that happens after the client went away has nobody to answer, so it goes
+/// to the server log. The task keeps the request's tracing span, so its log lines still name
+/// the request.
 ///
 /// Place the layer inside the compression layer: the logged error body is read before any
 /// compression, so it stays readable. It stays outside the session layer, whose save is part of
@@ -78,15 +76,7 @@ pub async fn run_mutations_to_completion(req: Request, next: Next) -> Response {
     let abandoned = flag.clone();
     let task = tokio::spawn(
         async move {
-        let response = match AssertUnwindSafe(next.run(req)).catch_unwind().await {
-            Ok(response) => response,
-            Err(payload) => {
-                if abandoned.load(Ordering::Acquire) {
-                    tracing::error!(%method, %path, reason = %panic_text(payload.as_ref()), "a request panicked after its client went away");
-                }
-                std::panic::resume_unwind(payload)
-            }
-        };
+        let response = next.run(req).await;
         let status = response.status();
         if !abandoned.load(Ordering::Acquire)
             || !(status.is_client_error() || status.is_server_error())
@@ -110,17 +100,6 @@ pub async fn run_mutations_to_completion(req: Request, next: Next) -> Response {
         Ok(response) => response,
         Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
         Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
-    }
-}
-
-/// The message a panic carried, or a fixed text when it carried something else.
-fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
-    if let Some(text) = payload.downcast_ref::<&str>() {
-        (*text).to_owned()
-    } else if let Some(text) = payload.downcast_ref::<String>() {
-        text.clone()
-    } else {
-        "a panic with no text".to_owned()
     }
 }
 

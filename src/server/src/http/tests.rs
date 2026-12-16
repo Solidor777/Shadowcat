@@ -1187,11 +1187,13 @@ async fn a_failure_after_the_browser_left_is_logged_readable() {
     panic!("the failure was never logged");
 }
 
-/// An upload whose body breaks off after the file part is refused and stores nothing. Fails if
-/// the form reader treats the broken body as the end of the form.
+/// An upload whose body breaks off after the file part is refused, stores no asset and leaves no
+/// staged file behind. A complete upload of the same kind is stored first, so a server that
+/// refuses every upload cannot pass. Fails if the staged file is not discarded.
 #[tokio::test]
 async fn an_upload_cut_after_its_file_part_stores_nothing() {
-    use tokio::io::AsyncWriteExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#;
     let (state, _tmp) = file_backed_state().await;
     let gm = seed_admin(&state, "cut-form-admin").await;
     let world = state
@@ -1205,34 +1207,49 @@ async fn an_upload_cut_after_its_file_part_stores_nothing() {
     let app = router(state.clone()).await;
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let cookie = raw_login_cookie(addr, "cut-form-admin").await;
-
-    // The form promises more bytes than arrive: the connection closes after the file part.
-    let body = file_form(
-        "dot.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#,
-        false,
-    );
-    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
-    conn.write_all(
+    let head = |length: usize| {
         format!(
-            "POST /api/worlds/{world}/assets HTTP/1.1\r\nHost: x\r\nCookie: {cookie}\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: {}\r\n\r\n",
-            body.len() + 200
+            "POST /api/worlds/{world}/assets HTTP/1.1\r\nHost: x\r\nConnection: close\r\nCookie: {cookie}\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: {length}\r\n\r\n"
         )
-        .as_bytes(),
-    )
-    .await
-    .unwrap();
-    conn.write_all(&body).await.unwrap();
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    drop(conn);
-    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+    };
+
+    // A complete form is stored.
+    let whole = file_form("whole.svg", SVG, true);
+    let request = format!("{}{}", head(whole.len()), String::from_utf8(whole).unwrap());
+    let answer = raw_request(addr, &request).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "answer: {answer}");
+    assert!(state
+        .repo
+        .asset_id_by_name(world, "whole.svg")
+        .await
+        .unwrap()
+        .is_some());
+
+    // The form promises more bytes than arrive: the client stops sending after the file part but
+    // keeps listening for the answer.
+    let cut = file_form("cut.svg", SVG, false);
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(head(cut.len() + 200).as_bytes())
+        .await
+        .unwrap();
+    conn.write_all(&cut).await.unwrap();
+    conn.shutdown().await.unwrap();
+    let mut answer = String::new();
+    conn.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 400"), "answer: {answer}");
 
     assert!(state
         .repo
-        .asset_id_by_name(world, "dot.svg")
+        .asset_id_by_name(world, "cut.svg")
         .await
         .unwrap()
         .is_none());
+    let staged: Vec<_> = std::fs::read_dir(state.config.assets_path().join(world.to_string()))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".tmp"))
+        .collect();
+    assert!(staged.is_empty(), "staged files left: {staged:?}");
 }
 
 /// Regression coverage for `export_world` actually acquiring

@@ -308,6 +308,9 @@ async fn store_streamed(
         }
     }
     file.flush().await.map_err(|_| AppError::Internal)?;
+    // The form reader serves one field at a time: the file field must be gone before the next
+    // field is requested.
+    drop(field);
     // The handle must be closed before any later failure arm moves `dest` (Windows refuses to
     // move a file with an open handle).
     drop(file);
