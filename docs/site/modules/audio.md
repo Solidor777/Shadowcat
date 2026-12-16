@@ -4,8 +4,8 @@
 
 The Audio panel: channel gain/mute sliders (kept with the user's account), the GM-only "now playing" transport
 (pause/resume/stop/next/prev/seek and two volume sliders, plus stop-all), every user's own volume and mute for each
-playing sound, a recently played list with replay, and the playlists list with live search, per-row Play,
-Create/Delete, and open-sheet.
+playing sound, a recently played list with replay, and the playlists list with live search, per-row Play
+(Play all for a soundboard), Create/Delete, and open-sheet.
 
 ## Contributions
 
@@ -17,6 +17,15 @@ Create/Delete, and open-sheet.
 ## Contracts & seams
 
 - **Requires** `shadowcat.panel` (`PANEL_CONTRACT`) and the settings section contract; depends on `core-ui`.
+- A playlist has one of three modes: soundboard, sequential or shuffle. Sequential and shuffle play on
+  to the next track when the current one ends, and start over after the last track. The server does this
+  itself while anybody is in the world; a paused track does not move on and a looping track repeats. A
+  track's loop setting repeats that track in every mode. Stopping a track never starts another; Previous and
+  Next move a playing, looping or paused track of a sequential or shuffle playlist. A soundboard plays the
+  sound a person triggers once, and its Play all button starts every sound at once, each with its own loop
+  setting. Thirty seconds after the last person leaves, every active sound stops; coming back sooner keeps
+  them. When somebody enters a world whose sounds were stopped (also after a server restart), the active
+  scene's background playlist starts again and everything else stays stopped.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.

@@ -1,11 +1,16 @@
 //! This module handles `AudioTransport` frames and the active-scene ambience swap.
 //!
-//! Handling authorizes (every op except the `TrackEnded` report is GM-only), resolves the one
+//! Handling authorizes (every op is GM-only except the `TrackEnded` report, which only moves a
+//! track of unknown length on), resolves the one
 //! playlist an op could need, applies the pure `state::apply`, and commits the `audio-state` Update
 //! under `WriteOrigin::AudioTransport`. The module also holds `on_active_scene`, the server rule
 //! that swaps a scene's ambience playlist when `world-settings.activeScene` commits, and
 //! `on_session_pause`, which pauses or resumes every playing track when the session pause flips.
-//! `ws::room::Room::publish`'s own hooks call both; neither is a client-driven path.
+//! `ws::room::Room::publish`'s own hooks call both; neither is a client-driven path. The server
+//! also moves ended tracks on by itself (`plan_advance`, `advance_ended`), stops every sound
+//! (`stop_all`) once a world has sat empty, and restarts the active scene's background
+//! (`on_world_entered`) when somebody enters a world whose sounds were stopped; `ws::room`'s
+//! audio sweep and the connection handler drive those.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -95,9 +100,8 @@ async fn prefetch_playlist(
 
 /// Entry point for `ClientMsg::AudioTransport` (`ws::conn`'s arm). Per-op authorization:
 /// every op but `TrackEnded` is GM-only (the transport is the GM's console); `TrackEnded` is
-/// the client-observed end report any world member may send — its own elapsed-duration gate
-/// (in `handle_transport_locked`) is what stops it skipping a track early, so no GM check
-/// applies to it. Everything else (state read, apply, commit) runs inside `publish_guard`
+/// the end report any world member may send — `handle_transport_locked` ignores it unless it is
+/// a GM's report for a track of unknown length, so no GM check applies up front. Everything else (state read, apply, commit) runs inside `publish_guard`
 /// via `Room::commit_audio_transport` — the same serialized-section discipline
 /// `commit_combat` follows, so two transports can never interleave a stale read with the
 /// other's commit.
@@ -114,16 +118,30 @@ pub(crate) async fn handle_transport(
     room.commit_audio_transport(repo, ctx, op, now).await
 }
 
+/// The length in ms of `asset`'s audio, or `None` when the pipeline recorded none (a file it could
+/// not walk, a deleted asset, or an id that is not an asset id).
+async fn asset_duration_ms(
+    repo: &dyn Repository,
+    asset: &str,
+) -> Result<Option<i64>, TransportError> {
+    let Ok(asset_id) = Uuid::parse_str(asset) else {
+        return Ok(None);
+    };
+    Ok(repo
+        .get_asset(asset_id)
+        .await
+        .map_err(|_| TransportError::Internal)?
+        .and_then(|a| a.meta.duration_ms))
+}
+
 /// The guarded body `Room::commit_audio_transport` runs with `publish_guard` HELD (never call
 /// this directly without the guard — `commit_ops_locked`'s ECS-hydration precondition).
-/// `AudioOp::Next` is the GM's EXPLICIT skip and applies unconditionally; `TrackEnded` is the
-/// report path and is the ONLY place the elapsed-duration gate exists: a report naming a stale
-/// id (already advanced by an earlier report) or arriving before the current track's computed
-/// end time is a silent no-op (`Ok(())`, no `AudioError`), which is what makes "the first
-/// client's report wins" true without punishing a merely-early second reporter with a visible
-/// refusal. When the track's length is unknown only a GM's report advances it, and a track whose
-/// playlist was deleted stops when it ends. Elapsed time is pause-aware: `paused_at.unwrap_or(now) - started_at` — paused time
-/// is not playback time.
+/// `AudioOp::Next` is the GM's EXPLICIT skip and applies unconditionally. `TrackEnded` is the
+/// client-observed end report and counts only for a track whose length the server does not know,
+/// and only from a GM: with a known length the server's own advance (`advance_ended`) decides
+/// when a track ends, so every other report, and every report naming a stale id or a looping
+/// track, is a silent no-op (`Ok(())`, no `AudioError`). A track whose playlist was deleted stops
+/// when it ends.
 pub(crate) async fn handle_transport_locked(
     repo: &dyn Repository,
     ctx: &PermissionContext,
@@ -146,29 +164,18 @@ pub(crate) async fn handle_transport_locked(
     let op = match op {
         AudioOp::TrackEnded { id } => {
             let Some(track) = state.playing.iter().find(|t| t.id == id) else {
-                return Ok(()); // stale id: already advanced by an earlier report
+                return Ok(()); // stale id: already advanced
             };
-            let duration_ms = match Uuid::parse_str(&track.asset) {
-                Ok(asset_id) => repo
-                    .get_asset(asset_id)
-                    .await
-                    .map_err(|_| TransportError::Internal)?
-                    .and_then(|asset| asset.meta.duration_ms),
-                Err(_) => None,
-            };
-            match duration_ms {
-                Some(ms) => {
-                    let elapsed = track.paused_at.unwrap_or(now_f) - track.started_at;
-                    if elapsed < ms as f64 {
-                        return Ok(()); // premature report
-                    }
-                }
-                // With no known length (a file the pipeline could not walk, or a deleted asset)
-                // a report cannot be told from an early one, and accepting it from anyone would
-                // let any member skip tracks. The GM may skip at any time, so the GM's report
-                // is enough.
-                None if ctx.world_role == WorldRole::Gm => {}
-                None => return Ok(()),
+            // A looping track repeats until someone skips or stops it.
+            if track.loop_ {
+                return Ok(());
+            }
+            // A known length means `advance_ended` moves the track on; a report cannot tell a
+            // late end from an early one, so only a GM's report is trusted for an unknown length.
+            if asset_duration_ms(repo, &track.asset).await?.is_some()
+                || ctx.world_role != WorldRole::Gm
+            {
+                return Ok(());
             }
             AudioOp::TrackEnded { id }
         }
@@ -252,39 +259,7 @@ pub(crate) async fn on_active_scene(
         }
     }
     if let Some(new_id) = new_active {
-        if let Some(ambience) = scene_ambience(repo, world_id, new_id).await {
-            let already = next
-                .playing
-                .iter()
-                .any(|t| t.playlist == Some(ambience.playlist));
-            if !already {
-                if let Ok(Some(pl_doc)) = repo.get_document(ambience.playlist).await {
-                    let pl_in_world =
-                        matches!(pl_doc.scope, Scope::World { world_id: w } if w == world_id);
-                    if pl_in_world && pl_doc.doc_type == PLAYLIST_DOC_TYPE {
-                        if let Some(v) = &pl_doc.engine {
-                            if let Ok(pl) = serde_json::from_value::<PlaylistEngine>(v.clone()) {
-                                let op = AudioOp::Play {
-                                    playlist: Some(ambience.playlist),
-                                    asset: None,
-                                    track_index: None,
-                                    channel: Some(AudioChannel::Ambience),
-                                    gain: Some(ambience.gain),
-                                    loop_: None,
-                                };
-                                let lookup =
-                                    |id: Uuid| (id == ambience.playlist).then(|| pl.clone());
-                                if let Ok(applied) =
-                                    crate::audio::state::apply(&next, &op, now as f64, &lookup)
-                                {
-                                    next = applied;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        start_scene_ambience(repo, world_id, &mut next, new_id, now).await;
     }
 
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
@@ -327,6 +302,192 @@ pub(crate) async fn on_session_pause(
         crate::audio::state::resume_all(&state, now as f64)
     };
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
+}
+
+/// Start `scene`'s ambience playlist in `next`, unless it declares none or already plays. A
+/// soundboard playlist starts every sound at once (`AudioOp::Play` naming no track). Best-effort:
+/// a read, parse or cap failure leaves `next` unchanged.
+async fn start_scene_ambience(
+    repo: &dyn Repository,
+    world_id: Uuid,
+    next: &mut AudioStateEngine,
+    scene: Uuid,
+    now: i64,
+) {
+    let Some(ambience) = scene_ambience(repo, world_id, scene).await else {
+        return;
+    };
+    if next
+        .playing
+        .iter()
+        .any(|t| t.playlist == Some(ambience.playlist))
+    {
+        return;
+    }
+    let Ok(Some(pl_doc)) = repo.get_document(ambience.playlist).await else {
+        return;
+    };
+    let in_world = matches!(pl_doc.scope, Scope::World { world_id: w } if w == world_id);
+    if !in_world || pl_doc.doc_type != PLAYLIST_DOC_TYPE {
+        return;
+    }
+    let Some(pl) = pl_doc
+        .engine
+        .and_then(|v| serde_json::from_value::<PlaylistEngine>(v).ok())
+    else {
+        return;
+    };
+    let op = AudioOp::Play {
+        playlist: Some(ambience.playlist),
+        asset: None,
+        track_index: None,
+        channel: Some(AudioChannel::Ambience),
+        gain: Some(ambience.gain),
+        loop_: None,
+    };
+    let lookup = |id: Uuid| (id == ambience.playlist).then(|| pl.clone());
+    if let Ok(applied) = crate::audio::state::apply(next, &op, now as f64, &lookup) {
+        *next = applied;
+    }
+}
+
+/// Server rule: stop every active sound, as one commit. Called with `publish_guard` held, by the
+/// sweep that finds a world empty for `AUDIO_EMPTY_GRACE_MS`.
+pub(crate) async fn stop_all(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    room: &Room,
+    world_id: Uuid,
+    now: i64,
+) {
+    let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
+        return;
+    };
+    let Some(doc) = docs.into_iter().next() else {
+        return;
+    };
+    let state: AudioStateEngine = eng::engine_of(&doc);
+    let mut next = state.clone();
+    next.playing.clear();
+    let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
+}
+
+/// Server rule: when somebody enters a world whose sounds were stopped (the world sat empty past
+/// the grace period, or the server restarted), stop whatever the stored state still lists as
+/// playing and start the active scene's ambience playlist, the scene's background. Everything
+/// else stays stopped. Called with `publish_guard` held and best-effort like `on_active_scene`.
+pub(crate) async fn on_world_entered(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    room: &Room,
+    world_id: Uuid,
+    active_scene: Option<Uuid>,
+    now: i64,
+) {
+    let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
+        return;
+    };
+    let Some(doc) = docs.into_iter().next() else {
+        return;
+    };
+    let state: AudioStateEngine = eng::engine_of(&doc);
+    let mut next = state.clone();
+    next.playing.clear();
+    if let Some(scene) = active_scene {
+        start_scene_ambience(repo, world_id, &mut next, scene, now).await;
+    }
+    let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
+}
+
+/// The post-image after moving on every entry that has played to its end by `now`, with the
+/// `audio-state` document and its current state; `None` when no entry is due. Reads only:
+/// `advance_ended` commits it, and the sweep calls this without the guard to skip an idle world
+/// cheaply. A due entry takes the same step a GM's Next takes (`AudioOp::TrackEnded`): the next
+/// track of a sequential or shuffle playlist, or removal for a soundboard sound and a lone sound.
+/// An entry of a crossfading playlist is due its `fade_ms` early (see `state::due_ids`).
+pub(crate) async fn plan_advance(
+    repo: &dyn Repository,
+    world_id: Uuid,
+    now: i64,
+) -> Result<
+    Option<(
+        crate::data::document::Document,
+        AudioStateEngine,
+        AudioStateEngine,
+    )>,
+    TransportError,
+> {
+    let docs = repo
+        .query_documents(world_id, AUDIO_STATE_DOC_TYPE)
+        .await
+        .map_err(|_| TransportError::Internal)?;
+    let doc = docs
+        .into_iter()
+        .next()
+        .ok_or(TransportError::NoAudioState)?;
+    let state: AudioStateEngine = eng::engine_of(&doc);
+    // Nothing that can end by itself: skip the asset and playlist reads.
+    if !state
+        .playing
+        .iter()
+        .any(|t| t.paused_at.is_none() && !t.loop_)
+    {
+        return Ok(None);
+    }
+    let mut durations: HashMap<String, Option<i64>> = HashMap::new();
+    let mut playlists: HashMap<Uuid, PlaylistEngine> = HashMap::new();
+    for t in state
+        .playing
+        .iter()
+        .filter(|t| t.paused_at.is_none() && !t.loop_)
+    {
+        if !durations.contains_key(&t.asset) {
+            durations.insert(t.asset.clone(), asset_duration_ms(repo, &t.asset).await?);
+        }
+        if let Some(pid) = t.playlist {
+            if !playlists.contains_key(&pid) {
+                let found =
+                    prefetch_playlist(repo, world_id, &state, &AudioOp::Next { id: t.id }).await?;
+                playlists.extend(found);
+            }
+        }
+    }
+    let due = crate::audio::state::due_ids(
+        &state,
+        now as f64,
+        &|t| durations.get(&t.asset).copied().flatten(),
+        &|t| {
+            t.playlist
+                .and_then(|pid| playlists.get(&pid))
+                .filter(|pl| pl.mode != eng::PlaylistMode::Soundboard)
+                .map_or(0, |pl| pl.fade_ms)
+        },
+    );
+    if due.is_empty() {
+        return Ok(None);
+    }
+    let lookup = |id: Uuid| playlists.get(&id).cloned();
+    let mut next = state.clone();
+    for id in due {
+        next = crate::audio::state::apply(&next, &AudioOp::TrackEnded { id }, now as f64, &lookup)
+            .map_err(TransportError::Op)?;
+    }
+    Ok(Some((doc, state, next)))
+}
+
+/// Commit `plan_advance`'s result. Called with `publish_guard` HELD, and plans again under the
+/// guard so a transport that landed since the unguarded look is never overwritten.
+pub(crate) async fn advance_ended(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    room: &Room,
+    world_id: Uuid,
+    now: i64,
+) -> Result<(), TransportError> {
+    if let Some((doc, state, next)) = plan_advance(repo, world_id, now).await? {
+        commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await?;
+    }
+    Ok(())
 }
 
 /// `scene`'s `SceneEngine.ambience`, or `None` on any read/parse failure, absence, or the

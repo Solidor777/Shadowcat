@@ -135,9 +135,9 @@ const END_REPORT_WAITS_SECS: readonly number[] = [1, 2, 4, 8];
  * the normal seek-and-play sync recovers. */
 const TRACK_END_WINDOW_SECS = END_REPORT_WAITS_SECS.reduce((sum, wait) => sum + wait, 0);
 
-/** Reports a track's natural end until the server acts on it. The server drops a report that
- * arrives before the track's stored length has elapsed and sends no reply, and an element can end
- * slightly early by the server's clock. An accepted report makes the entry leave the `playing` set,
+/** Reports a track's natural end until the server acts on it. The server moves a track of known
+ * length on by itself and ignores the report; it acts only on a GM's report for a track whose
+ * length it does not know, and sends no reply. An accepted report makes the entry leave the `playing` set,
  * which disposes the player, so a player still being synced after an end has an unaccepted report.
  * The element's own `duration` cannot time a single exact repeat, because some engines estimate it
  * seconds short. Shared by `TrackPlayer`'s streaming arm and `FallbackTrackPlayer`. */
@@ -339,7 +339,7 @@ export class TrackPlayer {
       const urls = resolver.audioUrl(entry.asset);
       this.#el.src = pickStreamSrc(this.#el, urls);
       // Track END is client-observed but server-decided: a natural element end reports this
-      // entry's id (the server's pause-aware elapsed gate decides; the first report wins).
+      // entry's id (the server acts on it only for a track of unknown length).
       // A looping entry never reaches here — buffered mode has no natural end.
       this.#el.onended = () => {
         if (!this.#disposed) this.#endReporter.ended();

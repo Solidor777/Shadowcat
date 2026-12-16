@@ -30,7 +30,7 @@ import {
 // The audio engine streams a 20-minute NON-looping playlist entry through an `<audio>` element over
 // the server's byte-range responses. Each leg uploads one fixture track, plays it from the start
 // for about a minute, sends the server `Seek` transport op to 15 seconds before the end, plays to
-// the element's natural end, and watches the playlist wrap (a one-entry `loop_all` playlist
+// the element's natural end, and watches the playlist wrap (a one-entry `sequential` playlist
 // advances to its own first entry). The position code embedded in the fixture (one semitone per
 // 10-second slot) is read from the page's mixed output, so the audible position is checked rather
 // than the element's own claim. Runs under the `long-audio-*` projects, whose server uses a 3
@@ -240,7 +240,7 @@ for (const leg of [...CHROMIUM_LEGS]) {
     let log = recordAssetTraffic(page, track.assetId);
     const network = await recordNetworkFacts(page, track.assetId);
     try {
-      await startPlaylist(page, track, "loop_all", () => {
+      await startPlaylist(page, track, "sequential", () => {
         log = recordAssetTraffic(page, track.assetId);
       });
       expect(await contextStates(page), "the unlock click leaves every context running").not.toContain("suspended");

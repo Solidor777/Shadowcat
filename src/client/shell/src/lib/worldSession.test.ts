@@ -3219,7 +3219,7 @@ describe("WorldSession.audio", () => {
           { asset: "a1", name: null, gain: 1, loop: false },
           { asset: "a2", name: null, gain: 1, loop: false },
         ],
-        mode: "loop_all",
+        mode: "sequential",
         channel: "music",
         fadeMs: 0,
       },
@@ -3230,7 +3230,7 @@ describe("WorldSession.audio", () => {
     session.leave();
   });
 
-  test("a null resolveNextTrackAsset result (e.g. a single-mode playlist) issues no AudioEngine.preload call", async () => {
+  test("a null resolveNextTrackAsset result (e.g. a soundboard playlist) issues no AudioEngine.preload call", async () => {
     const { AudioEngine } = await import("@shadowcat/audio");
     const preload = vi.spyOn(AudioEngine.prototype, "preload").mockImplementation(() => {});
     preload.mockClear();
@@ -3239,7 +3239,7 @@ describe("WorldSession.audio", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Playlist",
-      { tracks: [{ asset: "a1", name: null, gain: 1, loop: false }], mode: "single", channel: "music", fadeMs: 0 },
+      { tracks: [{ asset: "a1", name: null, gain: 1, loop: false }], mode: "soundboard", channel: "music", fadeMs: 0 },
       { id: "pl1" },
     );
     session.documents.seedDocuments([playlist, audioStateDoc({ playlist: "pl1", trackIndex: 0 }) as never]);

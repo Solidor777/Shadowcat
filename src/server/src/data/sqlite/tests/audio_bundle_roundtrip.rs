@@ -20,7 +20,7 @@ fn playlist_engine() -> PlaylistEngine {
             gain: 0.8,
             loop_: true,
         }],
-        mode: PlaylistMode::LoopAll,
+        mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
         fade_ms: 1500,
     }

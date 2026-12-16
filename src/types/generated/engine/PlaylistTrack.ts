@@ -27,8 +27,7 @@ name: string | null,
  */
 gain: number, 
 /**
- * Loop this one track when played standalone (a playlist's own `mode` governs advancing
- * between tracks; this flag matters only for `PlaylistMode::Single` or a direct
- * `AudioOp::Play` naming this track without a playlist).
+ * Repeat this track until it is skipped or stopped, in every mode. A looping track never
+ * moves on by itself; the playlist's `mode` governs the move after a track that ends.
  */
 loop: boolean, };

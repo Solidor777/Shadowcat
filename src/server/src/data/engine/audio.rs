@@ -30,7 +30,7 @@ pub const MAX_PLAYLIST_FADE_MS: u32 = 10_000;
 /// `AudioStateEngine::validate`'s concurrently-playing-entries cap.
 pub const MAX_PLAYING_TRACKS: usize = 16;
 
-/// How a playlist advances between tracks.
+/// How a playlist plays its tracks. A track's own `loop` flag repeats that one track in every mode.
 ///
 /// # Examples
 ///
@@ -43,22 +43,16 @@ pub const MAX_PLAYING_TRACKS: usize = 16;
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum PlaylistMode {
-    /// Tracks play in authored array order, once, then stop.
-    Sequential,
-    /// Tracks play in an order derived from `AudioStateEngine.shuffle_seed` — deterministic so
-    /// every client's "up next" display agrees.
-    Shuffle,
-    /// Like `Sequential`, but loops back to the first track after the last.
-    LoopAll,
-    /// Plays exactly one track (the first, or whichever `AudioOp::Play` names) on loop.
-    Single,
-    /// Every track plays at once, each as its own `PlayingTrack` (a layered cue). One
-    /// `AudioOp::Play` pushes one entry per track; `Next`/`Prev`/`TrackEnded` on a layer stop
-    /// only that layer.
-    Simultaneous,
     /// Each track is a one-shot trigger: `AudioOp::Play` naming a `track_index` starts that
-    /// track, and `AudioOp::TrackEnded` removes the entry rather than advancing.
+    /// track, and a `Play` naming none (the "play all" button, a scene background) starts every
+    /// track at once, each as its own `PlayingTrack` with its own loop flag. An ended or skipped
+    /// entry is removed rather than advanced.
     Soundboard,
+    /// Tracks play in authored array order and start over from the first after the last.
+    Sequential,
+    /// Tracks play in an order derived from `AudioStateEngine.shuffle_seed`, deterministic so
+    /// every client's "up next" display agrees, and start over after the last.
+    Shuffle,
 }
 
 /// A device-independent audio bus a playlist or a one-shot sound plays through. `"master"` and
@@ -106,9 +100,8 @@ pub struct PlaylistTrack {
     pub name: Option<String>,
     /// Per-track gain multiplier, `0..=1` (presentation range; ingress validates finiteness).
     pub gain: f64,
-    /// Loop this one track when played standalone (a playlist's own `mode` governs advancing
-    /// between tracks; this flag matters only for `PlaylistMode::Single` or a direct
-    /// `AudioOp::Play` naming this track without a playlist).
+    /// Repeat this track until it is skipped or stopped, in every mode. A looping track never
+    /// moves on by itself; the playlist's `mode` governs the move after a track that ends.
     #[serde(rename = "loop")]
     pub loop_: bool,
 }
@@ -160,14 +153,6 @@ impl PlaylistEngine {
         if self.tracks.len() > MAX_PLAYLIST_TRACKS {
             return Err(format!(
                 "a playlist may have at most {MAX_PLAYLIST_TRACKS} tracks, got {}",
-                self.tracks.len()
-            ));
-        }
-        // One Simultaneous play starts every track, so the track count alone must fit the
-        // concurrent-playing cap.
-        if self.mode == PlaylistMode::Simultaneous && self.tracks.len() > MAX_PLAYING_TRACKS {
-            return Err(format!(
-                "a simultaneous playlist may have at most {MAX_PLAYING_TRACKS} tracks, got {}",
                 self.tracks.len()
             ));
         }

@@ -52,9 +52,6 @@
   }[] = [
     { value: "sequential", label: "sheetPlaylist.modeSequential" },
     { value: "shuffle", label: "sheetPlaylist.modeShuffle" },
-    { value: "loop_all", label: "sheetPlaylist.modeLoopAll" },
-    { value: "single", label: "sheetPlaylist.modeSingle" },
-    { value: "simultaneous", label: "sheetPlaylist.modeSimultaneous" },
     { value: "soundboard", label: "sheetPlaylist.modeSoundboard" },
   ];
   /** Mixer-channel options for the channel select. */

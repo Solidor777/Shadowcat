@@ -812,19 +812,19 @@ export async function uploadTrack(page: Page, world: LegWorld, track: TrackName)
  * playlist (non-looping entry) in `mode` and starts it from the panel, as the GM would.
  * @param page - The GM page.
  * @param track - The uploaded track.
- * @param mode - The playlist mode (`sequential` or `loop_all`).
+ * @param mode - The playlist mode.
  * @param beforePlay - Called after every setup request (the asset picker's thumbnails included)
  * and immediately before the play click, so a traffic recording started here sees playback only.
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * await startPlaylist(page, { assetId: "a", fileName: "x.ogg", durationMs: 1 }, "loop_all", () => {});
+ * await startPlaylist(page, { assetId: "a", fileName: "x.ogg", durationMs: 1 }, "sequential", () => {});
  * ```
  */
 export async function startPlaylist(
   page: Page,
   track: UploadedTrack,
-  mode: "sequential" | "loop_all",
+  mode: "sequential",
   beforePlay: () => void,
 ): Promise<void> {
   await openPanel(page, "audio:panel");

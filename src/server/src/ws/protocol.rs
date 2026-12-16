@@ -722,8 +722,8 @@ pub enum AudioOp {
         position_ms: u64,
     },
     /// Advance to the next track per the source playlist's mode. GM-only: an EXPLICIT skip,
-    /// applied unconditionally (no elapsed-duration gate — that gate belongs to `TrackEnded`,
-    /// the client-observed report path, so a GM's skip button can never silently no-op).
+    /// applied unconditionally, to a looping or a paused entry as well, so a GM's skip button
+    /// never silently no-ops.
     Next {
         /// The entry to advance.
         id: Uuid,
@@ -733,12 +733,10 @@ pub enum AudioOp {
         /// The entry to step back.
         id: Uuid,
     },
-    /// A non-looping track reached its natural end on this client, which reports it so the
-    /// server decides the advance (track END is client-observed but server-decided: the first
-    /// report to arrive wins; a stale id — already advanced by an earlier report — is a silent
-    /// no-op). Any world member may send it; the elapsed-duration gate
-    /// (`audio::transport::handle_transport`) refuses a premature report, so it cannot be used
-    /// to skip a track early.
+    /// A non-looping track reached its natural end on this client. The server moves a track of
+    /// known length on by itself (`audio::transport::advance_ended`), so it ignores this report
+    /// for such a track. Only a GM's report for a track whose length the server does not know
+    /// advances it; a stale id (already advanced) and a looping entry are silent no-ops.
     TrackEnded {
         /// The entry that ended.
         id: Uuid,

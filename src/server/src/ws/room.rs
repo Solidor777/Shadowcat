@@ -28,6 +28,9 @@ use crate::scene::SceneEcs;
 use crate::ws::protocol::ServerMsg;
 use crate::ws::PingRateLimiter;
 
+mod audio_idle;
+pub(crate) use audio_idle::AudioIdle;
+pub use audio_idle::{spawn_audio_sweep, AUDIO_SWEEP_PERIOD};
 mod placement;
 pub(crate) use placement::{
     place_effect_wire_message, spawn_placement_expiry_sweep, PlaceEffectError, PlaceEffectInputs,
@@ -766,6 +769,9 @@ pub struct Room {
     /// `RoomStats::connections` without replacing it: `reap_if_empty` still reads that
     /// aggregate.
     presence: std::sync::Mutex<HashMap<Uuid, u32>>,
+    /// Whether the world is playing sound for somebody (`audio_idle`'s `AudioIdle`), which drives
+    /// the stop after the world sits empty and the restart on the next entry. In-memory only.
+    audio_idle: std::sync::Mutex<AudioIdle>,
     /// Whether an explicit `ClientMsg::ResyncRequest` is clamped against `resync_floor`
     /// (`ws::conn`'s `Egress::Resync` handler reads this via `Room::resync_floor_enforced`
     /// — the internal `Lagged`-driven auto-resync deliberately does NOT consult it, since
@@ -981,6 +987,7 @@ impl Room {
             moving: Mutex::new(HashMap::new()),
             session_floors: Mutex::new(HashMap::new()),
             presence: std::sync::Mutex::new(HashMap::new()),
+            audio_idle: std::sync::Mutex::new(AudioIdle::Stopped),
             resync_floor_enforced_flag: resync_floor_enforced,
             vfx_rate,
             turn_round_dedup: Mutex::new(HashMap::new()),
@@ -4582,7 +4589,9 @@ impl RoomRegistry {
         self.rooms.iter().map(|r| r.snapshot()).collect()
     }
 
-    /// Best-effort removal of a room whose last subscriber has left. A racing
+    /// Best-effort removal of a room whose last subscriber has left, unless the room is inside its
+    /// audio grace period (`Room::audio_holds`): the sweep stops its sounds first and then drops
+    /// it. A racing
     /// re-join re-creates the room seeded from the world's current seq, so a
     /// reaped buffer only forces the rejoining client onto the cold tier.
     ///
@@ -4609,7 +4618,7 @@ impl RoomRegistry {
     /// ```
     pub fn reap_if_empty(&self, world_id: Uuid) {
         self.rooms.remove_if(&world_id, |_, r| {
-            r.stats.connections.load(Ordering::Acquire) <= 0
+            r.stats.connections.load(Ordering::Acquire) <= 0 && !r.audio_holds()
         });
     }
 

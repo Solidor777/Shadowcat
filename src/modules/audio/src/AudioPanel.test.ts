@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/svelte";
 import {
   DocumentStore,
   buildPlaylistDoc,
@@ -260,6 +260,24 @@ describe("AudioPanel", () => {
     expect(audio.transport).toHaveBeenCalledWith({ type: "stop_all" });
   });
 
+  it("Previous and Next work on a looping row and on a paused row", async () => {
+    const audio = audioFixture();
+    render(AudioPanel, {
+      context: setAppContextForTest({
+        role: "gm",
+        documents: storeWith(audioStateDoc([track("loop1", { loop: true }), track("pause1", { pausedAt: 5 })])),
+        audio,
+      }),
+    });
+    const rows = screen.getAllByTestId("playing-row");
+    expect(rows).toHaveLength(2);
+    const [looping, paused] = rows;
+    await fireEvent.click(within(looping).getByTestId("playing-next"));
+    expect(audio.transport).toHaveBeenCalledWith({ type: "next", id: "loop1" });
+    await fireEvent.click(within(paused).getByTestId("playing-prev"));
+    expect(audio.transport).toHaveBeenCalledWith({ type: "prev", id: "pause1" });
+  });
+
   it("the volume slider of a playing track sends set_gain on release, for a GM only, and follows another GM's change", async () => {
     const audio = audioFixture();
     const documents = storeWith(audioStateDoc([track("t1", { gain: 0.5 })]));
@@ -503,7 +521,7 @@ describe("AudioPanel", () => {
     expect(Number((screen.getByTestId("channel-gain-music") as HTMLInputElement).value)).toBeCloseTo(0.5, 5);
   });
 
-  it("a simultaneous playlist shows Play all, which plays the whole playlist; other modes keep Play", async () => {
+  it("a soundboard playlist shows Play all, which plays the whole playlist; other modes keep Play", async () => {
     const playlistHit = (id: string, mode: string) => ({
       document: {
         id,
@@ -523,7 +541,7 @@ describe("AudioPanel", () => {
       },
     });
     const searchDocuments = vi.fn().mockImplementation((_q, _o, onUpdate) => {
-      onUpdate([playlistHit("layers", "simultaneous"), playlistHit("plain", "sequential")]);
+      onUpdate([playlistHit("layers", "soundboard"), playlistHit("plain", "sequential")]);
       return Promise.resolve({ unsubscribe: () => {} });
     });
     const audio = audioFixture();

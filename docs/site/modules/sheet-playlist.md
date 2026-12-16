@@ -3,7 +3,7 @@
 ## Purpose
 
 The sheet for the `playlist` doc_type, registered at priority 0. Edits the playlist's name,
-playback mode, mixer channel, crossfade duration, and its ordered tracks (asset, per-track
+playback mode (soundboard, sequential or shuffle), mixer channel, crossfade duration, and its ordered tracks (asset, per-track
 name/gain/loop) via a whole-array editor.
 
 ## Contributions

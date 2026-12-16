@@ -487,7 +487,7 @@
       <li data-testid="playlist-row" data-playlist-id={hit.id}>
         <span>{hit.name ?? hit.id}</span>
         {#if isGm}
-          {#if (hit.engine as PlaylistEngine | undefined)?.mode === "simultaneous"}
+          {#if (hit.engine as PlaylistEngine | undefined)?.mode === "soundboard"}
             <button type="button" data-testid="playlist-play-all" onclick={() => play(hit.id)}>{t("audio.playAll")}</button>
           {:else}
             <button type="button" data-testid="playlist-play" onclick={() => play(hit.id)}>{t("audio.play")}</button>

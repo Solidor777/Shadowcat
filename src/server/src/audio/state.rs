@@ -1,10 +1,9 @@
 //! The pure `audio-state` transport engine: every `AudioOp` reduces to a fresh `AudioStateEngine`.
 //!
 //! The reduction is deterministic and performs no I/O, the same posture `combat::transition`'s pure
-//! functions take, so the caller pre-fetches the playlist and commits the result itself. The
-//! elapsed-duration gate on `AudioOp::TrackEnded` is NOT here (it lives in
-//! `transport::handle_transport_locked`): once `apply` is called, it performs the advance
-//! unconditionally.
+//! functions take, so the caller pre-fetches the playlist and commits the result itself. `due_ids`
+//! names the entries that have played to their end; the caller then applies `AudioOp::TrackEnded`
+//! for each, and once `apply` is called it performs the advance unconditionally.
 
 use std::fmt;
 
@@ -37,9 +36,6 @@ pub enum AudioError {
     Cap,
     /// A gain value was non-finite.
     InvalidGain,
-    /// `AudioOp::Play` named a single `track_index` of a `PlaylistMode::Simultaneous` playlist,
-    /// which only plays as a whole; a single track is what `PlaylistMode::Soundboard` is for.
-    NotSingleTrack,
 }
 
 impl fmt::Display for AudioError {
@@ -50,7 +46,6 @@ impl fmt::Display for AudioError {
             AudioError::EmptyPlaylist => "that playlist has no tracks",
             AudioError::Cap => "too many tracks are already playing",
             AudioError::InvalidGain => "gain must be a finite number",
-            AudioError::NotSingleTrack => "that playlist plays all its tracks together",
         })
     }
 }
@@ -121,12 +116,10 @@ fn resolve_track_index(
         return None;
     }
     match mode {
-        // Neither mode has a next track: a Simultaneous layer or a Soundboard one-shot that
-        // ends, or is skipped, is stopped. A fresh Soundboard play with no explicit track
-        // lands on track 0 through the caller's `unwrap_or(0)`.
-        PlaylistMode::Simultaneous | PlaylistMode::Soundboard => None,
-        PlaylistMode::Single => Some(current.unwrap_or(0).min(len as u32 - 1)),
-        PlaylistMode::Sequential | PlaylistMode::LoopAll => {
+        // A Soundboard one-shot that ends, or is skipped, is stopped. A fresh Soundboard play
+        // with no explicit track starts every track, in the caller's `Play` arm.
+        PlaylistMode::Soundboard => None,
+        PlaylistMode::Sequential => {
             let next = match current {
                 // A fresh play starts at the natural first track, never one track in.
                 None => 0,
@@ -141,13 +134,8 @@ fn resolve_track_index(
                     }
                 }
             };
-            if mode == PlaylistMode::LoopAll {
-                Some(next % len as u32)
-            } else if (next as usize) < len {
-                Some(next)
-            } else {
-                None // Sequential ends: no wraparound.
-            }
+            // The playlist starts over after the last track.
+            Some(next % len as u32)
         }
         PlaylistMode::Shuffle => {
             let perm = seeded_permutation(len as u32, shuffle_seed);
@@ -220,15 +208,12 @@ pub fn apply(
                 }
                 None => None,
             };
-            // A Simultaneous playlist starts every track as its own entry. The cap is checked
-            // for the whole set before any entry is pushed: a play either starts every layer or
-            // is refused, never leaving some layers silently missing. The `asset` override is
-            // ignored because each layer plays its own track's asset.
+            // A Soundboard play naming no track starts every track as its own entry. The cap is
+            // checked for the whole set before any entry is pushed: a play either starts every
+            // sound or is refused, never leaving some silently missing. The `asset` override is
+            // ignored because each sound plays its own track's asset.
             if let (Some(pid), Some(pl)) = (playlist, &resolved_playlist) {
-                if pl.mode == PlaylistMode::Simultaneous {
-                    if track_index.is_some() {
-                        return Err(AudioError::NotSingleTrack);
-                    }
+                if pl.mode == PlaylistMode::Soundboard && track_index.is_none() {
                     if next.playing.len() + pl.tracks.len() > MAX_PLAYING_TRACKS {
                         return Err(AudioError::Cap);
                     }
@@ -415,6 +400,45 @@ pub fn apply(
         }
     }
     Ok(next)
+}
+
+/// The ids of the entries whose track has played to its end by `now`, so the server moves them on.
+///
+/// An entry is due when it is not paused, does not loop, and its asset's length is known
+/// (`duration_ms` returns it): looping and paused entries never move on by themselves, and an
+/// entry of unknown length is moved on only by a GM's report. The entry is due `lead_ms(entry)`
+/// before the end, so a playlist with a crossfade starts its next track while the old one still
+/// has its fade-out left to play; the lead is capped at half the track so a fade longer than the
+/// track cannot make a track due the moment it starts.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::due_ids;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let state = AudioStateEngine::default();
+/// assert!(due_ids(&state, 10.0, &|_| Some(1000), &|_| 0).is_empty());
+/// ```
+pub fn due_ids(
+    state: &AudioStateEngine,
+    now: f64,
+    duration_ms: &dyn Fn(&PlayingTrack) -> Option<i64>,
+    lead_ms: &dyn Fn(&PlayingTrack) -> u32,
+) -> Vec<Uuid> {
+    state
+        .playing
+        .iter()
+        .filter(|t| t.paused_at.is_none() && !t.loop_)
+        .filter(|t| {
+            let Some(duration) = duration_ms(t) else {
+                return false;
+            };
+            let lead = (lead_ms(t) as f64).min(duration as f64 / 2.0);
+            now - t.started_at >= duration as f64 - lead
+        })
+        .map(|t| t.id)
+        .collect()
 }
 
 /// `state` with every playing track paused at `now`, the session pause's audio half, each newly

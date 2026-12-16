@@ -7,7 +7,7 @@ import type { PlaylistTrack } from "@shadowcat/core";
 
 /** A fresh track's defaults: the given starting gain (full volume unless the world sets a
  * starting volume for the playlist's channel), no loop (the playlist's own `mode` governs
- * advancing between tracks; `loop` matters only for `PlaylistMode::Single` or a direct play).
+ * advancing between tracks; a looping track repeats instead of moving on, in every mode).
  * @param asset The asset id to play.
  * @param gain The starting gain from 0 to 1; 1 when omitted.
  * @returns The new track.

@@ -245,6 +245,13 @@ async fn main() -> anyhow::Result<()> {
         state.upload_rate.clone(),
         state.trash.clone(),
     );
+    // The browser suite exercises the server's own playlist advance and empty-world stop.
+    shadowcat::ws::room::spawn_audio_sweep(
+        state.ws.rooms.clone(),
+        state.repo.clone(),
+        state.ws.shutdown.clone(),
+        shadowcat::ws::room::AUDIO_SWEEP_PERIOD,
+    );
     let config = state.config.clone();
     let app = http::router(state).await;
     let tcp = tokio::net::TcpListener::bind(&config.bind).await?;

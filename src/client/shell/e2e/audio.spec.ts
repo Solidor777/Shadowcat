@@ -114,11 +114,12 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
   }
 });
 
-// The two playlist modes that start more than one entry or none-advancing entries. The silent track
+// A soundboard playlist: its Play all button starts every sound at once, and a single sound plays
+// once then leaves. The silent track
 // lasts about 0.2s and is not looped, so each entry leaves `audio-state` on its own almost at once:
 // the live count is latched (`latchAttributeMax`) rather than polled, since a poll can straddle the
 // whole window and read 0 both times.
-test("audio: a simultaneous playlist starts every track at once and a soundboard track plays once then leaves", async ({
+test("audio: a soundboard starts every sound at once with Play all and a single sound plays once then leaves", async ({
   page,
   account,
 }) => {
@@ -150,7 +151,7 @@ test("audio: a simultaneous playlist starts every track at once and a soundboard
   }
 
   const panel = page.getByTestId("audio-panel");
-  await pickDropdown(sheet.getByTestId("playlist-mode"), "simultaneous");
+  await pickDropdown(sheet.getByTestId("playlist-mode"), "soundboard");
   await page.getByTestId("playlists-search").fill("Layers");
   await expect(page.getByTestId("playlist-row")).toHaveCount(1);
   const layers = await latchAttributeMax(panel, "data-audio-playing");
@@ -158,7 +159,6 @@ test("audio: a simultaneous playlist starts every track at once and a soundboard
   await expect.poll(() => layers.max(), { timeout: 15_000 }).toBe(2);
   await expect(panel).toHaveAttribute("data-audio-playing", "0", { timeout: 15_000 });
 
-  await pickDropdown(sheet.getByTestId("playlist-mode"), "soundboard");
   await expect(sheet.getByTestId("track-trigger")).toHaveCount(2);
   const shot = await latchAttributeMax(panel, "data-audio-playing");
   await sheet.getByTestId("track-trigger").first().click();

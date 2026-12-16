@@ -4,7 +4,9 @@
  * A scene's ambient playlist override: when this scene becomes the world's active scene
  * (`world-settings.activeScene` commits), `audio::transport::on_active_scene` stops the
  * previous scene's ambience entries and starts this one — one server rule, no client
- * involvement.
+ * involvement. A soundboard playlist plays all its sounds together. The same background
+ * restarts when somebody enters a world whose sounds were stopped
+ * (`audio::transport::on_world_entered`).
  *
  * # Examples
  *

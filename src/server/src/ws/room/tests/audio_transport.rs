@@ -27,7 +27,7 @@ async fn seeded_room(
     reg.get_or_create(repo, world).await.unwrap().unwrap()
 }
 
-/// A one-track playlist document (LoopAll, Music channel).
+/// A one-track playlist document (Sequential, Music channel).
 fn playlist_doc(world: Uuid) -> crate::data::document::Document {
     let engine = PlaylistEngine {
         tracks: vec![PlaylistTrack {
@@ -36,7 +36,7 @@ fn playlist_doc(world: Uuid) -> crate::data::document::Document {
             gain: 0.8,
             loop_: false,
         }],
-        mode: PlaylistMode::LoopAll,
+        mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
         fade_ms: 0,
     };
@@ -274,7 +274,7 @@ async fn insert_audio_asset(repo: &SqliteRepository, world: Uuid, id: Uuid, dura
     .unwrap();
 }
 
-/// A one-track LoopAll playlist whose track names `asset` directly.
+/// A one-track Sequential playlist whose track names `asset` directly.
 fn playlist_doc_with_asset(world: Uuid, asset: Uuid) -> crate::data::document::Document {
     let mut doc = playlist_doc(world);
     doc.engine = Some(
@@ -285,7 +285,7 @@ fn playlist_doc_with_asset(world: Uuid, asset: Uuid) -> crate::data::document::D
                 gain: 1.0,
                 loop_: false,
             }],
-            mode: PlaylistMode::LoopAll,
+            mode: PlaylistMode::Sequential,
             channel: AudioChannel::Music,
             fade_ms: 0,
         })
@@ -314,7 +314,7 @@ async fn gm_play(
 }
 
 #[tokio::test]
-async fn track_ended_reports_obey_the_pause_aware_elapsed_gate() {
+async fn track_ended_reports_no_longer_move_a_track_of_known_length_on() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let asset = Uuid::new_v4();
@@ -333,7 +333,8 @@ async fn track_ended_reports_obey_the_pause_aware_elapsed_gate() {
     gm_play(&repo, &ctx, &room, playlist_id, 1_000).await;
     let first_id = audio_state(&repo, world).await.playing[0].id;
 
-    // A PLAYER's premature report is a silent no-op (elapsed 2000 < 5000).
+    // Well past the track's end, neither a player's nor the GM's report decides: the server's
+    // own advance does.
     let player = repo
         .create_user("p", None, ServerRole::User, 0)
         .await
@@ -345,65 +346,262 @@ async fn track_ended_reports_obey_the_pause_aware_elapsed_gate() {
         user_id: player,
         world_role: WorldRole::Player,
     };
-    handle_transport(
-        &repo,
-        &player_ctx,
-        &room,
-        AudioOp::TrackEnded { id: first_id },
-        3_000,
-    )
-    .await
-    .unwrap();
-    assert_eq!(audio_state(&repo, world).await.playing[0].id, first_id);
-
-    // Pause at 2000: the paused span must not count as playback time. A report at 7000
-    // wall-clock still sees only 1000ms elapsed.
-    handle_transport(&repo, &ctx, &room, AudioOp::Pause { id: first_id }, 2_000)
+    for who in [&player_ctx, &ctx] {
+        handle_transport(
+            &repo,
+            who,
+            &room,
+            AudioOp::TrackEnded { id: first_id },
+            60_000,
+        )
         .await
         .unwrap();
-    handle_transport(
-        &repo,
-        &player_ctx,
-        &room,
-        AudioOp::TrackEnded { id: first_id },
-        7_000,
+        assert_eq!(audio_state(&repo, world).await.playing[0].id, first_id);
+    }
+}
+
+/// Connects the GM to `room` and marks the world occupied at `now`.
+fn occupy(room: &Room, ctx: &PermissionContext, now: i64) {
+    room.presence_connect(ctx.user_id);
+    room.audio_note_entry(now);
+}
+
+/// Creates `playlist` with a 5 s asset, plays it at 1000 and returns its first entry id.
+async fn playing_five_second_track(
+    repo: &SqliteRepository,
+    world: Uuid,
+    ctx: &PermissionContext,
+    room: &std::sync::Arc<Room>,
+    loop_: bool,
+) -> Uuid {
+    let asset = Uuid::new_v4();
+    insert_audio_asset(repo, world, asset, 5_000).await;
+    let mut playlist = playlist_doc_with_asset(world, asset);
+    let mut engine: PlaylistEngine =
+        serde_json::from_value(playlist.engine.clone().unwrap()).unwrap();
+    engine.tracks[0].loop_ = loop_;
+    playlist.engine = Some(serde_json::to_value(engine).unwrap());
+    let playlist_id = playlist.id;
+    repo.apply_intent(
+        ctx,
+        world,
+        vec![Operation::Create { doc: playlist }],
+        1,
+        WriteOrigin::Client,
     )
     .await
     .unwrap();
-    assert_eq!(audio_state(&repo, world).await.playing[0].id, first_id);
+    gm_play(repo, ctx, room, playlist_id, 1_000).await;
+    audio_state(repo, world).await.playing[0].id
+}
 
-    // Resume at 8000 (started_at shifts to 7000); at 12500 the elapsed 5500ms passes the gate.
-    handle_transport(&repo, &ctx, &room, AudioOp::Resume { id: first_id }, 8_000)
+#[tokio::test]
+async fn the_sweep_moves_an_ended_track_on_while_someone_is_in_the_world() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let first = playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    occupy(&room, &ctx, 1_000);
+
+    assert!(!room.sweep_audio(&repo, 5_999).await.unwrap());
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+
+    assert!(!room.sweep_audio(&repo, 6_000).await.unwrap());
+    let after = audio_state(&repo, world).await;
+    assert_eq!(after.playing.len(), 1);
+    assert_ne!(after.playing[0].id, first, "the next track starts");
+    assert_eq!(after.playing[0].started_at, 6_000.0);
+}
+
+#[tokio::test]
+async fn the_sweep_leaves_a_paused_and_a_looping_track_alone() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let paused = playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    occupy(&room, &ctx, 1_000);
+    handle_transport(&repo, &ctx, &room, AudioOp::Pause { id: paused }, 2_000)
         .await
         .unwrap();
-    handle_transport(
-        &repo,
-        &player_ctx,
-        &room,
-        AudioOp::TrackEnded { id: first_id },
-        12_500,
-    )
-    .await
-    .unwrap();
-    let advanced = audio_state(&repo, world).await;
-    assert_eq!(advanced.playing.len(), 1);
-    assert_ne!(
-        advanced.playing[0].id, first_id,
-        "the advance assigns a fresh id"
+    room.sweep_audio(&repo, 99_000).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, paused);
+
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let looping = playing_five_second_track(&repo, world, &ctx, &room, true).await;
+    occupy(&room, &ctx, 1_000);
+    room.sweep_audio(&repo, 99_000).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, looping);
+}
+
+#[tokio::test]
+async fn the_sweep_does_not_move_a_track_on_in_an_empty_world() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let first = playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    occupy(&room, &ctx, 1_000);
+    room.presence_disconnect(ctx.user_id);
+    room.audio_note_empty(2_000);
+    room.sweep_audio(&repo, 9_000).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+}
+
+#[tokio::test]
+async fn an_empty_world_stops_every_sound_after_thirty_seconds() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    playing_five_second_track(&repo, world, &ctx, &room, true).await;
+    occupy(&room, &ctx, 1_000);
+    room.presence_disconnect(ctx.user_id);
+    room.audio_note_empty(10_000);
+    assert!(room.audio_holds());
+
+    assert!(!room.sweep_audio(&repo, 39_999).await.unwrap());
+    assert_eq!(audio_state(&repo, world).await.playing.len(), 1);
+
+    assert!(room.sweep_audio(&repo, 40_000).await.unwrap());
+    assert!(audio_state(&repo, world).await.playing.is_empty());
+    assert!(!room.audio_holds());
+}
+
+#[tokio::test]
+async fn coming_back_inside_the_grace_period_keeps_the_music() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let first = playing_five_second_track(&repo, world, &ctx, &room, true).await;
+    occupy(&room, &ctx, 1_000);
+    room.presence_disconnect(ctx.user_id);
+    room.audio_note_empty(10_000);
+
+    room.presence_connect(ctx.user_id);
+    assert!(
+        !room.audio_note_entry(39_999),
+        "an entry inside the period asks for no restart"
     );
+    room.presence_disconnect(ctx.user_id);
+    room.audio_note_empty(39_999);
+    // The period restarts from the second departure.
+    assert!(!room.sweep_audio(&repo, 60_000).await.unwrap());
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+}
 
-    // A second report naming the now-stale id is a silent no-op (the first report won).
-    let second_id = advanced.playing[0].id;
-    handle_transport(
-        &repo,
-        &player_ctx,
-        &room,
-        AudioOp::TrackEnded { id: first_id },
-        13_000,
+/// Creates `playlist` and a scene whose background it is, makes the scene active, and returns
+/// the playlist id.
+async fn activate_background(
+    repo: &SqliteRepository,
+    world: Uuid,
+    ctx: &PermissionContext,
+    room: &Room,
+    playlist: crate::data::document::Document,
+) -> Uuid {
+    let playlist_id = playlist.id;
+    let scene = scene_doc(world, playlist_id, 0.6);
+    let scene_id = scene.id;
+    repo.apply_intent(
+        ctx,
+        world,
+        vec![
+            Operation::Create { doc: playlist },
+            Operation::Create { doc: scene },
+        ],
+        1,
+        WriteOrigin::Client,
     )
     .await
     .unwrap();
-    assert_eq!(audio_state(&repo, world).await.playing[0].id, second_id);
+    let ws_doc = repo
+        .query_documents(world, WORLD_SETTINGS_DOC_TYPE)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    room.publish(
+        repo,
+        ctx,
+        vec![Operation::Update {
+            doc_id: ws_doc.id,
+            changes: vec![FieldChange {
+                path: "/engine/activeScene".into(),
+                old: serde_json::Value::Null,
+                new: serde_json::Value::String(scene_id.to_string()),
+                remove: false,
+            }],
+        }],
+        2,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    playlist_id
+}
+
+#[tokio::test]
+async fn the_first_entry_after_a_restart_restarts_only_the_scene_background() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let background = activate_background(&repo, world, &ctx, &room, playlist_doc(world)).await;
+    let other = playlist_doc(world);
+    let other_id = other.id;
+    repo.apply_intent(
+        &ctx,
+        world,
+        vec![Operation::Create { doc: other }],
+        3,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    gm_play(&repo, &ctx, &room, other_id, 4_000).await;
+    let before = audio_state(&repo, world).await;
+    assert_eq!(before.playing.len(), 2, "the stored state lists both");
+    let old_background = before
+        .playing
+        .iter()
+        .find(|e| e.playlist == Some(background))
+        .unwrap()
+        .id;
+
+    // A room built after a restart has not seen anyone enter.
+    let reg = RoomRegistry::new();
+    let fresh = reg.get_or_create(&repo, world).await.unwrap().unwrap();
+    fresh.presence_connect(ctx.user_id);
+    assert!(fresh.audio_note_entry(9_000));
+    fresh.restart_audio(&repo, 9_000).await;
+
+    let after = audio_state(&repo, world).await;
+    assert_eq!(after.playing.len(), 1, "everything else stays stopped");
+    assert_eq!(after.playing[0].playlist, Some(background));
+    assert_ne!(after.playing[0].id, old_background);
+    assert_eq!(after.playing[0].started_at, 9_000.0);
+}
+
+#[tokio::test]
+async fn a_soundboard_background_plays_all_its_sounds_together() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let mut board = playlist_doc(world);
+    let mut engine: PlaylistEngine = serde_json::from_value(board.engine.clone().unwrap()).unwrap();
+    engine.mode = PlaylistMode::Soundboard;
+    engine.tracks = (0..3)
+        .map(|_| PlaylistTrack {
+            asset: Uuid::new_v4().to_string(),
+            name: None,
+            gain: 1.0,
+            loop_: false,
+        })
+        .collect();
+    board.engine = Some(serde_json::to_value(engine).unwrap());
+    activate_background(&repo, world, &ctx, &room, board).await;
+    // Activation itself starts them all.
+    assert_eq!(audio_state(&repo, world).await.playing.len(), 3);
+
+    let reg = RoomRegistry::new();
+    let fresh = reg.get_or_create(&repo, world).await.unwrap().unwrap();
+    fresh.presence_connect(ctx.user_id);
+    assert!(fresh.audio_note_entry(9_000));
+    fresh.restart_audio(&repo, 9_000).await;
+    let after = audio_state(&repo, world).await;
+    assert_eq!(after.playing.len(), 3);
+    assert!(after.playing.iter().all(|e| e.started_at == 9_000.0));
 }
 
 /// An audio asset row whose duration was never probed (`meta.duration_ms == None`) — the
@@ -494,7 +692,7 @@ async fn track_ended_with_an_unresolvable_duration_advances_only_for_the_gm() {
 }
 
 #[tokio::test]
-async fn a_track_ending_after_its_playlist_was_deleted_stops_without_a_refusal() {
+async fn the_sweep_stops_a_track_whose_playlist_was_deleted() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let asset = Uuid::new_v4();
@@ -523,9 +721,9 @@ async fn a_track_ending_after_its_playlist_was_deleted_stops_without_a_refusal()
     .await
     .unwrap();
 
-    handle_transport(&repo, &ctx, &room, AudioOp::TrackEnded { id }, 7_000)
-        .await
-        .unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, id);
+    occupy(&room, &ctx, 1_000);
+    room.sweep_audio(&repo, 7_000).await.unwrap();
     assert!(audio_state(&repo, world).await.playing.is_empty());
 }
 

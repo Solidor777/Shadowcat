@@ -595,6 +595,11 @@ async fn handle_socket(
             user: user_id,
             online: true,
         });
+        // A world whose sounds were stopped starts its scene background for the first arrival.
+        let now = crate::ws::time::now_millis();
+        if room.audio_note_entry(now) {
+            room.restart_audio(repo.as_ref(), now).await;
+        }
     }
     let (sink, mut stream) = socket.split();
     let (etx, erx) = mpsc::channel::<Egress>(64);
@@ -1510,6 +1515,7 @@ async fn handle_socket(
             user: user_id,
             online: false,
         });
+        room.audio_note_empty(crate::ws::time::now_millis());
     }
     state.ws.rooms.reap_if_empty(world_id);
     tracing::info!(world = %world_id, user = %user_id, "ws disconnected");

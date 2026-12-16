@@ -68,10 +68,10 @@ export function buildPlaylistDoc(
  * preloading purposes only (`AudioApi.preload`) — never for playback decisions.
  *
  * The server's own advance (`audio::state::apply`'s `resolve_track_index`) is not mirrored
- * here: `Sequential`/`LoopAll` are deterministic from the current index alone, so this resolves
- * them directly; `Shuffle` draws from a server-seeded RNG (`AudioStateEngine.shuffleSeed`) this
- * client cannot reproduce, and `Single`, `Simultaneous` and `Soundboard` never advance at all,
- * so all four resolve to `null` — preloading is simply skipped for those modes rather than
+ * here: `Sequential` is deterministic from the current index alone (it starts over after the
+ * last track), so this resolves it directly; `Shuffle` draws from a server-seeded RNG
+ * (`AudioStateEngine.shuffleSeed`) this client cannot reproduce, and `Soundboard` never advances,
+ * so both resolve to `null` — preloading is simply skipped for those modes rather than
  * guessing wrong and evicting a useful preload.
  * @param playlist The playlist document's engine body.
  * @param currentTrackIndex The currently-playing entry's `PlayingTrack.trackIndex`.
@@ -87,7 +87,7 @@ export function buildPlaylistDoc(
  *     { asset: "a1", name: null, gain: 1, loop: false },
  *     { asset: "a2", name: null, gain: 1, loop: false },
  *   ],
- *   mode: "loop_all",
+ *   mode: "sequential",
  *   channel: "music",
  *   fadeMs: 0,
  * };
@@ -102,16 +102,10 @@ export function resolveNextTrackAsset(
   if (count === 0) return null;
   switch (playlist.mode) {
     case "sequential": {
-      const next = currentTrackIndex + 1;
-      return next < count ? playlist.tracks[next].asset : null;
-    }
-    case "loop_all": {
       const next = (currentTrackIndex + 1) % count;
       return playlist.tracks[next].asset;
     }
     case "shuffle":
-    case "single":
-    case "simultaneous":
     case "soundboard":
       return null;
   }

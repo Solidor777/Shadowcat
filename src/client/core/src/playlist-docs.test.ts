@@ -7,7 +7,7 @@ import type { PlaylistEngine } from "@shadowcat/types";
 
 const engine: PlaylistEngine = {
   tracks: [{ asset: "a1", name: null, gain: 0.8, loop: true }],
-  mode: "loop_all",
+  mode: "sequential",
   channel: "music",
   fadeMs: 1500,
 };
@@ -51,14 +51,8 @@ describe("resolveNextTrackAsset", () => {
     expect(resolveNextTrackAsset(playlist, 1)).toBe("a3");
   });
 
-  test("sequential: returns null past the last track (no wrap)", () => {
+  test("sequential: wraps to the first track past the last", () => {
     const playlist: PlaylistEngine = { tracks, mode: "sequential", channel: "music", fadeMs: 0 };
-    expect(resolveNextTrackAsset(playlist, 2)).toBeNull();
-  });
-
-  test("loop_all: wraps to the first track past the last", () => {
-    const playlist: PlaylistEngine = { tracks, mode: "loop_all", channel: "music", fadeMs: 0 };
-    expect(resolveNextTrackAsset(playlist, 1)).toBe("a3");
     expect(resolveNextTrackAsset(playlist, 2)).toBe("a1");
   });
 
@@ -67,20 +61,13 @@ describe("resolveNextTrackAsset", () => {
     expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
   });
 
-  test("single: never resolves a next track (the entry does not advance)", () => {
-    const playlist: PlaylistEngine = { tracks, mode: "single", channel: "music", fadeMs: 0 };
+  test("soundboard: never resolves a next track (no entry advances)", () => {
+    const playlist: PlaylistEngine = { tracks, mode: "soundboard", channel: "music", fadeMs: 0 };
     expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
   });
 
-  test("simultaneous and soundboard: never resolve a next track (no entry advances)", () => {
-    for (const mode of ["simultaneous", "soundboard"] as const) {
-      const playlist: PlaylistEngine = { tracks, mode, channel: "music", fadeMs: 0 };
-      expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
-    }
-  });
-
   test("empty playlist resolves null on every mode", () => {
-    const playlist: PlaylistEngine = { tracks: [], mode: "loop_all", channel: "music", fadeMs: 0 };
+    const playlist: PlaylistEngine = { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 };
     expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
   });
 });

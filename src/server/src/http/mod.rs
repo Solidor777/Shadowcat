@@ -562,6 +562,13 @@ where
         ws_state.shutdown.clone(),
         crate::ws::room::PLACEMENT_EXPIRY_PERIOD,
     );
+    // Tracks that played to their end move on, and a world left empty stops its sounds, here.
+    crate::ws::room::spawn_audio_sweep(
+        ws_state.rooms.clone(),
+        state.repo.clone(),
+        ws_state.shutdown.clone(),
+        crate::ws::room::AUDIO_SWEEP_PERIOD,
+    );
     let app = router(state).await;
     let drain_ws = ws_state.clone();
     let outcome = conn_serve::serve_router(source, app, shutdown_fut, limits, move || {
