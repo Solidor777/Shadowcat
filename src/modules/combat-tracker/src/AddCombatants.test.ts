@@ -76,6 +76,15 @@ describe("AddCombatants", () => {
     expect(combat.calls.createGroup).toBeUndefined();
   });
 
+  it("a picked group that is deleted falls back to no group, for the picker and the next add", async () => {
+    const { getByTestId, combat, rerender } = renderAdd([], ["token-1"], [buildCombatantGroupDoc("w1", "combat-1", "Wolves", undefined, "g1")]);
+    await pickOption(getByTestId("combat-tracker:group-picker"), { value: "g1" });
+    await rerender({ combatId: "combat-1", rows: [], groups: [] });
+    expect(getByTestId("combat-tracker:group-picker").textContent).toContain("combatTracker.groupNone");
+    await fireEvent.click(getByTestId("combat-tracker:add-selected"));
+    expect(combat.calls.addCombatants).toEqual([["combat-1", [{ tokenId: "token-1", hidden: false }]]]);
+  });
+
   it("the new-group choice creates the group first, then stamps its id on the batch", async () => {
     const { getByTestId, getByLabelText, combat } = renderAdd([], ["token-1"]);
     await pickOption(getByTestId("combat-tracker:group-picker"), { value: "new" });

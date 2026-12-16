@@ -61,6 +61,9 @@
   let hiddenOnAdd = $state(false);
   /** The group picker value: `""` none, `"new"` create one, else an existing group id. */
   let groupChoice = $state("");
+  /** `groupChoice`, or `""` when the picked group no longer exists: a combatant joined to a deleted
+   * group would carry an id that names nothing. */
+  const liveGroupChoice = $derived(groupChoice === "new" || groups.some((g) => g.id === groupChoice) ? groupChoice : "");
   let newGroupName = $state("");
   let newGroupColor = $state("#888888");
 
@@ -82,8 +85,8 @@
       group = ctx.combat.createGroup(combatId, name, newGroupColor);
       groupChoice = group;
       newGroupName = "";
-    } else if (groupChoice !== "") {
-      group = groupChoice;
+    } else if (liveGroupChoice !== "") {
+      group = liveGroupChoice;
     }
     ctx.combat.addCombatants(
       combatId,
@@ -136,7 +139,7 @@
       <Select
         label={ctx.t("combatTracker.group")}
         options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groups.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name })), ...(ctx.canCreate(COMBATANT_GROUP_DOC_TYPE) ? [{ value: "new", label: ctx.t("combatTracker.groupNew") }] : [])]}
-        value={groupChoice}
+        value={liveGroupChoice}
         onchange={(picked) => (groupChoice = picked as typeof groupChoice)}
         testid="combat-tracker:group-picker"
       />
