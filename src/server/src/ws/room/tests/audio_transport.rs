@@ -1064,3 +1064,309 @@ async fn ticking_pause_audio_mid_pause_pauses_every_track() {
     let track = audio_state(&s.repo, s.world).await.playing.remove(0);
     assert_eq!(track.paused_at, Some(4_000.0));
 }
+
+/// A playlist document with `tracks` in `mode` on the Music channel with a `fade_ms` crossfade.
+fn playlist_of(
+    world: Uuid,
+    tracks: Vec<PlaylistTrack>,
+    mode: PlaylistMode,
+    fade_ms: u32,
+) -> crate::data::document::Document {
+    let mut doc = playlist_doc(world);
+    doc.engine = Some(
+        serde_json::to_value(PlaylistEngine {
+            tracks,
+            mode,
+            channel: AudioChannel::Music,
+            fade_ms,
+        })
+        .unwrap(),
+    );
+    doc
+}
+
+/// A track of the given asset id string, not looping.
+fn track_of(asset: Uuid) -> PlaylistTrack {
+    PlaylistTrack {
+        asset: asset.to_string(),
+        name: None,
+        gain: 1.0,
+        loop_: false,
+    }
+}
+
+/// Creates `playlist` as the client would.
+async fn create_playlist(
+    repo: &SqliteRepository,
+    world: Uuid,
+    ctx: &PermissionContext,
+    playlist: crate::data::document::Document,
+) -> Uuid {
+    let id = playlist.id;
+    repo.apply_intent(
+        ctx,
+        world,
+        vec![Operation::Create { doc: playlist }],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    id
+}
+
+/// Writes `tracks` over the playlist's `/engine/tracks` through `Room::publish`, as the sheet does.
+async fn write_tracks(
+    repo: &SqliteRepository,
+    ctx: &PermissionContext,
+    room: &Room,
+    playlist: Uuid,
+    tracks: Vec<PlaylistTrack>,
+    now: i64,
+) {
+    let doc = repo.get_document(playlist).await.unwrap().unwrap();
+    let old = doc.engine.unwrap()["tracks"].clone();
+    room.publish(
+        repo,
+        ctx,
+        vec![Operation::Update {
+            doc_id: playlist,
+            changes: vec![FieldChange {
+                path: "/engine/tracks".into(),
+                old,
+                new: serde_json::to_value(tracks).unwrap(),
+                remove: false,
+            }],
+        }],
+        now,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn ticking_loop_on_the_playing_track_keeps_it_from_moving_on() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let first = playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    occupy(&room, &ctx, 1_000);
+    let entry = audio_state(&repo, world).await.playing.remove(0);
+    let mut tracks = vec![track_of(entry.asset.parse().unwrap())];
+    tracks[0].loop_ = true;
+    write_tracks(&repo, &ctx, &room, entry.playlist.unwrap(), tracks, 2_000).await;
+
+    let state = audio_state(&repo, world).await;
+    assert_eq!(state.playing[0].id, first, "the entry is not replaced");
+    assert!(state.playing[0].loop_);
+    room.sweep_audio(&repo, 99_000).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+}
+
+#[tokio::test]
+async fn clearing_loop_on_a_looping_track_lets_it_finish_its_pass_and_move_on() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let first = playing_five_second_track(&repo, world, &ctx, &room, true).await;
+    occupy(&room, &ctx, 1_000);
+    let entry = audio_state(&repo, world).await.playing.remove(0);
+    let tracks = vec![track_of(entry.asset.parse().unwrap())];
+    // 12 s in, a 5 s track is 2 s into its third pass, which started at 11 s.
+    write_tracks(&repo, &ctx, &room, entry.playlist.unwrap(), tracks, 13_000).await;
+
+    let state = audio_state(&repo, world).await;
+    assert!(!state.playing[0].loop_);
+    assert_eq!(state.playing[0].started_at, 11_000.0);
+    room.sweep_audio(&repo, 15_999).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+    room.sweep_audio(&repo, 16_000).await.unwrap();
+    assert_ne!(audio_state(&repo, world).await.playing[0].id, first);
+}
+
+#[tokio::test]
+async fn a_lone_sound_stays_listed_for_a_late_browser_then_is_removed() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let asset = Uuid::new_v4();
+    insert_audio_asset(&repo, world, asset, 5_000).await;
+    let op = AudioOp::Play {
+        playlist: None,
+        asset: Some(asset.to_string()),
+        track_index: None,
+        channel: None,
+        gain: None,
+        loop_: None,
+    };
+    handle_transport(&repo, &ctx, &room, op, 1_000)
+        .await
+        .unwrap();
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 8_999).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing.len(), 1);
+    room.sweep_audio(&repo, 9_000).await.unwrap();
+    assert!(audio_state(&repo, world).await.playing.is_empty());
+}
+
+#[tokio::test]
+async fn a_soundboard_sound_stays_listed_for_a_late_browser_then_is_removed() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let asset = Uuid::new_v4();
+    insert_audio_asset(&repo, world, asset, 5_000).await;
+    let board = playlist_of(world, vec![track_of(asset)], PlaylistMode::Soundboard, 0);
+    let board = create_playlist(&repo, world, &ctx, board).await;
+    gm_play(&repo, &ctx, &room, board, 1_000).await;
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 8_999).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing.len(), 1);
+    room.sweep_audio(&repo, 9_000).await.unwrap();
+    assert!(audio_state(&repo, world).await.playing.is_empty());
+}
+
+#[tokio::test]
+async fn a_crossfading_playlist_moves_on_its_fade_before_the_end() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let asset = Uuid::new_v4();
+    insert_audio_asset(&repo, world, asset, 5_000).await;
+    let list = playlist_of(
+        world,
+        vec![track_of(asset)],
+        PlaylistMode::Sequential,
+        2_000,
+    );
+    let list = create_playlist(&repo, world, &ctx, list).await;
+    gm_play(&repo, &ctx, &room, list, 1_000).await;
+    let first = audio_state(&repo, world).await.playing[0].id;
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 3_999).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+    room.sweep_audio(&repo, 4_000).await.unwrap();
+    assert_ne!(audio_state(&repo, world).await.playing[0].id, first);
+}
+
+#[tokio::test]
+async fn the_background_enters_paused_while_the_session_is_paused_with_its_audio() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    activate_background(&repo, world, &ctx, &room, playlist_doc(world)).await;
+    handle_transport(&repo, &ctx, &room, AudioOp::StopAll, 3_000)
+        .await
+        .unwrap();
+    let settings = repo
+        .query_documents(world, WORLD_SETTINGS_DOC_TYPE)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap()
+        .id;
+    let session = |paused: bool| serde_json::json!({ "paused": paused, "pauseAudio": true });
+    let write = |room: std::sync::Arc<Room>, old: serde_json::Value, new: serde_json::Value, ts| {
+        let (repo, ctx) = (&repo, &ctx);
+        async move {
+            room.publish(
+                repo,
+                ctx,
+                vec![Operation::Update {
+                    doc_id: settings,
+                    changes: vec![FieldChange {
+                        remove: false,
+                        path: "/engine/session".into(),
+                        old,
+                        new,
+                    }],
+                }],
+                ts,
+                WriteOrigin::Client,
+            )
+            .await
+            .unwrap();
+        }
+    };
+    write(room.clone(), serde_json::json!(null), session(true), 4_000).await;
+
+    // A room built after a restart: somebody enters while the session is held.
+    let reg = RoomRegistry::new();
+    let fresh = reg.get_or_create(&repo, world).await.unwrap().unwrap();
+    fresh.presence_connect(ctx.user_id);
+    assert!(fresh.audio_note_entry(9_000));
+    fresh.restart_audio(&repo, 9_000).await;
+    let held = audio_state(&repo, world).await.playing.remove(0);
+    assert_eq!(held.paused_at, Some(9_000.0), "the background waits");
+    assert!(held.session_paused);
+
+    write(fresh.clone(), session(true), session(false), 12_000).await;
+    let resumed = audio_state(&repo, world).await.playing.remove(0);
+    assert_eq!(resumed.paused_at, None);
+    assert_eq!(resumed.started_at, 12_000.0);
+}
+
+#[tokio::test]
+async fn a_playlist_moves_past_a_track_whose_file_was_deleted() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let (gone, kept) = (Uuid::new_v4(), Uuid::new_v4());
+    insert_audio_asset(&repo, world, kept, 5_000).await;
+    let list = playlist_of(
+        world,
+        vec![track_of(gone), track_of(kept)],
+        PlaylistMode::Sequential,
+        0,
+    );
+    let list = create_playlist(&repo, world, &ctx, list).await;
+    gm_play(&repo, &ctx, &room, list, 1_000).await;
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 1_000).await.unwrap();
+    let state = audio_state(&repo, world).await;
+    assert_eq!(state.playing.len(), 1);
+    assert_eq!(state.playing[0].track_index, 1);
+}
+
+#[tokio::test]
+async fn a_playlist_whose_files_are_all_gone_stops_instead_of_moving_on_again_and_again() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let list = playlist_of(
+        world,
+        vec![track_of(Uuid::new_v4()), track_of(Uuid::new_v4())],
+        PlaylistMode::Sequential,
+        0,
+    );
+    let list = create_playlist(&repo, world, &ctx, list).await;
+    gm_play(&repo, &ctx, &room, list, 1_000).await;
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 1_000).await.unwrap();
+    assert!(audio_state(&repo, world).await.playing.is_empty());
+}
+
+#[tokio::test]
+async fn a_lone_and_a_soundboard_sound_whose_file_was_deleted_are_removed() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let gone = Uuid::new_v4();
+    let op = AudioOp::Play {
+        playlist: None,
+        asset: Some(gone.to_string()),
+        track_index: None,
+        channel: None,
+        gain: None,
+        loop_: None,
+    };
+    handle_transport(&repo, &ctx, &room, op, 1_000)
+        .await
+        .unwrap();
+    let board = playlist_of(world, vec![track_of(gone)], PlaylistMode::Soundboard, 0);
+    let board = create_playlist(&repo, world, &ctx, board).await;
+    gm_play(&repo, &ctx, &room, board, 1_000).await;
+    assert_eq!(audio_state(&repo, world).await.playing.len(), 2);
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 1_000).await.unwrap();
+    assert!(audio_state(&repo, world).await.playing.is_empty());
+}

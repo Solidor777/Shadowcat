@@ -158,7 +158,7 @@ fn resolve_track_index(
 /// Apply one `AudioOp` to `state`, returning the fresh post-image or a refusal. Pure and
 /// I/O-free: `playlist_lookup` resolves a playlist id to its already-fetched engine body. The
 /// caller reads the playlist before calling this: `transport::handle_transport_locked` through
-/// `transport::prefetch_playlist`, and `transport::on_active_scene` inline.
+/// `transport::prefetch_playlist`, and `transport::start_scene_ambience` for a scene's background.
 ///
 /// # Examples
 ///
@@ -334,11 +334,10 @@ pub fn apply(
             }
         }
         AudioOp::Next { id } | AudioOp::TrackEnded { id } | AudioOp::Prev { id } => {
-            // `TrackEnded` IS a forward advance here: the elapsed-duration gate that
-            // distinguishes it from an explicit `Next` lives in
-            // `transport::handle_transport_locked` (it needs the asset row's `duration_ms`),
-            // never in this pure function — by the time `apply` runs, the report is already
-            // decided, and it advances like a `Next` (except past a deleted playlist, below).
+            // `TrackEnded` IS a forward advance here: whether an end counts (the server's own
+            // sweep, or a GM's report for a track of unknown length) is decided by the caller,
+            // never in this pure function. It advances like a `Next`, except past a deleted
+            // playlist, below.
             let forward = !matches!(op, AudioOp::Prev { .. });
             let pos = next
                 .playing
@@ -368,7 +367,8 @@ pub fn apply(
                 forward,
             ) {
                 None => {
-                    next.playing.remove(pos); // Sequential ran off the end: stop.
+                    // A soundboard sound, or a playlist with no tracks, has no next track: stop.
+                    next.playing.remove(pos);
                 }
                 Some(idx) => {
                     let track = &pl.tracks[idx as usize];
@@ -402,6 +402,63 @@ pub fn apply(
     Ok(next)
 }
 
+/// How long a sound that plays once (a lone sound, or a soundboard sound) stays in `playing` after
+/// its length has passed, in ms. A browser that needed a moment to load it still finds the entry
+/// and plays the sound from its start; the others have finished it and ignore the entry.
+pub const PLAY_ONCE_HOLD_MS: i64 = 3_000;
+
+/// `state` after copying the loop flag of each playing entry of `playlist` from the playlist's
+/// track it plays (the track at the entry's index, when it still names the entry's asset), so
+/// ticking or clearing Loop on a track reaches the track that is playing. An entry whose loop is
+/// cleared is moved to the start of the pass it is in (`duration_ms` gives its asset's length), so
+/// it plays that pass to its end and then moves on instead of being due at once; with no known
+/// length its start time is kept.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::sync_loops;
+/// use shadowcat::data::engine::{AudioChannel, AudioStateEngine, PlaylistEngine, PlaylistMode};
+/// use uuid::Uuid;
+///
+/// let state = AudioStateEngine::default();
+/// let pl = PlaylistEngine {
+///     tracks: vec![],
+///     mode: PlaylistMode::Sequential,
+///     channel: AudioChannel::Music,
+///     fade_ms: 0,
+/// };
+/// assert!(sync_loops(&state, Uuid::nil(), &pl, 0.0, &|_| None).playing.is_empty());
+/// ```
+pub fn sync_loops(
+    state: &AudioStateEngine,
+    playlist: Uuid,
+    pl: &PlaylistEngine,
+    now: f64,
+    duration_ms: &dyn Fn(&str) -> Option<i64>,
+) -> AudioStateEngine {
+    let mut next = state.clone();
+    for t in &mut next.playing {
+        if t.playlist != Some(playlist) {
+            continue;
+        }
+        let Some(track) = pl.tracks.get(t.track_index as usize) else {
+            continue;
+        };
+        if track.asset != t.asset || track.loop_ == t.loop_ {
+            continue;
+        }
+        if t.loop_ {
+            if let Some(duration) = duration_ms(&t.asset).filter(|d| *d > 0) {
+                let at = t.paused_at.unwrap_or(now);
+                t.started_at = at - (at - t.started_at).rem_euclid(duration as f64);
+            }
+        }
+        t.loop_ = track.loop_;
+    }
+    next
+}
+
 /// The ids of the entries whose track has played to its end by `now`, so the server moves them on.
 ///
 /// An entry is due when it is not paused, does not loop, and its asset's length is known
@@ -409,7 +466,8 @@ pub fn apply(
 /// entry of unknown length is moved on only by a GM's report. The entry is due `lead_ms(entry)`
 /// before the end, so a playlist with a crossfade starts its next track while the old one still
 /// has its fade-out left to play; the lead is capped at half the track so a fade longer than the
-/// track cannot make a track due the moment it starts.
+/// track cannot make a track due the moment it starts. A negative lead holds the entry past its
+/// end (`PLAY_ONCE_HOLD_MS`).
 ///
 /// # Examples
 ///
@@ -424,7 +482,7 @@ pub fn due_ids(
     state: &AudioStateEngine,
     now: f64,
     duration_ms: &dyn Fn(&PlayingTrack) -> Option<i64>,
-    lead_ms: &dyn Fn(&PlayingTrack) -> u32,
+    lead_ms: &dyn Fn(&PlayingTrack) -> i64,
 ) -> Vec<Uuid> {
     state
         .playing

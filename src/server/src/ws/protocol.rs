@@ -678,7 +678,7 @@ pub enum AudioOp {
         asset: Option<String>,
         /// Track index within `playlist`; `None` lets the server resolve it (playlist mode's
         /// natural start, e.g. index 0 for `Sequential`, the shuffle order's first pick for
-        /// `Shuffle`).
+        /// `Shuffle`; naming no track of a `Soundboard` starts every sound of it).
         #[serde(default)]
         track_index: Option<u32>,
         /// Overrides the resolved channel; `None` uses the playlist's own channel (or `Sfx`

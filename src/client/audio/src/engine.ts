@@ -192,6 +192,9 @@ export class AudioEngine implements AudioApi {
   #oneShot: OneShotPlayer | null = null;
   /** Live track players, by `PlayingTrack.id`. */
   #trackPlayers = new Map<string, TrackPlayer>();
+  /** Players whose entry was removed in the last moments of their track: they finish by
+   * themselves and leave this set when done; `dispose()` stops them. */
+  #finishing = new Set<TrackPlayer>();
   /** Live carried-emitter players, by emitter token id (`applyAudibility`'s diff key). */
   #emitterPlayers = new Map<string, EmitterPlayer>();
   /** Pending audibility slice to apply once `unlock()` completes — same rationale as
@@ -821,7 +824,15 @@ export class AudioEngine implements AudioApi {
       // A track starts only once its correction is known, so it never starts at the wrong volume.
       if (this.#correction(entry.asset) === null) continue;
       const heard = this.#heard(entry);
-      const existing = this.#trackPlayers.get(entry.id);
+      let existing = this.#trackPlayers.get(entry.id);
+      // A loop flag changed under a playing entry: the mode is fixed at construction, so the
+      // player is rebuilt from the same position.
+      const reloaded = existing !== undefined && existing.loops !== heard.loop;
+      if (existing && reloaded) {
+        existing.dispose();
+        this.#trackPlayers.delete(entry.id);
+        existing = undefined;
+      }
       if (existing) {
         existing.sync(heard, serverNow);
       } else {
@@ -842,7 +853,7 @@ export class AudioEngine implements AudioApi {
         const outgoing = [...this.#trackPlayers.values()].find(
           (p) => p.playlistId !== null && p.playlistId === entry.playlist,
         );
-        if (outgoing) {
+        if (outgoing && !reloaded) {
           const fadeMs = this.#opts.fadeMsFor?.(entry.playlist) ?? 0;
           if (fadeMs > 0) player.fadeIn(fadeMs);
         }
@@ -865,8 +876,10 @@ export class AudioEngine implements AudioApi {
         const fadeMs = replacement ? (this.#opts.fadeMsFor?.(replacement.playlist) ?? 0) : 0;
         if (replacement && fadeMs > 0 && !waiting) {
           player.fadeOut(fadeMs);
-        } else {
+        } else if (!player.release(serverNow, () => this.#finishing.delete(player))) {
           player.dispose();
+        } else {
+          this.#finishing.add(player);
         }
         this.#trackPlayers.delete(id);
       }
@@ -1085,6 +1098,8 @@ export class AudioEngine implements AudioApi {
     this.#disposals++;
     for (const player of this.#trackPlayers.values()) player.dispose();
     this.#trackPlayers.clear();
+    for (const player of this.#finishing) player.dispose();
+    this.#finishing.clear();
     for (const player of this.#emitterPlayers.values()) player.dispose();
     this.#emitterPlayers.clear();
     for (const player of this.#fallbackPlayers.values()) player.dispose();

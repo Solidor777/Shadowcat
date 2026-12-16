@@ -1543,6 +1543,7 @@ impl Room {
             None
         };
         let session_before = self.session_before_write(&ops).await;
+        let playlist_writes = crate::audio::transport::playlist_track_writes(&ops);
         let command = self
             .commit_ops_locked(repo, ctx, ops, ts, origin, intent_id)
             .await?;
@@ -1583,6 +1584,17 @@ impl Room {
                 )
                 .await;
             }
+        }
+        for playlist in playlist_writes {
+            crate::audio::transport::on_playlist_tracks(
+                repo,
+                ctx,
+                self,
+                self.world_id,
+                playlist,
+                ts,
+            )
+            .await;
         }
         if !placement_tokens.is_empty() {
             self.fire_placement_triggers(repo, ctx, placement_tokens, ts)

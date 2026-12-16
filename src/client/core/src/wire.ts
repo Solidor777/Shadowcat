@@ -1782,9 +1782,10 @@ export type WireAudioOp =
       id: string;
     }
   | {
-      /** A non-looping track reached its natural end on this client, reported so the
-       * server decides the advance (the first report wins; stale ids no-op). Any world
-       * member may send it. */
+      /** A non-looping track reached its natural end on this client, reported to
+       * the server. The server moves a track of known length on by itself and ignores the
+       * report; only a GM's report for a track whose length it does not know advances it (a
+       * stale id is a no-op). Any world member may send it. */
       type: "track_ended";
       /** The entry that ended. */
       id: string;

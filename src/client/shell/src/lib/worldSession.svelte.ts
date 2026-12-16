@@ -2127,7 +2127,7 @@ export class WorldSession {
   }
 
   /** Preloads each currently-playing streaming entry's resolvable next track
-   * (`resolveNextTrackAsset`), so a sequential/loop-all advance has no audible gap. Looks up
+   * (`resolveNextTrackAsset`), so a sequential advance has no audible gap. Looks up
    * each entry's source playlist document locally (no network round trip) — an entry with no
    * playlist, or whose playlist has since been deleted, is skipped. `AudioEngine.preload` is
    * itself bounded to one in-flight preload, so only the LAST entry processed here actually

@@ -109,6 +109,7 @@ export class FallbackTrackPlayer {
         : (serverNow - entry.startedAt) / 1000,
     );
     const el = this.#el;
+    if (el.loop !== entry.loop) el.loop = entry.loop;
     if (entry.pausedAt != null) {
       el.pause();
     } else if (this.#endReporter.holds(targetSecs, el.duration)) {

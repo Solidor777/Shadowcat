@@ -118,20 +118,46 @@ pub(crate) async fn handle_transport(
     room.commit_audio_transport(repo, ctx, op, now).await
 }
 
-/// The length in ms of `asset`'s audio, or `None` when the pipeline recorded none (a file it could
-/// not walk, a deleted asset, or an id that is not an asset id).
-async fn asset_duration_ms(
-    repo: &dyn Repository,
-    asset: &str,
-) -> Result<Option<i64>, TransportError> {
+/// What the server knows of an audio asset's length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AssetLength {
+    /// The asset row is gone (the file was deleted); nothing can play it.
+    Missing,
+    /// The asset exists but the pipeline recorded no length (a file it could not walk, or an id
+    /// that is not an asset id).
+    Unknown,
+    /// The recorded length, ms.
+    Known(i64),
+}
+
+impl AssetLength {
+    /// The length when it is known.
+    fn known(self) -> Option<i64> {
+        match self {
+            AssetLength::Known(ms) => Some(ms),
+            _ => None,
+        }
+    }
+}
+
+/// The length of `asset`'s audio as the server knows it.
+async fn asset_length(repo: &dyn Repository, asset: &str) -> Result<AssetLength, TransportError> {
     let Ok(asset_id) = Uuid::parse_str(asset) else {
-        return Ok(None);
+        return Ok(AssetLength::Unknown);
     };
-    Ok(repo
-        .get_asset(asset_id)
-        .await
-        .map_err(|_| TransportError::Internal)?
-        .and_then(|a| a.meta.duration_ms))
+    Ok(
+        match repo
+            .get_asset(asset_id)
+            .await
+            .map_err(|_| TransportError::Internal)?
+        {
+            None => AssetLength::Missing,
+            Some(a) => a
+                .meta
+                .duration_ms
+                .map_or(AssetLength::Unknown, AssetLength::Known),
+        },
+    )
 }
 
 /// The guarded body `Room::commit_audio_transport` runs with `publish_guard` HELD (never call
@@ -172,7 +198,7 @@ pub(crate) async fn handle_transport_locked(
             }
             // A known length means `advance_ended` moves the track on; a report cannot tell a
             // late end from an early one, so only a GM's report is trusted for an unknown length.
-            if asset_duration_ms(repo, &track.asset).await?.is_some()
+            if asset_length(repo, &track.asset).await?.known().is_some()
                 || ctx.world_role != WorldRole::Gm
             {
                 return Ok(());
@@ -375,7 +401,9 @@ pub(crate) async fn stop_all(
 /// Server rule: when somebody enters a world whose sounds were stopped (the world sat empty past
 /// the grace period, or the server restarted), stop whatever the stored state still lists as
 /// playing and start the active scene's ambience playlist, the scene's background. Everything
-/// else stays stopped. Called with `publish_guard` held and best-effort like `on_active_scene`.
+/// else stays stopped. While the session is paused with its audio, the background starts paused
+/// and resumes with the session. Called with `publish_guard` held and best-effort like
+/// `on_active_scene`.
 pub(crate) async fn on_world_entered(
     repo: &dyn Repository,
     ctx: &PermissionContext,
@@ -396,6 +424,11 @@ pub(crate) async fn on_world_entered(
     if let Some(scene) = active_scene {
         start_scene_ambience(repo, world_id, &mut next, scene, now).await;
     }
+    // A session paused together with its audio holds the background until the resume.
+    let session = room.session_state().await;
+    if session.paused && session.pause_audio {
+        next = crate::audio::state::pause_all(&next, now as f64);
+    }
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
 }
 
@@ -404,7 +437,10 @@ pub(crate) async fn on_world_entered(
 /// `advance_ended` commits it, and the sweep calls this without the guard to skip an idle world
 /// cheaply. A due entry takes the same step a GM's Next takes (`AudioOp::TrackEnded`): the next
 /// track of a sequential or shuffle playlist, or removal for a soundboard sound and a lone sound.
-/// An entry of a crossfading playlist is due its `fade_ms` early (see `state::due_ids`).
+/// An entry of a crossfading playlist is due its `fade_ms` early, and a sound that plays once
+/// stays `PLAY_ONCE_HOLD_MS` past its end (see `state::due_ids`). An entry whose asset was deleted
+/// is due at once; the playlist then moves on to a track whose asset exists, and stops when none
+/// does.
 pub(crate) async fn plan_advance(
     repo: &dyn Repository,
     world_id: Uuid,
@@ -434,15 +470,15 @@ pub(crate) async fn plan_advance(
     {
         return Ok(None);
     }
-    let mut durations: HashMap<String, Option<i64>> = HashMap::new();
+    let mut lengths: HashMap<String, AssetLength> = HashMap::new();
     let mut playlists: HashMap<Uuid, PlaylistEngine> = HashMap::new();
     for t in state
         .playing
         .iter()
         .filter(|t| t.paused_at.is_none() && !t.loop_)
     {
-        if !durations.contains_key(&t.asset) {
-            durations.insert(t.asset.clone(), asset_duration_ms(repo, &t.asset).await?);
+        if !lengths.contains_key(&t.asset) {
+            lengths.insert(t.asset.clone(), asset_length(repo, &t.asset).await?);
         }
         if let Some(pid) = t.playlist {
             if !playlists.contains_key(&pid) {
@@ -452,16 +488,24 @@ pub(crate) async fn plan_advance(
             }
         }
     }
-    let due = crate::audio::state::due_ids(
+    let mut due = crate::audio::state::due_ids(
         &state,
         now as f64,
-        &|t| durations.get(&t.asset).copied().flatten(),
-        &|t| {
-            t.playlist
-                .and_then(|pid| playlists.get(&pid))
-                .filter(|pl| pl.mode != eng::PlaylistMode::Soundboard)
-                .map_or(0, |pl| pl.fade_ms)
+        &|t| lengths.get(&t.asset).and_then(|l| l.known()),
+        &|t| match t.playlist.and_then(|pid| playlists.get(&pid)) {
+            Some(pl) if pl.mode != eng::PlaylistMode::Soundboard => i64::from(pl.fade_ms),
+            Some(_) => -crate::audio::state::PLAY_ONCE_HOLD_MS,
+            None if t.playlist.is_none() => -crate::audio::state::PLAY_ONCE_HOLD_MS,
+            None => 0,
         },
+    );
+    due.extend(
+        state
+            .playing
+            .iter()
+            .filter(|t| t.paused_at.is_none() && !t.loop_)
+            .filter(|t| lengths.get(&t.asset) == Some(&AssetLength::Missing))
+            .map(|t| t.id),
     );
     if due.is_empty() {
         return Ok(None);
@@ -469,8 +513,49 @@ pub(crate) async fn plan_advance(
     let lookup = |id: Uuid| playlists.get(&id).cloned();
     let mut next = state.clone();
     for id in due {
-        next = crate::audio::state::apply(&next, &AudioOp::TrackEnded { id }, now as f64, &lookup)
+        let budget = next
+            .playing
+            .iter()
+            .find(|t| t.id == id)
+            .and_then(|t| t.playlist)
+            .and_then(|pid| playlists.get(&pid))
+            .map_or(1, |pl| pl.tracks.len().max(1));
+        let mut current = id;
+        let mut tries = 0;
+        while let Some(pos) = next.playing.iter().position(|t| t.id == current) {
+            let before = next.playing.len();
+            next = crate::audio::state::apply(
+                &next,
+                &AudioOp::TrackEnded { id: current },
+                now as f64,
+                &lookup,
+            )
             .map_err(TransportError::Op)?;
+            if next.playing.len() != before {
+                break;
+            }
+            let moved = next.playing[pos].clone();
+            if !lengths.contains_key(&moved.asset) {
+                lengths.insert(moved.asset.clone(), asset_length(repo, &moved.asset).await?);
+            }
+            if lengths.get(&moved.asset) != Some(&AssetLength::Missing) {
+                break;
+            }
+            // The track it landed on has no file either: try the next one, and stop the
+            // playlist once every track has been tried.
+            tries += 1;
+            if tries >= budget {
+                next = crate::audio::state::apply(
+                    &next,
+                    &AudioOp::Stop { id: moved.id },
+                    now as f64,
+                    &lookup,
+                )
+                .map_err(TransportError::Op)?;
+                break;
+            }
+            current = moved.id;
+        }
     }
     Ok(Some((doc, state, next)))
 }
@@ -488,6 +573,80 @@ pub(crate) async fn advance_ended(
         commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await?;
     }
     Ok(())
+}
+
+/// The playlist documents `ops` write a track list of (an `Update` with a change at or under
+/// `/engine/tracks`). `Room::publish` hands each to `on_playlist_tracks` after the commit.
+pub(crate) fn playlist_track_writes(ops: &[Operation]) -> Vec<Uuid> {
+    ops.iter()
+        .filter_map(|op| match op {
+            Operation::Update { doc_id, changes }
+                if changes.iter().any(|c| c.path.starts_with("/engine/tracks")) =>
+            {
+                Some(*doc_id)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Server rule: when a playlist's track list was written, copy each track's Loop setting to the
+/// entry that is playing it (`state::sync_loops`), so the setting applies to the track that is
+/// playing for everyone listening and for the server's decision to move on. Called from
+/// `Room::publish` with `publish_guard` held, and best-effort like `on_active_scene`: the write
+/// itself has committed already. A document that is not a playlist of this world changes nothing.
+pub(crate) async fn on_playlist_tracks(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    room: &Room,
+    world_id: Uuid,
+    playlist: Uuid,
+    now: i64,
+) {
+    let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
+        return;
+    };
+    let Some(doc) = docs.into_iter().next() else {
+        return;
+    };
+    let state: AudioStateEngine = eng::engine_of(&doc);
+    if !state.playing.iter().any(|t| t.playlist == Some(playlist)) {
+        return;
+    }
+    let Ok(cache) = prefetch_playlist(
+        repo,
+        world_id,
+        &state,
+        &AudioOp::Play {
+            playlist: Some(playlist),
+            asset: None,
+            track_index: None,
+            channel: None,
+            gain: None,
+            loop_: None,
+        },
+    )
+    .await
+    else {
+        return;
+    };
+    let Some(pl) = cache.get(&playlist) else {
+        return;
+    };
+    let mut lengths: HashMap<String, i64> = HashMap::new();
+    for t in state
+        .playing
+        .iter()
+        .filter(|t| t.playlist == Some(playlist))
+    {
+        if let Ok(AssetLength::Known(ms)) = asset_length(repo, &t.asset).await {
+            lengths.insert(t.asset.clone(), ms);
+        }
+    }
+    let next = crate::audio::state::sync_loops(&state, playlist, pl, now as f64, &|a| {
+        lengths.get(a).copied()
+    });
+    let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
 }
 
 /// `scene`'s `SceneEngine.ambience`, or `None` on any read/parse failure, absence, or the

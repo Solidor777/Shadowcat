@@ -496,4 +496,43 @@ describe("AudioEngine", () => {
     expect(created[0].volume).toBeGreaterThanOrEqual(0);
     expect(created[0].volume).toBe(0);
   });
+
+  it("rebuilds a playing entry's player when its loop flag changes", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
+    let elements = 0;
+    setMediaElementFactory(() => {
+      elements++;
+      return stubMediaElement();
+    });
+    const engine = new AudioEngine(makeOpts());
+    await engine.unlock();
+    engine.applyState(state(entry("e1")));
+    expect(elements).toBe(1);
+    engine.applyState(state(entry("e1", { loop: true })));
+    // The streaming element is gone and a buffered loop took its place.
+    engine.applyState(state(entry("e1", { loop: false })));
+    expect(elements).toBe(2);
+  });
+
+  it("lets a track removed at its end finish and cuts one removed earlier", async () => {
+    const els: ReturnType<typeof stubMediaElement>[] = [];
+    setMediaElementFactory(() => {
+      const el = stubMediaElement();
+      el.duration = 2;
+      els.push(el);
+      return el;
+    });
+    let now = 1_000;
+    const engine = new AudioEngine(makeOpts({ serverNow: () => now }));
+    await engine.unlock();
+    engine.applyState(state(entry("a"), entry("b")));
+    now = 500;
+    engine.applyState(state(entry("a")));
+    expect(els[1].paused).toBe(true);
+    now = 1_900;
+    engine.applyState(state());
+    expect(els[0].paused).toBe(false);
+    engine.dispose();
+    expect(els[0].paused).toBe(true);
+  });
 });

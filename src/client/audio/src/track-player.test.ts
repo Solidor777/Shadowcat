@@ -355,3 +355,57 @@ describe("TrackPlayer — audio-clock position", () => {
     player.dispose();
   });
 });
+
+describe("TrackPlayer — late start and natural-end release", () => {
+  function started(durationSecs: number) {
+    const ctx = stubAudioContext();
+    const el = stubMediaElement();
+    el.duration = durationSecs;
+    setMediaElementFactory(() => el);
+    const ended = vi.fn();
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), ended, quietGate());
+    return { el, player, ended };
+  }
+
+  it("plays a sound from its start when it first syncs after the sound's end by the server clock", () => {
+    const { el, player } = started(2);
+    player.sync(entry(), 5_000);
+    expect(el.currentTime).toBe(0);
+    player.sync(entry(), 5_500);
+    expect(el.currentTime).toBeCloseTo(0.5, 5);
+  });
+
+  it("treats the end of an element sought past its end before its length was known as a late start", () => {
+    const { el, player, ended } = started(Number.NaN);
+    player.sync(entry(), 5_000);
+    expect(el.currentTime).toBeCloseTo(5, 5);
+    el.duration = 2;
+    el.onended?.(new Event("ended"));
+    expect(ended).not.toHaveBeenCalled();
+    player.sync(entry(), 5_100);
+    expect(el.currentTime).toBeCloseTo(0.1, 5);
+  });
+
+  it("lets a track removed at its end finish, but cuts one removed earlier", () => {
+    vi.useFakeTimers();
+    const { el, player } = started(2);
+    player.sync(entry(), 1_000);
+    expect(player.release(500, () => {})).toBe(false);
+    const done = vi.fn();
+    expect(player.release(1_900, done)).toBe(true);
+    expect(el.paused).toBe(false);
+    el.onended?.(new Event("ended"));
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(el.paused).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("does not release a looping, paused or already ended player", () => {
+    const { el, player } = started(2);
+    player.sync(entry({ pausedAt: 1_900 }), 1_900);
+    expect(player.release(1_900, () => {})).toBe(false);
+    player.sync(entry(), 1_900);
+    el.currentTime = 2;
+    expect(player.release(1_900, () => {})).toBe(false);
+  });
+});

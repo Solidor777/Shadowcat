@@ -4,9 +4,9 @@ import { latchAttributeMax } from "./attribute-latch";
 import { pickDropdown } from "./dropdown-support";
 
 /** The short silent WAV the upload tests use: PCM16, mono, 8kHz, about 0.2s — small enough to keep
- * the upload fast, long enough for `symphonia`'s WAV decoder to report a non-zero `duration_ms` and
- * for the transport handler's elapsed-duration gate (`audio::transport::handle_transport`) to have
- * something to compare against. */
+ * the upload fast, long enough for `symphonia`'s WAV decoder to report a non-zero `duration_ms`, which
+ * the server's own track-end sweep (`audio::transport::plan_advance`) needs to decide when a track
+ * has ended. */
 const SHORT_WAV = buildSilentWav({ seconds: 0.2, sampleRate: 8000, channels: 1 });
 
 // Dual-session (GM + player), same rationale `combat-tracker.spec.ts`/`tables.spec.ts` state for
@@ -83,6 +83,9 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
     await pickDialog.getByTestId("asset-tile").click();
     await gm.getByTestId("pick-confirm").click();
     await expect(sheet.getByTestId("track-row")).toHaveCount(1);
+    // The 0.2s track would move on (and, in a one-track sequential playlist, restart) at once
+    // when the sheet's Loop is off, so the track loops and stays one live entry until the GM acts.
+    await sheet.getByTestId("track-loop").check();
     // The sheet floats over the panel's list, so it is closed to reach the Play button below.
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toHaveCount(0);
@@ -116,8 +119,8 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
 
 // A soundboard playlist: its Play all button starts every sound at once, and a single sound plays
 // once then leaves. The silent track
-// lasts about 0.2s and is not looped, so each entry leaves `audio-state` on its own almost at once:
-// the live count is latched (`latchAttributeMax`) rather than polled, since a poll can straddle the
+// lasts about 0.2s and is not looped, so each entry leaves `audio-state` on its own a few seconds
+// after its end (the server keeps a play-once sound listed that long): the live count is latched (`latchAttributeMax`) rather than polled, since a poll can straddle the
 // whole window and read 0 both times.
 test("audio: a soundboard starts every sound at once with Play all and a single sound plays once then leaves", async ({
   page,

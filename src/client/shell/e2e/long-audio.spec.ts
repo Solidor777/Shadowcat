@@ -370,13 +370,9 @@ for (const leg of [...CHROMIUM_LEGS]) {
       if (slotPhase(serverPositionSecs(seeked!)) < READ_PHASE_SECS + 1) await readSlot(seeked!, "after-seek", lastSlot - 1, true);
       await readSlot(seeked!, "after-seek", lastSlot, true);
 
-      // (3) The natural end: the element ends with no error and the server advances to the playlist's
-      // own first entry, a new playing entry for the same track that starts again at 0.
-      await expect
-        .poll(async () => (await elementState(page, track.assetId))?.ended ?? 0, { intervals: [250], timeout: 60_000 })
-        .toBeGreaterThanOrEqual(1);
-      const ended = await elementState(page, track.assetId);
-      expect(ended!.errorEvents, "no media error up to the end").toBe(0);
+      // (3) The natural end: the server advances by its own clock to the playlist's own first
+      // entry, a new playing entry for the same track that starts again at 0. The browser's own
+      // report of the end is not waited for: the server does not depend on it.
       let wrapped: PlayingEntry | undefined;
       await expect
         .poll(
@@ -384,9 +380,11 @@ for (const leg of [...CHROMIUM_LEGS]) {
             wrapped = (await playingEntries(page.request, world.id)).find((e) => e.id !== firstEntry.id);
             return wrapped?.trackIndex ?? -1;
           },
-          { intervals: [250], timeout: 30_000, message: "the server advances after the natural end" },
+          { intervals: [250], timeout: 60_000, message: "the server advances after the track's end" },
         )
         .toBe(0);
+      const ended = await elementState(page, track.assetId);
+      expect(ended?.errorEvents ?? 0, "no media error up to the end").toBe(0);
       expect(wrapped!.asset).toBe(track.assetId);
       expect(serverPositionSecs(wrapped!), "the wrapped entry restarts from the start").toBeLessThan(30);
       await readSlot(wrapped!, "wrap", 0);
