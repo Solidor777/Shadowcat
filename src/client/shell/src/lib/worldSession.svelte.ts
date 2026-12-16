@@ -450,31 +450,34 @@ export class WorldSession {
   #left = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
-  /** Intents predicted while the transport is not synced: before the first socket opens, while
+  /** Intents predicted and token moves requested while the transport is not synced: before the first socket opens, while
    * the first connection attempts fail, and from a transport close until the resync that follows
    * it has finished (the transport down, or open but not yet synced; the client is still
    * `running`). Sent in FIFO order by `#flushOfflineQueue`, which runs after that resync. */
-  #offlineQueue: {
-    /** The correlated intent id, matched against the server echo/reject. */
-    intentId: string;
-    /** The operations predicted + queued as one intent. */
-    ops: WireOperation[];
-  }[] = [];
+  #offlineQueue: (
+    | {
+        /** Marks an edit. */
+        kind: "intent";
+        /** The correlated intent id, matched against the server echo/reject. */
+        intentId: string;
+        /** The operations predicted + queued as one intent. */
+        ops: WireOperation[];
+      }
+    | {
+        /** Marks a token move request that arrived while the session was not synced. */
+        kind: "move";
+        /** Sends the move on the synced transport and settles the caller's promise. */
+        run: () => void;
+        /** Refuses the move with the given error. */
+        refuse: (e: Error) => void;
+      }
+  )[] = [];
   /** `false` from the moment the transport closes until `#flushOfflineQueue` runs after the
    * resync that follows it. While it is `false`, a new intent joins `#offlineQueue` even on an
    * open socket, so it cannot overtake an older queued intent. A world reload that began on an
    * earlier connection can finish while a newer connection is still resyncing and set it early;
    * edits then still go out in order, behind the queue. */
   #synced = true;
-  /** Move requests that arrived while the transport was open but not yet synced. Each runs after
-   * `#flushOfflineQueue` has sent the queued edits, so a move never overtakes an earlier edit;
-   * a transport close rejects every one. */
-  #waitingMoves: {
-    /** Sends the move on the synced transport and settles the caller's promise. */
-    run: () => void;
-    /** Refuses the move with the given error. */
-    refuse: (e: Error) => void;
-  }[] = [];
   /** Ids of the intents that were pending and already sent when the transport last closed. The
    * next resync either confirms them (their event names the id) or leaves them in the set, and
    * `onResyncComplete` then undoes the ones still pending. */
@@ -1026,7 +1029,7 @@ export class WorldSession {
     if (this.#ws?.running) {
       // Reconnecting or resyncing: predict now (immediate feedback) and queue for FIFO replay.
       this.#optimistic.applyIntent(intentId, ops);
-      this.#offlineQueue.push({ intentId, ops });
+      this.#offlineQueue.push({ kind: "intent", intentId, ops });
       return true;
     }
     // Stopped (or no socket): no reconnect is coming, so drop without predicting —
@@ -1141,7 +1144,7 @@ export class WorldSession {
       if (reloaded) {
         // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
         // event may have been skipped by the replay gap, so it can never be confirmed.
-        const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
+        const queued = this.#queuedIntentIds();
         let dropped = false;
         for (const id of this.#optimistic.pendingIntents()) {
           if (queued.has(id)) continue;
@@ -1156,8 +1159,23 @@ export class WorldSession {
     }
   }
 
-  /** Marks the session synced (when the socket is open) and transmits the queued intents in FIFO
-   * order. `dispatchIntent` sends at once only while the session is synced, so every resync path
+  /** The ids of the edits waiting in `#offlineQueue`; queued moves carry none.
+   * @returns The ids as a set.
+   * @example
+   * ```
+   * // internal helper; not part of the public API
+   * const queued = this.#queuedIntentIds();
+   * ```
+   */
+  #queuedIntentIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const q of this.#offlineQueue) if (q.kind === "intent") ids.add(q.intentId);
+    return ids;
+  }
+
+  /** Marks the session synced (when the socket is open) and sends everything in `#offlineQueue` in
+   * the order it was made: each queued edit goes out as an intent frame, each queued token move
+   * as a move request. A move's reply time limit starts when it is sent here. `dispatchIntent` sends at once only while the session is synced, so every resync path
    * ends here, in a `finally` where a step before it can throw. Called after a resync
    * completes (authoritative state is current and the optimistic view has rebased),
    * so the already-predicted intents converge as their echoes confirm them.
@@ -1172,14 +1190,14 @@ export class WorldSession {
     this.#synced = true;
     const queued = this.#offlineQueue;
     this.#offlineQueue = [];
-    for (const { intentId, ops } of queued) {
+    for (const q of queued) {
+      if (q.kind === "move") {
+        q.run();
+        continue;
+      }
       // Prediction was applied at dispatch; only transmit, preserving order.
-      this.#ws.send({ type: "intent", intent_id: intentId, ops });
+      this.#ws.send({ type: "intent", intent_id: q.intentId, ops: q.ops });
     }
-    // Waiting moves go out behind the edits, in the order they were requested.
-    const moves = this.#waitingMoves;
-    this.#waitingMoves = [];
-    for (const m of moves) m.run();
   }
 
   /** Subscribe to asset replace/delete notices; returns an unsubscribe.
@@ -1559,7 +1577,8 @@ export class WorldSession {
     const p: Promise<MoveStream> =
       ws.connected && !this.#synced
         ? new Promise<MoveStream>((resolve, reject) => {
-            this.#waitingMoves.push({
+            this.#offlineQueue.push({
+              kind: "move",
               run: () => ws.moveRequest(scene, tokenId, path).then(resolve, reject),
               refuse: reject,
             });
@@ -1961,10 +1980,10 @@ export class WorldSession {
         // is on the new transport and still alive. Intents queued offline are not yet sent.
         onDisconnected: () => {
           this.#synced = false;
-          const waiting = this.#waitingMoves;
-          this.#waitingMoves = [];
-          for (const m of waiting) m.refuse(new NotConnectedError());
-          const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
+          // A queued move is refused, never kept for later; queued edits stay.
+          for (const q of this.#offlineQueue) if (q.kind === "move") q.refuse(new NotConnectedError());
+          this.#offlineQueue = this.#offlineQueue.filter((q) => q.kind === "intent");
+          const queued = this.#queuedIntentIds();
           for (const id of this.#optimistic.pendingIntents()) {
             if (!queued.has(id)) this.#sentWhenDropped.add(id);
           }

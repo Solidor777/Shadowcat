@@ -814,7 +814,14 @@ test("a change lost with the connection is undone after the resync", async () =>
   expect(h.onIntentsLost).toHaveBeenCalledWith(false);
 });
 
-/** Counts the `move_request` frames in `sent` and returns the index of the first, or -1. */
+/** Finds the first `move_request` frame in `sent`.
+ * @param sent The frames sent so far.
+ * @returns The index of the first `move_request` frame, or -1 when none was sent.
+ * @example
+ * ```
+ * const at = firstMoveIndex([{ type: "intent" }, { type: "move_request" }]); // 1
+ * ```
+ */
 function firstMoveIndex(sent: Array<Record<string, unknown>>): number {
   return sent.findIndex((m) => m.type === "move_request");
 }
@@ -831,12 +838,16 @@ test("a move requested while catching up after a reconnect is sent after the sav
   const moved = h.session.moveRequest("s1", "tok-saved", [[0, 0], [100, 0]]);
   moved.catch(() => {});
   expect(firstMoveIndex(h.sent)).toBe(-1);
+  // An edit made after the move waits too and leaves after it.
+  const later = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-later");
+  h.session.dispatchIntent([{ op: "create", doc: later }]);
 
   h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
   await vi.waitFor(() => expect(firstMoveIndex(h.sent)).toBeGreaterThan(-1));
-  const editIndex = h.sent.findIndex((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-saved"));
-  expect(editIndex).toBeGreaterThan(-1);
-  expect(editIndex).toBeLessThan(firstMoveIndex(h.sent));
+  const editIndex = (id: string) => h.sent.findIndex((m) => m.type === "intent" && JSON.stringify(m.ops).includes(id));
+  expect(editIndex("tok-saved")).toBeGreaterThan(-1);
+  expect(editIndex("tok-saved")).toBeLessThan(firstMoveIndex(h.sent));
+  expect(editIndex("tok-later")).toBeGreaterThan(firstMoveIndex(h.sent));
 });
 
 test("a move requested with no connection is refused at once and never sent later", async () => {
