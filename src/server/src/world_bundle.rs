@@ -258,13 +258,17 @@ pub fn discard_import_staging(
     created_asset_dir: bool,
 ) {
     for path in staged {
-        let _ = trash.discard_sync(path);
+        if let Err(e) = trash.discard_sync(path) {
+            tracing::warn!(error = %e, "a staged import file could not be moved to the trash");
+        }
     }
     let now_empty = std::fs::read_dir(world_asset_dir)
         .map(|mut entries| entries.next().is_none())
         .unwrap_or(false);
     if created_asset_dir && now_empty {
-        let _ = trash.discard_sync(world_asset_dir);
+        if let Err(e) = trash.discard_sync(world_asset_dir) {
+            tracing::warn!(error = %e, "the import's asset folder could not be moved to the trash");
+        }
     }
 }
 
@@ -338,8 +342,8 @@ pub fn read_bundle(
     drop(first);
 
     let world_asset_dir = assets_dir.join(manifest.world_id.to_string());
-    // A directory this call creates belongs to no world until the import commits; a failed read
-    // trashes it again. A directory that already exists belongs to a live world and stays.
+    // A folder this call creates is trashed again when the read fails, but only while it is empty;
+    // a folder that already exists stays, whether or not a live world owns it.
     let created_asset_dir = !world_asset_dir.exists();
     std::fs::create_dir_all(&world_asset_dir)?;
 
@@ -361,7 +365,7 @@ pub fn read_bundle(
     // return inside it — not just the duplicate-asset-id rejection, but also
     // a malformed tar entry, a non-UUID asset name, an unrecognized
     // `rows/*.jsonl` path, or any I/O error from `entry?`/`read_to_end`/
-    // `std::io::copy` — reaches the SAME cleanup below. A rejected/failed
+    // `stage_entry` copy — reaches the SAME cleanup below. A rejected/failed
     // import must leave no orphan temp files behind, regardless of which
     // check inside the loop is what actually failed.
     let loop_result: Result<(), WorldBundleError> = (|| {

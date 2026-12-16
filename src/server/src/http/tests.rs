@@ -807,8 +807,9 @@ async fn post_import(admin: &axum_test::TestServer, bytes: Vec<u8>) -> axum_test
         .await
 }
 
-/// A bundle refused because its world exists leaves none of its staged assets in the world's
-/// folder. Fails if `import_world` returns an error without trashing the staged files.
+/// A bundle refused because its world exists leaves none of its staged assets and not the folder
+/// this import made. Fails if `import_world` returns an error without trashing the staged files
+/// and that folder, or if `created_asset_dir` is not carried into the import data.
 #[tokio::test]
 async fn import_onto_an_existing_world_leaves_no_staged_asset_behind() {
     let (state, tmp) = file_backed_state().await;
@@ -825,10 +826,10 @@ async fn import_onto_an_existing_world_leaves_no_staged_asset_behind() {
     res.assert_status(StatusCode::CONFLICT);
 
     let world_dir = tmp.path().join("assets").join(world.to_string());
-    let left = std::fs::read_dir(&world_dir)
-        .map(|d| d.count())
-        .unwrap_or(0);
-    assert_eq!(left, 0, "no staged file stays in the live world's folder");
+    assert!(
+        !world_dir.exists(),
+        "neither a staged file nor the folder this import made stays behind"
+    );
 }
 
 /// A bundle refused while being read leaves no staged asset and no folder for a world that does
