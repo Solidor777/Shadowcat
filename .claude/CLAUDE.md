@@ -26,7 +26,7 @@ pnpm gate:push
 ```
 
 - `scripts/gates.toml` lists what each tier runs. `pnpm lint:gate-manifest` fails when it and `ci.yml` disagree.
-- A server test whose result depends on real elapsed time (it measures or compares real time, or gives up after a real-clock deadline, also inside a shared helper) is named `timed_<name>`, or `timed_recorded_<name>` when a dedicated gate runs its file. Tests on tokio's paused clock stay unmarked.
+- A server test whose result depends on real elapsed time (it measures or compares real time, or gives up after a real-clock deadline, also inside a shared helper) is named `timed_<name>`, or `timed_recorded_<name>` when a dedicated gate runs its file. Tests on tokio's paused clock stay unmarked. `scripts/lib/timed-marks.test.mjs` (in `pnpm run test:scripts`) fails when an unmarked test reaches a deadline (`timeout`, `timeout_at`, `recv_timeout`) or a measured duration (`.elapsed()`), also through a shared helper in another file, and when a `timed_recorded_` test sits in a file no timed-tier command in `scripts/gates.toml` runs.
 - Every gate is retroactive. A violation already in the tree is a defect to fix, not a precedent.
 - A gate that changes the state other checks read (a compile, a migration, an asset validation that recompiles) runs after them.
 - The test run at the end of a phase covers the phase's own tests plus the earlier tests that read what it changed, and finishes within 20 minutes. Trim or combine tests to fit.
