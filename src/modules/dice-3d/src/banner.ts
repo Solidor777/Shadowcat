@@ -6,7 +6,7 @@ export interface BannerData {
   rollId: string;
   /** The number the chat card shows large: the successes of a success-counting roll, else the total. */
   total: number;
-  /** The roll's target, or `null` when it had none or none can be worked out for this reader. */
+  /** The roll's target, or `null` when it had none. */
   target: number | null;
   /** Whether the roll passed (`success`) or missed (`failure`) its target; `null` for a roll without one. */
   verdict: "success" | "failure" | null;
@@ -26,8 +26,6 @@ export interface BannerSource {
   flavor?: string | null;
   /** The formula as the author wrote it, if the reader may see it. */
   formula?: string | null;
-  /** The parsed roll spec, present only for a reader the server shows it to (the GM). */
-  spec?: unknown;
 }
 
 /** Height of the banner's border plus padding, in CSS pixels; the banner's own style uses the same numbers. */
@@ -36,60 +34,19 @@ const FRAME_PX = 20;
 const TOTAL_ROW_PX = 44;
 /** Height of the ribbon row (caption and verdict), in CSS pixels. */
 const RIBBON_ROW_PX = 26;
-/** Height of a small row (target, roller), in CSS pixels. */
-const SMALL_ROW_PX = 16;
+/** Height of the roller row, in CSS pixels. */
+const ROLLER_ROW_PX = 16;
+/** How far the target emblem rises above the frame's top edge, in CSS pixels. */
+export const EMBLEM_OVERHANG_PX = 26;
+/** Extra padding inside the frame's top that keeps the total clear of the emblem's lower half, in CSS pixels. */
+const EMBLEM_INSET_PX = 18;
 /** Space between rows, in CSS pixels. */
 export const ROW_GAP_PX = 3;
 /** Space between the banner and whatever sits above it, in CSS pixels. */
 export const BANNER_MARGIN_PX = 8;
 
-/** The part of a serialised roll spec that holds a total roll's difficulty. */
-interface TotalModeSpec {
-  /** The roll's scoring mode; `Total` is present for a roll that counts its total. */
-  mode?: {
-    /** The total-counting mode's settings. */
-    Total?: {
-      /** The target the total is compared with; `null` for a roll without one. */
-      difficulty?: number | null;
-    };
-  };
-}
-
-/** Reads the `difficulty` out of a roll spec the server sent a GM (`mode.Total.difficulty`).
- * @param spec The opaque spec the roll embed carries, or `undefined`.
- * @returns The difficulty, or `null` when the roll spec is absent or has none.
- * @example
- * ```ts
- * // private helper; not part of the public API — called by `targetOf`
- * specDifficulty({ mode: { Total: { difficulty: 15, tiers: [] } } }); // 15
- * ```
- */
-function specDifficulty(spec: unknown): number | null {
-  return (spec as TotalModeSpec | null | undefined)?.mode?.Total?.difficulty ?? null;
-}
-
-/** Works out a roll's target from what the reader was sent. A success-counting roll's margin is
- * `successes - required`, so the required count follows from the outcome alone. A total roll's margin
- * depends on which end wins, which only the roll spec says, so its target is known only to a reader
- * who was sent the roll spec.
- * @param outcome The roll's outcome.
- * @param spec The roll spec, when the reader was sent it.
- * @returns The target, or `null` when the roll had none or it cannot be worked out.
- * @example
- * ```ts
- * // private helper; not part of the public API — called by `bannerFor`
- * declare const outcome: import("@shadowcat/core").RollOutcome;
- * targetOf(outcome, undefined);
- * ```
- */
-function targetOf(outcome: RollOutcome, spec: unknown): number | null {
-  if (outcome.margin == null) return null;
-  if (outcome.successes != null) return outcome.successes - outcome.margin;
-  return specDifficulty(spec);
-}
-
 /** Builds the banner for a roll that has come to rest.
- * @param source The roll's id, outcome and whatever caption, formula and spec the reader was sent.
+ * @param source The roll's id, outcome and whatever caption and formula the reader was sent.
  * @param roller The display name of whoever rolled, or `null`.
  * @returns The banner data.
  * @example
@@ -105,7 +62,7 @@ export function bannerFor(source: BannerSource, roller: string | null): BannerDa
   return {
     rollId: source.rollId,
     total: outcome.successes ?? outcome.total,
-    target: targetOf(outcome, source.spec),
+    target: outcome.target ?? null,
     verdict: outcome.pass == null ? null : outcome.pass ? "success" : "failure",
     caption: source.flavor || source.formula || null,
     roller,
@@ -125,7 +82,7 @@ export function bannerFor(source: BannerSource, roller: string | null): BannerDa
  */
 export function bannerHeightPx(data: BannerData): number {
   const rows = [TOTAL_ROW_PX, ...(data.caption !== null || data.verdict !== null ? [RIBBON_ROW_PX] : [])];
-  if (data.target !== null) rows.push(SMALL_ROW_PX);
-  if (data.roller !== null) rows.push(SMALL_ROW_PX);
-  return BANNER_MARGIN_PX + FRAME_PX + rows.reduce((sum, row) => sum + row, 0) + ROW_GAP_PX * (rows.length - 1);
+  if (data.roller !== null) rows.push(ROLLER_ROW_PX);
+  const emblem = data.target !== null ? EMBLEM_OVERHANG_PX + EMBLEM_INSET_PX : 0;
+  return BANNER_MARGIN_PX + FRAME_PX + emblem + rows.reduce((sum, row) => sum + row, 0) + ROW_GAP_PX * (rows.length - 1);
 }

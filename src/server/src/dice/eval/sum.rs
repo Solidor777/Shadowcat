@@ -73,6 +73,7 @@ pub fn evaluate_total(spec: &RollSpec, cfg: &TotalConfig, raws: &RawRoll) -> Rol
         successes: None,
         pass,
         margin,
+        target: cfg.difficulty.map(i64::from),
         tier_label,
         tier_value,
         crit_successes: 0,

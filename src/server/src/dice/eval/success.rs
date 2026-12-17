@@ -99,6 +99,7 @@ pub fn evaluate_success(spec: &RollSpec, cfg: &SuccessConfig, raws: &RawRoll) ->
         successes: Some(net),
         pass,
         margin,
+        target: cfg.required_successes.map(i64::from),
         tier_label,
         tier_value,
         crit_successes: crit_s,

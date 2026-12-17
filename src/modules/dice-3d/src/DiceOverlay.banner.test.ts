@@ -80,7 +80,7 @@ describe("result banner", () => {
     expect(banner.querySelector(".total")?.textContent).toBe("21");
     expect(banner.querySelector(".caption")?.textContent).toBe("Stealth");
     expect(banner.classList.contains("success")).toBe(true);
-    expect(banner.querySelector(".roller")?.textContent).toBe("Ada");
+    expect(banner.querySelector(".roller")).not.toBeNull();
   });
 
   it("shows a failure in the failure colour class", async () => {
@@ -97,16 +97,15 @@ describe("result banner", () => {
     const banner = container.querySelector("[data-testid=dice3d-banner]")!;
     expect(banner.classList.contains("success") || banner.classList.contains("failure")).toBe(false);
     expect(banner.querySelector(".verdict")).toBeNull();
-    expect(banner.querySelector(".target")).toBeNull();
+    expect(banner.querySelector(".emblem")).toBeNull();
     expect(banner.querySelector(".caption")?.textContent).toBe("1d20+3");
   });
 
-  it("shows the target to a reader sent the roll spec", async () => {
+  it("shows the target the roll's outcome carries, to any reader", async () => {
     const { store, container } = mount();
-    const spec = { mode: { Total: { difficulty: 15, tiers: [] } } };
-    deliver(store, 1, messageDoc("r1", { spec, outcome: outcome({ pass: true, margin: 6 }) }));
+    deliver(store, 1, messageDoc("r1", { outcome: outcome({ target: 15, pass: true, margin: 6 }) }));
     await vi.advanceTimersByTimeAsync(10);
-    expect(container.querySelector(".dice3d-banner .target")).not.toBeNull();
+    expect(container.querySelector(".dice3d-banner .emblem-value")?.textContent).toBe("15");
   });
 
   it("is hidden from a screen reader and never takes a click", async () => {

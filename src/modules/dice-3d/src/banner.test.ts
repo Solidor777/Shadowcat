@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { RollOutcome } from "@shadowcat/core";
-import { bannerFor, bannerHeightPx, BANNER_MARGIN_PX, ROW_GAP_PX, type BannerData } from "./banner";
+import { bannerFor, bannerHeightPx, BANNER_MARGIN_PX, EMBLEM_OVERHANG_PX, ROW_GAP_PX, type BannerData } from "./banner";
 
 /** A minimal outcome with the given extra fields. */
 function outcome(extra: Partial<RollOutcome> = {}): RollOutcome {
@@ -29,24 +29,14 @@ describe("bannerFor", () => {
     expect(bannerFor({ rollId: "r1", outcome: outcome({ pass: false }) }, null).verdict).toBe("failure");
   });
 
-  it("works out a success-counting roll's target from successes and margin", () => {
-    const data = bannerFor({ rollId: "r1", outcome: outcome({ successes: 5, margin: 2, pass: true }) }, null);
-    expect(data.target).toBe(3);
+  it("shows the target the outcome carries, in either mode", () => {
+    expect(bannerFor({ rollId: "r1", outcome: outcome({ target: 15, margin: 6, pass: true }) }, null).target).toBe(15);
+    expect(bannerFor({ rollId: "r1", outcome: outcome({ successes: 5, target: 3, margin: 2, pass: true }) }, null).target).toBe(3);
   });
 
-  it("reads a total roll's target from the roll spec when the reader was sent it", () => {
-    const spec = { expr: "1d20", direction: "HighWins", mode: { Total: { difficulty: 15, tiers: [] } } };
-    const data = bannerFor({ rollId: "r1", outcome: outcome({ margin: 6, pass: true }), spec }, null);
-    expect(data.target).toBe(15);
-  });
-
-  it("shows no target for a total roll whose reader was not sent the roll spec", () => {
-    expect(bannerFor({ rollId: "r1", outcome: outcome({ margin: 6, pass: true }) }, null).target).toBeNull();
-  });
-
-  it("shows no target for a roll that had none, even when the roll spec is present", () => {
-    const spec = { mode: { Total: { difficulty: null, tiers: [] } } };
-    expect(bannerFor({ rollId: "r1", outcome: outcome(), spec }, null).target).toBeNull();
+  it("shows no target for a roll whose outcome carries none", () => {
+    expect(bannerFor({ rollId: "r1", outcome: outcome() }, null).target).toBeNull();
+    expect(bannerFor({ rollId: "r1", outcome: outcome({ target: null }) }, null).target).toBeNull();
   });
 
   it("prefers the caption to the formula and falls back to the formula", () => {
@@ -75,6 +65,10 @@ describe("bannerHeightPx", () => {
   it("counts a ribbon for a verdict alone, and one ribbon for a caption with a verdict", () => {
     expect(bannerHeightPx({ ...base, verdict: "success" })).toBe(bannerHeightPx({ ...base, caption: "x" }));
     expect(bannerHeightPx({ ...base, verdict: "success", caption: "x" })).toBe(bannerHeightPx({ ...base, caption: "x" }));
+  });
+
+  it("adds the emblem's overhang and inset when there is a target", () => {
+    expect(bannerHeightPx({ ...base, target: 5 }) - bannerHeightPx(base)).toBe(EMBLEM_OVERHANG_PX + 18);
   });
 
   it("includes the margin above the banner and the gap between rows", () => {

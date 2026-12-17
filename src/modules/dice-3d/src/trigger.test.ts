@@ -124,16 +124,16 @@ describe("seedFromSnapshot + scanForPlays", () => {
 });
 
 describe("roll card", () => {
-  it("a roll embed play carries its caption, formula, spec and sender", () => {
+  it("a roll embed play carries its caption, formula and sender", () => {
     const doc = messageDoc("m1", [{
-      kind: "roll_embed", formula: "1d20", flavor: "Stealth", spec: { expr: "1d20" }, outcome: outcome(), roll_id: "r1",
+      kind: "roll_embed", formula: "1d20", flavor: "Stealth", outcome: outcome(), roll_id: "r1",
     }]);
     const store = storeWith();
     const state = createTriggerState();
     seedFromSnapshot(state, store);
     store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
     const [play] = scanForPlays(state, store);
-    expect(play.card).toEqual({ flavor: "Stealth", formula: "1d20", spec: { expr: "1d20" }, userOwner: "u1" });
+    expect(play.card).toEqual({ flavor: "Stealth", formula: "1d20", userOwner: "u1" });
   });
 
   it("a table draw play carries its formula and sender", () => {

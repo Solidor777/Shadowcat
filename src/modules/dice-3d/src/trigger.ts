@@ -25,8 +25,8 @@ export interface RollPlay {
   recalcCount: number;
   /** The roll's full deterministic outcome. */
   outcome: RollOutcome;
-  /** What the roll's chat card shows besides the outcome: its caption and formula, the roll spec a GM is
-   * sent, and who sent it. Absent for a roll a module played with only its outcome. */
+  /** What the roll's chat card shows besides the outcome: its caption and formula, and who
+   * sent it. Absent for a roll a module played with only its outcome. */
   card?: RollCard;
 }
 
@@ -36,8 +36,6 @@ export interface RollCard {
   flavor?: string | null;
   /** The formula as the author wrote it; absent on a blind roll's copy for a reader who may not see it. */
   formula?: string;
-  /** The parsed roll spec; only a GM is sent it. */
-  spec?: unknown;
   /** The id of the user who sent the roll. */
   userOwner: string;
 }
@@ -92,7 +90,7 @@ function rollsIn(doc: WireDocument): RollPlay[] {
         rollId: seg.roll_id,
         recalcCount: seg.recalc_history?.length ?? 0,
         outcome: seg.outcome,
-        card: { flavor: seg.flavor, formula: seg.formula, spec: seg.spec, userOwner: engine.user_owner },
+        card: { flavor: seg.flavor, formula: seg.formula, userOwner: engine.user_owner },
       });
     } else if (seg.kind === "table_draw") {
       visitDraw(seg);

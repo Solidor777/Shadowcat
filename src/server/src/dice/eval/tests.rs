@@ -161,3 +161,27 @@ fn compound_explosion_chain_value_saturates() {
     let out = eval_notation("1d2147483647!!>=1");
     assert_eq!(out.records[0].value, i32::MAX);
 }
+
+#[test]
+fn total_roll_reports_its_difficulty_as_the_target() {
+    assert_eq!(eval_notation("1d20t15+5").target, Some(15));
+}
+
+#[test]
+fn low_wins_roll_reports_the_unflipped_difficulty_as_the_target() {
+    let mut spec = crate::dice::notation::parse("1d20t15", Default::default()).unwrap();
+    spec.direction = Direction::LowWins;
+    let raws = roll(&spec, &mut NoiseRng::from_seed(7));
+    assert_eq!(evaluate(&spec, &raws).target, Some(15));
+}
+
+#[test]
+fn success_count_roll_reports_its_required_successes_as_the_target() {
+    assert_eq!(eval_notation("6d10cs7rs2").target, Some(2));
+}
+
+#[test]
+fn roll_without_a_target_reports_none() {
+    assert_eq!(eval_notation("2d6+3").target, None);
+    assert_eq!(eval_notation("6d10cs7").target, None);
+}
