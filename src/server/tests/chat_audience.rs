@@ -191,7 +191,7 @@ fn whisper_audience(recipients: &[Uuid]) -> serde_json::Value {
 /// proven by having the bystander's next observed message-create be a
 /// distinguishable follow-up public message, not the whisper.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_reaches_only_the_named_recipient() {
+async fn timed_whisper_reaches_only_the_named_recipient() {
     let (h, _gm_id) = spawn().await;
     let (_sender_id, cookie_sender) = h.add_member("sender", WorldRole::Player).await;
     let (recipient_id, cookie_recipient) = h.add_member("recipient", WorldRole::Player).await;
@@ -234,7 +234,7 @@ async fn whisper_reaches_only_the_named_recipient() {
 /// The GM does NOT see a whisper that doesn't name them — the same
 /// absence-proof pattern as above, applied to the world's GM.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_excludes_the_gm_unless_named() {
+async fn timed_whisper_excludes_the_gm_unless_named() {
     let (h, _gm_id) = spawn().await;
     let gm_cookie = h.login("u", "pw").await;
     let (_a_id, cookie_a) = h.add_member("a", WorldRole::Player).await;
@@ -270,7 +270,7 @@ async fn whisper_excludes_the_gm_unless_named() {
 
 /// A whisper that DOES name the GM reaches them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_reaches_the_gm_when_named() {
+async fn timed_whisper_reaches_the_gm_when_named() {
     let (h, gm_id) = spawn().await;
     let gm_cookie = h.login("u", "pw").await;
     let (_a_id, cookie_a) = h.add_member("a", WorldRole::Player).await;
@@ -299,7 +299,7 @@ async fn whisper_reaches_the_gm_when_named() {
 /// — fail-closed — and nothing is persisted (proven by the event log growing
 /// by exactly the one marker message that follows it).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_to_unknown_recipient_is_rejected_and_nothing_persists() {
+async fn timed_whisper_to_unknown_recipient_is_rejected_and_nothing_persists() {
     let (h, _gm_id) = spawn().await;
     let (_sender_id, cookie_sender) = h.add_member("sender", WorldRole::Player).await;
 
@@ -344,7 +344,7 @@ async fn whisper_to_unknown_recipient_is_rejected_and_nothing_persists() {
 /// the third egress path (alongside broadcast and search) the module doc
 /// claims coverage for.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_is_hidden_from_a_non_recipients_resync_but_visible_to_the_recipient() {
+async fn timed_whisper_is_hidden_from_a_non_recipients_resync_but_visible_to_the_recipient() {
     let (h, _gm_id) = spawn().await;
     let (_sender_id, cookie_sender) = h.add_member("sender", WorldRole::Player).await;
     let (recipient_id, cookie_recipient) = h.add_member("recipient", WorldRole::Player).await;
@@ -388,7 +388,7 @@ async fn whisper_is_hidden_from_a_non_recipients_resync_but_visible_to_the_recip
 /// contains the text (the per-hit READ-gate filter, not the index split,
 /// enforces this).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_content_is_hidden_from_a_non_recipient_search() {
+async fn timed_whisper_content_is_hidden_from_a_non_recipient_search() {
     let (h, _gm_id) = spawn().await;
     let (_sender_id, cookie_sender) = h.add_member("sender", WorldRole::Player).await;
     let (recipient_id, cookie_recipient) = h.add_member("recipient", WorldRole::Player).await;
@@ -445,7 +445,7 @@ async fn whisper_content_is_hidden_from_a_non_recipient_search() {
 /// A GM-only message is visible to the GM and invisible to a regular member
 /// — same absence-proof pattern as the whisper tests.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn gm_only_channel_visible_to_gm_hidden_from_regular_member() {
+async fn timed_gm_only_channel_visible_to_gm_hidden_from_regular_member() {
     let (h, _gm_id) = spawn().await;
     let gm_cookie = h.login("u", "pw").await;
     let (_a_id, cookie_a) = h.add_member("a", WorldRole::Player).await;
@@ -500,7 +500,7 @@ async fn gm_only_channel_visible_to_gm_hidden_from_regular_member() {
 /// permanent owner-access with the `gm_role`-gated dynamic mechanism this
 /// test targets.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn gm_only_channel_promotion_immediately_grants_backlog_access() {
+async fn timed_gm_only_channel_promotion_immediately_grants_backlog_access() {
     let (h, _gm_id) = spawn().await;
     let gm_cookie = h.login("u", "pw").await;
     let (co_gm_id, co_gm_cookie) = h.add_member("cogm", WorldRole::Player).await;
@@ -551,7 +551,7 @@ async fn gm_only_channel_promotion_immediately_grants_backlog_access() {
 /// `gm_role`-gated dynamic resolution rather than the sender's permanent
 /// owner-access to their own message.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn gm_only_channel_demotion_immediately_revokes_backlog_access() {
+async fn timed_gm_only_channel_demotion_immediately_revokes_backlog_access() {
     let (h, _gm_id) = spawn().await;
     let gm_cookie = h.login("u", "pw").await;
     let (co_gm_id, co_gm_cookie) = h.add_member("cogm", WorldRole::Gm).await;
@@ -593,7 +593,7 @@ async fn gm_only_channel_demotion_immediately_revokes_backlog_access() {
 /// tests above), so probing "a regular member" against the sender itself
 /// would not actually exercise the `gm_role` search gate.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn gm_only_channel_content_is_hidden_from_a_regular_members_search() {
+async fn timed_gm_only_channel_content_is_hidden_from_a_regular_members_search() {
     let (h, _gm_id) = spawn().await;
     let gm_cookie = h.login("u", "pw").await;
     let (_a_id, cookie_a) = h.add_member("a", WorldRole::Player).await;

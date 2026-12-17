@@ -73,7 +73,7 @@ fn output_within(mut c: Command) -> std::process::Output {
 }
 
 #[test]
-fn tls_regenerate_is_mutually_exclusive_with_backup_restore_and_subcommands() {
+fn timed_tls_regenerate_is_mutually_exclusive_with_backup_restore_and_subcommands() {
     let dir = tempfile::tempdir().unwrap();
     for args in [
         vec!["--tls-regenerate", "--backup-to", "b"],
@@ -95,7 +95,7 @@ fn tls_regenerate_is_mutually_exclusive_with_backup_restore_and_subcommands() {
 }
 
 #[test]
-fn tls_regenerate_replaces_the_persisted_certificate_and_prints_its_fingerprint() {
+fn timed_tls_regenerate_replaces_the_persisted_certificate_and_prints_its_fingerprint() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("shadowcat.db");
     let run = || {
@@ -120,7 +120,7 @@ fn tls_regenerate_replaces_the_persisted_certificate_and_prints_its_fingerprint(
 }
 
 #[test]
-fn tls_regenerate_needs_a_persistent_location() {
+fn timed_tls_regenerate_needs_a_persistent_location() {
     let dir = tempfile::tempdir().unwrap();
     let mut c = cmd(dir.path());
     c.args(["--db", "sqlite::memory:", "--tls-regenerate"]);
@@ -134,7 +134,7 @@ fn tls_regenerate_needs_a_persistent_location() {
 }
 
 #[test]
-fn the_retired_key_blocks_boot_and_one_shot_modes_and_the_old_flag_is_unknown() {
+fn timed_the_retired_key_blocks_boot_and_one_shot_modes_and_the_old_flag_is_unknown() {
     let dir = tempfile::tempdir().unwrap();
     let mut c = cmd(dir.path());
     c.env("SHADOWCAT_BEHIND_TLS_PROXY", "false")
@@ -165,7 +165,7 @@ fn the_retired_key_blocks_boot_and_one_shot_modes_and_the_old_flag_is_unknown() 
 }
 
 #[test]
-fn contradictory_or_malformed_tls_configuration_is_a_boot_error_naming_the_offending_key() {
+fn timed_contradictory_or_malformed_tls_configuration_is_a_boot_error_naming_the_offending_key() {
     let dir = tempfile::tempdir().unwrap();
     for (args, key) in [
         (
@@ -210,7 +210,7 @@ fn contradictory_or_malformed_tls_configuration_is_a_boot_error_naming_the_offen
 }
 
 #[test]
-fn a_malformed_trusted_proxy_is_a_boot_error_naming_key_and_value() {
+fn timed_a_malformed_trusted_proxy_is_a_boot_error_naming_key_and_value() {
     let dir = tempfile::tempdir().unwrap();
     let mut c = cmd(dir.path());
     c.args(["--db", "sqlite::memory:", "--bind", "127.0.0.1:0"])
@@ -227,7 +227,7 @@ fn a_malformed_trusted_proxy_is_a_boot_error_naming_key_and_value() {
 /// The one-shot modes that touch only the database and assets never consult TLS settings, so a
 /// TLS configuration error must not stop a backup or restore.
 #[test]
-fn backup_and_restore_do_not_validate_tls_settings() {
+fn timed_backup_and_restore_do_not_validate_tls_settings() {
     let dir = tempfile::tempdir().unwrap();
     let mut c = cmd(dir.path());
     c.args([
@@ -250,7 +250,7 @@ fn backup_and_restore_do_not_validate_tls_settings() {
 /// `--tls-regenerate` validates TLS settings before acting: a certificate path without its key is
 /// rejected naming the missing key.
 #[test]
-fn tls_regenerate_validates_tls_settings() {
+fn timed_tls_regenerate_validates_tls_settings() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("shadowcat.db");
     let mut c = cmd(dir.path());
@@ -272,7 +272,7 @@ fn tls_regenerate_validates_tls_settings() {
 
 /// `test_server` validates the TLS settings it is given before it binds or seeds anything.
 #[test]
-fn test_server_validates_tls_settings() {
+fn timed_test_server_validates_tls_settings() {
     let dir = tempfile::tempdir().unwrap();
     let mut c = Command::new(env!("CARGO_BIN_EXE_test_server"));
     c.current_dir(dir.path()).args(["--tls-cert", "c.pem"]);
@@ -282,7 +282,7 @@ fn test_server_validates_tls_settings() {
 }
 
 #[test]
-fn test_server_refuses_a_wildcard_or_malformed_bind() {
+fn timed_test_server_refuses_a_wildcard_or_malformed_bind() {
     let dir = tempfile::tempdir().unwrap();
     for (bind, needle) in [
         ("0.0.0.0:0", "refused"),
@@ -364,7 +364,8 @@ fn listening_port(line: &str) -> Option<u16> {
 }
 
 #[tokio::test]
-async fn a_real_boot_serves_http_and_tls_on_one_port_and_the_certificate_survives_a_restart() {
+async fn timed_a_real_boot_serves_http_and_tls_on_one_port_and_the_certificate_survives_a_restart()
+{
     let dir = tempfile::tempdir().unwrap();
 
     let first_fp = {

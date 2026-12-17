@@ -233,7 +233,7 @@ fn refusal(res: Option<ServerMsg>) -> String {
 }
 
 #[tokio::test]
-async fn a_caster_owner_places_the_manifest_declared_effect_set() {
+async fn timed_a_caster_owner_places_the_manifest_declared_effect_set() {
     let f = place_fixture(true).await;
     let res = f
         .place(&f.owner, "cast_zone", circle(3.0), Some(f.token_id))
@@ -251,7 +251,7 @@ async fn a_caster_owner_places_the_manifest_declared_effect_set() {
 }
 
 #[tokio::test]
-async fn a_player_who_does_not_own_the_caster_is_refused_with_the_uniform_wording() {
+async fn timed_a_player_who_does_not_own_the_caster_is_refused_with_the_uniform_wording() {
     let f = place_fixture(true).await;
     // The other player names the owner's token; ownership, not the named id, decides.
     let res = f
@@ -264,7 +264,7 @@ async fn a_player_who_does_not_own_the_caster_is_refused_with_the_uniform_wordin
 }
 
 #[tokio::test]
-async fn who_gm_admits_a_gm_and_refuses_every_player() {
+async fn timed_who_gm_admits_a_gm_and_refuses_every_player() {
     let f = place_fixture(true).await;
     let res = f
         .place(&f.owner, "gm_zone", circle(3.0), Some(f.token_id))
@@ -276,7 +276,7 @@ async fn who_gm_admits_a_gm_and_refuses_every_player() {
 }
 
 #[tokio::test]
-async fn who_player_admits_any_player_without_a_caster_and_carries_the_label() {
+async fn timed_who_player_admits_any_player_without_a_caster_and_carries_the_label() {
     let f = place_fixture(true).await;
     assert!(f
         .place(&f.other, "open_zone", circle(3.0), None)
@@ -288,7 +288,7 @@ async fn who_player_admits_any_player_without_a_caster_and_carries_the_label() {
 }
 
 #[tokio::test]
-async fn the_area_is_clamped_to_the_declared_kinds_and_extent() {
+async fn timed_the_area_is_clamped_to_the_declared_kinds_and_extent() {
     let f = place_fixture(true).await;
     // Diameter 12 exceeds maxExtent 10.
     let big = f.place(&f.other, "open_zone", circle(6.0), None).await;
@@ -313,7 +313,7 @@ async fn the_area_is_clamped_to_the_declared_kinds_and_extent() {
 }
 
 #[tokio::test]
-async fn a_module_the_world_has_not_enabled_places_nothing() {
+async fn timed_a_module_the_world_has_not_enabled_places_nothing() {
     let f = place_fixture(false).await;
     let res = f.place(&f.gm, "gm_zone", circle(3.0), None).await;
     assert_eq!(
@@ -325,14 +325,14 @@ async fn a_module_the_world_has_not_enabled_places_nothing() {
 }
 
 #[tokio::test]
-async fn a_gm_receives_the_specific_diagnostic() {
+async fn timed_a_gm_receives_the_specific_diagnostic() {
     let f = place_fixture(true).await;
     let res = f.place(&f.gm, "no_such_zone", circle(3.0), None).await;
     assert_eq!(refusal(res), "no such enabled placement");
 }
 
 #[tokio::test]
-async fn a_player_client_alone_cannot_create_an_effectful_region() {
+async fn timed_a_player_client_alone_cannot_create_an_effectful_region() {
     let f = place_fixture(true).await;
     // The same region a placement would build, submitted as an ordinary client write.
     let decl: crate::modules::PlacementDecl = serde_json::from_value(json!({
@@ -366,7 +366,7 @@ async fn a_player_client_alone_cannot_create_an_effectful_region() {
 }
 
 #[tokio::test]
-async fn the_shared_write_budget_limits_placement_requests() {
+async fn timed_the_shared_write_budget_limits_placement_requests() {
     let f = place_fixture(true).await;
     let rate = fresh_rate();
     let mut refused = 0;
@@ -398,7 +398,7 @@ async fn the_shared_write_budget_limits_placement_requests() {
 }
 
 #[tokio::test]
-async fn a_ranged_placement_admits_an_area_within_the_caster_range() {
+async fn timed_a_ranged_placement_admits_an_area_within_the_caster_range() {
     let f = place_fixture(true).await;
     // The caster stands at x=50; 3 cells of 100 units reach x=350 exactly.
     let res = f
@@ -417,7 +417,7 @@ async fn a_ranged_placement_admits_an_area_within_the_caster_range() {
 }
 
 #[tokio::test]
-async fn a_ranged_placement_refuses_a_player_beyond_range_with_the_uniform_wording() {
+async fn timed_a_ranged_placement_refuses_a_player_beyond_range_with_the_uniform_wording() {
     let f = place_fixture(true).await;
     let res = f
         .place(
@@ -432,7 +432,7 @@ async fn a_ranged_placement_refuses_a_player_beyond_range_with_the_uniform_wordi
 }
 
 #[tokio::test]
-async fn a_ranged_placement_needs_an_owned_caster_even_when_who_is_player() {
+async fn timed_a_ranged_placement_needs_an_owned_caster_even_when_who_is_player() {
     let f = place_fixture(true).await;
     // Omitting the caster must not sidestep the limit.
     let none = f
@@ -453,7 +453,7 @@ async fn a_ranged_placement_needs_an_owned_caster_even_when_who_is_player() {
 }
 
 #[tokio::test]
-async fn a_gm_beyond_range_gets_the_specific_reason_and_a_gm_without_a_caster_is_unlimited() {
+async fn timed_a_gm_beyond_range_gets_the_specific_reason_and_a_gm_without_a_caster_is_unlimited() {
     let f = place_fixture(true).await;
     let far = f
         .place(
@@ -476,7 +476,7 @@ async fn a_gm_beyond_range_gets_the_specific_reason_and_a_gm_without_a_caster_is
 }
 
 #[tokio::test]
-async fn a_placement_with_no_range_declared_is_not_range_limited() {
+async fn timed_a_placement_with_no_range_declared_is_not_range_limited() {
     let f = place_fixture(true).await;
     let res = f
         .place(
@@ -490,7 +490,7 @@ async fn a_placement_with_no_range_declared_is_not_range_limited() {
 }
 
 #[tokio::test]
-async fn a_timed_placement_stamps_its_expiry_and_the_sweep_removes_it_at_that_time() {
+async fn timed_a_timed_placement_stamps_its_expiry_and_the_sweep_removes_it_at_that_time() {
     let f = place_fixture(true).await;
     assert!(f
         .place_at(&f.other, "timed_zone", circle(3.0), None, 1_000)
@@ -547,7 +547,7 @@ async fn a_timed_placement_stamps_its_expiry_and_the_sweep_removes_it_at_that_ti
 }
 
 #[tokio::test]
-async fn an_expiry_that_passed_while_the_room_was_gone_is_honoured_on_a_rehydrated_room() {
+async fn timed_an_expiry_that_passed_while_the_room_was_gone_is_honoured_on_a_rehydrated_room() {
     let f = place_fixture(true).await;
     assert!(f
         .place_at(&f.other, "timed_zone", circle(3.0), None, 1_000)
@@ -568,7 +568,7 @@ async fn an_expiry_that_passed_while_the_room_was_gone_is_honoured_on_a_rehydrat
 }
 
 #[tokio::test]
-async fn the_background_sweep_removes_an_expired_region_without_any_request() {
+async fn timed_the_background_sweep_removes_an_expired_region_without_any_request() {
     let f = place_fixture(true).await;
     let now = crate::ws::time::now_millis();
     // Placed two minutes ago with a 60-second duration: already due.
@@ -594,7 +594,7 @@ async fn the_background_sweep_removes_an_expired_region_without_any_request() {
 }
 
 #[tokio::test]
-async fn a_player_cannot_place_on_a_scene_they_cannot_read() {
+async fn timed_a_player_cannot_place_on_a_scene_they_cannot_read() {
     use crate::data::document::DocRole;
     let f = place_fixture(true).await;
     let hidden_id = crate::test_ids::test_uuid(0xE2A0);
@@ -641,7 +641,7 @@ async fn a_player_cannot_place_on_a_scene_they_cannot_read() {
 }
 
 #[tokio::test]
-async fn an_idle_expiry_sweep_does_not_wait_for_the_publish_guard() {
+async fn timed_an_idle_expiry_sweep_does_not_wait_for_the_publish_guard() {
     let f = place_fixture(true).await;
     let _held = f.room.hold_publish_guard_for_test().await;
     let swept = tokio::time::timeout(

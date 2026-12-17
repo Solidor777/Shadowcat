@@ -54,7 +54,7 @@ fn reply_parser_never_panics_on_any_prefix() {
 }
 
 #[tokio::test]
-async fn one_responder_is_kept_once_across_both_searches() {
+async fn timed_one_responder_is_kept_once_across_both_searches() {
     let fake = spawn_ssdp(vec![ssdp_reply("http://127.0.0.1:1/d")]).await;
     let found = discover_responders(fake, Duration::from_millis(300)).await;
     assert_eq!(found.len(), 1);
@@ -63,7 +63,7 @@ async fn one_responder_is_kept_once_across_both_searches() {
 }
 
 #[tokio::test]
-async fn silence_returns_no_responders_when_the_window_ends() {
+async fn timed_silence_returns_no_responders_when_the_window_ends() {
     let fake = spawn_ssdp(Vec::new()).await;
     assert!(discover_responders(fake, Duration::from_millis(200))
         .await
@@ -71,7 +71,7 @@ async fn silence_returns_no_responders_when_the_window_ends() {
 }
 
 #[tokio::test]
-async fn junk_replies_are_ignored() {
+async fn timed_junk_replies_are_ignored() {
     let fake = spawn_ssdp(vec![b"garbage".to_vec()]).await;
     assert!(discover_responders(fake, Duration::from_millis(200))
         .await

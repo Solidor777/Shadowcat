@@ -8,7 +8,7 @@
 //! the observed values with `measure::record`, which reaches the runner's step summary.
 //!
 //! The held handle is a `tokio::fs::File` from `File::open`, the open the streamed serve path
-//! uses, and `replace_and_delete_succeed_while_a_response_streams_the_canonical` repeats both
+//! uses, and `timed_recorded_replace_and_delete_succeed_while_a_response_streams_the_canonical` repeats both
 //! controls with a real streaming response as the open handle. The delete controls call the
 //! production route, whose removal is a move into the trash (`Trash::discard`); the tests
 //! themselves perform no delete.
@@ -39,7 +39,7 @@ fn leg() -> &'static str {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn replace_succeeds_while_a_reader_holds_the_canonical_open() {
+async fn timed_recorded_replace_succeeds_while_a_reader_holds_the_canonical_open() {
     let h = common::spawn().await;
     let old = payload(1);
     let asset: serde_json::Value = h
@@ -94,7 +94,7 @@ async fn replace_succeeds_while_a_reader_holds_the_canonical_open() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn delete_frees_the_name_while_a_reader_holds_the_canonical_open() {
+async fn timed_recorded_delete_frees_the_name_while_a_reader_holds_the_canonical_open() {
     let h = common::spawn().await;
     let old = payload(3);
     let asset: serde_json::Value = h
@@ -169,7 +169,7 @@ fn large_payload(seed: u8) -> Vec<u8> {
 /// The response-level form of the controls above: the open handle is a streaming response whose
 /// client has read nothing past the headers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn replace_and_delete_succeed_while_a_response_streams_the_canonical() {
+async fn timed_recorded_replace_and_delete_succeed_while_a_response_streams_the_canonical() {
     let h = common::spawn().await;
     let old = large_payload(5);
     let asset: serde_json::Value = h

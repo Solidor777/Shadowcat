@@ -332,7 +332,7 @@ async fn a_failed_swap_is_skipped_and_completed_by_the_next_pass() {
 /// The swap takes the write side of the write barrier: while the write side is held (a backup or a
 /// restore), the sweep stages its files and then waits, and it completes once the barrier frees.
 #[tokio::test]
-async fn the_swap_waits_for_the_write_barrier() {
+async fn timed_the_swap_waits_for_the_write_barrier() {
     let (repo, world) = repo_with_world().await;
     let root = tempfile::tempdir().unwrap();
     let id = seed(&repo, world, root.path(), 648, true, (true, true, true)).await;
@@ -366,7 +366,7 @@ async fn the_swap_waits_for_the_write_barrier() {
 /// swap waits for every such holder to finish before it checks a fingerprint, so none can land
 /// between the check and the rename.
 #[tokio::test]
-async fn the_swap_waits_for_an_asset_write_holding_the_read_side() {
+async fn timed_the_swap_waits_for_an_asset_write_holding_the_read_side() {
     let (repo, world) = repo_with_world().await;
     let root = tempfile::tempdir().unwrap();
     let id = seed(&repo, world, root.path(), 648, true, (true, true, true)).await;

@@ -9,6 +9,7 @@
 // Cross-platform: node:os only.
 import { availableParallelism, cpus } from "node:os";
 import process from "node:process";
+import { setTimeout } from "node:timers";
 
 /** Share of the idle cores a check takes; the rest stays free for the person at the machine. */
 const IDLE_SHARE = 0.5;
@@ -16,6 +17,18 @@ const IDLE_SHARE = 0.5;
 /** How long the load is sampled, milliseconds. Several scheduler ticks on every OS, and short
  * enough to pay once per test package. */
 const SAMPLE_MS = 250;
+
+/** Idle share of the whole machine the timed tests wait for. */
+export const TIMED_IDLE_FRACTION = 0.8;
+
+/** How long the machine must stay at or above `TIMED_IDLE_FRACTION` idle, milliseconds. */
+export const TIMED_IDLE_HOLD_MS = 10_000;
+
+/** How long to wait for that before giving up, milliseconds. */
+export const TIMED_IDLE_GIVE_UP_MS = 10 * 60_000;
+
+/** Gap between two idle readings while waiting, milliseconds. */
+const IDLE_POLL_MS = 1000;
 
 /** Packages `pnpm -r` runs at once when `workspace-concurrency` is not set: pnpm's own default. */
 const PNPM_DEFAULT_PACKAGES = 4;
@@ -51,6 +64,67 @@ function cpuTimes() {
 }
 
 /**
+ * Idle fraction of the whole machine over the last `windowMs`, read from the CPU time counters.
+ * A platform that reports no CPU times reads as fully idle, as in `cpuBudget`.
+ *
+ * @param {{ idle: number, total: number }} before - Counters at the start of the window.
+ * @param {{ idle: number, total: number }} after - Counters at the end of the window.
+ * @returns {number} Idle fraction, 0 to 1.
+ * @example
+ * idleBetween({ idle: 0, total: 0 }, { idle: 90, total: 100 }); // 0.9
+ */
+export function idleBetween(before, after) {
+  const total = after.total - before.total;
+  return total > 0 ? (after.idle - before.idle) / total : 1;
+}
+
+/**
+ * Waits until the machine has been at least `fraction` idle for `holdMs` without a break, or
+ * `giveUpMs` has passed. Idle is read once per `pollMs` from the CPU time counters; one reading
+ * below `fraction` restarts the hold. A hosted CI runner (`CI` set) competes with nothing and
+ * does not wait.
+ *
+ * @param {object} [options] - Overrides; the defaults are the timed-test rule.
+ * @param {number} [options.fraction] - Idle share needed, 0 to 1.
+ * @param {number} [options.holdMs] - How long it must hold, milliseconds.
+ * @param {number} [options.giveUpMs] - When to stop waiting, milliseconds.
+ * @param {number} [options.pollMs] - Gap between readings, milliseconds.
+ * @param {() => { idle: number, total: number }} [options.read] - CPU counters source.
+ * @param {(ms: number) => Promise<void>} [options.sleep] - Waits `ms` milliseconds.
+ * @param {(reading: { idle: number, waitedMs: number }) => void} [options.onTick] - Called per reading.
+ * @returns {Promise<{ idle: boolean, waitedMs: number, lastIdle: number }>} Whether the machine
+ *   became idle, how long the wait took, and the last idle reading.
+ * @example
+ * const { idle } = await waitForIdle({ holdMs: 2000, giveUpMs: 30000 });
+ */
+export async function waitForIdle({
+  fraction = TIMED_IDLE_FRACTION,
+  holdMs = TIMED_IDLE_HOLD_MS,
+  giveUpMs = TIMED_IDLE_GIVE_UP_MS,
+  pollMs = IDLE_POLL_MS,
+  read = cpuTimes,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  onTick = () => {},
+} = {}) {
+  if (process.env.CI !== undefined) return { idle: true, waitedMs: 0, lastIdle: 1 };
+  let waitedMs = 0;
+  let heldMs = 0;
+  let lastIdle = 1;
+  let before = read();
+  while (waitedMs < giveUpMs) {
+    await sleep(pollMs);
+    waitedMs += pollMs;
+    const after = read();
+    lastIdle = idleBetween(before, after);
+    before = after;
+    heldMs = lastIdle >= fraction ? heldMs + pollMs : 0;
+    onTick({ idle: lastIdle, waitedMs });
+    if (heldMs >= holdMs) return { idle: true, waitedMs, lastIdle };
+  }
+  return { idle: false, waitedMs, lastIdle };
+}
+
+/**
  * The number of workers a check may start now. Blocks for `SAMPLE_MS` to measure the load, except
  * on CI.
  *
@@ -64,10 +138,9 @@ export function cpuBudget() {
   const before = cpuTimes();
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SAMPLE_MS);
   const after = cpuTimes();
-  const total = after.total - before.total;
   // A platform that reports no CPU times (some containers) reads as fully idle, which still leaves
   // half the machine free.
-  return budgetFor(cores, total > 0 ? (after.idle - before.idle) / total : 1);
+  return budgetFor(cores, idleBetween(before, after));
 }
 
 /**

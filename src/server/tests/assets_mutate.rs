@@ -64,7 +64,7 @@ fn has_tag(tags: &[String], t: &str) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn upload_broadcasts_created() {
+async fn timed_upload_broadcasts_created() {
     let h = spawn().await;
     let mut ws = h.connect().await;
     let _ = ws.next().await; // Welcome
@@ -76,7 +76,7 @@ async fn upload_broadcasts_created() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn patch_renames_moves_and_retags_and_broadcasts_moved() {
+async fn timed_patch_renames_moves_and_retags_and_broadcasts_moved() {
     let h = spawn().await;
     let maps = create_folder(&h, "Maps", None).await;
     let id = upload_png(&h, "m.png").await;
@@ -170,7 +170,7 @@ async fn patch_is_gm_only_and_rejects_a_cross_world_folder() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn bulk_moves_and_retags_in_one_transaction() {
+async fn timed_bulk_moves_and_retags_in_one_transaction() {
     let h = spawn().await;
     let maps = create_folder(&h, "Maps", None).await;
     let a = upload_png(&h, "a.png").await;
@@ -231,7 +231,7 @@ async fn bulk_moves_and_retags_in_one_transaction() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn folder_delete_default_reparents_and_purge_deletes_assets() {
+async fn timed_folder_delete_default_reparents_and_purge_deletes_assets() {
     let h = spawn().await;
     // A → B, one asset in each.
     let a = create_folder(&h, "A", None).await;

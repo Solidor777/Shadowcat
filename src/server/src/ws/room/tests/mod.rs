@@ -3665,7 +3665,7 @@ fn room_item_doc(id: u128, world: Uuid) -> Document {
 }
 
 #[tokio::test]
-async fn disable_faulting_validator_locked_disables_the_module_notices_the_gm_and_resets_the_streak(
+async fn timed_disable_faulting_validator_locked_disables_the_module_notices_the_gm_and_resets_the_streak(
 ) {
     let dir = tempfile::tempdir().unwrap();
     write_room_faulting_module(dir.path(), "mod-x", "item");
@@ -3788,7 +3788,7 @@ async fn disable_faulting_validator_locked_disables_the_module_notices_the_gm_an
 }
 
 #[tokio::test]
-async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
+async fn timed_commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
     let dir = tempfile::tempdir().unwrap();
     write_room_faulting_module(dir.path(), "mod-x", "item");
     let repo = SqliteRepository::connect("sqlite::memory:")

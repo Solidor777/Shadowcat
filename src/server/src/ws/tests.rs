@@ -58,7 +58,7 @@ fn the_vfx_bucket_is_a_distinct_limiter_from_ping_emote_and_message() {
 }
 
 #[tokio::test]
-async fn wait_for_drain_returns_false_on_timeout_while_a_guard_is_still_held() {
+async fn timed_wait_for_drain_returns_false_on_timeout_while_a_guard_is_still_held() {
     let ws = WsState::new();
     let guard = ws.connection_guard();
     assert_eq!(ws.live_connection_count(), 1);
@@ -72,7 +72,7 @@ async fn wait_for_drain_returns_false_on_timeout_while_a_guard_is_still_held() {
 }
 
 #[tokio::test]
-async fn wait_for_drain_resolves_once_every_guard_of_several_drops() {
+async fn timed_wait_for_drain_resolves_once_every_guard_of_several_drops() {
     let ws = WsState::new();
     let g1 = ws.connection_guard();
     let g2 = ws.connection_guard();

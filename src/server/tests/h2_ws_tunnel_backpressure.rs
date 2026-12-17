@@ -143,7 +143,8 @@ fn reader(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_reader_that_takes_everything_receives_every_frame_and_the_gate_releases() {
+async fn timed_recorded_a_reader_that_takes_everything_receives_every_frame_and_the_gate_releases()
+{
     const FRAMES: usize = 100;
     let (live, tunnel) = open(60, 6 << 20).await;
     let (received, _task) = reader(
@@ -188,7 +189,7 @@ async fn a_reader_that_takes_everything_receives_every_frame_and_the_gate_releas
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_reader_that_takes_a_frame_inside_the_window_keeps_its_session_and_one_that_stops_loses_it(
+async fn timed_recorded_a_reader_that_takes_a_frame_inside_the_window_keeps_its_session_and_one_that_stops_loses_it(
 ) {
     /// The window, in seconds.
     const WINDOW_SECS: u64 = 2;

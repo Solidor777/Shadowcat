@@ -205,7 +205,7 @@ async fn until_closed(ws: &mut TlsClient) {
 /// A client that sends a burst and closes the way a browser does, with a close frame and then the
 /// socket, while the server is writing to it: every edit it sent is applied.
 #[tokio::test]
-async fn every_edit_is_applied_when_the_client_sends_a_close_frame_and_leaves() {
+async fn timed_every_edit_is_applied_when_the_client_sends_a_close_frame_and_leaves() {
     let (j, mut ws) = join().await;
     let before = j.room.current_seq();
     send_burst_and_wait_for_first_event(&j, &mut ws).await;
@@ -221,7 +221,7 @@ async fn every_edit_is_applied_when_the_client_sends_a_close_frame_and_leaves() 
 /// A client whose socket goes away with no close frame, while the server is writing to it: every
 /// edit it sent is applied.
 #[tokio::test]
-async fn every_edit_is_applied_when_the_clients_socket_just_goes_away() {
+async fn timed_every_edit_is_applied_when_the_clients_socket_just_goes_away() {
     let (j, mut ws) = join().await;
     let before = j.room.current_seq();
     send_burst_and_wait_for_first_event(&j, &mut ws).await;
@@ -248,7 +248,7 @@ async fn applied_after(evict: impl FnOnce(&Joined)) -> i64 {
 
 /// After a user's eviction, at most the one edit already being handled is applied.
 #[tokio::test]
-async fn at_most_one_edit_is_applied_after_an_eviction() {
+async fn timed_at_most_one_edit_is_applied_after_an_eviction() {
     let applied = applied_after(|j| j.room.raise_eviction_epoch(j.user)).await;
     assert!(
         applied <= 1,
@@ -259,7 +259,7 @@ async fn at_most_one_edit_is_applied_after_an_eviction() {
 /// After the whole room is evicted, as when its world is deleted, at most the one edit already
 /// being handled is applied.
 #[tokio::test]
-async fn at_most_one_edit_is_applied_after_the_whole_room_is_evicted() {
+async fn timed_at_most_one_edit_is_applied_after_the_whole_room_is_evicted() {
     let applied = applied_after(|j| j.room.evict_all()).await;
     assert!(
         applied <= 1,
@@ -270,7 +270,7 @@ async fn at_most_one_edit_is_applied_after_the_whole_room_is_evicted() {
 /// A client that keeps sending after the server ended the send loop cannot keep the connection
 /// open: only the messages already queued are handled.
 #[tokio::test]
-async fn a_client_that_keeps_sending_cannot_hold_an_ended_connection_open() {
+async fn timed_a_client_that_keeps_sending_cannot_hold_an_ended_connection_open() {
     let (j, mut ws) = join().await;
     send_burst_and_wait_for_first_event(&j, &mut ws).await;
     j.state.ws.trigger_shutdown();
@@ -294,7 +294,7 @@ async fn a_client_that_keeps_sending_cannot_hold_an_ended_connection_open() {
 /// The reader queues frames up to its budget, then waits and says so; handling a queued frame lets
 /// it queue the next.
 #[tokio::test]
-async fn the_reader_holds_no_more_than_its_budget() {
+async fn timed_the_reader_holds_no_more_than_its_budget() {
     let state = crate::http::tests::initialized_state().await;
     let user = state
         .repo

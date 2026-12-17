@@ -137,7 +137,7 @@ fn cancel_waves(total: usize, wave: usize) -> (Vec<u8>, u32) {
 const BROWSER_BURST: usize = 8 * H2_MAX_PENDING_ACCEPT_RESETS;
 
 #[tokio::test]
-async fn a_cancel_burst_of_exactly_the_bound_is_served_through() {
+async fn timed_a_cancel_burst_of_exactly_the_bound_is_served_through() {
     let (burst, next) = cancel_waves(
         H2_MAX_PENDING_ACCEPT_RESETS,
         H2_MAX_CONCURRENT_STREAMS as usize,
@@ -154,7 +154,7 @@ async fn a_cancel_burst_of_exactly_the_bound_is_served_through() {
 }
 
 #[tokio::test]
-async fn a_cancel_burst_far_past_the_bound_is_served_through() {
+async fn timed_a_cancel_burst_far_past_the_bound_is_served_through() {
     let (burst, next) = cancel_waves(BROWSER_BURST, H2_MAX_CONCURRENT_STREAMS as usize);
     let outcome = run(burst, next).await;
     assert_eq!(
@@ -168,7 +168,7 @@ async fn a_cancel_burst_far_past_the_bound_is_served_through() {
 }
 
 #[tokio::test]
-async fn one_reset_past_the_bound_is_served_through() {
+async fn timed_one_reset_past_the_bound_is_served_through() {
     let mut burst = Vec::new();
     let mut sid = 1u32;
     for _ in 0..=H2_MAX_PENDING_ACCEPT_RESETS {
@@ -185,7 +185,7 @@ async fn one_reset_past_the_bound_is_served_through() {
 /// after a burst past the bound is still acknowledged. Accepting a pending stream depends on the
 /// queue alone, so a connection stopped at the bound always drains.
 #[tokio::test]
-async fn backpressure_drains_while_every_handler_is_blocked() {
+async fn timed_backpressure_drains_while_every_handler_is_blocked() {
     let service = hyper::service::service_fn(|_req: axum::http::Request<Incoming>| async move {
         std::future::pending::<Result<axum::http::Response<axum::body::Body>, io::Error>>().await
     });
@@ -200,7 +200,7 @@ async fn backpressure_drains_while_every_handler_is_blocked() {
 }
 
 #[tokio::test]
-async fn a_sustained_reset_flood_ends_the_connection() {
+async fn timed_a_sustained_reset_flood_ends_the_connection() {
     let (burst, next) = cancel_waves(
         32 * H2_MAX_PENDING_ACCEPT_RESETS,
         H2_MAX_CONCURRENT_STREAMS as usize,

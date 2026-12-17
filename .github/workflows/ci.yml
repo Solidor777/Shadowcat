@@ -68,8 +68,10 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Doc coverage (all OSes; cfg-gated backends only compile on their own OS)
         run: cargo clippy --all-targets -- -D missing-docs -D clippy::missing-docs-in-private-items
+      # The wide run: everything but the timed tests (names carrying the mark `timed_`), doc
+      # examples included. The timed tests run last and alone, in the steps below.
       - name: Test (emits ts-rs bindings)
-        run: cargo test --all
+        run: cargo test --all -- --skip timed_
       # ts-rs regenerates bindings on test; the LF-committed files only match a
       # Linux regen (a Windows working-tree regen may differ on EOL), so the
       # sync check is Linux-only. .gitattributes pins these files to LF.
@@ -78,6 +80,10 @@ jobs:
         run: git diff --exit-code src/types/generated
       - name: Release build
         run: cargo build --release
+      # The timed run: every test whose result depends on real elapsed time and that no dedicated
+      # step below records. `timed_recorded_` tests run in their own steps, so none runs twice.
+      - name: Timed tests (real elapsed time, run alone)
+        run: cargo test --all --tests -- timed_ --skip timed_recorded_
       # The send-buffer keep criterion (H2_SEND_BUF_BYTES against the library default) is defined
       # for the release profile: a debug build's per-frame cost dominates the loopback download
       # and reads far below the release figure. The criterion is the median over runs of the buffer

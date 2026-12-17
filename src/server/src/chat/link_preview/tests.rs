@@ -939,7 +939,7 @@ async fn redirect_to_a_non_http_scheme_is_rejected_at_the_hop() {
 }
 
 #[tokio::test]
-async fn redirect_chain_exceeding_the_total_deadline_times_out() {
+async fn timed_redirect_chain_exceeding_the_total_deadline_times_out() {
     // Each hop delays; the per-request reqwest timeout is long (5s) so no
     // single hop times out, but the outer deadline bounds the WHOLE chain.
     // Proves the deadline is total, not per-hop: a chain that would burn
@@ -973,7 +973,7 @@ async fn redirect_chain_exceeding_the_total_deadline_times_out() {
 }
 
 #[tokio::test]
-async fn slow_target_times_out() {
+async fn timed_slow_target_times_out() {
     let router = Router::new().route(
         "/",
         get(|| async {

@@ -52,7 +52,7 @@ async fn send_create_and_recv_frame(id: Uuid, name: &str) -> (serde_json::Value,
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_nil_document_id_is_rejected() {
+async fn timed_a_nil_document_id_is_rejected() {
     let (frame, h) = send_create_and_recv_frame(Uuid::nil(), "Nil").await;
     assert_eq!(frame["type"], "reject");
     assert_eq!(frame["reason"], "invalid");
@@ -63,7 +63,7 @@ async fn a_nil_document_id_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_v1_document_id_is_rejected() {
+async fn timed_a_v1_document_id_is_rejected() {
     // A time-based (v1) UUID: version nibble 0x1, RFC4122 variant.
     let v1 = Uuid::from_bytes([
         0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x81, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
@@ -75,7 +75,7 @@ async fn a_v1_document_id_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_v4_document_id_is_accepted() {
+async fn timed_a_v4_document_id_is_accepted() {
     let id = Uuid::new_v4();
     let (frame, h) = send_create_and_recv_frame(id, "V4").await;
     assert_eq!(
@@ -86,7 +86,7 @@ async fn a_v4_document_id_is_accepted() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_v7_document_id_is_accepted() {
+async fn timed_a_v7_document_id_is_accepted() {
     // The `uuid` crate's `v7` feature is not enabled in this workspace; build one by hand --
     // version nibble 0x7, RFC4122 variant, matching `Version::SortRand`'s bit layout.
     let id = Uuid::from_bytes([
@@ -102,7 +102,7 @@ async fn a_v7_document_id_is_accepted() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_name_over_the_byte_cap_is_rejected() {
+async fn timed_a_name_over_the_byte_cap_is_rejected() {
     let over = "x".repeat(shadowcat::data::validation::MAX_DOCUMENT_NAME_BYTES + 1);
     let (frame, h) = send_create_and_recv_frame(Uuid::new_v4(), &over).await;
     assert_eq!(frame["type"], "reject");
@@ -115,7 +115,7 @@ async fn a_name_over_the_byte_cap_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_name_at_exactly_the_byte_cap_is_not_rejected_for_its_length() {
+async fn timed_a_name_at_exactly_the_byte_cap_is_not_rejected_for_its_length() {
     let at_cap = "x".repeat(shadowcat::data::validation::MAX_DOCUMENT_NAME_BYTES);
     let id = Uuid::new_v4();
     let (frame, h) = send_create_and_recv_frame(id, &at_cap).await;

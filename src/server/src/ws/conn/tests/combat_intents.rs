@@ -4,7 +4,7 @@
 //! one-server-authored-command commit via `Room::commit_combat`.
 //!
 //! The fixture pattern mirrors the harness construction of
-//! `handle_move_request_broadcasts_move_stream_no_etx_on_success`.
+//! `timed_handle_move_request_broadcasts_move_stream_no_etx_on_success`.
 
 use super::*;
 use crate::auth::role::ServerRole;

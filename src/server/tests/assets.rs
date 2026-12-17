@@ -277,7 +277,7 @@ async fn serve_denies_non_member() {
 /// The notice the audio upgrade sweep calls reaches the world's sockets as `measured`, never as
 /// a `moved` or `replaced` that would make clients reload listings or the stage.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_loudness_notice_broadcasts_a_measured_frame() {
+async fn timed_the_loudness_notice_broadcasts_a_measured_frame() {
     use common::drain_until_type;
     let h = spawn().await;
     let mut ws = h.connect().await;
@@ -291,7 +291,7 @@ async fn the_loudness_notice_broadcasts_a_measured_frame() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
+async fn timed_replace_swaps_bytes_bumps_version_and_broadcasts() {
     use common::drain_until_type;
     let h = spawn().await;
     let asset: serde_json::Value = h
@@ -344,7 +344,7 @@ async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn delete_removes_record_and_file_and_broadcasts() {
+async fn timed_delete_removes_record_and_file_and_broadcasts() {
     use common::drain_until_type;
     let h = spawn().await;
     let asset: serde_json::Value = h
@@ -378,7 +378,7 @@ async fn delete_removes_record_and_file_and_broadcasts() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn delete_broadcast_reflects_the_truly_removed_version_despite_a_racing_replace() {
+async fn timed_delete_broadcast_reflects_the_truly_removed_version_despite_a_racing_replace() {
     use common::drain_until_type;
     // `http::assets::delete` reads `existing` once at request entry, before the row is actually
     // removed; a `replace` on the same id can commit (bumping the version) in the window between
@@ -465,7 +465,7 @@ async fn delete_broadcast_reflects_the_truly_removed_version_despite_a_racing_re
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_deletes_never_double_broadcast_or_error() {
+async fn timed_concurrent_deletes_never_double_broadcast_or_error() {
     use common::drain_until_type;
     // Two real concurrent HTTP DELETEs against the same asset: the repository's atomic
     // `DELETE ... RETURNING` guarantees only one actually removes the row, and the handler's
@@ -845,7 +845,7 @@ async fn original_route_is_gm_only_and_404_when_not_retained() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn reconvert_bumps_version_and_broadcasts_replaced() {
+async fn timed_reconvert_bumps_version_and_broadcasts_replaced() {
     use common::drain_until_type;
     let h = spawn().await;
     let asset: serde_json::Value = h

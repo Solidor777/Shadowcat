@@ -43,6 +43,7 @@
     "lint:settings-privacy": "node scripts/check-tracked-settings-privacy.mjs",
     "gate:commit": "node scripts/run-gate-tier.mjs commit",
     "gate:push": "node scripts/run-gate-tier.mjs push",
+    "gate:timed": "node scripts/run-gate-tier.mjs timed",
     "test:scripts": "vitest run scripts/"
   },
   "devDependencies": {

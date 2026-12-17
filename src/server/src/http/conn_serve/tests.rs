@@ -80,7 +80,7 @@ async fn closes_within(s: &mut TcpStream, within: Duration) -> bool {
 }
 
 #[tokio::test]
-async fn a_request_is_served_with_the_peer_as_connect_info() {
+async fn timed_a_request_is_served_with_the_peer_as_connect_info() {
     let (addr, _tx, _task) = start(tight()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     c.write_all(b"GET /peer HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
@@ -96,7 +96,7 @@ async fn a_request_is_served_with_the_peer_as_connect_info() {
 }
 
 #[tokio::test]
-async fn a_peer_trickling_a_request_head_is_closed_at_the_header_read_timeout() {
+async fn timed_a_peer_trickling_a_request_head_is_closed_at_the_header_read_timeout() {
     let (addr, _tx, _task) = start(tight()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     // A partial request line, then silence: without a header-read timer this connection would
@@ -111,7 +111,7 @@ async fn a_peer_trickling_a_request_head_is_closed_at_the_header_read_timeout() 
 }
 
 #[tokio::test]
-async fn an_idle_keep_alive_connection_is_closed_at_the_header_read_timeout() {
+async fn timed_an_idle_keep_alive_connection_is_closed_at_the_header_read_timeout() {
     let (addr, _tx, _task) = start(tight()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     c.write_all(b"GET /ok HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -132,7 +132,7 @@ async fn an_idle_keep_alive_connection_is_closed_at_the_header_read_timeout() {
 }
 
 #[tokio::test]
-async fn graceful_shutdown_returns_with_an_idle_connection_open() {
+async fn timed_graceful_shutdown_returns_with_an_idle_connection_open() {
     let (addr, tx, task) = start(ConnLimits::default()).await;
     let mut idle = TcpStream::connect(addr).await.unwrap();
     idle.write_all(b"GET /ok HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -166,7 +166,7 @@ impl ConnSource for Exhausted {
 }
 
 #[tokio::test]
-async fn an_exhausted_source_ends_the_serve_loop() {
+async fn timed_an_exhausted_source_ends_the_serve_loop() {
     let end = timeout(
         Duration::from_secs(5),
         serve_router(
@@ -208,7 +208,7 @@ impl ConnSource for OneThenEnd {
 }
 
 #[tokio::test]
-async fn a_source_that_ends_drains_live_connections_like_a_shutdown() {
+async fn timed_a_source_that_ends_drains_live_connections_like_a_shutdown() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (end_tx, end_rx) = tokio::sync::oneshot::channel::<()>();
@@ -293,7 +293,7 @@ impl ConnSource for H2Source {
 }
 
 #[tokio::test]
-async fn a_plain_peer_that_sends_one_byte_then_stalls_is_closed_at_the_header_read_timeout() {
+async fn timed_a_plain_peer_that_sends_one_byte_then_stalls_is_closed_at_the_header_read_timeout() {
     let (addr, _tx, _task) = start(tight()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     // The first byte of the HTTP/2 preface, then silence: a version-sniffing builder would wait
@@ -306,7 +306,7 @@ async fn a_plain_peer_that_sends_one_byte_then_stalls_is_closed_at_the_header_re
 }
 
 #[tokio::test]
-async fn an_h2_peer_that_sends_nothing_is_closed_at_the_header_read_timeout() {
+async fn timed_an_h2_peer_that_sends_nothing_is_closed_at_the_header_read_timeout() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let _task = tokio::spawn(serve_router(
@@ -324,7 +324,7 @@ async fn an_h2_peer_that_sends_nothing_is_closed_at_the_header_read_timeout() {
 }
 
 #[tokio::test]
-async fn an_h2_peer_that_trickles_a_partial_preface_is_closed_at_the_header_read_timeout() {
+async fn timed_an_h2_peer_that_trickles_a_partial_preface_is_closed_at_the_header_read_timeout() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let _task = tokio::spawn(serve_router(
@@ -388,7 +388,7 @@ async fn start_upgrade_app(limits: ConnLimits) -> std::net::SocketAddr {
 }
 
 #[tokio::test]
-async fn an_idle_upgraded_connection_survives_past_the_header_read_timeout() {
+async fn timed_an_idle_upgraded_connection_survives_past_the_header_read_timeout() {
     let addr = start_upgrade_app(tight()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     c.write_all(b"GET /up HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: probe\r\n\r\n")
@@ -414,7 +414,7 @@ async fn an_idle_upgraded_connection_survives_past_the_header_read_timeout() {
 }
 
 #[tokio::test]
-async fn a_handler_running_longer_than_the_header_read_timeout_completes() {
+async fn timed_a_handler_running_longer_than_the_header_read_timeout_completes() {
     let addr = start_upgrade_app(tight()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     c.write_all(b"GET /slow HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
@@ -696,7 +696,7 @@ async fn every_io_method_fails_once_the_kill_signal_has_fired() {
 }
 
 #[tokio::test]
-async fn a_task_parked_in_any_io_method_is_woken_and_failed_by_the_kill_signal() {
+async fn timed_a_task_parked_in_any_io_method_is_woken_and_failed_by_the_kill_signal() {
     for op in OPS {
         let signal = KillSignal::new();
         let mut io = Replay::new(Vec::new(), Stuck, signal.connection(), detached_writes());
@@ -732,7 +732,7 @@ async fn dropping_the_kill_signal_does_not_fail_the_io() {
 // ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn an_h2_peer_that_sends_nothing_does_not_delay_a_shutdown() {
+async fn timed_an_h2_peer_that_sends_nothing_does_not_delay_a_shutdown() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
@@ -806,7 +806,7 @@ fn keep_alive_limits() -> ConnLimits {
 }
 
 #[tokio::test]
-async fn an_h2_peer_that_never_answers_pings_is_closed_by_keep_alive() {
+async fn timed_an_h2_peer_that_never_answers_pings_is_closed_by_keep_alive() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let _task = tokio::spawn(serve_router(
@@ -825,7 +825,7 @@ async fn an_h2_peer_that_never_answers_pings_is_closed_by_keep_alive() {
 }
 
 #[tokio::test]
-async fn an_h2_peer_that_answers_pings_is_kept_open() {
+async fn timed_an_h2_peer_that_answers_pings_is_kept_open() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let _task = tokio::spawn(serve_router(
@@ -885,7 +885,7 @@ fn caps(max_live: usize, max_live_per_peer: u32) -> ConnLimits {
 }
 
 #[tokio::test]
-async fn a_connection_over_the_per_peer_cap_is_refused_and_a_closed_one_frees_its_slot() {
+async fn timed_a_connection_over_the_per_peer_cap_is_refused_and_a_closed_one_frees_its_slot() {
     let (addr, _tx, _task) = start(caps(100, 2)).await;
     let first = open_served(addr).await;
     let _second = open_served(addr).await;
@@ -906,7 +906,7 @@ async fn a_connection_over_the_per_peer_cap_is_refused_and_a_closed_one_frees_it
 }
 
 #[tokio::test]
-async fn a_connection_over_the_global_cap_is_refused() {
+async fn timed_a_connection_over_the_global_cap_is_refused() {
     let (addr, _tx, _task) = start(caps(2, 100)).await;
     let _a = open_served(addr).await;
     let _b = open_served(addr).await;
@@ -932,7 +932,7 @@ impl ConnSource for ExemptSource {
 }
 
 #[tokio::test]
-async fn an_exempt_peer_skips_the_per_peer_cap_but_not_the_global_cap() {
+async fn timed_an_exempt_peer_skips_the_per_peer_cap_but_not_the_global_cap() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let _task = tokio::spawn(serve_router(
@@ -952,7 +952,7 @@ async fn an_exempt_peer_skips_the_per_peer_cap_but_not_the_global_cap() {
 }
 
 #[tokio::test]
-async fn a_held_lease_keeps_the_slot_after_the_connection_has_ended() {
+async fn timed_a_held_lease_keeps_the_slot_after_the_connection_has_ended() {
     let (addr, _tx, _task) = start(caps(100, 1)).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     c.write_all(b"GET /detach HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
@@ -1347,7 +1347,7 @@ fn the_sampler_period_is_the_window_over_the_ticks_per_window() {
 
 #[tokio::test]
 #[should_panic(expected = "a nonzero sampler period")]
-async fn serve_router_rejects_a_zero_egress_window() {
+async fn timed_serve_router_rejects_a_zero_egress_window() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     // A loop that accepted the zero window would serve forever; the timeout turns that into a
     // failure whose message differs from the expected panic.
@@ -1530,7 +1530,7 @@ pub(super) fn h2_frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<
 }
 
 #[tokio::test]
-async fn the_send_buffer_bounds_what_hyper_queues_behind_a_socket_that_accepts_nothing() {
+async fn timed_the_send_buffer_bounds_what_hyper_queues_behind_a_socket_that_accepts_nothing() {
     use std::sync::atomic::AtomicU64;
 
     // The socket is a duplex pipe of DUPLEX bytes that its peer never reads, so the server's
@@ -1768,7 +1768,7 @@ async fn a_stream_waiting_behind_a_parked_writer_is_cut_as_a_connection_and_not_
 // ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn the_http2_write_counter_equals_the_data_bytes_a_real_client_receives() {
+async fn timed_the_http2_write_counter_equals_the_data_bytes_a_real_client_receives() {
     // Responses of several sizes, an empty one included, through the real h2 server codec writing
     // via `Replay`: every frame type the server writes (SETTINGS, HEADERS, WINDOW_UPDATE, DATA)
     // passes the parser, and only DATA payload is counted.
@@ -1825,7 +1825,7 @@ async fn the_http2_write_counter_equals_the_data_bytes_a_real_client_receives() 
 // ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn the_stream_table_follows_a_real_client_codec_through_responses_and_cancels() {
+async fn timed_the_stream_table_follows_a_real_client_codec_through_responses_and_cancels() {
     // A real h2 client over a duplex pipe to the real server codec, reading and writing through
     // `Replay`: the read parser creates an entry for every request, and the entry is gone once the
     // client has seen the response end (the writer accepted its END_STREAM frame before the client
@@ -1979,7 +1979,7 @@ async fn provoke_library_resets(streams: u32) -> Provoked {
 }
 
 #[tokio::test]
-async fn the_connection_builder_pins_the_library_reset_budget_to_the_constant() {
+async fn timed_the_connection_builder_pins_the_library_reset_budget_to_the_constant() {
     let provoked = provoke_library_resets(H2_MAX_LOCAL_ERROR_RESETS as u32 + 60).await;
     assert_eq!(
         provoked.goaway,
@@ -2244,7 +2244,7 @@ fn the_sampler_period_is_nonzero_from_the_tick_count_in_nanoseconds_up() {
 }
 
 #[tokio::test]
-async fn serve_router_rejects_a_window_whose_sampler_period_is_zero() {
+async fn timed_serve_router_rejects_a_window_whose_sampler_period_is_zero() {
     for ns in [1u64, 2, 3] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let ended = tokio::spawn(timeout(

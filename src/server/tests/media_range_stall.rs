@@ -926,7 +926,7 @@ async fn export_fixture(permits: usize) -> (Media, String) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_cut_export_releases_the_barrier_and_the_permit() {
+async fn timed_a_cut_export_releases_the_barrier_and_the_permit() {
     let (media, cookie) = export_fixture(2).await;
     let world = media.server.world;
     let addr = media.server.addr;
@@ -968,7 +968,7 @@ async fn a_cut_export_releases_the_barrier_and_the_permit() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_export_with_every_permit_held_is_refused_before_its_headers() {
+async fn timed_an_export_with_every_permit_held_is_refused_before_its_headers() {
     let (mut media, cookie) = export_fixture(1).await;
     let (id, _) = media.seed_media().await;
     let holder = media

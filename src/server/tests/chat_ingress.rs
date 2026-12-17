@@ -161,7 +161,7 @@ fn create_message_op(world: Uuid, doc_id: Uuid) -> serde_json::Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn client_authored_message_create_is_rejected() {
+async fn timed_client_authored_message_create_is_rejected() {
     let h = spawn().await;
     let mut ws = h.connect().await;
     shadowcat_test_support::drain_until_type(&mut ws, "welcome").await;

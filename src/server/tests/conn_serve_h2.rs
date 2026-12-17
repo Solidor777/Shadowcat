@@ -174,7 +174,7 @@ fn idle_limits() -> ConnLimits {
 }
 
 #[tokio::test]
-async fn an_idle_h2_connection_is_closed_after_the_idle_bound() {
+async fn timed_an_idle_h2_connection_is_closed_after_the_idle_bound() {
     let s = start(idle_limits()).await;
     let client = connect(&s).await;
     let started = Instant::now();
@@ -190,7 +190,7 @@ async fn an_idle_h2_connection_is_closed_after_the_idle_bound() {
 }
 
 #[tokio::test]
-async fn a_connection_whose_lease_is_held_is_busy_and_closes_once_it_is_released() {
+async fn timed_a_connection_whose_lease_is_held_is_busy_and_closes_once_it_is_released() {
     let s = start(idle_limits()).await;
     let mut client = connect(&s).await;
     assert_eq!(get_body(&mut client.sender, "/detach").await.unwrap(), "ok");
@@ -208,7 +208,7 @@ async fn a_connection_whose_lease_is_held_is_busy_and_closes_once_it_is_released
 }
 
 #[tokio::test]
-async fn a_connection_streaming_a_response_is_busy() {
+async fn timed_a_connection_streaming_a_response_is_busy() {
     let s = start(idle_limits()).await;
     let mut client = connect(&s).await;
     client.sender = client.sender.clone().ready().await.unwrap();
@@ -232,7 +232,7 @@ async fn a_connection_streaming_a_response_is_busy() {
 }
 
 #[tokio::test]
-async fn the_drain_hook_runs_before_the_drain_so_a_session_can_end() {
+async fn timed_the_drain_hook_runs_before_the_drain_so_a_session_can_end() {
     let s = start(ConnLimits {
         drain_timeout: Duration::from_secs(30),
         ..ConnLimits::default()
@@ -253,7 +253,7 @@ async fn the_drain_hook_runs_before_the_drain_so_a_session_can_end() {
 }
 
 #[tokio::test]
-async fn a_drain_that_outlasts_its_bound_closes_the_remaining_connections_through_their_io() {
+async fn timed_a_drain_that_outlasts_its_bound_closes_the_remaining_connections_through_their_io() {
     let s = start(ConnLimits {
         drain_timeout: Duration::from_millis(300),
         ..ConnLimits::default()

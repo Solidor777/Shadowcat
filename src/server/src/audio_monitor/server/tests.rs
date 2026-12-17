@@ -27,7 +27,7 @@ async fn free_port() -> u16 {
 }
 
 #[tokio::test]
-async fn hello_then_levels_frames_are_watch_filtered() {
+async fn timed_hello_then_levels_frames_are_watch_filtered() {
     let port = free_port().await;
     let args = AudioMonitorArgs {
         port,
@@ -77,7 +77,7 @@ async fn hello_then_levels_frames_are_watch_filtered() {
 }
 
 #[tokio::test]
-async fn an_oversized_watch_frame_is_dropped_and_the_previous_list_survives() {
+async fn timed_an_oversized_watch_frame_is_dropped_and_the_previous_list_survives() {
     let port = free_port().await;
     let args = AudioMonitorArgs {
         port,
@@ -137,7 +137,7 @@ async fn an_oversized_watch_frame_is_dropped_and_the_previous_list_survives() {
 }
 
 #[tokio::test]
-async fn a_raw_frame_over_the_byte_cap_is_dropped_before_parsing_even_when_entry_shaped() {
+async fn timed_a_raw_frame_over_the_byte_cap_is_dropped_before_parsing_even_when_entry_shaped() {
     let port = free_port().await;
     let args = AudioMonitorArgs {
         port,
@@ -201,7 +201,7 @@ async fn a_raw_frame_over_the_byte_cap_is_dropped_before_parsing_even_when_entry
 }
 
 #[tokio::test]
-async fn unlisted_origin_is_refused_before_the_hello_frame() {
+async fn timed_unlisted_origin_is_refused_before_the_hello_frame() {
     let port = free_port().await;
     let args = AudioMonitorArgs {
         port,
@@ -233,7 +233,7 @@ async fn unlisted_origin_is_refused_before_the_hello_frame() {
 }
 
 #[tokio::test]
-async fn a_watch_frame_replaces_the_live_list_without_a_restart() {
+async fn timed_a_watch_frame_replaces_the_live_list_without_a_restart() {
     let port = free_port().await;
     let args = AudioMonitorArgs {
         port,
@@ -298,7 +298,7 @@ async fn a_watch_frame_replaces_the_live_list_without_a_restart() {
 /// With no `--allow-origin`, every origin in `DEFAULT_ALLOWED_ORIGINS` (both schemes, both
 /// loopback spellings) completes the upgrade and an unlisted one does not.
 #[tokio::test]
-async fn the_default_allowlist_admits_all_four_default_origins() {
+async fn timed_the_default_allowlist_admits_all_four_default_origins() {
     let port = free_port().await;
     let args = AudioMonitorArgs {
         port,

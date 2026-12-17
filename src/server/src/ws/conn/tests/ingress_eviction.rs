@@ -79,7 +79,7 @@ pub(super) async fn upgrade(
 /// A write that arrives after the user's eviction count rose is not applied, even though the send
 /// loop never read an `Evicted` frame: the receive loop checks the count itself.
 #[tokio::test]
-async fn a_write_after_a_silent_eviction_is_not_applied() {
+async fn timed_a_write_after_a_silent_eviction_is_not_applied() {
     let state = crate::http::tests::initialized_state().await;
     let gm = state
         .repo

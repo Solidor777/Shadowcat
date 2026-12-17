@@ -7,7 +7,7 @@ use common::*;
 use futures_util::{SinkExt, StreamExt};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn identity_channel_pushes_on_scene_change() {
+async fn timed_identity_channel_pushes_on_scene_change() {
     let h = spawn().await;
     let mut ws = h.connect().await;
     let _ = ws.next().await; // Welcome
@@ -28,7 +28,7 @@ async fn identity_channel_pushes_on_scene_change() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn vision_channel_works_over_the_wire_for_gm() {
+async fn timed_vision_channel_works_over_the_wire_for_gm() {
     // The `vision` channel (unlike the debug `identity` one) is a real release-build channel.
     // The seeded user owns the world (GM) → mode "all" (no fog). Per-recipient masking + the
     // empty-fog path are covered by the `compute_derived` unit tests; the egress recompute-on-
@@ -46,7 +46,7 @@ async fn vision_channel_works_over_the_wire_for_gm() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn vision_emits_persistent_explored_for_a_player_across_reconnect() {
+async fn timed_vision_emits_persistent_explored_for_a_player_across_reconnect() {
     // The player path: a token-owning player's masked vision payload carries a non-empty,
     // scene-tagged `explored` set that persists across a reconnect. Exercises the egress dispatch
     // wiring (enrich_vision_explored at the real socket sites with the recipient's own user/world).
@@ -130,7 +130,7 @@ fn create_light_op(world: uuid::Uuid, id: u128, scene: u128, x: f64, y: f64) -> 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn vision_frame_includes_lit_mask_after_room_hydration() {
+async fn timed_vision_frame_includes_lit_mask_after_room_hydration() {
     // Exercises the apply_op LIVE-UPDATE path: the GM connects first (creating the room via
     // get_or_create; the join's config seed authors world-settings with the default values
     // this test relies on), then publishes scene + player token + bright light through a
@@ -206,7 +206,7 @@ async fn vision_frame_includes_lit_mask_after_room_hydration() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn gm_can_see_as_player_but_a_player_cannot_see_as_another() {
+async fn timed_gm_can_see_as_player_but_a_player_cannot_see_as_another() {
     // See-as-player: a GM subscribing `vision` with `as_user = player` receives EXACTLY that
     // player's masked view (their polygons + explored). A non-GM `as_user` is rejected — the
     // player-to-player access boundary.
@@ -278,7 +278,7 @@ async fn gm_can_see_as_player_but_a_player_cannot_see_as_another() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn see_as_a_non_member_is_rejected() {
+async fn timed_see_as_a_non_member_is_rejected() {
     // A GM may only see-as an actual member; a stranger UUID is rejected (not silently honored).
     let h = spawn().await;
     let mut gm = h.connect().await;
@@ -291,7 +291,7 @@ async fn see_as_a_non_member_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn duplicate_scene_subscribe_id_is_rejected() {
+async fn timed_duplicate_scene_subscribe_id_is_rejected() {
     // A reused request_id would silently orphan the prior scene sub (mirrors the search path guard).
     let h = spawn().await;
     let mut ws = h.connect().await;
@@ -338,7 +338,7 @@ fn explored_cells_for<'a>(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn reset_explored_fog_broadcast_arms_every_connections_reeval_and_the_next_vision_push_is_empty(
+async fn timed_reset_explored_fog_broadcast_arms_every_connections_reeval_and_the_next_vision_push_is_empty(
 ) {
     // The genuinely novel piece of the reset-fog design: a GM's reset on ONE connection must
     // arm the debounced scene-channel re-eval on a DIFFERENT connection (the player's), so the
@@ -430,7 +430,7 @@ async fn reset_explored_fog_broadcast_arms_every_connections_reeval_and_the_next
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn unknown_channel_errors() {
+async fn timed_unknown_channel_errors() {
     let h = spawn().await;
     let mut ws = h.connect().await;
     let _ = ws.next().await; // Welcome

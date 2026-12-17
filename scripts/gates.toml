@@ -18,6 +18,13 @@
 #   commit   — fast, deterministic, run before every commit.
 #   push     — slower or environment-sensitive; run before every push. Cost, contention or
 #              flakiness never moves an entry out of this tier.
+#   timed    — a test whose result depends on real elapsed time: it measures or compares real
+#              time, or gives up after a real-clock deadline. A push run runs these LAST and
+#              alone, once the machine has been at least 80% idle for 10 seconds, and fails
+#              (the push gate stays red, the timed tests did not run) after 10 minutes without
+#              that. `pnpm gate:timed` reruns only this tier. Every such test carries the name
+#              mark `timed_`; the wide run skips that mark and the timed run selects it, so each
+#              test runs once.
 #   ci-only  — cannot run on a developer machine; `reason` says why.
 
 [[gate]]
@@ -75,7 +82,7 @@ tier = "push"
 [[gate]]
 workflow = "ci.yml"
 job = "rust"
-command = "cargo test --all"
+command = "cargo test --all -- --skip timed_"
 tier = "push"
 
 [[gate]]
@@ -93,20 +100,26 @@ tier = "push"
 [[gate]]
 workflow = "ci.yml"
 job = "rust"
+command = "cargo test --all --tests -- timed_ --skip timed_recorded_"
+tier = "timed"
+
+[[gate]]
+workflow = "ci.yml"
+job = "rust"
 command = "cargo test --release -p shadowcat --test h2_send_buf_gate -- --nocapture"
-tier = "push"
+tier = "timed"
 
 [[gate]]
 workflow = "ci.yml"
 job = "rust"
 command = "cargo test -p shadowcat --test asset_open_handle -- --nocapture --test-threads 1"
-tier = "push"
+tier = "timed"
 
 [[gate]]
 workflow = "ci.yml"
 job = "rust"
 command = "cargo test -p shadowcat --test egress_stall --test egress_stall_h2 --test egress_boundary --test h2_ws_drain --test h2_ws_tunnel_backpressure --test ws_h1_stalled_session -- --nocapture"
-tier = "push"
+tier = "timed"
 
 [[gate]]
 workflow = "ci.yml"

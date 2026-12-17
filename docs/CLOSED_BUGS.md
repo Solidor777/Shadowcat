@@ -41,7 +41,7 @@ failure of any of them reopens it.
   missed `Presence` frame carries no sequence number and was never resent, so the badge stayed wrong
   until that client reconnected. The connection now remembers what it told its client and, after a lag,
   sends the differences. Found by reading the code while chasing the live-roster flake;
-  `egress_lag_resends_the_presence_changes_it_dropped` fails without the fix.
+  `timed_egress_lag_resends_the_presence_changes_it_dropped` fails without the fix.
 
 ## E2E — three flaky browser tests and the Windows HTTPS-First driver
 
@@ -248,7 +248,7 @@ failure of any of them reopens it.
   established. Fixed in `e7ae4edd` (the shared floors-per-window and lump-gap
   premise) and `2ec652e4` (an `EventTimes` gap control, `FLOOD_GAP_BOUND` 500 ms); windowed e2e
   servers now pipe stdout so a cut line is visible (`6265588f`).
-- [Flake, FIX LANDED, CI CONFIRMATION OWED] `an_http2_peer_that_stops_reading_the_socket_has_its_connection_cut_not_a_stream`
+- [Flake, FIX LANDED, CI CONFIRMATION OWED] `timed_recorded_an_http2_peer_that_stops_reading_the_socket_has_its_connection_cut_not_a_stream`
   failed on Windows CI with a cut at 3.57 s against a derived 1.25 s. The cause is inferred, not
   reproduced: a later lump accepted by the CI socket restarted the stall window. Fixed in
   `bc5c936f` by measuring the cut from the last floor-sized acceptance (`WriteStats::note_accepted`,
@@ -284,7 +284,7 @@ failure of any of them reopens it.
 
 ## Server — `egress_stall`'s keeps-reading control was cut on Linux because the reader's rate sat at the socket's lump interval
 
-- [Flake, FIXED] `an_http1_peer_that_keeps_reading_is_not_cut_across_three_windows` read 64 floors
+- [Flake, FIXED] `timed_recorded_an_http1_peer_that_keeps_reading_is_not_cut_across_three_windows` read 64 floors
   (1 MiB) per 1 s window. Measured on the Linux runner (`egress_measure h1-progress` and
   `socket-grants`, `tcp_wmem` 4096 16384 4194304): the socket accepts 0.92 to 1.05 MB lumps, so a
   1 MiB/s reader sees a lump every 0.7 to 1.1 s, the same as the window, and a gap of a whole window

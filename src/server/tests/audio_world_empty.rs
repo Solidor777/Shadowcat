@@ -43,7 +43,7 @@ async fn eventually(what: &str, mut ready: impl FnMut() -> bool) {
 /// The GM starts a looping sound and leaves. The room stays registered, and a return within the
 /// period finds the same entry (an entry restarted by the entry rule would carry a new id).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_music_is_still_playing_when_the_gm_comes_back_within_the_period() {
+async fn timed_the_music_is_still_playing_when_the_gm_comes_back_within_the_period() {
     let h = spawn().await;
     let mut gm = h.connect().await;
     drain_until_type(&mut gm, "welcome").await;

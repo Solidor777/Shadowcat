@@ -103,7 +103,7 @@ async fn the_admin_reads_a_disabled_status_with_every_field() {
 }
 
 #[tokio::test]
-async fn the_admin_toggle_is_stored_and_applied_at_once() {
+async fn timed_the_admin_toggle_is_stored_and_applied_at_once() {
     let gateway = fake_gateway().await;
     let state = state_with(Config::default(), &gateway).await;
     seed_admin(&state, "admin").await;

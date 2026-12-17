@@ -133,7 +133,7 @@ async fn a_tls_alpn_01_validation_connection_completes_its_handshake_and_is_drop
 }
 
 #[tokio::test]
-async fn the_snapshot_is_taken_after_the_client_hello_arrives() {
+async fn timed_the_snapshot_is_taken_after_the_client_hello_arrives() {
     // The client sends the first byte of its hello, waits, installs a NEW fallback certificate,
     // then sends the rest. The connection must be served with the certificate installed before
     // the hello COMPLETED: the client trusts only the new certificate, so a snapshot taken at

@@ -302,7 +302,7 @@ async fn http_request_refuses_chunked_and_non_http_replies() {
 }
 
 #[tokio::test]
-async fn http_request_times_out_on_a_silent_server() {
+async fn timed_http_request_times_out_on_a_silent_server() {
     let fake = spawn_http(|_| None).await;
     let result = http_request(
         &endpoint(fake.addr),

@@ -1055,7 +1055,7 @@ async fn run_pending_enrichments_appends_new_oembed_segment() {
 /// to run the two calls one after another with no real overlap would not
 /// exercise this.
 #[tokio::test]
-async fn resolve_preview_image_concurrent_requests_for_same_url_create_one_asset() {
+async fn timed_resolve_preview_image_concurrent_requests_for_same_url_create_one_asset() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let fetch_count = Arc::new(AtomicUsize::new(0));
@@ -1740,7 +1740,7 @@ async fn resolve_preview_image_creates_the_landed_address_row_that_a_later_post_
 /// Callers whose key sets overlap and list the shared keys in opposite orders all complete, and
 /// the registry is empty afterwards.
 #[tokio::test]
-async fn with_preview_url_locks_overlapping_key_sets_in_opposite_orders_do_not_deadlock() {
+async fn timed_with_preview_url_locks_overlapping_key_sets_in_opposite_orders_do_not_deadlock() {
     let locks = test_preview_fetch_locks();
     let mut tasks = Vec::new();
     for i in 0..16 {
@@ -1774,7 +1774,7 @@ async fn with_preview_url_locks_overlapping_key_sets_in_opposite_orders_do_not_d
 /// A repeated key in one caller's key list is locked once, so the caller does not deadlock on
 /// itself, and the registry is empty afterwards.
 #[tokio::test]
-async fn with_preview_url_locks_duplicate_keys_lock_once_and_reclaim_the_entry() {
+async fn timed_with_preview_url_locks_duplicate_keys_lock_once_and_reclaim_the_entry() {
     let locks = test_preview_fetch_locks();
     let keys = vec![lock_key("a"), lock_key("a")];
     let run = with_preview_url_locks(&locks, &keys, || async { 7 });
@@ -1807,7 +1807,7 @@ async fn release_preview_lock_removes_the_entry_only_for_the_last_holder() {
 
 /// The same URL in two worlds is two keys: one caller's hold does not block the other's.
 #[tokio::test]
-async fn with_preview_url_locks_same_url_in_different_worlds_does_not_contend() {
+async fn timed_with_preview_url_locks_same_url_in_different_worlds_does_not_contend() {
     let locks = test_preview_fetch_locks();
     let url = "https://shared.example/".to_string();
     let first = (crate::test_ids::test_uuid(1), url.clone());
@@ -1840,7 +1840,7 @@ async fn with_preview_url_locks_same_url_in_different_worlds_does_not_contend() 
 
 /// A caller whose future is dropped inside `f` releases its entry.
 #[tokio::test]
-async fn with_preview_url_locks_dropped_inside_f_reclaims_the_entry() {
+async fn timed_with_preview_url_locks_dropped_inside_f_reclaims_the_entry() {
     let locks = test_preview_fetch_locks();
     let keys = vec![lock_key("a")];
     let run = with_preview_url_locks(&locks, &keys, std::future::pending::<()>);
@@ -1853,7 +1853,7 @@ async fn with_preview_url_locks_dropped_inside_f_reclaims_the_entry() {
 /// A caller whose future is dropped while it awaits a later key releases the keys it already
 /// holds, and the entry another caller still holds stays until that caller releases it.
 #[tokio::test]
-async fn with_preview_url_locks_dropped_while_awaiting_a_key_reclaims_the_held_keys() {
+async fn timed_with_preview_url_locks_dropped_while_awaiting_a_key_reclaims_the_held_keys() {
     let locks = test_preview_fetch_locks();
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
@@ -2080,7 +2080,7 @@ async fn hold_fetch_lock(
 /// Each resolver takes the lock of its URL in its own world: the lock held for the same URL in the
 /// job's world blocks the job, and the lock held for that URL in another world does not.
 #[tokio::test]
-async fn resolvers_lock_their_url_in_their_own_world() {
+async fn timed_resolvers_lock_their_url_in_their_own_world() {
     let (repo, world_a, world_b, client, port, _stub) = two_worlds_and_a_png_stub().await;
     let root = tempfile::tempdir().unwrap();
     let locks = test_preview_fetch_locks();

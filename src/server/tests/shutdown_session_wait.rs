@@ -112,7 +112,7 @@ async fn shut_down(release: Option<Duration>) -> Shutdown {
 }
 
 #[tokio::test]
-async fn a_session_that_releases_within_the_grace_after_the_deadline_is_waited_for_quietly() {
+async fn timed_a_session_that_releases_within_the_grace_after_the_deadline_is_waited_for_quietly() {
     let (_guard, log) = capture_current_thread();
     let release = DRAIN + Duration::from_secs(1);
     let s = shut_down(Some(release)).await;
@@ -131,7 +131,7 @@ async fn a_session_that_releases_within_the_grace_after_the_deadline_is_waited_f
 }
 
 #[tokio::test]
-async fn a_session_that_never_releases_ends_the_wait_at_the_drain_bound_plus_the_grace() {
+async fn timed_a_session_that_never_releases_ends_the_wait_at_the_drain_bound_plus_the_grace() {
     let (_guard, log) = capture_current_thread();
     let s = shut_down(None).await;
     s.result.expect("a requested shutdown is not an error");

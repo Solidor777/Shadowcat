@@ -21,7 +21,7 @@ impl Drop for DropFlag {
 }
 
 #[tokio::test]
-async fn the_wrapped_future_sees_its_cut_across_yields() {
+async fn timed_the_wrapped_future_sees_its_cut_across_yields() {
     let (tx, rx) = oneshot::channel();
     StreamExec.execute(async move {
         for _ in 0..3 {
@@ -33,7 +33,7 @@ async fn the_wrapped_future_sees_its_cut_across_yields() {
 }
 
 #[tokio::test]
-async fn a_task_spawned_without_the_executor_has_no_cut() {
+async fn timed_a_task_spawned_without_the_executor_has_no_cut() {
     let (tx, rx) = oneshot::channel();
     tokio::spawn(async move {
         let _ = tx.send(current_cut().is_none());
@@ -45,7 +45,7 @@ async fn a_task_spawned_without_the_executor_has_no_cut() {
 }
 
 #[tokio::test]
-async fn firing_the_cut_drops_the_inner_future() {
+async fn timed_firing_the_cut_drops_the_inner_future() {
     let dropped = Arc::new(AtomicBool::new(false));
     let (tx, rx) = oneshot::channel();
     let flag = DropFlag(dropped.clone());
@@ -67,7 +67,7 @@ async fn firing_the_cut_drops_the_inner_future() {
 }
 
 #[tokio::test]
-async fn a_cut_fired_before_the_first_poll_still_drops_the_future_unpolled() {
+async fn timed_a_cut_fired_before_the_first_poll_still_drops_the_future_unpolled() {
     let dropped = Arc::new(AtomicBool::new(false));
     let polled = Arc::new(AtomicBool::new(false));
     let (flag, seen) = (DropFlag(dropped.clone()), polled.clone());
@@ -88,7 +88,7 @@ async fn a_cut_fired_before_the_first_poll_still_drops_the_future_unpolled() {
 }
 
 #[tokio::test]
-async fn a_future_that_completes_ends_the_task_without_a_cut() {
+async fn timed_a_future_that_completes_ends_the_task_without_a_cut() {
     let (cut, run) = scoped(async {});
     timeout(Duration::from_secs(5), run).await.unwrap();
     assert!(!cut.has_fired());

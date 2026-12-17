@@ -28,6 +28,7 @@ import {
   parseHeadAndTree,
   buildReceipt,
   gateEnv,
+  timedCommands,
 } from "./run-gate-tier.mjs";
 import { parseGateManifest, MANIFEST } from "./check-gate-manifest.mjs";
 
@@ -42,11 +43,60 @@ test("a gate command gets cargo widths from the budget, and a width the caller s
   expect(gateEnv({ PATH: "p" }, 9)).toEqual({
     PATH: "p",
     CARGO_BUILD_JOBS: "9",
-    RUST_TEST_THREADS: "4",
+    RUST_TEST_THREADS: "9",
     npm_config_workspace_concurrency: "2",
   });
   expect(gateEnv({}, 2).RUST_TEST_THREADS).toBe("2");
   expect(gateEnv({ CARGO_BUILD_JOBS: "3" }, 9).CARGO_BUILD_JOBS).toBe("3");
+  expect(gateEnv({ RUST_TEST_THREADS: "6" }, 9).RUST_TEST_THREADS).toBe("6");
+});
+
+test("a timed command keeps at most four test threads however big the budget is", () => {
+  expect(gateEnv({}, 9, true).RUST_TEST_THREADS).toBe("4");
+  expect(gateEnv({}, 2, true).RUST_TEST_THREADS).toBe("2");
+});
+
+test("timed entries run last in the push tier, after every untimed entry that follows them in the manifest", () => {
+  const entries = [
+    E("rust", "cargo test --all -- --skip timed_", "push"),
+    E("rust", "cargo test --all --tests -- timed_", "timed"),
+    E("web", "pnpm -r test", "push"),
+    E("web", "pnpm lint", "commit"),
+  ];
+  expect(tierCommands(entries, "push")).toEqual([
+    "cargo test --all -- --skip timed_",
+    "pnpm -r test",
+    "pnpm lint",
+    "cargo test --all --tests -- timed_",
+  ]);
+});
+
+test("the commit tier never contains a timed entry, and the timed tier is only the timed entries", () => {
+  const entries = [E("rust", "a", "commit"), E("rust", "b", "push"), E("rust", "c", "timed")];
+  expect(tierCommands(entries, "commit")).toEqual(["a"]);
+  expect(tierCommands(entries, "timed")).toEqual(["c"]);
+  expect(timedCommands(entries)).toEqual(["c"]);
+});
+
+test("in the real manifest the wide cargo run skips the timed mark and the timed run selects it", () => {
+  const entries = parseGateManifest(readFileSync(MANIFEST, "utf8"), MANIFEST);
+  const push = tierCommands(entries, "push");
+  const timed = timedCommands(entries);
+  expect(push).toContain("cargo test --all -- --skip timed_");
+  expect(push).not.toContain("cargo test --all");
+  expect(timed).toContain("cargo test --all --tests -- timed_ --skip timed_recorded_");
+  // Timed commands are the tail of the push run, in manifest order.
+  expect(push.slice(push.length - timed.length)).toEqual(timed);
+});
+
+test("a pending receipt matches no push: the timed tests have not passed on its tree", () => {
+  const m = manifestHash("x");
+  const pending = buildReceipt({ sha: "s", tree: "aaa" }, m, "t", true);
+  expect(pending.timedPending).toBe(true);
+  const r = receiptMatches(pending, { tree: "aaa", manifest: m });
+  expect(r.ok).toBe(false);
+  expect(r.why).toMatch(/pnpm gate:timed/);
+  expect(receiptMatches(buildReceipt({ sha: "s", tree: "aaa" }, m, "t"), { tree: "aaa", manifest: m }).ok).toBe(true);
 });
 
 test("the commit tier is exactly the commit entries, in workflow order", () => {

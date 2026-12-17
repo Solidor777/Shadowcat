@@ -57,7 +57,7 @@ fn many_synthetic_peers_each_get_their_own_budget_and_release_it() {
 }
 
 #[test]
-fn an_exempt_peer_skips_the_per_peer_cap_but_not_the_global_cap() {
+fn timed_an_exempt_peer_skips_the_per_peer_cap_but_not_the_global_cap() {
     let adm = slots(3, 1);
     let _a = adm.admit(ip("10.0.0.1"), true).unwrap();
     let _b = adm.admit(ip("10.0.0.1"), true).unwrap();
