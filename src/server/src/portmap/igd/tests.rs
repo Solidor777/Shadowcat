@@ -205,7 +205,7 @@ async fn delete_mapping_names_the_external_port() {
 }
 
 #[tokio::test]
-async fn location_naming_another_host_is_untrusted_and_never_fetched() {
+async fn timed_location_naming_another_host_is_untrusted_and_never_fetched() {
     let ssdp = spawn_ssdp(vec![ssdp_reply("http://10.9.9.9:80/desc.xml")]).await;
     let result = discover(ssdp, Duration::from_millis(300), accept_loopback).await;
     assert!(matches!(result, Err(IgdError::Untrusted)));
@@ -238,7 +238,7 @@ async fn production_trust_rejects_a_loopback_gateway() {
 }
 
 #[tokio::test]
-async fn no_responder_is_no_response() {
+async fn timed_no_responder_is_no_response() {
     let ssdp = spawn_ssdp(Vec::new()).await;
     let result = discover(ssdp, Duration::from_millis(200), accept_loopback).await;
     assert!(matches!(result, Err(IgdError::NoResponse)));

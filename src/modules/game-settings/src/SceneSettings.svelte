@@ -3,7 +3,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, confirmDialog, sceneDisplayName, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
-    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets, resolveSettingProvenance,
+    BACKGROUND_SOUND_START_GAIN, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets, resolveSettingProvenance,
     type FieldEdit, type SettingPath, type BackgroundAudioItem, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
   } from "@shadowcat/core";
   import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
@@ -177,7 +177,7 @@
     if (!picked) return;
     const fresh = picked.filter((id) => !backgroundAudio.some((i) => i.kind === "sound" && i.asset === id));
     if (fresh.length === 0) return;
-    setBackgroundAudio([...backgroundAudio, ...fresh.map((asset): BackgroundAudioItem => ({ kind: "sound", asset, gain: 1 }))]);
+    setBackgroundAudio([...backgroundAudio, ...fresh.map((asset): BackgroundAudioItem => ({ kind: "sound", asset, gain: BACKGROUND_SOUND_START_GAIN }))]);
   }
 
   /**

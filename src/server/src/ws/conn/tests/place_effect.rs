@@ -490,7 +490,7 @@ async fn a_placement_with_no_range_declared_is_not_range_limited() {
 }
 
 #[tokio::test]
-async fn a_timed_placement_stamps_its_expiry_and_the_sweep_removes_it_at_that_time() {
+async fn a_placement_with_a_lifetime_stamps_its_expiry_and_the_sweep_removes_it_at_that_time() {
     let f = place_fixture(true).await;
     assert!(f
         .place_at(&f.other, "timed_zone", circle(3.0), None, 1_000)
@@ -568,7 +568,7 @@ async fn an_expiry_that_passed_while_the_room_was_gone_is_honoured_on_a_rehydrat
 }
 
 #[tokio::test]
-async fn the_background_sweep_removes_an_expired_region_without_any_request() {
+async fn timed_the_background_sweep_removes_an_expired_region_without_any_request() {
     let f = place_fixture(true).await;
     let now = crate::ws::time::now_millis();
     // Placed two minutes ago with a 60-second duration: already due.
@@ -641,7 +641,7 @@ async fn a_player_cannot_place_on_a_scene_they_cannot_read() {
 }
 
 #[tokio::test]
-async fn an_idle_expiry_sweep_does_not_wait_for_the_publish_guard() {
+async fn timed_an_idle_expiry_sweep_does_not_wait_for_the_publish_guard() {
     let f = place_fixture(true).await;
     let _held = f.room.hold_publish_guard_for_test().await;
     let swept = tokio::time::timeout(

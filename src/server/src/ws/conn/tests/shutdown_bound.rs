@@ -13,7 +13,7 @@ use super::*;
 
 /// `send_close` returns once `CLOSE_SEND_TIMEOUT` elapses, however long the sink stays unready.
 #[tokio::test]
-async fn send_close_gives_up_on_a_sink_that_never_becomes_ready() {
+async fn timed_send_close_gives_up_on_a_sink_that_never_becomes_ready() {
     let (out_tx, _out_rx) = mpsc::unbounded_channel::<Message>();
     let mut sink = GatedSink {
         out: out_tx,
@@ -128,7 +128,7 @@ fn frame() -> Egress {
 }
 
 #[tokio::test]
-async fn a_session_blocked_sending_a_frame_ends_at_the_stall_bound_without_any_shutdown() {
+async fn timed_a_session_blocked_sending_a_frame_ends_at_the_stall_bound_without_any_shutdown() {
     // One credit: the Welcome. The next frame can never be sent.
     let mut r = running(1, Duration::from_millis(300)).await;
     r.etx.send(frame()).await.unwrap();
@@ -140,7 +140,7 @@ async fn a_session_blocked_sending_a_frame_ends_at_the_stall_bound_without_any_s
 }
 
 #[tokio::test]
-async fn shutdown_while_a_send_is_pending_ends_the_session_within_the_close_bound() {
+async fn timed_shutdown_while_a_send_is_pending_ends_the_session_within_the_close_bound() {
     // A stall bound far above the test's patience: only the shutdown shortening can end it.
     let mut r = running(1, Duration::from_secs(600)).await;
     r.etx.send(frame()).await.unwrap();
@@ -154,7 +154,7 @@ async fn shutdown_while_a_send_is_pending_ends_the_session_within_the_close_boun
 }
 
 #[tokio::test]
-async fn an_idle_session_still_closes_with_a_close_frame_on_shutdown() {
+async fn timed_an_idle_session_still_closes_with_a_close_frame_on_shutdown() {
     let mut r = running(10, Duration::from_secs(600)).await;
     r.request_shutdown();
     tokio::time::timeout(Duration::from_secs(5), &mut r.egress)
@@ -192,7 +192,7 @@ pub(super) fn refusal_sink(
 }
 
 #[tokio::test]
-async fn refusing_a_join_to_a_peer_that_is_not_reading_returns_at_the_stall_bound() {
+async fn timed_refusing_a_join_to_a_peer_that_is_not_reading_returns_at_the_stall_bound() {
     let (mut sink, _out, _tx) = refusal_sink(0, Duration::from_millis(300));
     tokio::time::timeout(
         Duration::from_secs(10),
@@ -223,7 +223,7 @@ fn a_receiver_cloned_after_shutdown_was_requested_still_observes_it() {
 }
 
 #[tokio::test]
-async fn a_session_that_starts_after_shutdown_was_requested_closes_at_once() {
+async fn timed_a_session_that_starts_after_shutdown_was_requested_closes_at_once() {
     let ws = crate::ws::WsState::new();
     ws.trigger_shutdown();
     let mut r = running_with(10, Duration::from_secs(600), ws.shutdown.clone()).await;

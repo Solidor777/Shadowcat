@@ -47,6 +47,7 @@ export { longPressLabel } from "./longPressLabel";
 export type { LongPressLabelParams } from "./longPressLabel";
 export { default as Popover } from "./Popover.svelte";
 export { default as Select } from "./Select.svelte";
+export { default as SoundVolume } from "./SoundVolume.svelte";
 export { SELECT_MENU_MAX_OPTIONS } from "./selectOptions";
 export type { SelectOption } from "./selectOptions";
 export { default as OverflowBar } from "./OverflowBar.svelte";
@@ -92,6 +93,7 @@ export { PanelsBridge, MAX_NAMED_LAYOUTS, MAX_LAYOUT_NAME_CHARS, isValidLayoutNa
 export type { PanelCloseEvents, PanelLayoutsApi, PanelsApi, PanelsChipsView } from "./panelsBridge.svelte";
 export { panelName } from "./panelName";
 export { createPanelNames } from "./panelNames.svelte";
+export { createAssetMeta, type AssetMetaReader } from "./assetMeta.svelte";
 export { setField, setFields, unsetField } from "./sheetEdit";
 export type { FieldEdit } from "./sheetEdit";
 export { default as SystemTreeEditor } from "./SystemTreeEditor.svelte";

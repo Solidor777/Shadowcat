@@ -71,7 +71,7 @@ async fn closes_within(s: &mut TcpStream, within: Duration) -> bool {
 }
 
 #[tokio::test]
-async fn first_byte_dispatches_plain_http_versus_tls() {
+async fn timed_first_byte_dispatches_plain_http_versus_tls() {
     let (mut l, addr) = listener_with(memory_config(), Limits::default()).await;
     // Every plausible first byte of an HTTP/1.x request line is plain; the TLS handshake record
     // type (0x16) is TLS.
@@ -97,7 +97,7 @@ async fn first_byte_dispatches_plain_http_versus_tls() {
 /// Every accepted connection, plain or TLS, has `TCP_NODELAY` set through `set_accepted_nodelay`;
 /// this test covers the `SniffListener` path.
 #[tokio::test]
-async fn an_accepted_connection_has_tcp_nodelay_set_plain_and_tls() {
+async fn timed_an_accepted_connection_has_tcp_nodelay_set_plain_and_tls() {
     let (mut l, addr) = listener_with(memory_config(), Limits::default()).await;
     let mut c = TcpStream::connect(addr).await.unwrap();
     c.write_all(b"G").await.unwrap();
@@ -119,7 +119,8 @@ async fn an_accepted_connection_has_tcp_nodelay_set_plain_and_tls() {
 }
 
 #[tokio::test]
-async fn an_ip_literal_or_sni_less_connection_gets_the_self_signed_fallback_carrying_the_ip_san() {
+async fn timed_an_ip_literal_or_sni_less_connection_gets_the_self_signed_fallback_carrying_the_ip_san(
+) {
     let (mut l, addr, rt) = listener_with_runtime(memory_config(), Limits::default()).await;
     // The client is a loopback peer, so the certificate is the host-machine one, and the admin
     // status of that same peer scope reports the identical fingerprint.
@@ -172,7 +173,7 @@ async fn accept_fingerprint(l: &mut SniffListener, addr: SocketAddr, sni: Option
 }
 
 #[tokio::test]
-async fn an_idle_peer_is_dropped_at_the_deadline() {
+async fn timed_an_idle_peer_is_dropped_at_the_deadline() {
     let limits = Limits {
         deadline: Duration::from_millis(300),
         ..Limits::default()
@@ -188,7 +189,7 @@ async fn an_idle_peer_is_dropped_at_the_deadline() {
 }
 
 #[tokio::test]
-async fn a_peer_that_starts_a_tls_handshake_and_stalls_is_dropped_at_the_deadline() {
+async fn timed_a_peer_that_starts_a_tls_handshake_and_stalls_is_dropped_at_the_deadline() {
     let limits = Limits {
         deadline: Duration::from_millis(300),
         ..Limits::default()
@@ -204,7 +205,7 @@ async fn a_peer_that_starts_a_tls_handshake_and_stalls_is_dropped_at_the_deadlin
 }
 
 #[tokio::test]
-async fn tls_off_drops_a_tls_peer_and_still_serves_plain_http() {
+async fn timed_tls_off_drops_a_tls_peer_and_still_serves_plain_http() {
     let cfg = Config {
         tls: TlsMode::Off,
         ..memory_config()
@@ -222,7 +223,7 @@ async fn tls_off_drops_a_tls_peer_and_still_serves_plain_http() {
 }
 
 #[tokio::test]
-async fn global_cap_refuses_extra_connections_and_the_permit_releases_at_hand_off() {
+async fn timed_global_cap_refuses_extra_connections_and_the_permit_releases_at_hand_off() {
     let limits = Limits {
         global_cap: 2,
         per_ip_cap: 100,
@@ -270,7 +271,7 @@ fn peer_at(ip: &str) -> SocketAddr {
 }
 
 #[tokio::test]
-async fn per_ip_cap_applies_to_ordinary_peers_and_not_to_trusted_proxies_or_loopback() {
+async fn timed_per_ip_cap_applies_to_ordinary_peers_and_not_to_trusted_proxies_or_loopback() {
     let limits = Limits {
         global_cap: 100,
         per_ip_cap: 1,
@@ -310,7 +311,7 @@ async fn per_ip_cap_applies_to_ordinary_peers_and_not_to_trusted_proxies_or_loop
 /// The exemption decided at accept time travels with the connection, for plain and TLS peers, so
 /// the serve loop's live-connection caps apply the same rule as the admission caps.
 #[tokio::test]
-async fn the_cap_exemption_travels_with_the_connection_for_proxies_and_loopback_but_not_ordinary_peers(
+async fn timed_the_cap_exemption_travels_with_the_connection_for_proxies_and_loopback_but_not_ordinary_peers(
 ) {
     let cases = [
         ("a listed proxy", "192.0.2.50", vec!["192.0.2.50"], true),
@@ -376,7 +377,7 @@ impl TcpAccept for FlakyAccept {
 }
 
 #[tokio::test]
-async fn accept_errors_never_end_the_loop_and_a_resource_error_pauses_it() {
+async fn timed_accept_errors_never_end_the_loop_and_a_resource_error_pauses_it() {
     shadowcat::tls::install_default_provider();
     let (tcp, addr) = bind().await;
     let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -423,7 +424,7 @@ impl TcpAccept for SyntheticPeers {
 }
 
 #[tokio::test]
-async fn per_peer_caps_key_ipv6_by_slash_64_and_canonicalise_mapped_peers_end_to_end() {
+async fn timed_per_peer_caps_key_ipv6_by_slash_64_and_canonicalise_mapped_peers_end_to_end() {
     shadowcat::tls::install_default_provider();
     let (tcp, addr) = bind().await;
     let peer = |s: &str| -> SocketAddr { format!("{s}:4000").parse().unwrap() };
@@ -476,7 +477,7 @@ async fn conn_meta_is_debug_and_clone() {
 }
 
 #[tokio::test]
-async fn the_port_is_released_when_the_listener_is_dropped() {
+async fn timed_the_port_is_released_when_the_listener_is_dropped() {
     let (l, addr) = listener_with(memory_config(), Limits::default()).await;
     drop(l);
     // The acceptor task is aborted on drop; the OS then refuses new connections.
@@ -490,7 +491,7 @@ async fn the_port_is_released_when_the_listener_is_dropped() {
 }
 
 #[tokio::test]
-async fn graceful_shutdown_releases_the_port_with_a_live_tls_connection() {
+async fn timed_graceful_shutdown_releases_the_port_with_a_live_tls_connection() {
     // Serve the real router over the sniffing listener, hold a TLS connection open, trigger
     // shutdown, and prove `serve` returns and the port is refused afterwards.
     shadowcat::tls::install_default_provider();

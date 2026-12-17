@@ -6,10 +6,10 @@ import { AUTHOR_CAPS } from "./scene-docs";
 import type { PlaylistEngine } from "@shadowcat/types";
 
 const engine: PlaylistEngine = {
-  tracks: [{ asset: "a1", name: null, gain: 0.8, loop: true }],
+  tracks: [{ asset: "a1", name: null, gain: 0.8, loop: true, synced: false }],
   mode: "sequential",
   channel: "music",
-  fadeMs: 1500,
+  fadeInMs: 1500,
 };
 
 describe("buildPlaylistDoc", () => {
@@ -40,34 +40,34 @@ describe("buildPlaylistDoc", () => {
 
 describe("resolveNextTrackAsset", () => {
   const tracks = [
-    { asset: "a1", name: null, gain: 1, loop: false },
-    { asset: "a2", name: null, gain: 1, loop: false },
-    { asset: "a3", name: null, gain: 1, loop: false },
+    { asset: "a1", name: null, gain: 1, loop: false, synced: false },
+    { asset: "a2", name: null, gain: 1, loop: false, synced: false },
+    { asset: "a3", name: null, gain: 1, loop: false, synced: false },
   ];
 
   test("sequential: returns the next-in-order track's asset", () => {
-    const playlist: PlaylistEngine = { tracks, mode: "sequential", channel: "music", fadeMs: 0 };
+    const playlist: PlaylistEngine = { tracks, mode: "sequential", channel: "music" };
     expect(resolveNextTrackAsset(playlist, 0)).toBe("a2");
     expect(resolveNextTrackAsset(playlist, 1)).toBe("a3");
   });
 
   test("sequential: wraps to the first track past the last", () => {
-    const playlist: PlaylistEngine = { tracks, mode: "sequential", channel: "music", fadeMs: 0 };
+    const playlist: PlaylistEngine = { tracks, mode: "sequential", channel: "music" };
     expect(resolveNextTrackAsset(playlist, 2)).toBe("a1");
   });
 
   test("shuffle: never resolves a next track (no client mirror of the server's shuffle draw)", () => {
-    const playlist: PlaylistEngine = { tracks, mode: "shuffle", channel: "music", fadeMs: 0 };
+    const playlist: PlaylistEngine = { tracks, mode: "shuffle", channel: "music" };
     expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
   });
 
   test("soundboard: never resolves a next track (no entry advances)", () => {
-    const playlist: PlaylistEngine = { tracks, mode: "soundboard", channel: "music", fadeMs: 0 };
+    const playlist: PlaylistEngine = { tracks, mode: "soundboard", channel: "music" };
     expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
   });
 
   test("empty playlist resolves null on every mode", () => {
-    const playlist: PlaylistEngine = { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 };
+    const playlist: PlaylistEngine = { tracks: [], mode: "sequential", channel: "music" };
     expect(resolveNextTrackAsset(playlist, 0)).toBeNull();
   });
 });

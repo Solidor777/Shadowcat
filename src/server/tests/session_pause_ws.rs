@@ -101,7 +101,8 @@ async fn event_touching(ws: &mut Ws, doc_id: Uuid) -> serde_json::Value {
 /// While paused: a player's `MoveRequest`, combat control and token position intent are each
 /// refused with `paused`, the GM's same requests succeed, and a player's chat still goes through.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_paused_session_refuses_a_players_move_combat_and_token_intent_but_not_the_gm_or_chat() {
+async fn timed_a_paused_session_refuses_a_players_move_combat_and_token_intent_but_not_the_gm_or_chat(
+) {
     let h = spawn().await;
     let (player, cookie) = h.add_player("player1").await;
     let mut gm = h.connect().await;

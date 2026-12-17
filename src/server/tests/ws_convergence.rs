@@ -32,7 +32,7 @@ async fn spawn() -> Harness {
 /// Like `spawn`, but the room broadcast ring uses a small `capacity`, so a client
 /// that pauses reading is likely to overflow it and exercise the `Lagged` → resync
 /// path end-to-end. The deterministic lag guard lives in the `egress_loop` unit
-/// test (`ws::conn::tests::egress_lag_triggers_resync_and_converges`); this test
+/// test (`ws::conn::tests::timed_egress_lag_triggers_resync_and_converges`); this test
 /// asserts only convergence, which holds whether or not the lag fires on a given OS.
 async fn spawn_with_capacity(capacity: usize) -> Harness {
     spawn_with_ws(shadowcat::ws::WsState::with_broadcast_capacity(capacity)).await
@@ -49,32 +49,7 @@ async fn spawn_with_ws(ws: shadowcat::ws::WsState) -> Harness {
         .unwrap();
     let world = repo.create_world_owned("test", uid, 0).await.unwrap();
 
-    let state = AppState {
-        repo: repo.clone(),
-        config: Arc::new(Config::default()),
-        setup_token: None,
-        initialized: Arc::new(AtomicBool::new(true)),
-        ws,
-        upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
-        uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
-        auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
-        write_barrier: Arc::new(tokio::sync::RwLock::new(())),
-        preview_fetch_locks: Arc::new(dashmap::DashMap::new()),
-        file_permits: Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
-        tls: shadowcat::tls::TlsRuntime::disabled(),
-        portmap: shadowcat::portmap::PortMapRuntime::disabled(),
-        trash: Arc::new(shadowcat::trash::Trash::new(
-            std::env::temp_dir(),
-            shadowcat::trash::TrashRetention::Disabled,
-        )),
-    };
-    let app = http::router(state).await;
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
-    });
+    let addr = serve(repo.clone(), ws).await;
 
     // Log in over HTTP to obtain the signed session cookie, then reuse it on WS.
     let client = reqwest::Client::builder()
@@ -106,10 +81,55 @@ async fn spawn_with_ws(ws: shadowcat::ws::WsState) -> Harness {
     }
 }
 
+/// Serve the application over `repo` on an ephemeral loopback port with `ws` as its room state,
+/// and return the address. A second call over the same `repo` with a fresh `WsState` is a
+/// server restart: the stored world, accounts and sessions carry over; the rooms do not.
+async fn serve(repo: Arc<SqliteRepository>, ws: shadowcat::ws::WsState) -> String {
+    let state = AppState {
+        repo,
+        config: Arc::new(Config::default()),
+        setup_token: None,
+        initialized: Arc::new(AtomicBool::new(true)),
+        ws,
+        upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+        uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+        auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+        write_barrier: Arc::new(tokio::sync::RwLock::new(())),
+        preview_fetch_locks: Arc::new(dashmap::DashMap::new()),
+        file_permits: Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+        tls: shadowcat::tls::TlsRuntime::disabled(),
+        portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+        trash: Arc::new(shadowcat::trash::Trash::new(
+            std::env::temp_dir(),
+            shadowcat::trash::TrashRetention::Disabled,
+        )),
+    };
+    let app = http::router(state).await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    addr
+}
+
 type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 impl Harness {
+    /// A restart of the server: a new server over the same stored data with no rooms, reached with
+    /// the same session cookie.
+    async fn restarted(&self) -> Harness {
+        let addr = serve(self.repo.clone(), shadowcat::ws::WsState::new()).await;
+        Harness {
+            addr,
+            cookie: self.cookie.clone(),
+            world: self.world,
+            repo: self.repo.clone(),
+        }
+    }
+
     async fn connect(&self) -> Ws {
         self.connect_with(&self.cookie).await
     }
@@ -351,7 +371,7 @@ async fn join_welcome_emit_receive() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn all_clients_converge_after_reconnect() {
+async fn timed_all_clients_converge_after_reconnect() {
     let h = spawn().await;
 
     // Client A stays connected the whole time. A cold-start Hello (sent before any
@@ -406,7 +426,7 @@ async fn all_clients_converge_after_reconnect() {
 /// The author's own event frame carries the id of the intent that caused it, on the live broadcast
 /// and on replay; every other recipient gets null.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_author_gets_its_intent_id_and_others_get_null() {
+async fn timed_the_author_gets_its_intent_id_and_others_get_null() {
     let h = spawn().await;
     let other_cookie = h.add_member("g2", WorldRole::Gm).await;
 
@@ -453,12 +473,14 @@ async fn the_author_gets_its_intent_id_and_others_get_null() {
     assert_eq!(replayed["intent_id"], serde_json::json!(intent));
 }
 
-/// A lone author whose only connection closes after the server saved its change, then reconnects
-/// and asks for a replay from that change's seq: the server starts the replay above it (the room
-/// and its resync floor went with the last connection), so `resync_begin.from_seq` is above the
-/// seq asked for and the author's event is not replayed.
+/// A lone author whose only connection closed after the server saved its change, and whose room
+/// no longer exists when it reconnects, asks for a replay from that change's seq: the server
+/// starts the replay above it (a room has no resync floor for a user who has not said hello in
+/// it, so the floor is the current seq), so `resync_begin.from_seq` is above the seq asked for
+/// and the author's event is not replayed. A server restart is a room that is gone without
+/// waiting out the audio grace period that keeps an emptied room alive.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for() {
+async fn timed_a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for() {
     let h = spawn().await;
     let mut author = h.connect().await;
     let _ = author.next().await; // Welcome
@@ -468,21 +490,12 @@ async fn a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for() {
     let seq = mine[0]["command"]["seq"].as_i64().unwrap();
     drop(author);
 
-    // The server notices the close and drops the empty room asynchronously; each attempt that
-    // still finds the room keeps it alive a little longer, so retry until it is gone.
-    let mut from_seq = seq;
-    for _ in 0..100 {
-        let mut again = h.connect().await;
-        let _ = again.next().await; // Welcome
-        again.send(resync_request(seq)).await.unwrap();
-        let begin = drain_until_type(&mut again, "resync_begin").await;
-        from_seq = begin["from_seq"].as_i64().unwrap();
-        drop(again);
-        if from_seq > seq {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    let restarted = h.restarted().await;
+    let mut again = restarted.connect().await;
+    let _ = again.next().await; // Welcome
+    again.send(resync_request(seq)).await.unwrap();
+    let begin = drain_until_type(&mut again, "resync_begin").await;
+    let from_seq = begin["from_seq"].as_i64().unwrap();
     assert!(
         from_seq > seq,
         "the replay started at {from_seq}, not above the asked seq {seq}"
@@ -490,13 +503,13 @@ async fn a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn slow_reader_recovers_via_resync() {
+async fn timed_slow_reader_recovers_via_resync() {
     // End-to-end convergence over a real WS against a small (8-slot) broadcast ring:
     // a client that pauses reading while a publisher floods events past the ring, then
     // resumes, must still converge to the authoritative tail with no gaps or dups —
     // whether it converges from live frames or via a `Lagged`-driven resync. The lag
     // path itself is guaranteed deterministically (OS-independently) by the unit test
-    // `ws::conn::tests::egress_lag_triggers_resync_and_converges`, which drives
+    // `ws::conn::tests::timed_egress_lag_triggers_resync_and_converges`, which drives
     // `egress_loop` with a credit-gated sink; asserting the lag fired here would
     // depend on the runner's TCP buffering, which is non-portable.
     let h = spawn_with_capacity(8).await;
@@ -538,7 +551,7 @@ async fn slow_reader_recovers_via_resync() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn converges_with_publishing_during_resync() {
+async fn timed_converges_with_publishing_during_resync() {
     // Two end-to-end convergence guarantees under concurrent publishing:
     //   (1) a client reading concurrently with an active publisher never sees a
     //       DROPPED or REORDERED event — its delivered stream is a contiguous,
@@ -548,7 +561,7 @@ async fn converges_with_publishing_during_resync() {
     // The deterministic broadcast-`Lagged` → resync handling itself (where a real
     // socket cannot reliably force the lag — OS buffering absorbs a non-reading
     // client, the same non-portability as the Lagged test) is unit-tested against
-    // `egress_loop` directly in `ws::conn::tests::egress_lag_triggers_resync_and_converges`.
+    // `egress_loop` directly in `ws::conn::tests::timed_egress_lag_triggers_resync_and_converges`.
     //
     // Volume is kept modest (`TOTAL`): the load-bearing invariants above hold at any
     // count, while a large backlog only burdens the single-writer ingress, whose
@@ -676,7 +689,7 @@ async fn drain_until_type(ws: &mut Ws, ty: &str) -> serde_json::Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn resync_floor_bounds_a_late_clients_reach_when_enforced() {
+async fn timed_resync_floor_bounds_a_late_clients_reach_when_enforced() {
     // A connection sends a cold-start Hello (establishing its floor at the room's current
     // seq) only AFTER several events have already been committed, then asks for the entire
     // history via an unbounded ResyncRequest. With enforcement on, the reply is bounded to
@@ -713,7 +726,7 @@ async fn resync_floor_bounds_a_late_clients_reach_when_enforced() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn resync_without_a_prior_hello_fails_closed_when_enforced() {
+async fn timed_resync_without_a_prior_hello_fails_closed_when_enforced() {
     // No floor was ever established for this connection (it never sent Hello). With
     // enforcement on, the resync floor defaults to `current_seq() + 1` — an explicit
     // ResyncRequest for the whole history returns nothing, forcing a proper bootstrap.
@@ -765,7 +778,7 @@ async fn time_sync_returns_pong() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn conflicting_same_field_update_is_rejected() {
+async fn timed_conflicting_same_field_update_is_rejected() {
     let h = spawn().await;
     let mut ws = h.connect().await;
     let _ = ws.next().await; // Welcome
@@ -820,7 +833,7 @@ async fn conflicting_same_field_update_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn player_write_to_gm_owned_doc_is_forbidden() {
+async fn timed_player_write_to_gm_owned_doc_is_forbidden() {
     let h = spawn().await;
     let mut gm = h.connect().await;
     let _ = gm.next().await; // Welcome
@@ -878,7 +891,7 @@ async fn read_join_refusal(ws: &mut Ws) -> serde_json::Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_non_member_is_refused_with_a_forbidden_error_then_closed() {
+async fn timed_a_non_member_is_refused_with_a_forbidden_error_then_closed() {
     let h = spawn().await;
     let hash = hash_password("pw").unwrap();
     h.repo
@@ -897,7 +910,7 @@ async fn a_non_member_is_refused_with_a_forbidden_error_then_closed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_nonexistent_world_is_refused_with_world_not_found_then_closed() {
+async fn timed_a_nonexistent_world_is_refused_with_world_not_found_then_closed() {
     let h = spawn().await;
     let missing = Uuid::from_u128(0xdead);
     let mut ws = h.connect_world(missing, &h.cookie).await;
@@ -927,7 +940,7 @@ async fn break_table(h: &Harness, drop_table: &'static str) {
 /// A world member whose room cannot be hydrated (the world lookup step of the join fails) is
 /// refused with the transient `internal` code, never the terminal `forbidden`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_failing_room_hydration_is_refused_with_internal_not_forbidden() {
+async fn timed_a_failing_room_hydration_is_refused_with_internal_not_forbidden() {
     let h = spawn().await;
     break_table(&h, "DROP TABLE documents").await;
 
@@ -942,7 +955,7 @@ async fn a_failing_room_hydration_is_refused_with_internal_not_forbidden() {
 /// the room hydrated) is refused with the transient `internal` code, never the terminal
 /// `forbidden`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_failing_membership_lookup_is_refused_with_internal_not_forbidden() {
+async fn timed_a_failing_membership_lookup_is_refused_with_internal_not_forbidden() {
     let h = spawn().await;
     break_table(&h, "DROP TABLE world_members").await;
 
@@ -954,7 +967,7 @@ async fn a_failing_membership_lookup_is_refused_with_internal_not_forbidden() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn gm_only_property_hidden_from_player() {
+async fn timed_gm_only_property_hidden_from_player() {
     let h = spawn().await;
 
     // Player joins first so it receives the create live.
@@ -1050,7 +1063,7 @@ async fn recv_until_collecting(ws: &mut Ws, ty: &str) -> (serde_json::Value, Vec
 }
 
 #[tokio::test]
-async fn scene_ping_relays_out_of_band_to_world_members_with_sender_stamped() {
+async fn timed_scene_ping_relays_out_of_band_to_world_members_with_sender_stamped() {
     let h = spawn().await;
     let cookie_b = h.add_member("b", WorldRole::Player).await;
     let mut a = h.connect().await; // owner/GM
@@ -1101,7 +1114,7 @@ async fn scene_ping_relays_out_of_band_to_world_members_with_sender_stamped() {
 }
 
 #[tokio::test]
-async fn emote_relays_out_of_band_with_sender_stamped_and_drops_unauthorized() {
+async fn timed_emote_relays_out_of_band_with_sender_stamped_and_drops_unauthorized() {
     let h = spawn().await;
     let cookie_b = h.add_member("b", WorldRole::Player).await;
     let b_id = h
@@ -1260,7 +1273,7 @@ async fn ruler_room(h: &Harness, scene_docs: Vec<serde_json::Value>) -> (Ws, Ws,
 }
 
 #[tokio::test]
-async fn ruler_broadcast_relayed_to_the_room() {
+async fn timed_ruler_broadcast_relayed_to_the_room() {
     let h = spawn().await;
     let scene = test_doc_id(9101);
     let (mut a, mut b, b_id) =
@@ -1313,7 +1326,7 @@ async fn ruler_broadcast_relayed_to_the_room() {
 }
 
 #[tokio::test]
-async fn ruler_update_silently_dropped_when_sender_lacks_read() {
+async fn timed_ruler_update_silently_dropped_when_sender_lacks_read() {
     let h = spawn().await;
     let hidden = test_doc_id(9102);
     let visible = test_doc_id(9103);
@@ -1341,7 +1354,7 @@ async fn ruler_update_silently_dropped_when_sender_lacks_read() {
 }
 
 #[tokio::test]
-async fn ruler_update_rejected_past_max_points() {
+async fn timed_ruler_update_rejected_past_max_points() {
     let h = spawn().await;
     let scene = test_doc_id(9104);
     let (mut a, mut b, _) = ruler_room(&h, vec![ruler_scene_doc(h.world, scene, "observer")]).await;
@@ -1385,7 +1398,8 @@ async fn ruler_update_rejected_past_max_points() {
 /// silently. Both are measured through the real socket, then a valid frame proves the
 /// connection survives and the first ruler `a` sees is that valid one.
 #[tokio::test]
-async fn ruler_update_null_coordinate_is_a_bad_message_and_out_of_range_is_dropped_silently() {
+async fn timed_ruler_update_null_coordinate_is_a_bad_message_and_out_of_range_is_dropped_silently()
+{
     let h = spawn().await;
     let scene = test_doc_id(9114);
     let (mut a, mut b, _) = ruler_room(&h, vec![ruler_scene_doc(h.world, scene, "observer")]).await;
@@ -1426,7 +1440,7 @@ async fn ruler_update_null_coordinate_is_a_bad_message_and_out_of_range_is_dropp
 }
 
 #[tokio::test]
-async fn ruler_update_refused_when_scene_belongs_to_a_different_world() {
+async fn timed_ruler_update_refused_when_scene_belongs_to_a_different_world() {
     let h = spawn().await;
     let scene = test_doc_id(9105);
     let (mut a, mut b, _) = ruler_room(&h, vec![ruler_scene_doc(h.world, scene, "observer")]).await;
@@ -1470,7 +1484,7 @@ async fn ruler_update_refused_when_scene_belongs_to_a_different_world() {
 /// scene). Every recipient receives the full route and the stop. The payloads are compared,
 /// not repository state.
 #[tokio::test]
-async fn ruler_is_relayed_unclipped_to_every_recipient_whatever_their_sight() {
+async fn timed_ruler_is_relayed_unclipped_to_every_recipient_whatever_their_sight() {
     let h = spawn().await;
     let scene = test_doc_id(9107);
     let cookie_gm2 = h.add_member("gm2", WorldRole::Gm).await;
@@ -1564,7 +1578,7 @@ async fn ruler_is_relayed_unclipped_to_every_recipient_whatever_their_sight() {
 /// The server is the definition of a frame: an update flagged inactive reaches recipients with
 /// no points, and an update flagged active with no points reaches them as the stop.
 #[tokio::test]
-async fn ruler_frames_are_canonicalised_by_the_server() {
+async fn timed_ruler_frames_are_canonicalised_by_the_server() {
     let h = spawn().await;
     let scene = test_doc_id(9113);
     let (mut a, mut b, _) = ruler_room(&h, vec![ruler_scene_doc(h.world, scene, "observer")]).await;
@@ -1599,7 +1613,7 @@ async fn ruler_frames_are_canonicalised_by_the_server() {
 /// connection that sent it, so a client can drop only its own connection's frame: the second
 /// device has no local preview to stand in for the ruler.
 #[tokio::test]
-async fn ruler_reaches_every_connection_of_the_senders_user_with_the_origin_unchanged() {
+async fn timed_ruler_reaches_every_connection_of_the_senders_user_with_the_origin_unchanged() {
     let h = spawn().await;
     let scene = test_doc_id(9111);
     let (mut a1, mut b, _) =
@@ -1645,7 +1659,7 @@ async fn ruler_reaches_every_connection_of_the_senders_user_with_the_origin_unch
 /// The origin token is bounded like the other payload fields: past `MAX_RULER_ORIGIN_BYTES`
 /// the frame is dropped silently, at the bound it is relayed.
 #[tokio::test]
-async fn ruler_update_rejected_past_max_origin_bytes() {
+async fn timed_ruler_update_rejected_past_max_origin_bytes() {
     let h = spawn().await;
     let scene = test_doc_id(9112);
     let (mut a, mut b, _) = ruler_room(&h, vec![ruler_scene_doc(h.world, scene, "observer")]).await;
@@ -1670,7 +1684,7 @@ async fn ruler_update_rejected_past_max_origin_bytes() {
 /// Sender and receiver drain in lockstep, so no broadcast receiver can fall behind and the
 /// count does not depend on egress timing.
 #[tokio::test]
-async fn ruler_updates_are_rate_limited_per_user() {
+async fn timed_ruler_updates_are_rate_limited_per_user() {
     let budget = serde_json::from_str::<serde_json::Value>(include_str!(
         "../../client/core/src/__fixtures__/ruler-limits.json"
     ))

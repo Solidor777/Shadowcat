@@ -9,19 +9,20 @@ import type {
   OneShotOptions,
   PlayingTrack,
   RecentSound,
+  SoundSource,
   SceneAudibility,
   SoundPatch,
   SoundPreference,
   WireAudioOp,
 } from "@shadowcat/core";
 import { DEFAULT_RECENT_SIZE, MAX_RECENT_SIZE } from "@shadowcat/core";
-import type { AudioContextLike, GainNodeLike, MediaElementLike, WasmOpusDecoderLike } from "./context";
+import type { AudioBufferLike, AudioContextLike, GainNodeLike, MediaElementLike, WasmOpusDecoderLike } from "./context";
 import { DEFAULT_DUCK_DEPTH, DuckControllerImpl } from "./duck-controller";
 import { EmitterPlayer } from "./emitter-player";
 import { FallbackTrackPlayer } from "./fallback-player";
 import { OneShotPlayer } from "./one-shot-player";
 import { PlaybackGate } from "./playback-gate";
-import { createMediaElement, pickStreamSrc, SYNC_SEEK_THRESHOLD_SECS, TrackPlayer } from "./track-player";
+import { createMediaElement, pickStreamSrc, seekedTo, TrackPlayer, type TrackPlayerOptions } from "./track-player";
 import { createOggOpusDecoder } from "./wasm";
 
 /** A degraded-mode carried emitter's playback state (`AudioEngine.#fallbackEmitters`): the bare
@@ -131,10 +132,12 @@ export interface AudioEngineOpts {
    * A track with a stored length reports nothing, because the server ends it by its own clock. The
    * shell wires this to `WsClient.audioTransport`. */
   onTrackEnded?: (id: string) => void;
-  /** The crossfade duration for a replaced entry, ms, by source playlist id — the playlist
-   * document's own `fadeMs`, looked up by the caller (this package never touches the
-   * document store). `0`/absent = hard cut. */
-  fadeMsFor?: (playlistId: string | null) => number;
+  /** How long after its trigger a sound effect may become ready and still play, seconds: the
+   * world's audio setting, read at each use so a change needs no reload. Absent = `DEFAULT_LATE_SOUND_WAIT_SECS`. */
+  lateSoundWaitSecs?: () => number;
+  /** Whether this user may edit the sound's default volume, read at each use. They hear the default,
+   * which their slider changes for everyone, and not a volume of their own. Absent = nobody may. */
+  editsDefault?: (source: SoundSource) => boolean;
   /** Sets (or clears) the connection's spatial-audio listening override — connection state the
    * shell forwards to `WsClient.audioListenAs`, injected for the same reason `transport` is
    * (this framework-neutral package never references `WsClient` directly). Optional: a host
@@ -159,18 +162,35 @@ export interface AudioEngineOpts {
   visibility: VisibilitySource;
 }
 
-/** What the engine saw of a playing entry when it first appeared. */
-interface EntrySighting {
-  /** The entry as first seen. */
+/** An entry that has not started on this device: its loudness correction is still loading, or the
+ * listener still hears a track that came before it on its playlist. */
+interface Waiting {
+  /** The entry as the state holds it now. */
   entry: PlayingTrack;
-  /** Whether it appeared within `SYNC_SEEK_THRESHOLD_SECS` of its start, so a short sound plays
-   * from its beginning. */
-  fromStart: boolean;
-  /** Whether a player has been created for it. */
-  started: boolean;
-  /** The server-clock ms of the state that no longer held it, or `null` while it is present. */
-  removedAt: number | null;
+  /** Where a Seek put the entry while it waited, seconds, or `null`. */
+  seekTo: number | null;
+  /** The player of the track this entry follows, which plays on until this entry starts. */
+  replaces: TrackPlayer | null;
+  /** Whether the listener heard an earlier track of the playlist first. The effect wait counts from
+   * the trigger the server set, which such a listener has not reached yet. */
+  behind: boolean;
 }
+
+/** A player fading out that no entry of the state plays any longer. */
+interface Tail {
+  /** The timer that disposes the player. */
+  timer: number;
+  /** The entry that took over from it, whose Pause silences it too; `null` after a Stop. */
+  under: string | null;
+}
+
+/** How much early, ms, the fade timer may fire and still count as due: timers and the audio clock are
+ * not the same clock. */
+const FADE_DUE_SLACK_MS = 50;
+
+/** How long after its trigger a sound effect may become ready and still play, seconds, when the
+ * world sets none. */
+export const DEFAULT_LATE_SOUND_WAIT_SECS = 5;
 
 /** The per-world mixer graph: `master ← duck ← {music, ambience, sfx, ui}` `GainNode`s, one
  * `AudioContext` created lazily on `unlock()`. Implements `AudioApi` — this IS the concrete
@@ -209,15 +229,16 @@ export class AudioEngine implements AudioApi {
   #oneShot: OneShotPlayer | null = null;
   /** Live track players, by `PlayingTrack.id`. */
   #trackPlayers = new Map<string, TrackPlayer>();
-  /** What the engine saw when each entry first appeared, by `PlayingTrack.id`. A record is kept
-   * until its entry has left `playing` and its removal has been settled. */
-  #sightings = new Map<string, EntrySighting>();
-  /** Players whose entry was removed as their sound ended by itself: they play out the rest of
-   * the sound and leave this set when done; `dispose()` stops them. */
-  #finishing = new Set<TrackPlayer>();
-  /** Loop players being prepared, by `PlayingTrack.id`, for an entry whose Loop was ticked: the
-   * streaming player keeps playing until its replacement is decoded and playing. */
-  #loopReplacements = new Map<string, TrackPlayer>();
+  /** Entries that have not started, by `PlayingTrack.id`, in arrival order. */
+  #pending = new Map<string, Waiting>();
+  /** Players fading out that no entry of the state plays any longer. */
+  #fading = new Map<TrackPlayer, Tail>();
+  /** The timer for the next fade out before a natural end, which also starts the track after it, or
+   * `null`. */
+  #fadeTimer: number | null = null;
+  /** The entries whose Loop was ticked while they stream and whose file is being decoded for the
+   * gapless loop; a file that cannot be decoded keeps its id here, so it is not asked for again. */
+  #loopLoads = new Set<string>();
   /** Live carried-emitter players, by emitter token id (`applyAudibility`'s diff key). */
   #emitterPlayers = new Map<string, EmitterPlayer>();
   /** Pending audibility slice to apply once `unlock()` completes — same rationale as
@@ -447,10 +468,13 @@ export class AudioEngine implements AudioApi {
   }
 
   /** The volume a sound plays at on this device: silence when the user muted it, else the
-   * user's own volume when set, else the volume it arrived with (held to 0..1), times the loudness
-   * correction. The correction comes after the 0..1 hold, so a boosted sound can play above 1
-   * and sounds of different source loudness play equally loud at the same slider position.
-   * @param asset The asset id of the sound.
+   * user's own volume when it applies, else the volume it arrived with (held to 0..1), times the
+   * loudness correction. An own volume does not apply to a sound whose default this user edits
+   * (`AudioEngineOpts.editsDefault`); it takes the place of a playlist track's volume, so the volume of
+   * a background item that plays the playlist stays on top. The correction comes after the 0..1 hold,
+   * so a boosted sound can play above 1 and sounds of different source loudness play equally loud at
+   * the same slider position.
+   * @param source What plays.
    * @param arrived The volume the sound arrived with.
    * @param ignoreMute Whether the user's own mute is skipped (a preview).
    * @returns The volume to play at.
@@ -459,10 +483,12 @@ export class AudioEngine implements AudioApi {
    * // private helper; exercised through `engine-sounds.test.ts`
    * ```
    */
-  #soundGain(asset: string, arrived: number, ignoreMute = false): number {
-    const own = this.#sounds[asset];
+  #soundGain(source: SoundSource, arrived: number, ignoreMute = false): number {
+    const own = this.#sounds[source.asset];
     if (own?.muted && !ignoreMute) return 0;
-    return this.#corrected(asset, own?.gain ?? arrived);
+    if (own?.gain === undefined || this.#opts.editsDefault?.(source)) return this.#corrected(source.asset, arrived);
+    const itemGain = source.playlist == null ? 1 : (source.backgroundGain ?? 1);
+    return this.#corrected(source.asset, own.gain * itemGain);
   }
 
   /** A volume held to 0..1 and then multiplied by the asset's loudness correction.
@@ -487,7 +513,7 @@ export class AudioEngine implements AudioApi {
    * ```
    */
   #heard(entry: PlayingTrack): PlayingTrack {
-    const gain = this.#soundGain(entry.asset, entry.gain);
+    const gain = this.#soundGain(entry, entry.gain);
     return gain === entry.gain ? entry : { ...entry, gain };
   }
 
@@ -503,6 +529,18 @@ export class AudioEngine implements AudioApi {
     if (this.#recentSize === 0) return;
     this.#recent = [sound, ...this.#recent.filter((r) => r.asset !== sound.asset)].slice(0, this.#recentSize);
     this.notifyAudioChanged();
+  }
+
+  /** Put a sound the server plays at the front of `recent`.
+   * @param entry The entry that starts on this device.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-sounds.test.ts`
+   * ```
+   */
+  #rememberEntry(entry: PlayingTrack): void {
+    const { asset, channel, gain, playlist, trackIndex, backgroundGain } = entry;
+    this.#remember({ asset, channel, gain, source: { asset, playlist, trackIndex, backgroundGain } });
   }
 
   /** The shared ducking bus.
@@ -605,7 +643,7 @@ export class AudioEngine implements AudioApi {
    * (`createContext` throws), the engine degrades instead of rejecting: every playback path
    * falls back to bare `<audio>` elements (`FallbackTrackPlayer`, loops included via the
    * element's own `loop`), so streaming playback still works — just without the graph's
-   * sample-accurate loops, per-bus gains, ducking, and crossfades.
+   * sample-accurate loops, per-bus gains, ducking, and fades.
    * @returns Resolves once the context is running, once the bounded resume wait
    * (`RESUME_WAIT_MS`) elapsed with `needsGesture` set, or once the degraded mode is armed.
    * @example
@@ -796,18 +834,30 @@ export class AudioEngine implements AudioApi {
    */
   playOneShot(asset: string, opts?: OneShotOptions): void {
     const channel = opts?.channel ?? "sfx";
-    const arrived = opts?.gain ?? 1;
-    if (opts?.recent) this.#remember({ asset, channel, gain: arrived });
-    // A one-shot cannot be corrected after it started, so it waits for the asset's metadata.
+    if (opts?.recent) this.#remember({ asset, channel, gain: opts.gain ?? 1 });
+    this.#sound(asset, opts ?? {}, this.#opts.serverNow());
+  }
+
+  /** Play a one-shot once its loudness correction is known: it cannot be corrected after it started.
+   * @param asset Asset id of the sound to play.
+   * @param opts The one-shot's options.
+   * @param triggeredAt When it was triggered, calibrated server-clock ms.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-loudness.test.ts`'s one-shot cases
+   * ```
+   */
+  #sound(asset: string, opts: OneShotOptions, triggeredAt: number): void {
     if (this.#correction(asset) === null) {
       const disposals = this.#disposals;
       void this.#loadCorrection(asset).then(() => {
-        // A world left while the effect waited must not start it.
-        if (disposals === this.#disposals) this.playOneShot(asset, { ...opts, recent: false });
+        // A world left while the sound waited must not start it.
+        if (disposals === this.#disposals) this.#sound(asset, opts, triggeredAt);
       });
       return;
     }
-    const played = { ...opts, gain: this.#soundGain(asset, arrived, opts?.preview) };
+    const channel = opts.channel ?? "sfx";
+    const played = { ...opts, gain: this.#soundGain(opts.source ?? { asset, playlist: null, trackIndex: 0 }, opts.gain ?? 1, opts.preview) };
     if (this.#noWebAudio) {
       // Degraded mode: a detached fire-and-forget element plays the cue straight to the
       // device (no graph, no LRU — nothing tracks the element after `play()`).
@@ -818,14 +868,43 @@ export class AudioEngine implements AudioApi {
       return;
     }
     if (!this.#oneShot) return; // not yet unlocked: one-shots are never queued
-    void this.#oneShot.play(asset, played);
+    // Only an effect has the wait: a preview is the previewing GM's own, and music or ambience
+    // replayed on its own is worth hearing whenever it is ready.
+    const effect = !opts.preview && (channel === "sfx" || channel === "ui");
+    void this.#oneShot.play(asset, played, effect ? () => this.#inTime(triggeredAt) : undefined);
   }
 
-  /** Diff `state.playing` by id against the live `TrackPlayer` set: create players for new
-   * entries, `sync` existing ones, dispose removed ones. Called from the shell's `audio-state`
-   * document-store subscription on every change, from the engine's own synchronisation tick
-   * (`SYNC_TICK_MS`, over the latest state) and when the page becomes visible.
-   * No-ops (tracks the state for replay) until `unlock()` has run.
+  /** Whether a sound effect is still worth starting: at most the world's effect wait has passed since
+   * its trigger.
+   * @param triggeredAt When it was triggered, calibrated server-clock ms.
+   * @returns `false` when it is ready too late.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-late.test.ts`'s effect-wait cases
+   * ```
+   */
+  #inTime(triggeredAt: number): boolean {
+    const waitSecs = this.#opts.lateSoundWaitSecs?.() ?? DEFAULT_LATE_SOUND_WAIT_SECS;
+    return (this.#opts.serverNow() - triggeredAt) / 1000 <= waitSecs;
+  }
+
+  /** Reconcile the live `TrackPlayer` set with the state.
+   *
+   * Every sound this device plays is in `playing` or in `finished`. `playing` holds what the server
+   * plays now; `finished` holds what reached its end by the server's clock and what came after it,
+   * so a listener who began late hears it out and then the next one, in order and in full. A sound in
+   * neither list was stopped or skipped: it fades out, while the entry that takes over from it, if any,
+   * fades in. A track that ends by itself fades out at this listener's own end of it, and the one after
+   * it starts when that fade begins. A pause silences everything of its entry at once. Sounds that follow nothing (a soundboard's, a lone one) never wait for each
+   * other, and a finished sound this device never began is not started, except one still waiting for
+   * its loudness correction.
+   *
+   * A track that is not Synced plays from its own beginning for each listener and moves only on a
+   * Seek, a Pause or a Resume; a Synced track is held at the shared position. A sound effect is heard
+   * whole when it is ready within the world's effect wait, and is not heard otherwise.
+   * Called from the shell's `audio-state` document-store subscription on every change, from the
+   * engine's own synchronisation tick (`SYNC_TICK_MS`, over the latest state) and when the page
+   * becomes visible. No-ops (tracks the state for replay) until `unlock()` has run.
    * @param state The world's current `AudioStateEngine`.
    * @example
    * ```
@@ -841,115 +920,232 @@ export class AudioEngine implements AudioApi {
     }
     if (!this.#context) return;
     const serverNow = this.#opts.serverNow();
-    const seen = new Set<string>();
-    for (const entry of state.playing) {
-      seen.add(entry.id);
-      let sighting = this.#sightings.get(entry.id);
-      if (!sighting) {
-        const position = (entry.pausedAt ?? serverNow) - entry.startedAt;
-        sighting = { entry, fromStart: position / 1000 <= SYNC_SEEK_THRESHOLD_SECS, started: false, removedAt: null };
-        this.#sightings.set(entry.id, sighting);
-      }
-      // A track starts only once its correction is known, so it never starts at the wrong volume.
-      if (this.#correction(entry.asset) === null) continue;
-      const heard = this.#heard(entry);
-      let existing = this.#trackPlayers.get(entry.id);
-      if (existing && heard.loop && !existing.loops) existing = this.#swapToLoop(existing, heard, serverNow);
-      else this.#dropLoopReplacement(entry.id);
-      if (existing) {
-        existing.sync(heard, serverNow);
-      } else {
-        this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
-        const dest = this.#channelNodes.get(channelIdOf(entry))!;
-        const player = new TrackPlayer(
-          this.#context,
-          this.#opts.resolver,
-          this.#oneShot!,
-          heard,
-          dest,
-          this.#endReport(entry.asset),
-          this.#playGate,
-          this.#knownLengthSecs(entry.asset),
-          sighting.fromStart,
-        );
-        sighting.started = true;
-        player.sync(heard, serverNow);
-        // Crossfade IN when this fresh entry replaces an outgoing one from the same playlist
-        // (the server assigns a fresh id on advance — the pair is the playlist id).
-        const outgoing = [...this.#trackPlayers.values()].find(
-          (p) => p.playlistId !== null && p.playlistId === entry.playlist,
-        );
-        if (outgoing) {
-          const fadeMs = this.#opts.fadeMsFor?.(entry.playlist) ?? 0;
-          if (fadeMs > 0) player.fadeIn(fadeMs);
-        }
-        this.#trackPlayers.set(entry.id, player);
-      }
-    }
+    const listed = [...(state.finished ?? []).map((f) => f.track), ...state.playing];
+    const ids = new Set(listed.map((e) => e.id));
+    const cut: TrackPlayer[] = [];
     for (const [id, player] of this.#trackPlayers) {
-      if (!seen.has(id)) {
-        // A replaced player fades out over the playlist's own `fadeMs`; anything else is a
-        // hard cut (a stop, or a playlist with no crossfade authored).
-        const replacement = state.playing.find(
-          (e) => e.playlist !== null && e.playlist === player.playlistId,
-        );
-        // A replacement still waiting for its correction has not started; the old track keeps
-        // playing until it does, so the crossfade pairs the two as it would with the correction
-        // known and no gap opens between them. A paused replacement is not waited for: the
-        // pause silences the old track at once.
-        const waiting = replacement !== undefined && this.#correction(replacement.asset) === null;
-        if (waiting && replacement.pausedAt === null) continue;
-        const fadeMs = replacement ? (this.#opts.fadeMsFor?.(replacement.playlist) ?? 0) : 0;
-        if (replacement && fadeMs > 0 && !waiting) {
-          player.fadeOut(fadeMs);
-        } else if (!player.release(serverNow, () => this.#finishing.delete(player))) {
-          player.dispose();
-        } else {
-          this.#finishing.add(player);
-        }
-        this.#dropLoopReplacement(id);
-        this.#trackPlayers.delete(id);
-      }
+      if (ids.has(id)) continue;
+      this.#trackPlayers.delete(id);
+      this.#loopLoads.delete(id);
+      cut.push(player);
     }
-    this.#settleRemovedSightings(seen, serverNow);
+    for (const [id, waiting] of this.#pending) {
+      if (ids.has(id)) continue;
+      this.#pending.delete(id);
+      if (waiting.replaces) cut.push(waiting.replaces);
+    }
+    const added: Waiting[] = [];
+    for (const entry of state.playing) {
+      if (this.#trackPlayers.has(entry.id) || this.#pending.has(entry.id)) continue;
+      const waiting: Waiting = { entry, seekTo: null, replaces: null, behind: false };
+      this.#pending.set(entry.id, waiting);
+      added.push(waiting);
+    }
+    for (const player of cut) this.#replace(player, added);
+    for (const entry of listed) this.#refresh(entry, serverNow);
+    this.#start();
   }
 
-  /** Settle the entries that left `playing` before their player existed, because their loudness
-   * correction was still loading. Once it is known, a short sound that was first seen at its start
-   * and ended by its own length is played out from its beginning, as its player would have done;
-   * any other (stopped, or first seen part-way) is dropped unheard.
-   * @param seen The ids in the state being applied.
+  /** Hand a cut player to the new entry of its playlist, which takes over from it when it starts (a
+   * skip or a start by hand), or let it fade out when there is none. A paused entry is not waited for.
+   * @param player The cut player.
+   * @param added The entries new in this state.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s Next and Stop cases
+   * ```
+   */
+  #replace(player: TrackPlayer, added: Waiting[]): void {
+    const playlist = player.entry.playlist;
+    const next = added.find(
+      (w) => playlist !== null && w.entry.playlist === playlist && w.entry.pausedAt === null && !w.replaces,
+    );
+    if (next) {
+      next.replaces = player;
+      return;
+    }
+    this.#letGo(player, null);
+  }
+
+  /** Let a player that no entry plays any longer fade out, then dispose it.
+   * @param player The player.
+   * @param under The entry that takes over from it, or `null`.
+   * @param within The longest the fade may take, seconds.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s Next and Stop cases
+   * ```
+   */
+  #letGo(player: TrackPlayer, under: string | null, within = Infinity): void {
+    // What was fading under the player now fades under the entry that takes over from it.
+    for (const tail of this.#fading.values()) if (tail.under === player.entry.id) tail.under = under;
+    const secs = player.fadeOut(within);
+    if (secs <= 0) {
+      player.dispose();
+      return;
+    }
+    const end = (): void => {
+      this.#fading.delete(player);
+      player.dispose();
+    };
+    this.#fading.set(player, { timer: this.#opts.timer.setTimeout(end, secs * 1000), under });
+  }
+
+  /** Bring what this device holds for an entry up to the state: its player, or its place in the queue.
+   * @param entry The entry as the state holds it now.
    * @param serverNow The calibrated server-clock ms.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s late-details cases
+   * // private helper; exercised through `engine-late.test.ts`'s Seek and Pause cases
    * ```
    */
-  #settleRemovedSightings(seen: Set<string>, serverNow: number): void {
-    for (const [id, sighting] of this.#sightings) {
-      if (seen.has(id)) continue;
-      if (sighting.started) {
-        this.#sightings.delete(id);
-        continue;
+  #refresh(entry: PlayingTrack, serverNow: number): void {
+    const paused = entry.pausedAt !== null;
+    if (paused) this.#cutTails(entry.id);
+    const waiting = this.#pending.get(entry.id);
+    if (waiting) {
+      const position = Math.max(0, ((entry.pausedAt ?? serverNow) - entry.startedAt) / 1000);
+      waiting.seekTo = seekedTo(waiting.entry, entry, position) ?? waiting.seekTo;
+      waiting.entry = entry;
+      if (paused) {
+        waiting.replaces?.dispose();
+        waiting.replaces = null;
       }
-      sighting.removedAt ??= serverNow;
-      if (this.#correction(sighting.entry.asset) === null) continue;
-      this.#sightings.delete(id);
-      if (!sighting.fromStart) continue;
-      const heard = this.#heard(sighting.entry);
-      const player = new TrackPlayer(
-        this.#context!,
-        this.#opts.resolver,
-        this.#oneShot!,
-        heard,
-        this.#channelNodes.get(channelIdOf(heard))!,
-        this.#endReport(heard.asset),
-        this.#playGate,
-        this.#knownLengthSecs(heard.asset),
-        true,
-      );
-      if (player.release(sighting.removedAt, () => this.#finishing.delete(player))) this.#finishing.add(player);
-      else player.dispose();
+      return;
+    }
+    const player = this.#trackPlayers.get(entry.id);
+    if (!player || this.#correction(entry.asset) === null) return;
+    player.sync(this.#heard(entry), serverNow);
+    if (entry.loop && !player.buffered) this.#loadLoop(entry);
+  }
+
+  /** Begin every fade out that is due, start every entry that may start, then arm the timer for the next
+   * fade out. An entry waits for its loudness correction, and for the track before it on its playlist
+   * while this device still plays or awaits that one, until that one's fade out begins.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-late.test.ts`'s cases
+   * ```
+   */
+  #start(): void {
+    const state = this.#latestState;
+    if (!state || !this.#context) return;
+    // A finished sound that this listener has heard out makes room for the one after it.
+    for (const { track } of state.finished ?? []) {
+      const player = this.#trackPlayers.get(track.id);
+      if (!player?.done) continue;
+      player.dispose();
+      this.#trackPlayers.delete(track.id);
+    }
+    for (const player of this.#players()) {
+      const due = player.endFadeDueInMs;
+      if (due !== null && due <= FADE_DUE_SLACK_MS) player.endFade();
+    }
+    const before = new Map((state.finished ?? []).map((f) => [f.next, f.track.id]));
+    for (const [id, waiting] of [...this.#pending]) {
+      // Starting an entry can end it at once, which runs this method again inside the loop.
+      if (!this.#pending.has(id) || this.#correction(waiting.entry.asset) === null) continue;
+      let prior = before.get(id);
+      while (prior !== undefined && !this.#trackPlayers.has(prior) && !this.#pending.has(prior)) {
+        prior = before.get(prior);
+      }
+      if (prior !== undefined) {
+        waiting.behind = true;
+        const earlier = this.#trackPlayers.get(prior);
+        if (!earlier?.ending) continue;
+        this.#trackPlayers.delete(prior);
+        waiting.replaces = earlier;
+      }
+      this.#pending.delete(id);
+      this.#startEntry(waiting);
+    }
+    this.#armFade();
+  }
+
+  /** The players of the state's entries, with the cut ones that play on until the entry taking over from
+   * them starts.
+   * @returns The players.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s natural-end cases
+   * ```
+   */
+  #players(): TrackPlayer[] {
+    return [...this.#trackPlayers.values(), ...[...this.#pending.values()].flatMap((w) => w.replaces ?? [])];
+  }
+
+  /** Set the timer for the next fade out before a natural end.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s natural-end cases
+   * ```
+   */
+  #armFade(): void {
+    if (this.#fadeTimer !== null) this.#opts.timer.clearTimeout(this.#fadeTimer);
+    this.#fadeTimer = null;
+    const due = Math.min(...this.#players().map((p) => p.endFadeDueInMs ?? Infinity));
+    if (due < Infinity) this.#fadeTimer = this.#opts.timer.setTimeout(() => this.#start(), due);
+  }
+
+  /** Create the player of an entry and start it, while the track it takes over from fades out.
+   * @param waiting The entry with where it starts and what it takes over from.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s applyState diff cases
+   * ```
+   */
+  #startEntry(waiting: Waiting): void {
+    const { entry, replaces } = waiting;
+    this.#rememberEntry(entry);
+    // A looping or Synced effect has no wait: it is worth hearing whenever it is ready.
+    const effect = entry.channel === "sfx" && !entry.loop && !entry.synced;
+    const late = waiting.behind;
+    const player = this.#createPlayer(entry, {
+      inTime: effect ? (startedAt) => late || this.#inTime(startedAt) : null,
+    });
+    if (waiting.seekTo !== null) player.startAt(waiting.seekTo);
+    player.sync(this.#heard(entry), this.#opts.serverNow());
+    // Silent by the time the track after this one starts, so never more than two of them sound at once.
+    if (replaces) this.#letGo(replaces, entry.id, player.untilEndFadeSecs);
+  }
+
+  /** Create the player of an entry and make it the one this device plays the entry with.
+   * @param entry The entry.
+   * @param opts The player options that depend on how it starts.
+   * @returns The player, not yet started.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s applyState diff cases
+   * ```
+   */
+  #createPlayer(entry: PlayingTrack, opts: Pick<TrackPlayerOptions, "inTime" | "buffer">): TrackPlayer {
+    const player = new TrackPlayer(
+      this.#context!,
+      this.#opts.resolver,
+      this.#oneShot!,
+      this.#heard(entry),
+      this.#channelNodes.get(channelIdOf(entry))!,
+      this.#endReport(entry.asset),
+      this.#playGate,
+      { ...opts, lengthSecs: this.#knownLengthSecs(entry.asset), onDone: () => this.#start(), onBegin: () => this.#armFade() },
+    );
+    this.#trackPlayers.set(entry.id, player);
+    return player;
+  }
+
+  /** Silence at once what is fading out under an entry.
+   * @param id The entry id.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-loudness.test.ts`'s pause case
+   * ```
+   */
+  #cutTails(id: string): void {
+    for (const [player, tail] of this.#fading) {
+      if (tail.under !== id) continue;
+      this.#opts.timer.clearTimeout(tail.timer);
+      this.#fading.delete(player);
+      player.dispose();
     }
   }
 
@@ -982,57 +1178,33 @@ export class AudioEngine implements AudioApi {
     };
   }
 
-  /** Prepare the buffered loop player of an entry whose Loop was ticked while a streaming player
-   * plays it. The streaming player keeps playing, so the music never drops out while the whole
-   * file decodes; the loop player runs muted until it plays and then takes over.
-   * @param old The entry's streaming player.
-   * @param heard The entry as heard (its loop flag set).
-   * @param serverNow The calibrated server-clock ms.
-   * @returns The player that now plays the entry: the loop player once it plays, else `old`.
+  /** Decode the file of a streaming entry whose Loop was ticked, then let a buffered loop take over
+   * where the listener is. The streaming player keeps playing meanwhile, so the music never drops
+   * out while the whole file decodes.
+   * @param entry The entry.
    * @example
    * ```
    * // private helper; exercised through `engine.test.ts`'s loop-flag change cases
    * ```
    */
-  #swapToLoop(old: TrackPlayer, heard: PlayingTrack, serverNow: number): TrackPlayer {
-    const muted = { ...heard, gain: 0 };
-    let next = this.#loopReplacements.get(heard.id);
-    if (!next) {
-      const dest = this.#channelNodes.get(channelIdOf(heard))!;
-      next = new TrackPlayer(
-        this.#context!,
-        this.#opts.resolver,
-        this.#oneShot!,
-        muted,
-        dest,
-        this.#endReport(heard.asset),
-        this.#playGate,
-      );
-      this.#loopReplacements.set(heard.id, next);
-    }
-    next.sync(muted, serverNow);
-    if (!next.ready) return old;
-    old.dispose();
-    this.#loopReplacements.delete(heard.id);
-    this.#trackPlayers.set(heard.id, next);
-    return next;
-  }
-
-  /** Discard the loop player being prepared for an entry, when the entry no longer wants one.
-   * @param id The `PlayingTrack.id`.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s loop-flag change cases
-   * ```
-   */
-  #dropLoopReplacement(id: string): void {
-    this.#loopReplacements.get(id)?.dispose();
-    this.#loopReplacements.delete(id);
+  #loadLoop(entry: PlayingTrack): void {
+    if (this.#loopLoads.has(entry.id)) return;
+    this.#loopLoads.add(entry.id);
+    const takeOver = (buffer: AudioBufferLike): void => {
+      this.#loopLoads.delete(entry.id);
+      const old = this.#trackPlayers.get(entry.id);
+      if (!old?.entry.loop) return;
+      const next = this.#createPlayer(old.entry, { buffer });
+      next.takeOver(old);
+      next.sync(old.entry, this.#opts.serverNow());
+      old.dispose();
+    };
+    void this.#oneShot!.getBuffer(entry.asset, "loop").then(takeOver, () => {});
   }
 
   /** The degraded-mode `applyState` arm: the same create/sync/dispose id-diff the graph mode
-   * runs, over `FallbackTrackPlayer`s. Crossfades are NOT paired here — a degraded replace is
-   * a hard cut (one of the three accepted degradations `FallbackTrackPlayer`'s doc lists).
+   * runs, over `FallbackTrackPlayer`s. Nothing fades here — a degraded start, stop or
+   * replace is a hard cut (one of the three accepted degradations `FallbackTrackPlayer`'s doc lists).
    * @param state The world's current `AudioStateEngine`.
    * @example
    * ```
@@ -1050,7 +1222,7 @@ export class AudioEngine implements AudioApi {
       if (existing) {
         existing.sync(heard, serverNow);
       } else {
-        this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
+        this.#rememberEntry(entry);
         const player = new FallbackTrackPlayer(
           this.#opts.resolver,
           (id) => this.#channelState[id],
@@ -1230,9 +1402,8 @@ export class AudioEngine implements AudioApi {
     }
   }
 
-  /** Release every node, player, and the duck-loop `raf` handle; the `AudioContext` itself is
-   * left to the shell (one `AudioEngine` per world session — the context's own lifecycle is the
-   * shell's, not this class's, since `unlock()` may be called again on rejoin).
+  /** Leave the world: stop every sound and timer, drop everything loaded for it and close the
+   * `AudioContext`. A later `unlock()` builds a new graph.
    * @example
    * ```
    * // exercised through `engine.test.ts`'s dispose cases
@@ -1240,19 +1411,31 @@ export class AudioEngine implements AudioApi {
    */
   dispose(): void {
     this.#disposals++;
+    this.#latestState = null;
+    this.#latestAudibility = null;
+    this.#pendingAudibility = null;
     for (const player of this.#trackPlayers.values()) player.dispose();
     this.#trackPlayers.clear();
-    this.#sightings.clear();
-    for (const player of this.#finishing) player.dispose();
-    this.#finishing.clear();
-    for (const player of this.#loopReplacements.values()) player.dispose();
-    this.#loopReplacements.clear();
+    for (const waiting of this.#pending.values()) waiting.replaces?.dispose();
+    this.#pending.clear();
+    for (const [player, { timer }] of this.#fading) {
+      this.#opts.timer.clearTimeout(timer);
+      player.dispose();
+    }
+    this.#fading.clear();
+    if (this.#fadeTimer !== null) this.#opts.timer.clearTimeout(this.#fadeTimer);
+    this.#fadeTimer = null;
+    this.#loopLoads.clear();
     for (const player of this.#emitterPlayers.values()) player.dispose();
     this.#emitterPlayers.clear();
     for (const player of this.#fallbackPlayers.values()) player.dispose();
     this.#fallbackPlayers.clear();
     for (const entry of this.#fallbackEmitters.values()) entry.el.pause();
     this.#fallbackEmitters.clear();
+    this.#oneShot?.dispose();
+    this.#oneShot = null;
+    this.#loudnessLoads.clear();
+    this.#loudnessSettled.clear();
     this.#releasePreload();
     if (this.#tickHandle !== null) {
       this.#opts.timer.clearInterval(this.#tickHandle);
@@ -1260,11 +1443,19 @@ export class AudioEngine implements AudioApi {
     }
     this.#visibilityOff?.();
     this.#visibilityOff = null;
-    if (this.#context) this.#context.onstatechange = null;
     if (this.#duckLoopHandle !== null) {
       this.#opts.caf(this.#duckLoopHandle);
       this.#duckLoopHandle = null;
     }
+    const context = this.#context;
+    if (!context) return;
+    context.onstatechange = null;
+    this.#context = null;
+    this.#master = null;
+    this.#duckNode = null;
+    this.#lastAppliedDuckGain = null;
+    this.#channelNodes.clear();
+    void context.close();
   }
 }
 

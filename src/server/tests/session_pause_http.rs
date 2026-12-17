@@ -48,7 +48,7 @@ fn patch_body(path: &str, old: serde_json::Value, new: serde_json::Value) -> ser
 /// While paused, a player's token move and combat create over HTTP are refused with a 409, the
 /// GM's same writes succeed, and a player's non-moving token change succeeds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_paused_session_refuses_a_players_http_move_and_combat_write_but_not_the_gms() {
+async fn timed_a_paused_session_refuses_a_players_http_move_and_combat_write_but_not_the_gms() {
     let h = spawn().await;
     let (player, cookie) = h.add_player("player1").await;
     let mut gm = h.connect().await;

@@ -38,7 +38,7 @@ async fn put_profile(h: &common::Harness, cookie: &str, body: serde_json::Value)
 /// A late joiner's `Welcome` lists a member who connected before it, and a member who has
 /// since disconnected is absent from the next joiner's `Welcome`.
 #[tokio::test]
-async fn welcome_lists_the_members_already_online() {
+async fn timed_welcome_lists_the_members_already_online() {
     let h = common::spawn().await;
     let (player, cookie) = h.add_player("late-player").await;
 
@@ -82,7 +82,7 @@ async fn welcome_lists_the_members_already_online() {
 /// A profile change reaches another connected member of the same world without a reconnect,
 /// for the profile route and for the avatar routes.
 #[tokio::test]
-async fn profile_change_reaches_another_connected_member() {
+async fn timed_profile_change_reaches_another_connected_member() {
     let h = common::spawn().await;
     let (player, cookie) = h.add_player("profile-player").await;
     let mut gm = h.connect().await;
@@ -126,7 +126,7 @@ async fn profile_change_reaches_another_connected_member() {
 /// A user seated only in another world never has their profile change delivered to this
 /// world's connections: the broadcast follows seating, the roster's own boundary.
 #[tokio::test]
-async fn profile_change_is_not_sent_to_a_world_the_user_is_not_seated_in() {
+async fn timed_profile_change_is_not_sent_to_a_world_the_user_is_not_seated_in() {
     let h = common::spawn().await;
     let mut gm = h.connect().await;
     drain_until_type(&mut gm, "welcome").await;
@@ -185,7 +185,7 @@ fn assert_roster_row(frame: &serde_json::Value, user: uuid::Uuid, username: &str
 /// A GM seating an existing account through the members route reaches a connected GM's roster
 /// without a reconnect, carrying the username and stored profile.
 #[tokio::test]
-async fn gm_seating_a_member_announces_them_to_a_connected_client() {
+async fn timed_gm_seating_a_member_announces_them_to_a_connected_client() {
     let h = common::spawn().await;
     let (newcomer, cookie) = new_account(&h, "seated-by-gm").await;
     put_profile(
@@ -212,7 +212,7 @@ async fn gm_seating_a_member_announces_them_to_a_connected_client() {
 
 /// Redeeming an invite reaches a connected GM's roster without a reconnect.
 #[tokio::test]
-async fn accepting_an_invite_announces_the_new_member_to_a_connected_client() {
+async fn timed_accepting_an_invite_announces_the_new_member_to_a_connected_client() {
     let h = common::spawn().await;
     let (newcomer, cookie) = new_account(&h, "seated-by-invite").await;
     put_profile(
@@ -250,7 +250,7 @@ async fn accepting_an_invite_announces_the_new_member_to_a_connected_client() {
 
 /// A client connected to a different world gets no roster row when someone is seated here.
 #[tokio::test]
-async fn seating_is_not_announced_to_another_world() {
+async fn timed_seating_is_not_announced_to_another_world() {
     let h = common::spawn().await;
     let (newcomer, _cookie) = new_account(&h, "seated-elsewhere-watcher").await;
     let (other_gm, other_cookie) = new_account(&h, "other-gm").await;

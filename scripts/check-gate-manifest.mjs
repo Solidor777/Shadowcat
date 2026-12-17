@@ -19,7 +19,7 @@ import { isDirectEntry } from "./lib/is-main.mjs";
 
 export const MANIFEST = "scripts/gates.toml";
 export const WORKFLOWS_DIR = ".github/workflows";
-export const TIERS = ["commit", "push", "setup", "ci-only"];
+export const TIERS = ["commit", "push", "timed", "setup", "ci-only"];
 // A tier that does not run locally is a CLAIM about the step — "cannot run here" or "is not a
 // gate" — and an unreasoned claim is the one made under pressure: re-tiering a checker to
 // `setup` silently stops it running locally while the drift check still reports zero
@@ -224,7 +224,7 @@ export function unrunnableLocalEntries(steps, entries) {
   const envKeys = new Set(steps.filter((s) => s.env).map(key));
   return entries.filter(
     (e) =>
-      (e.tier === "commit" || e.tier === "push") &&
+      (e.tier === "commit" || e.tier === "push" || e.tier === "timed") &&
       (UNRESOLVED_EXPRESSION.test(e.command) ||
         RUNNER_ONLY_VAR.test(e.command) ||
         blockKeys.has(key(e)) ||

@@ -27,8 +27,8 @@
 //! The criterion is defined for the release profile: a debug build's per-frame cost dominates the
 //! loopback download, so the ratios of a debug run are not comparable with it. Each record names
 //! its profile; CI runs this test in a release build (`cargo test --release -p shadowcat --test
-//! h2_send_buf_gate`) for the value that counts, and the debug run of `cargo test --all` records
-//! the profile artifact beside it.
+//! h2_send_buf_gate`) for the value that counts. The wide run and the timed run both skip it (its
+//! test carries the `timed_recorded_` mark); a debug run by hand records the profile artifact.
 //!
 //! Cost: a release run fetches 24 MiB from three servers [`DOWNLOADS`] times in each of [`RUNS`]
 //! runs, 21.1 GiB at 100 and 3; a debug run fetches 8 and 1, 0.56 GiB. At 100 downloads and 3 runs
@@ -80,7 +80,8 @@ const PROFILE: &str = if cfg!(debug_assertions) {
 };
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_production_send_buffer_keeps_loopback_throughput_against_the_library_default() {
+async fn timed_recorded_the_production_send_buffer_keeps_loopback_throughput_against_the_library_default(
+) {
     let production = EgressServer::start(ConnLimits::default()).await;
     let production_addr = production.addr;
     // Both bare servers set TCP_NODELAY, as `impl ConnSource for TcpListener` and `SniffListener`

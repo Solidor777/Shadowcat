@@ -254,7 +254,7 @@ fn assert_blinded(doc: &serde_json::Value, path: &str) {
 /// the other player holds the redacted card; with that setting off the other player holds no
 /// card at all, which `chat::blind_settings_tests` covers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_blind_roll_is_hidden_from_the_roller_and_others_on_every_egress_path() {
+async fn timed_a_blind_roll_is_hidden_from_the_roller_and_others_on_every_egress_path() {
     let h = spawn().await;
     h.let_players_see_blind_rolls().await;
     let gm_cookie = h.login("u", "pw").await;

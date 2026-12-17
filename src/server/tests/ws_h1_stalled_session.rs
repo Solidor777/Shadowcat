@@ -56,7 +56,7 @@ async fn login(addr: std::net::SocketAddr) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_session_blocked_on_a_peer_that_stopped_reading_is_counted_and_ends_inside_the_shutdown_bound(
+async fn timed_recorded_a_session_blocked_on_a_peer_that_stopped_reading_is_counted_and_ends_inside_the_shutdown_bound(
 ) {
     assert!(
         Config::default().egress_window() > SETTLE * 10,

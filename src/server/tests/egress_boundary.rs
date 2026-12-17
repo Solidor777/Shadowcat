@@ -50,7 +50,7 @@ fn never_cut_bps() -> u64 {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_reader_far_below_the_boundary_is_cut_and_one_far_above_it_is_not() {
+async fn timed_recorded_a_reader_far_below_the_boundary_is_cut_and_one_far_above_it_is_not() {
     // The two zones were measured with a 16 KiB chunk (the `egress_measure` program's `grid` subcommand); the
     // rates below follow the chunk by the hypothesis, but where the zones sit relative to it was
     // not measured at another chunk size, so the test names that premise instead of failing on a

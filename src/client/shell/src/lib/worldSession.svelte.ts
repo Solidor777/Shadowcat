@@ -24,6 +24,7 @@ import {
   resolveCaps,
   ownerFloorApplies,
   canWritePath,
+  soundDefault,
   canCreateDoc,
   parseFootprints,
   EMPTY_FOOTPRINTS,
@@ -97,7 +98,7 @@ import {
 import type { DoorState, WorldRole, InstalledModuleInfo, RegionShape, RejectReason } from "@shadowcat/types";
 import { SceneInteractionBridge, Dice3DBridge, ActorSelection, TokenSelection, SettingsNav, ShareRulerPreference, i18n, performanceController } from "@shadowcat/ui-kit";
 import type { HooksEmitApi, MemberProfile } from "@shadowcat/ui-kit";
-import { AudioEngine, DEFAULT_DUCK_DEPTH, setMediaElementFactory } from "@shadowcat/audio";
+import { AudioEngine, DEFAULT_DUCK_DEPTH, DEFAULT_LATE_SOUND_WAIT_SECS, setMediaElementFactory } from "@shadowcat/audio";
 import { SvelteMap, createSubscriber } from "svelte/reactivity";
 import { getWorldSnapshot, listWorlds } from "./api";
 import { getAudioChannels, getKeybindings, getSessionState, setAudioChannels, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
@@ -979,15 +980,21 @@ export class WorldSession {
       listenAs: (token) => this.#ws?.audioListenAs(token),
       createContext: createDeviceAudioContext,
       onTrackEnded: (id) => this.#ws?.audioTransport({ type: "track_ended", id }),
-      fadeMsFor: (playlistId) => {
-        if (!playlistId) return 0;
-        const doc = this.documents.query("playlist").find((d) => d.id === playlistId);
-        /** The playlist document's engine body (only `fadeMs` is read here). */
+      lateSoundWaitSecs: () => {
+        const doc = this.documents.query("world-settings")[0];
+        /** The world-settings engine body (only the audio overlay's effect wait is read here). */
         const engine = doc?.engine as {
-          /** The playlist's crossfade duration, ms. */
-          fadeMs?: number;
+          /** The audio overlay. */
+          audio?: {
+            /** How long after its trigger a sound effect may become ready and still play, seconds. */
+            lateSoundWaitSecs?: number | null;
+          };
         } | undefined;
-        return engine?.fadeMs ?? 0;
+        return engine?.audio?.lateSoundWaitSecs ?? DEFAULT_LATE_SOUND_WAIT_SECS;
+      },
+      editsDefault: (source) => {
+        const sound = soundDefault(source, this.documents);
+        return !!sound && this.canEdit(sound.doc, sound.path);
       },
       loudness: this.#assetMeta,
       duckDepth: mirror?.duckDepth ?? DEFAULT_DUCK_DEPTH,

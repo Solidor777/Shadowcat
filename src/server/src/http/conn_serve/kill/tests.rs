@@ -122,7 +122,7 @@ impl Wake for Reenter {
 }
 
 #[test]
-fn a_waker_that_re_enters_the_switch_does_not_deadlock() {
+fn timed_a_waker_that_re_enters_the_switch_does_not_deadlock() {
     let kill = ConnKill::new();
     let waker = Waker::from(Arc::new(Reenter(kill.clone())));
     assert_eq!(poll(&kill, &waker), Poll::Pending);

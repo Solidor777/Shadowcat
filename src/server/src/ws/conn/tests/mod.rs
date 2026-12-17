@@ -111,7 +111,7 @@ fn msg_text(m: &Message) -> &str {
 /// Granting credits unblocks the egress, which then observes `Lagged`, replays
 /// from the ring/log, and converges to the authoritative tail with no gaps/dups.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn egress_lag_triggers_resync_and_converges() {
+async fn timed_egress_lag_triggers_resync_and_converges() {
     use crate::data::command::Operation;
     use crate::data::document::WorldRole;
 
@@ -229,7 +229,7 @@ async fn egress_lag_triggers_resync_and_converges() {
 /// so the event replay cannot restore it, and without the catch-up the member who left would read
 /// online until this client reconnects.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn egress_lag_resends_the_presence_changes_it_dropped() {
+async fn timed_egress_lag_resends_the_presence_changes_it_dropped() {
     use crate::data::command::Operation;
     use crate::data::document::WorldRole;
 
@@ -343,7 +343,7 @@ async fn egress_lag_resends_the_presence_changes_it_dropped() {
 /// and its spawned task completes, mirroring `main`'s `axum::serve(..).with_graceful_shutdown`
 /// wiring — the shutdown future there only resolves once every such task has exited.
 #[tokio::test]
-async fn egress_loop_exits_on_shutdown_signal() {
+async fn timed_egress_loop_exits_on_shutdown_signal() {
     use crate::data::document::WorldRole;
 
     let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
@@ -450,7 +450,7 @@ struct HeartbeatHarness {
 /// manipulates it directly (by writing an already-elapsed `Instant`) to simulate silence rather
 /// than relying on virtual-time advancement alone.
 async fn heartbeat_test_harness() -> HeartbeatHarness {
-    // Ample rather than tight: unlike `egress_lag_triggers_resync_and_converges` (which
+    // Ample rather than tight: unlike `timed_egress_lag_triggers_resync_and_converges` (which
     // deliberately starts near-zero to force a `Lagged` overflow), these two tests need the
     // sink to never itself become the bottleneck -- a tight credit budget would stall the
     // egress task mid-send waiting on a permit nothing ever grants, masking the heartbeat
@@ -2728,7 +2728,7 @@ async fn pathfind_refuses_an_oversized_derived_footprint() {
 /// samples terminating at the goal. A rejected move still yields `MoveError` to
 /// the requester only.
 #[tokio::test]
-async fn handle_move_request_broadcasts_move_stream_no_etx_on_success() {
+async fn timed_handle_move_request_broadcasts_move_stream_no_etx_on_success() {
     use crate::auth::role::ServerRole;
     use crate::data::document::{DocRole, WorldRole};
     use crate::data::membership::PermissionContext;
@@ -3150,7 +3150,7 @@ async fn setup_clip_room_lit(
 /// original request_id preserved (proving it's a genuine re-emit of A's original frame, not a
 /// synthesized one) while the client overwrites its keyed playback in place, keyed on token_id.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn egress_reemits_concurrent_streams_when_the_recipients_own_move_starts() {
+async fn timed_egress_reemits_concurrent_streams_when_the_recipients_own_move_starts() {
     use crate::ws::protocol::{PosSample, VisionSample};
     use tokio::sync::Semaphore;
 

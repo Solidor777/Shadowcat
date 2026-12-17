@@ -241,7 +241,7 @@ async fn panicking_combinations(end: End) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn scheduled_reset_stream_is_released_when_the_connection_ends_by_clean_eof() {
+async fn timed_scheduled_reset_stream_is_released_when_the_connection_ends_by_clean_eof() {
     let panicked = panicking_combinations(End::CleanEof).await;
     assert!(
         panicked.is_empty(),
@@ -250,7 +250,7 @@ async fn scheduled_reset_stream_is_released_when_the_connection_ends_by_clean_eo
 }
 
 #[tokio::test]
-async fn scheduled_reset_stream_is_released_when_the_connection_ends_by_io_error() {
+async fn timed_scheduled_reset_stream_is_released_when_the_connection_ends_by_io_error() {
     let panicked = panicking_combinations(End::Io(io::ErrorKind::ConnectionReset)).await;
     assert!(
         panicked.is_empty(),
@@ -259,7 +259,7 @@ async fn scheduled_reset_stream_is_released_when_the_connection_ends_by_io_error
 }
 
 #[tokio::test]
-async fn scheduled_reset_stream_is_released_when_the_connection_ends_by_connection_aborted() {
+async fn timed_scheduled_reset_stream_is_released_when_the_connection_ends_by_connection_aborted() {
     let panicked = panicking_combinations(End::Io(io::ErrorKind::ConnectionAborted)).await;
     assert!(
         panicked.is_empty(),

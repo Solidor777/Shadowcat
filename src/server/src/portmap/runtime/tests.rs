@@ -137,7 +137,7 @@ async fn off_by_default_sends_nothing() {
 }
 
 #[tokio::test]
-async fn enabling_maps_and_reports_the_grant() {
+async fn timed_enabling_maps_and_reports_the_grant() {
     let fake = gateway(3600, [203, 0, 113, 9]).await;
     let runtime =
         PortMapRuntime::with_targets(Arc::new(Config::default()), targets(fake.addr).await);
@@ -151,7 +151,7 @@ async fn enabling_maps_and_reports_the_grant() {
 }
 
 #[tokio::test]
-async fn a_private_external_address_is_mapped_not_public() {
+async fn timed_a_private_external_address_is_mapped_not_public() {
     let fake = gateway(3600, [192, 168, 1, 50]).await;
     let runtime =
         PortMapRuntime::with_targets(Arc::new(Config::default()), targets(fake.addr).await);
@@ -163,7 +163,7 @@ async fn a_private_external_address_is_mapped_not_public() {
 }
 
 #[tokio::test]
-async fn the_public_address_is_known_only_for_a_public_mapping() {
+async fn timed_the_public_address_is_known_only_for_a_public_mapping() {
     let off = PortMapRuntime::with_targets(
         Arc::new(Config::default()),
         targets(gateway(3600, [203, 0, 113, 9]).await.addr).await,
@@ -196,7 +196,7 @@ async fn the_public_address_is_known_only_for_a_public_mapping() {
 }
 
 #[tokio::test]
-async fn a_mapping_is_renewed_at_half_its_lease() {
+async fn timed_a_mapping_is_renewed_at_half_its_lease() {
     let fake = gateway(2, [203, 0, 113, 9]).await;
     let runtime =
         PortMapRuntime::with_targets(Arc::new(Config::default()), targets(fake.addr).await);
@@ -207,7 +207,7 @@ async fn a_mapping_is_renewed_at_half_its_lease() {
 }
 
 #[tokio::test]
-async fn turning_the_toggle_off_deletes_the_mapping() {
+async fn timed_turning_the_toggle_off_deletes_the_mapping() {
     let fake = gateway(3600, [203, 0, 113, 9]).await;
     let runtime =
         PortMapRuntime::with_targets(Arc::new(Config::default()), targets(fake.addr).await);
@@ -221,7 +221,7 @@ async fn turning_the_toggle_off_deletes_the_mapping() {
 }
 
 #[tokio::test]
-async fn turning_the_toggle_on_at_runtime_starts_the_task() {
+async fn timed_turning_the_toggle_on_at_runtime_starts_the_task() {
     let fake = gateway(3600, [203, 0, 113, 9]).await;
     let runtime =
         PortMapRuntime::with_targets(Arc::new(Config::default()), targets(fake.addr).await);
@@ -233,7 +233,7 @@ async fn turning_the_toggle_on_at_runtime_starts_the_task() {
 }
 
 #[tokio::test]
-async fn shutdown_deletes_exactly_the_held_mapping_once() {
+async fn timed_shutdown_deletes_exactly_the_held_mapping_once() {
     let fake = gateway(3600, [203, 0, 113, 9]).await;
     let runtime =
         PortMapRuntime::with_targets(Arc::new(Config::default()), targets(fake.addr).await);
@@ -245,7 +245,7 @@ async fn shutdown_deletes_exactly_the_held_mapping_once() {
 }
 
 #[tokio::test]
-async fn a_config_override_locks_the_toggle_in_both_directions() {
+async fn timed_a_config_override_locks_the_toggle_in_both_directions() {
     let fake = gateway(3600, [203, 0, 113, 9]).await;
     let off = Config {
         port_forward: Some(false),
@@ -293,7 +293,7 @@ async fn enabling_before_the_listener_is_known_reports_not_listening() {
 }
 
 #[tokio::test]
-async fn a_refusing_router_fails_with_a_reason_and_is_retried() {
+async fn timed_a_refusing_router_fails_with_a_reason_and_is_retried() {
     let healthy = std::sync::Arc::new(AtomicBool::new(false));
     let switch = std::sync::Arc::clone(&healthy);
     let fake = spawn_udp(move |request| match request.get(1) {
@@ -318,7 +318,7 @@ async fn a_refusing_router_fails_with_a_reason_and_is_retried() {
 }
 
 #[tokio::test]
-async fn a_failed_renewal_removes_the_mapping_and_rediscovers() {
+async fn timed_a_failed_renewal_removes_the_mapping_and_rediscovers() {
     let alive = std::sync::Arc::new(AtomicBool::new(true));
     let switch = std::sync::Arc::clone(&alive);
     let fake = spawn_udp(move |request| {
@@ -343,7 +343,7 @@ async fn a_failed_renewal_removes_the_mapping_and_rediscovers() {
 }
 
 #[tokio::test]
-async fn the_slot_keeps_the_mapping_until_the_failed_renewal_delete_returns() {
+async fn timed_the_slot_keeps_the_mapping_until_the_failed_renewal_delete_returns() {
     // The router answers the first grant, then goes silent: the renewal fails and the task's
     // delete retries against the silent router. An abort in that window must still find the
     // record, so `shutdown` can delete it.
@@ -379,7 +379,7 @@ async fn the_slot_keeps_the_mapping_until_the_failed_renewal_delete_returns() {
 }
 
 #[tokio::test]
-async fn the_public_certificate_names_the_address_the_runtime_maps() {
+async fn timed_the_public_certificate_names_the_address_the_runtime_maps() {
     // The wiring `main` installs: the runtime's external source feeds the TLS runtime's
     // maintenance tick, which puts the mapped address on the certificate public peers receive.
     crate::tls::install_default_provider();
@@ -419,7 +419,7 @@ async fn the_public_certificate_names_the_address_the_runtime_maps() {
 }
 
 #[tokio::test]
-async fn activation_returns_while_discovery_is_still_waiting() {
+async fn timed_activation_returns_while_discovery_is_still_waiting() {
     let silent = spawn_udp(|_| Vec::new()).await;
     let mut slow = targets(silent.addr).await;
     slow.retry = RetryPolicy {

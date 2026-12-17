@@ -28,7 +28,7 @@ async fn assert_refused_and_connection_survives(frame: String) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_frame_nested_past_the_depth_cap_is_a_bad_message() {
+async fn timed_a_frame_nested_past_the_depth_cap_is_a_bad_message() {
     // 65 arrays inside the 1-deep envelope: past the 64-level cap, within serde_json's own
     // 128-level limit, so only the explicit cap refuses it.
     let frame = format!(
@@ -41,7 +41,7 @@ async fn a_frame_nested_past_the_depth_cap_is_a_bad_message() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_non_intent_frame_past_the_size_cap_is_a_bad_message() {
+async fn timed_a_non_intent_frame_past_the_size_cap_is_a_bad_message() {
     // 400 KiB of message text: far under the transport's frame cap, past the 320 KiB non-intent
     // cap.
     let frame = format!(

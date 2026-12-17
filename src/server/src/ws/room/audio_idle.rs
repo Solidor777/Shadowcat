@@ -19,7 +19,7 @@ use uuid::Uuid;
 pub(crate) const AUDIO_EMPTY_GRACE_MS: i64 = 30_000;
 
 /// How often the sweep looks for ended tracks and for worlds past the grace period. A track that
-/// ends moves on at most this long late; a crossfading playlist moves on early by its fade, so
+/// ends moves on at most this long late; a playlist with a fade out moves on early by its fade, so
 /// the delay is not heard as a gap.
 pub const AUDIO_SWEEP_PERIOD: std::time::Duration = std::time::Duration::from_millis(250);
 

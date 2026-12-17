@@ -98,7 +98,7 @@ async fn start(capacity: usize, revoke_before_subscribe: bool) -> Started {
 /// An eviction the egress task never read, because the broadcast ring overflowed while it was
 /// parked on a send, still ends the connection once it can read again.
 #[tokio::test]
-async fn a_dropped_eviction_frame_still_ends_the_connection() {
+async fn timed_a_dropped_eviction_frame_still_ends_the_connection() {
     let mut s = start(8, false).await;
     // The first frame parks the egress on its send (no credit left).
     s.room.broadcast_aux(ServerMsg::Ping);
@@ -118,7 +118,7 @@ async fn a_dropped_eviction_frame_still_ends_the_connection() {
 /// An eviction sent after the connection read its role and before it subscribed to the room
 /// ends the connection although no frame for it ever arrives.
 #[tokio::test]
-async fn an_eviction_sent_before_the_subscribe_still_ends_the_connection() {
+async fn timed_an_eviction_sent_before_the_subscribe_still_ends_the_connection() {
     let mut s = start(8, true).await;
     tokio::time::timeout(Duration::from_secs(5), &mut s.egress)
         .await
@@ -128,7 +128,7 @@ async fn an_eviction_sent_before_the_subscribe_still_ends_the_connection() {
 
 /// Another user's eviction leaves this connection open.
 #[tokio::test]
-async fn an_eviction_of_another_user_leaves_the_connection_open() {
+async fn timed_an_eviction_of_another_user_leaves_the_connection_open() {
     let s = start(8, false).await;
     s.room.revoke(Uuid::new_v4(), None);
     tokio::time::sleep(Duration::from_millis(300)).await;

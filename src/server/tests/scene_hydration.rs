@@ -9,7 +9,7 @@ use shadowcat::data::repository::Repository;
 use shadowcat_test_support::test_doc_id;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn scene_delete_cascades_as_events() {
+async fn timed_scene_delete_cascades_as_events() {
     let h = spawn().await;
     let mut ws = h.connect().await;
     // Drain Welcome.

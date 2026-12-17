@@ -282,7 +282,7 @@ async fn input_over_one_mib_is_refused_without_running() {
 }
 
 #[tokio::test]
-async fn a_call_that_never_returns_faults_hung_once_the_hang_guard_fires_first() {
+async fn timed_a_call_that_never_returns_faults_hung_once_the_hang_guard_fires_first() {
     // `hang_guard` is shrunk far below the wall-clock cost of burning `MAX_FUEL`'s
     // 50_000_000 units in a tight interpreted loop, so ONLY the hang guard can be what
     // fires, proving the timeout path for real rather than merely observing a fault fuel

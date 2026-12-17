@@ -29,7 +29,9 @@ jobs = 12
 # shared desktop that means dozens of doctest processes contending for CPU simultaneously.
 # Wall-clock bounds in tests (the production `sandbox::runtime::HANG_GUARD` among them) measure
 # the host as well as the code, so bounding the test runner's own concurrency keeps a crowded
-# run's scheduling latency from reading as a hang.
+# run's scheduling latency from reading as a hang. The tests that depend on real elapsed time carry
+# the name mark `timed_` and are sized to these four threads. The gate runs every other test at the
+# full CPU budget and the `timed_` tests, alone, at four threads or fewer.
 # Rust's libtest reads `RUST_TEST_THREADS` for both unit tests and doctests; unlike
 # `CARGO_BUILD_JOBS`, cargo has no dedicated test-thread-count field, so this repo sets the
 # environment variable libtest itself honors. As with `CARGO_BUILD_JOBS`, any invocation may

@@ -248,9 +248,13 @@ use crate::trash::Trash;
 ///
 /// # Examples
 ///
-/// ```text
-/// // Passed to `spawn_audio_upgrade` by `main` and by the world import handler as
-/// // `loudness_notice(&state.ws)`; needs a live `WsState`, so it is not callable in a doctest.
+/// ```
+/// use shadowcat::http::assets::loudness_notice;
+/// use uuid::Uuid;
+///
+/// let notice = loudness_notice(&shadowcat::ws::WsState::new());
+/// // Nobody is in the world, so there is nobody to tell.
+/// notice(Uuid::new_v4(), Uuid::new_v4(), 1);
 /// ```
 pub fn loudness_notice(
     ws: &crate::ws::WsState,

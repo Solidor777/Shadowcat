@@ -231,13 +231,13 @@ are observations awaiting triage, not committed work.
   `/permissions` bypass it). Status: Accepted (design note from Phase 1 review).
 
 - Title: a saturated lagged WS connection is slow to auto-converge on the
-  ubuntu-latest CI runner. Summary: `converges_with_publishing_during_resync`
+  ubuntu-latest CI runner. Summary: `timed_converges_with_publishing_during_resync`
   originally asserted the deliberately-lagged client reached the tail seq (300)
   in real time while the publisher ran concurrently. On ubuntu-latest the lagged
   connection delivered a contiguous-but-incomplete prefix (e.g. 1..234) and then
   emitted nothing for >10s — even after an explicit `ResyncRequest` on that same
   connection (zero frames). A fresh connection's `ResyncRequest` converges fine
-  on the same runner (`all_clients_converge_after_reconnect` passes), so the
+  on the same runner (`timed_all_clients_converge_after_reconnect` passes), so the
   durable resync path is sound; the symptom is auto-convergence latency/stall on
   an already-saturated lagged egress under Linux scheduling. The test now asserts
   the load-bearing invariant (no DROPS during the overlap → contiguous prefix)
@@ -246,7 +246,7 @@ are observations awaiting triage, not committed work.
   select/replay loop under heavy backpressure) or it is purely CI-runner
   saturation; reproduce with a constrained-CPU local run before changing
   `egress_loop`. Update (M8b-1 push, 2026-06-22): a *second* manifestation observed —
-  the authoritative-seq assertion in `converges_with_publishing_during_resync`
+  the authoritative-seq assertion in `timed_converges_with_publishing_during_resync`
   (`h.authoritative_seqs().last() == Some(300)`) failed `Some(277)` on
   ubuntu-latest after the test's 30s drain-wait budget (300×100ms), with the whole
   test taking 45s; i.e. even the *server-side* single-writer ingress→apply of 300
@@ -262,11 +262,11 @@ are observations awaiting triage, not committed work.
   over a real socket was never deterministic (OS buffering absorbs a non-reading
   client; same non-portability resolved for the `Lagged` test in commit 2acf9f7), so
   the high count bought no coverage while loading the single-writer ingress past CI
-  capacity. Fix: `converges_with_publishing_during_resync` now uses a modest
+  capacity. Fix: `timed_converges_with_publishing_during_resync` now uses a modest
   `TOTAL=100` and asserts only its load-bearing invariants (no drop/reorder under
   concurrent publishing + full fresh-client resync recovery); the deterministic
   broadcast-`Lagged` → resync path is unit-tested against `egress_loop` with a
-  credit-gated sink (`ws::conn::tests::egress_lag_triggers_resync_and_converges`).
+  credit-gated sink (`ws::conn::tests::timed_egress_lag_triggers_resync_and_converges`).
   Full ws_convergence suite now ~2s locally.
 
 - Title: an `Update` to a since-deleted document is delivered on replay, redacted against whatever
@@ -1291,7 +1291,7 @@ are observations awaiting triage, not committed work.
 - Title: lane checks that were inferred or partial.
   Summary: Lane `fe` did not sabotage-check the GM recalculation, fragment-link and flaky-test
   tests; lane `fh2` ran Chromium only (Firefox for one probe); no lane ran `pnpm gate:push`
-  (lane rule: one CI pass at the end). The flaky `client_authored_message_create_is_rejected`
+  (lane rule: one CI pass at the end). The flaky `timed_client_authored_message_create_is_rejected`
   was the connection's own presence frame, a test defect fixed by waiting for the welcome and
   using `next_non_presence_frame`, not a product bug. A helper script from lane `fc` was left in the
   campaign folder because it could not be confirmed safe to trash. Status: Needs Review (the final

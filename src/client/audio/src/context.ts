@@ -8,7 +8,17 @@ export interface AudioParamLike {
    * @param startTime The context time the ramp starts at.
    * @param timeConstant The ramp's time constant, seconds. */
   setTargetAtTime(target: number, startTime: number, timeConstant: number): void;
-
+  /** Set the value at a time; a ramp that follows begins there.
+   * @param value The value.
+   * @param startTime The context time. */
+  setValueAtTime(value: number, startTime: number): void;
+  /** Move in a straight line from the event before to `value`, which is reached at `endTime`.
+   * @param value The value to end at.
+   * @param endTime The context time the line ends at. */
+  linearRampToValueAtTime(value: number, endTime: number): void;
+  /** Drop every scheduled change from a time on.
+   * @param cancelTime The context time. */
+  cancelScheduledValues(cancelTime: number): void;
 }
 
 /** The subset of `GainNode` the mixer graph needs. */
@@ -143,9 +153,9 @@ export interface MediaElementLike {
   /** Output volume, 0..=1 — only meaningful to `FallbackTrackPlayer`, whose bare element has
    * no mixer graph to route through (the channel/master buses land on this one knob). */
   volume: number;
-  /** Whether the element loops. Graph-routed playback never sets this (looping is the
-   * buffered mode's job — `TrackPlayer`'s sample-accurate full-buffer loop); the no-Web-Audio
-   * `FallbackTrackPlayer` sets it for a looping entry, accepting the element's seam hiccup. */
+  /** Whether the element loops, with a short gap at each end. `TrackPlayer` sets it while a looping
+   * entry streams (until, or instead of, its sample-accurate full-buffer loop); the no-Web-Audio
+   * `FallbackTrackPlayer` sets it for every looping entry. */
   loop: boolean;
   /** Begin playback.
    * @returns Resolves when playback has started. */
@@ -163,6 +173,12 @@ export interface MediaElementLike {
    * stub closure assign).
    * @param ev The DOM `Event` (unused by every current handler). */
   onended: ((ev: Event) => void) | null;
+  /** Load-failure callback: the file cannot be fetched or played, so `onended` never follows.
+   * @param ev The DOM `Event` (unused by every current handler). */
+  onerror: ((ev: Event) => void) | null;
+  /** Called when playback really begins or goes on, which a slow download delays past `play()`.
+   * @param ev The DOM `Event` (unused by every current handler). */
+  onplaying: ((ev: Event) => void) | null;
   /** Metadata-loaded callback (the resource's `duration` is known from then on).
    * @param ev The DOM `Event` (unused by every current handler). */
   onloadedmetadata: ((ev: Event) => void) | null;
@@ -247,4 +263,7 @@ export interface AudioContextLike {
   /** Resume a suspended context (inside a user gesture).
    * @returns Resolves when running. */
   resume(): Promise<void>;
+  /** Release the device and every node for good.
+   * @returns Resolves when closed. */
+  close(): Promise<void>;
 }

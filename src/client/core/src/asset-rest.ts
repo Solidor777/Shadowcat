@@ -317,7 +317,8 @@ export async function bulkPatchAssets(world: string, body: BulkAssetRequest): Pr
 }
 
 /** Re-run the conversion pipeline on an asset's retained original (GM-only,
- * `http::assets::mutate::reconvert`); 404 when the original was not retained. Bumps the
+ * `http::assets::mutate::reconvert`); 404 when the original was not retained. A sound has no
+ * retained original: its stored file is the source, so it is always accepted. Bumps the
  * version and broadcasts `replaced`, exactly like `replaceAsset`.
  * @param uuid The asset's stable id.
  * @returns The updated asset record.

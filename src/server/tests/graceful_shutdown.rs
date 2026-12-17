@@ -56,7 +56,7 @@ async fn seeded_state() -> (AppState, String, String) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn graceful_shutdown_delivers_a_close_frame_to_a_live_websocket_before_serve_returns() {
+async fn timed_graceful_shutdown_delivers_a_close_frame_to_a_live_websocket_before_serve_returns() {
     let (state, username, world) = seeded_state().await;
     let ws_state = state.ws.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -174,7 +174,7 @@ async fn graceful_shutdown_delivers_a_close_frame_to_a_live_websocket_before_ser
 /// asserted with NO intervening await (not even draining Welcome) between the handshake
 /// completing and the read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_connection_guard_is_live_before_the_upgrade_response_completes() {
+async fn timed_the_connection_guard_is_live_before_the_upgrade_response_completes() {
     let (state, username, world) = seeded_state().await;
     let ws_state = state.ws.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -242,7 +242,7 @@ impl shadowcat::http::conn_serve::ConnSource for Exhausted {
 }
 
 #[tokio::test]
-async fn serve_returns_an_error_when_its_source_ends_without_a_shutdown_request() {
+async fn timed_serve_returns_an_error_when_its_source_ends_without_a_shutdown_request() {
     let (state, _, _) = seeded_state().await;
     let limits = http::conn_serve::ConnLimits::for_config(&state.config);
     let result = tokio::time::timeout(
@@ -288,7 +288,7 @@ async fn non_reading_ws_client(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_h1_session_whose_peer_stopped_reading_ends_within_the_shutdown_bound() {
+async fn timed_an_h1_session_whose_peer_stopped_reading_ends_within_the_shutdown_bound() {
     use shadowcat::http::conn_serve::ConnLimits;
 
     let (state, username, world) = seeded_state().await;

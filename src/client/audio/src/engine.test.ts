@@ -18,6 +18,9 @@ function entry(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
     startedAt: 0,
     pausedAt: null,
     sessionPaused: false,
+    synced: true,
+    fadeInMs: 0,
+    fadeOutMs: 0,
     ...over,
   };
 }
@@ -279,27 +282,6 @@ describe("AudioEngine", () => {
     expect(pump.hasQueued()).toBe(false);
   });
 
-  it("crossfades a replaced entry over the playlist's fadeMs instead of a hard cut", async () => {
-    const opts = makeOpts({ fadeMsFor: (pid) => (pid === "pl1" ? 5 : 0) });
-    const ctx = stubAudioContext();
-    opts.createContext = () => ctx;
-    const engine = new AudioEngine(opts);
-    await engine.unlock();
-    engine.applyState(state(entry("a", { playlist: "pl1" })));
-    const oldSource = ctx.mediaSources[0];
-    // The advance: same playlist, fresh id.
-    engine.applyState(state(entry("b", { playlist: "pl1" })));
-    // The outgoing player RAMPED to 0 (crossfade) rather than disconnecting immediately...
-    const oldPlayerGains = ctx.gains.filter((g) => g.gain.value === 0);
-    expect(oldPlayerGains.length).toBeGreaterThan(0);
-    expect(oldSource.disconnect).not.toHaveBeenCalled();
-    // ...and the incoming player exists (second element created).
-    expect(ctx.mediaSources.length).toBe(2);
-    // The deferred dispose lands after fadeMs.
-    await new Promise((r) => setTimeout(r, 30));
-    expect(oldSource.disconnect).toHaveBeenCalledTimes(1);
-  });
-
   it("a buffered-loop entry creates a player without a media element", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const engine = new AudioEngine(makeOpts());
@@ -537,7 +519,7 @@ describe("AudioEngine", () => {
     expect(elements).toBe(0);
   });
 
-  it("lets a sound removed at its end finish and cuts one removed earlier", async () => {
+  it("lets a sound the server has finished with play out and cuts one that was stopped", async () => {
     const els: ReturnType<typeof stubMediaElement>[] = [];
     setMediaElementFactory(() => {
       const el = stubMediaElement();
@@ -549,12 +531,12 @@ describe("AudioEngine", () => {
     const loudness = { get: () => ({ loudness_gain_db: 0, duration_ms: 2_000 }), warm: async () => {} };
     const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness }));
     await engine.unlock();
-    engine.applyState(state(entry("a"), entry("b")));
-    now = 500;
-    engine.applyState(state(entry("a")));
+    const a = entry("a", { channel: "music", synced: false });
+    engine.applyState(state(a, entry("b", { channel: "music" })));
+    engine.applyState(state(a));
     expect(els[1].paused).toBe(true);
-    now = 1_950;
-    engine.applyState(state());
+    now = 2_000;
+    engine.applyState({ ...state(), finished: [{ track: a, next: null }] });
     expect(els[0].paused).toBe(false);
     engine.dispose();
     expect(els[0].paused).toBe(true);
@@ -580,69 +562,5 @@ describe("AudioEngine", () => {
     expect(onTrackEnded).not.toHaveBeenCalled();
     els[1].onended?.(new Event("ended"));
     expect(onTrackEnded).toHaveBeenCalledWith("e2");
-  });
-
-  /** A loudness source whose metadata (a stored length of `durationMs`) arrives when `open` runs. */
-  function lateDetails(durationMs: number) {
-    let known = false;
-    let open!: () => void;
-    const gate = new Promise<void>((r) => {
-      open = () => {
-        known = true;
-        r();
-      };
-    });
-    const loudness = { get: () => (known ? { loudness_gain_db: 0, duration_ms: durationMs } : null), warm: () => gate };
-    return { loudness, open };
-  }
-
-  it("plays a short sound from its start when its details arrive after the first syncs", async () => {
-    const els: ReturnType<typeof stubMediaElement>[] = [];
-    setMediaElementFactory(() => {
-      const el = stubMediaElement();
-      els.push(el);
-      return el;
-    });
-    const late = lateDetails(2_000);
-    let now = 50;
-    const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness: late.loudness }));
-    await engine.unlock();
-    engine.applyState(state(entry("e1")));
-    expect(els).toHaveLength(0);
-    now = 700;
-    late.open();
-    await flush();
-    expect(els).toHaveLength(1);
-    expect(els[0].paused).toBe(false);
-    expect(els[0].currentTime).toBe(0);
-    now = 1_700;
-    engine.applyState(state(entry("e1")));
-    expect(els[0].currentTime).toBe(0);
-  });
-
-  it("plays out a short sound that ended meanwhile, but not one that was stopped or first seen part-way", async () => {
-    const els: ReturnType<typeof stubMediaElement>[] = [];
-    setMediaElementFactory(() => {
-      const el = stubMediaElement();
-      els.push(el);
-      return el;
-    });
-    const late = lateDetails(2_000);
-    let now = 50;
-    const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness: late.loudness }));
-    await engine.unlock();
-    engine.applyState(state(entry("ended")));
-    now = 1_500;
-    engine.applyState(state(entry("ended"), entry("stopped", { startedAt: 1_450 }), entry("joined")));
-    now = 2_050;
-    engine.applyState(state());
-    expect(els).toHaveLength(0);
-    late.open();
-    await flush();
-    const heard = els.filter((el) => !el.paused);
-    expect(heard).toHaveLength(1);
-    expect(heard[0].currentTime).toBe(0);
-    heard[0].onended?.(new Event("ended"));
-    expect(heard[0].paused).toBe(true);
   });
 });

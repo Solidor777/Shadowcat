@@ -530,7 +530,7 @@ async fn discard_sync_and_discard_agree() {
 }
 
 #[tokio::test]
-async fn the_retention_sweep_removes_an_expired_entry_at_startup() {
+async fn timed_the_retention_sweep_removes_an_expired_entry_at_startup() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("trash");
     let expired = plant(&dir, 1, 1);

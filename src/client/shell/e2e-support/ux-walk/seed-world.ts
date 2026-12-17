@@ -511,12 +511,13 @@ export async function seedWorld(baseURL: string, options: SeedOptions = {}): Pro
       worldId,
       buildPlaylistDoc(worldId, SEED_NAMES.playlist, {
         tracks: [
-          { asset: trackA, name: SEED_NAMES.tracks[0], gain: 1, loop: false },
-          { asset: trackB, name: SEED_NAMES.tracks[1], gain: 1, loop: false },
+          { asset: trackA, name: SEED_NAMES.tracks[0], gain: 1, loop: false, synced: false },
+          { asset: trackB, name: SEED_NAMES.tracks[1], gain: 1, loop: false, synced: false },
         ],
         mode: "sequential",
         channel: "ambience",
-        fadeMs: 1000,
+        fadeInMs: 1000,
+        fadeOutMs: 1000,
       }),
     );
 

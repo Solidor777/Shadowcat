@@ -446,6 +446,10 @@
   <div class="staging" bind:this={stagingEl}>
     {#each visibleRegs as c (c.id)}
       {@const Comp = c.component as Component<Record<string, unknown>>}
+      <!-- Each slot sits in a home element that no host ever moves. The list inserts a late
+           registration's home before the next home, so a home that stays here keeps that position
+           in staging; a slot the compact view or an engine adopted would otherwise pull it in. -->
+      <div class="panel-slot-home">
       <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} use:registerSlot={c.id} use:scrollFade>
         {#key remountKeys.get(c.id) ?? 0}
           <svelte:boundary onerror={(e) => log.error(`panel "${c.id}" crashed`, e)}>
@@ -469,6 +473,7 @@
             {/snippet}
           </svelte:boundary>
         {/key}
+      </div>
       </div>
     {/each}
   </div>

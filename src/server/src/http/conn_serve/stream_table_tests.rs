@@ -318,7 +318,7 @@ async fn flood(blocked: bool, minimum: bool, n: u32, big_frame_head: Option<usiz
 const STREAM_TABLE_CAP_FOR_TESTS: usize = egress::STREAM_TABLE_CAP;
 
 #[tokio::test]
-async fn the_parse_lag_over_a_minimum_frame_flood_stays_inside_its_derived_slack() {
+async fn timed_the_parse_lag_over_a_minimum_frame_flood_stays_inside_its_derived_slack() {
     // `None`: the reader's own 8 KiB reads. `Some(head)`: a full-size DATA frame's header and
     // `head` payload bytes are read first, so the reader has reserved room for the rest of that
     // frame and its next read is the largest it makes.
@@ -369,7 +369,7 @@ async fn the_parse_lag_over_a_minimum_frame_flood_stays_inside_its_derived_slack
 /// A read after a full-size frame's header is larger than the reader's own 8 KiB, which is why the
 /// derivation uses `egress::CODEC_READ_MAX_BYTES` and not the initial capacity.
 #[tokio::test]
-async fn a_read_after_a_full_size_frame_header_exceeds_the_readers_initial_capacity() {
+async fn timed_a_read_after_a_full_size_frame_header_exceeds_the_readers_initial_capacity() {
     let served = flood(false, true, 20_000, Some(0)).await;
     let max_read = served.max_read.load(Ordering::SeqCst);
     assert!(
@@ -381,7 +381,7 @@ async fn a_read_after_a_full_size_frame_header_exceeds_the_readers_initial_capac
 }
 
 #[tokio::test]
-async fn a_table_past_its_cap_against_a_parked_writer_cuts_the_connection_exactly_once() {
+async fn timed_a_table_past_its_cap_against_a_parked_writer_cuts_the_connection_exactly_once() {
     let mut served = serve(10 + 20);
     served.open().await;
     let mut write = served.drain_reads();
@@ -450,7 +450,7 @@ async fn read_until(served: &mut Served, mut want: impl FnMut(u8, &[u8]) -> bool
 }
 
 #[tokio::test]
-async fn a_request_flood_after_the_goaway_never_grows_the_table() {
+async fn timed_a_request_flood_after_the_goaway_never_grows_the_table() {
     let mut served = serve(egress::STREAM_TABLE_CAP);
     served.open().await;
     // Stream 1 hangs, so the connection outlives the graceful GOAWAY.
@@ -492,7 +492,7 @@ async fn a_request_flood_after_the_goaway_never_grows_the_table() {
 }
 
 #[tokio::test]
-async fn a_request_reset_in_the_same_write_that_carried_it_leaves_no_entry() {
+async fn timed_a_request_reset_in_the_same_write_that_carried_it_leaves_no_entry() {
     // HEADERS(1) and RST_STREAM(1) arrive in one read: the parse-time entry is created and then
     // removed by the reset, and nothing created later (the service call for the reset stream, its
     // body) can bring it back.
@@ -516,7 +516,7 @@ async fn a_request_reset_in_the_same_write_that_carried_it_leaves_no_entry() {
 }
 
 #[tokio::test]
-async fn the_server_advertises_the_stream_limit_the_table_cap_is_derived_from() {
+async fn timed_the_server_advertises_the_stream_limit_the_table_cap_is_derived_from() {
     // SETTINGS_MAX_CONCURRENT_STREAMS is identifier 3 (RFC 9113 section 6.5.2).
     let mut served = serve(egress::STREAM_TABLE_CAP);
     let settings = served.open().await;
@@ -529,7 +529,7 @@ async fn the_server_advertises_the_stream_limit_the_table_cap_is_derived_from() 
 }
 
 #[tokio::test]
-async fn the_server_advertises_the_frame_limit_the_read_bound_is_derived_from() {
+async fn timed_the_server_advertises_the_frame_limit_the_read_bound_is_derived_from() {
     // SETTINGS_MAX_FRAME_SIZE is identifier 5 (RFC 9113 section 6.5.2).
     let mut served = serve(egress::STREAM_TABLE_CAP);
     let settings = served.open().await;
@@ -705,7 +705,7 @@ async fn soak(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_browser_style_cancel_and_read_soak_never_cuts_and_leaves_the_table_empty() {
+async fn timed_a_browser_style_cancel_and_read_soak_never_cuts_and_leaves_the_table_empty() {
     for seed in [0x5EED_0001u64, 0x5EED_0002, 0x5EED_0003] {
         let served = soak(300, 6, seed, Duration::from_millis(40), true, usize::MAX).await;
         assert_eq!(
@@ -720,7 +720,7 @@ async fn a_browser_style_cancel_and_read_soak_never_cuts_and_leaves_the_table_em
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_hundred_thousand_request_soak_never_cuts_and_its_table_peak_stays_below_the_cap() {
+async fn timed_a_hundred_thousand_request_soak_never_cuts_and_its_table_peak_stays_below_the_cap() {
     let served = soak(
         100_000,
         32,

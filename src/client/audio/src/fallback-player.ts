@@ -6,16 +6,18 @@ import type {
 } from "@shadowcat/core";
 import type { MediaElementLike } from "./context";
 import type { PlaybackGate } from "./playback-gate";
-import { createMediaElement, pickStreamSrc, syncElementPosition, TrackEndReporter } from "./track-player";
+import { createMediaElement, pickStreamSrc, seekedTo, syncElementPosition, TrackEndReporter } from "./track-player";
 
 /** The no-Web-Audio degraded player: when `AudioEngine.unlock` finds no `AudioContext` at
  * all, every entry — loops included — plays through a BARE `<audio>` element (no mixer graph,
  * no decode, no LRU). Three deliberate degradations versus `TrackPlayer`, all accepted costs
  * of having no graph: (1) a looping entry sets the element's own `loop` — the seam is NOT
  * sample-accurate (a small hiccup per repeat); (2) channel/master bus gain and mute land on
- * the element's one `volume` knob, ducking included as a no-op; (3) crossfades are hard cuts.
+ * the element's one `volume` knob, ducking included as a no-op; (3) nothing fades.
  * Position/rate sync against the server-authoritative `PlayingTrack` mirrors `TrackPlayer`'s
- * streaming arm exactly. */
+ * streaming arm: a synced entry is held at the shared position, any other plays from its own
+ * beginning and moves only on a Seek. A track change is a hard cut with no play-out queue, and a
+ * sound effect plays whenever its element is ready. */
 export class FallbackTrackPlayer {
   /** The bare element (the ONLY playback object — there is no graph). */
   #el: MediaElementLike;
@@ -30,6 +32,8 @@ export class FallbackTrackPlayer {
   #endReporter: TrackEndReporter;
   /** The one place the element is started (`play()` only while paused). */
   #gate: PlaybackGate;
+  /** The entry as last applied: `seekedTo` compares the next one with it. */
+  #entry: PlayingTrack;
   /** Set on `dispose()`; the end handler checks it before reporting. */
   #disposed = false;
 
@@ -55,6 +59,7 @@ export class FallbackTrackPlayer {
     gate: PlaybackGate,
   ) {
     this.#gate = gate;
+    this.#entry = entry;
     this.#channelState = channelState;
     this.#channel = entry.channel;
     this.#entryGain = entry.gain;
@@ -110,12 +115,16 @@ export class FallbackTrackPlayer {
     );
     const el = this.#el;
     if (el.loop !== entry.loop) el.loop = entry.loop;
+    const seek = seekedTo(this.#entry, entry, targetSecs);
+    this.#entry = entry;
+    if (!entry.synced && seek !== null) el.currentTime = seek;
     if (entry.pausedAt != null) {
       el.pause();
-    } else if (this.#endReporter.holds(targetSecs, el.duration)) {
+    } else if (this.#endReporter.holds(entry.synced ? targetSecs : el.currentTime, el.duration)) {
       return;
     }
-    syncElementPosition(el, targetSecs);
+    if (entry.synced) syncElementPosition(el, targetSecs);
+    else if (el.playbackRate !== 1) el.playbackRate = 1;
     if (entry.pausedAt == null) this.#gate.play(el);
   }
 

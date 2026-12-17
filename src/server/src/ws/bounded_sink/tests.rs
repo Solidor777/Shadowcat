@@ -75,7 +75,7 @@ fn valve(open: bool) -> (Valve, Handle) {
 }
 
 #[tokio::test]
-async fn a_send_that_never_becomes_ready_fails_as_stalled_at_the_bound() {
+async fn timed_a_send_that_never_becomes_ready_fails_as_stalled_at_the_bound() {
     let (inner, _handle) = valve(false);
     let (_tx, rx) = watch::channel(false);
     let mut sink = BoundedSink::new(inner, rx, Duration::from_millis(200));
@@ -86,7 +86,7 @@ async fn a_send_that_never_becomes_ready_fails_as_stalled_at_the_bound() {
 }
 
 #[tokio::test]
-async fn a_send_that_completes_after_pending_disarms_the_timer() {
+async fn timed_a_send_that_completes_after_pending_disarms_the_timer() {
     let (inner, handle) = valve(false);
     let (_tx, rx) = watch::channel(false);
     let mut sink = BoundedSink::new(inner, rx, Duration::from_millis(400));
@@ -116,7 +116,7 @@ async fn a_send_that_completes_after_pending_disarms_the_timer() {
 }
 
 #[tokio::test]
-async fn shutdown_shortens_a_pending_send_to_the_close_bound() {
+async fn timed_shutdown_shortens_a_pending_send_to_the_close_bound() {
     let (inner, _handle) = valve(false);
     let (tx, rx) = watch::channel(false);
     // A stall bound far above the test's patience: only the shortening can end it in time.
@@ -132,7 +132,7 @@ async fn shutdown_shortens_a_pending_send_to_the_close_bound() {
 }
 
 #[tokio::test]
-async fn a_send_pending_when_the_signal_is_already_set_gets_only_the_close_bound() {
+async fn timed_a_send_pending_when_the_signal_is_already_set_gets_only_the_close_bound() {
     let (inner, _handle) = valve(false);
     let (_tx, rx) = watch::channel(true);
     let mut sink = BoundedSink::new(inner, rx, Duration::from_secs(600));

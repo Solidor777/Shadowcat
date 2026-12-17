@@ -15,7 +15,7 @@ use shadowcat_test_support::{self as common, create_doc_op, intent_msg, test_doc
 const MAX_INTENT_DOCS: usize = 16;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_intent_over_the_op_cap_is_rejected_before_any_op_is_applied() {
+async fn timed_an_intent_over_the_op_cap_is_rejected_before_any_op_is_applied() {
     let h = common::spawn().await;
     let mut ws = h.connect().await;
     let _ = ws.next().await; // Welcome
@@ -44,7 +44,7 @@ async fn an_intent_over_the_op_cap_is_rejected_before_any_op_is_applied() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_intent_at_exactly_the_op_cap_is_not_rejected_for_its_length() {
+async fn timed_an_intent_at_exactly_the_op_cap_is_not_rejected_for_its_length() {
     let h = common::spawn().await;
     let mut ws = h.connect().await;
     let _ = ws.next().await; // Welcome

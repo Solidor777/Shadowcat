@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import type {
   AudioBufferLike,
   AudioContextLike,
+  AudioParamLike,
   BiquadFilterNodeLike,
   BufferSourceNodeLike,
   GainNodeLike,
@@ -12,8 +13,46 @@ import type {
 } from "../context";
 import { PlaybackGate } from "../playback-gate";
 
-/** A no-op `GainNodeLike` (unit `setTargetAtTime` writes through to `value` so a test can
- * read the last target back).
+/** `stubParam`'s return shape: the param with the line its last scheduled ramp follows. */
+export interface StubParam extends AudioParamLike {
+  /** What the scheduled set and ramp make the value at a time.
+   * @param time The context time, seconds.
+   * @returns The value. */
+  at(time: number): number;
+}
+
+/** An `AudioParamLike` whose every write goes through to `value`, so a test can read the last target
+ * back, and which answers where a set followed by a linear ramp is at any time.
+ * @param value The starting value.
+ * @returns The stub param.
+ * @example
+ * ```ts
+ * import { stubParam } from "../__fixtures__/stubContext";
+ * stubParam(1).at(5); // 1
+ * ```
+ */
+export function stubParam(value: number): StubParam {
+  let line = { from: value, start: 0, to: value, end: 0 };
+  return {
+    value,
+    setTargetAtTime(target: number): void {
+      this.value = target;
+    },
+    setValueAtTime(next: number, time: number): void {
+      this.value = next;
+      line = { from: next, start: time, to: next, end: time };
+    },
+    linearRampToValueAtTime(next: number, time: number): void {
+      this.value = next;
+      line = { from: line.to, start: line.end, to: next, end: time };
+    },
+    cancelScheduledValues: () => {},
+    at: (time) =>
+      time >= line.end ? line.to : line.from + ((line.to - line.from) * (time - line.start)) / (line.end - line.start),
+  };
+}
+
+/** A no-op `GainNodeLike` over `stubParam`.
  * @returns The stub node.
  * @example
  * ```ts
@@ -21,20 +60,15 @@ import { PlaybackGate } from "../playback-gate";
  * stubAudioContext().createGain().gain.value; // 1
  * ```
  */
-function stubGain(): GainNodeLike {
+export function stubGain(): GainNodeLike {
   return {
-    gain: {
-      value: 1,
-      setTargetAtTime(target: number): void {
-        this.value = target;
-      },
-    },
+    gain: stubParam(1),
     connect: () => {},
     disconnect: () => {},
   };
 }
 
-/** A no-op `PannerNodeLike` (same write-through param shape as `stubGain`).
+/** A no-op `PannerNodeLike` over `stubParam`.
  * @returns The stub node.
  * @example
  * ```ts
@@ -44,19 +78,13 @@ function stubGain(): GainNodeLike {
  */
 function stubPanner(): PannerNodeLike {
   return {
-    pan: {
-      value: 0,
-      setTargetAtTime(target: number): void {
-        this.value = target;
-      },
-    },
+    pan: stubParam(0),
     connect: () => {},
     disconnect: () => {},
   };
 }
 
-/** A `BiquadFilterNodeLike` whose `connect`/`disconnect` are spies and whose cutoff param
- * writes through like `stubGain`'s.
+/** A `BiquadFilterNodeLike` whose `connect`/`disconnect` are spies.
  * @returns The stub node.
  * @example
  * ```ts
@@ -67,12 +95,7 @@ function stubPanner(): PannerNodeLike {
 function stubBiquad(): BiquadFilterNodeLike {
   return {
     type: "lowpass",
-    frequency: {
-      value: 350,
-      setTargetAtTime(target: number): void {
-        this.value = target;
-      },
-    },
+    frequency: stubParam(350),
     connect: vi.fn(),
     disconnect: vi.fn(),
   };
@@ -195,7 +218,7 @@ export function stubAudioContext(): StubAudioContext {
         loop: false,
         loopStart: 0,
         loopEnd: 0,
-        playbackRate: { value: 1, setTargetAtTime: () => {} },
+        playbackRate: stubParam(1),
         connect: () => {},
         disconnect: vi.fn(),
         start: vi.fn(),
@@ -226,6 +249,7 @@ export function stubAudioContext(): StubAudioContext {
       }
       stub.setState("running");
     },
+    close: async () => stub.setState("closed"),
   };
   return stub;
 }
@@ -260,13 +284,16 @@ export function stubMediaElement(): StubMediaElement {
     paused: true,
     play: async () => {
       el.paused = false;
+      el.onplaying?.(new Event("playing"));
     },
     pause: () => {
       el.paused = true;
     },
     load: () => {},
     onended: null,
+    onerror: null,
     onloadedmetadata: null,
+    onplaying: null,
     canPlayType: () => "probably",
   };
   return el;

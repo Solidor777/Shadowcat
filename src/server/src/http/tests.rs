@@ -897,7 +897,7 @@ async fn import_of_a_cut_short_archive_is_a_plain_bad_request() {
 /// connection closes); once the barrier is released the world must exist. Fails if the import
 /// runs inside the request's own future.
 #[tokio::test]
-async fn import_finishes_when_the_browser_goes_away() {
+async fn timed_import_finishes_when_the_browser_goes_away() {
     use crate::data::repository::Repository;
     let local = tokio::task::LocalSet::new();
     local
@@ -949,7 +949,7 @@ async fn import_finishes_when_the_browser_goes_away() {
 /// broadcast. Fails if the write runs inside the request's own future: the event is then never
 /// broadcast.
 #[tokio::test]
-async fn a_document_write_whose_browser_goes_away_is_still_shown_to_the_room() {
+async fn timed_a_document_write_whose_browser_goes_away_is_still_shown_to_the_room() {
     use crate::ws::room::RoomEvent;
     let local = tokio::task::LocalSet::new();
     local
@@ -1024,7 +1024,7 @@ async fn raw_request(addr: std::net::SocketAddr, request: &str) -> String {
 /// A chunk whose body stops arriving half way leaves its upload session usable: the same chunk
 /// sent again is accepted. Runs over a real connection to the whole router.
 #[tokio::test]
-async fn a_chunk_cut_half_way_leaves_the_upload_session_usable() {
+async fn timed_a_chunk_cut_half_way_leaves_the_upload_session_usable() {
     use tokio::io::AsyncWriteExt;
     let (state, _tmp) = file_backed_state().await;
     let gm = seed_admin(&state, "cut-chunk-admin").await;
@@ -1131,7 +1131,7 @@ fn file_form(filename: &str, content: &[u8], closed: bool) -> Vec<u8> {
 /// when the browser asked for a compressed answer. Fails if the detaching layer sits outside the
 /// compression layer: the logged reason is then compressed bytes.
 #[tokio::test]
-async fn a_failure_after_the_browser_left_is_logged_readable() {
+async fn timed_a_failure_after_the_browser_left_is_logged_readable() {
     use tokio::io::AsyncWriteExt;
     let sink = crate::backup::tests::LogSink::default();
     let subscriber = tracing_subscriber::fmt()
@@ -1256,7 +1256,7 @@ async fn an_upload_cut_after_its_file_part_stores_nothing() {
 /// `state.write_barrier`'s read side (not just holding SOME lock — a
 /// future edit that accidentally dropped the guard early would compile
 /// and pass every other test here). Mirrors
-/// `write_barrier_blocks_asset_writes_while_backup_holds_it`'s
+/// `timed_write_barrier_blocks_asset_writes_while_backup_holds_it`'s
 /// external-write-side-held pattern, but through the real HTTP handler.
 ///
 /// `axum_test::TestServer`'s request future is not `Send` (it holds a
@@ -1265,7 +1265,7 @@ async fn an_upload_cut_after_its_file_part_stores_nothing() {
 /// default current-thread runtime still supports a `LocalSet` driven
 /// from the test's own top-level future.
 #[tokio::test]
-async fn export_world_blocks_while_write_barrier_held() {
+async fn timed_export_world_blocks_while_write_barrier_held() {
     let local = tokio::task::LocalSet::new();
     local
         .run_until(async {
@@ -1305,10 +1305,10 @@ async fn export_world_blocks_while_write_barrier_held() {
         .await;
 }
 
-/// Same write-barrier coverage as `export_world_blocks_while_write_barrier_held`,
+/// Same write-barrier coverage as `timed_export_world_blocks_while_write_barrier_held`,
 /// for `import_world`. Same `LocalSet`/`spawn_local` reasoning applies.
 #[tokio::test]
-async fn import_world_blocks_while_write_barrier_held() {
+async fn timed_import_world_blocks_while_write_barrier_held() {
     let local = tokio::task::LocalSet::new();
     local
         .run_until(async {
@@ -4078,7 +4078,7 @@ async fn restore_of_an_unknown_id_changes_nothing() {
 }
 
 #[tokio::test]
-async fn serve_with_returns_once_the_server_requests_its_own_shutdown() {
+async fn timed_serve_with_returns_once_the_server_requests_its_own_shutdown() {
     let state = initialized_state().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = state.ws.clone();
@@ -4199,7 +4199,7 @@ async fn a_compressed_response_carries_vary_accept_encoding() {
 }
 
 #[tokio::test]
-async fn write_barrier_blocks_asset_writes_while_backup_holds_it() {
+async fn timed_write_barrier_blocks_asset_writes_while_backup_holds_it() {
     let barrier = std::sync::Arc::new(tokio::sync::RwLock::<()>::new(()));
     let quiesce = barrier.write().await; // backup in progress
     let b2 = barrier.clone();

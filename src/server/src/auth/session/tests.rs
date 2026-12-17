@@ -171,7 +171,7 @@ async fn sweep_deletes_only_rows_expired_past_grace() {
 }
 
 #[tokio::test]
-async fn session_load_does_not_queue_behind_an_open_write_transaction() {
+async fn timed_session_load_does_not_queue_behind_an_open_write_transaction() {
     let repo = crate::data::sqlite::SqliteRepository::connect("sqlite::memory:")
         .await
         .unwrap();

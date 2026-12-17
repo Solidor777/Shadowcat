@@ -69,7 +69,8 @@ async fn quiet_at(server: &EgressServer) -> Instant {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_http1_peer_that_stops_reading_a_response_is_cut_within_the_window_plus_a_tick() {
+async fn timed_recorded_an_http1_peer_that_stops_reading_a_response_is_cut_within_the_window_plus_a_tick(
+) {
     let server = serve().await;
     let started = Instant::now();
     let mut peer = request(&server).await;
@@ -124,7 +125,7 @@ async fn an_http1_peer_that_stops_reading_a_response_is_cut_within_the_window_pl
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_http1_peer_that_keeps_reading_is_not_cut_across_three_windows() {
+async fn timed_recorded_an_http1_peer_that_keeps_reading_is_not_cut_across_three_windows() {
     let server = serve().await;
     let mut peer = request(&server).await;
     let step = Duration::from_millis(100);
@@ -165,7 +166,7 @@ async fn an_http1_peer_that_keeps_reading_is_not_cut_across_three_windows() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_shutdown_during_a_stall_returns_within_the_drain_bound() {
+async fn timed_recorded_a_shutdown_during_a_stall_returns_within_the_drain_bound() {
     // A window far longer than the drain bound, so the drain's deadline is what ends the
     // connection and no stall cut can land inside the bound.
     let server = serve_with_window(DRAIN * 20).await;

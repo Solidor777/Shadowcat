@@ -220,7 +220,7 @@ async fn next_of(ws: &mut Ws, wanted: &str, budget: Duration) -> Option<serde_js
 }
 
 #[tokio::test]
-async fn live_subscription_pushes_update_on_matching_create() {
+async fn timed_live_subscription_pushes_update_on_matching_create() {
     let h = spawn().await;
     let pl_cookie = h.add_member("pl", WorldRole::Player).await;
 
@@ -251,7 +251,7 @@ async fn live_subscription_pushes_update_on_matching_create() {
 }
 
 #[tokio::test]
-async fn duplicate_subscription_id_is_rejected() {
+async fn timed_duplicate_subscription_id_is_rejected() {
     let h = spawn().await;
     let pl_cookie = h.add_member("pl", WorldRole::Player).await;
     let mut sub = h.connect_with(&pl_cookie).await;
@@ -275,7 +275,7 @@ async fn duplicate_subscription_id_is_rejected() {
 }
 
 #[tokio::test]
-async fn burst_of_events_coalesces_without_starving() {
+async fn timed_burst_of_events_coalesces_without_starving() {
     let h = spawn().await;
     let pl_cookie = h.add_member("pl", WorldRole::Player).await;
 
@@ -324,7 +324,7 @@ async fn burst_of_events_coalesces_without_starving() {
 }
 
 #[tokio::test]
-async fn live_subscription_never_pushes_unreadable_docs() {
+async fn timed_live_subscription_never_pushes_unreadable_docs() {
     let h = spawn().await;
     let pl_cookie = h.add_member("pl", WorldRole::Player).await;
 
@@ -355,7 +355,7 @@ async fn live_subscription_never_pushes_unreadable_docs() {
 }
 
 #[tokio::test]
-async fn live_subscription_with_doc_types_only_pushes_matching_types() {
+async fn timed_live_subscription_with_doc_types_only_pushes_matching_types() {
     let h = spawn().await;
     let pl_cookie = h.add_member("pl", WorldRole::Player).await;
 
@@ -402,7 +402,7 @@ async fn live_subscription_with_doc_types_only_pushes_matching_types() {
 }
 
 #[tokio::test]
-async fn search_with_too_many_doc_types_is_refused() {
+async fn timed_search_with_too_many_doc_types_is_refused() {
     let h = spawn().await;
     let pl_cookie = h.add_member("pl", WorldRole::Player).await;
     let mut sub = h.connect_with(&pl_cookie).await;

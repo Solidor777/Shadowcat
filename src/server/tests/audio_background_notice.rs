@@ -49,7 +49,7 @@ async fn activate_overfull_scene(h: &Harness, gm: &mut Ws) {
 /// A GM and a player are both in the world when the overfull background starts: only the GM is
 /// told which limit it hit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn only_a_gm_connection_is_told_that_background_sounds_did_not_fit() {
+async fn timed_only_a_gm_connection_is_told_that_background_sounds_did_not_fit() {
     let h = spawn().await;
     let mut gm = h.connect().await;
     drain_until_type(&mut gm, "welcome").await;

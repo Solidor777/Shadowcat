@@ -213,7 +213,7 @@ async fn reset_explored_fog_refused_for_a_scene_in_a_different_world() {
 }
 
 #[tokio::test]
-async fn reset_explored_fog_gm_success_clears_rows_and_broadcasts() {
+async fn timed_reset_explored_fog_gm_success_clears_rows_and_broadcasts() {
     let (repo, room, gm_ctx, _player_ctx, scene_id) = gm_room().await;
 
     repo.set_explored(room.world_id, scene_id, "", gm_ctx.user_id, &[1, 2, 3])

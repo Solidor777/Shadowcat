@@ -31,6 +31,14 @@ test("the open view's tab is marked selected and the others are not", () => {
   expect(screen.getByTestId("compact-switch-chat").getAttribute("aria-selected")).toBe("false");
 });
 
+test("the switcher covers the map only while a panel is open", () => {
+  mount("assets");
+  expect(document.querySelector(".compact-switcher")!.classList.contains("open")).toBe(true);
+  cleanup();
+  mount(null);
+  expect(document.querySelector(".compact-switcher")!.classList.contains("open")).toBe(false);
+});
+
 test("the switcher tabs take the shared selected look, not the ghost button", () => {
   mount("assets");
   expect(screen.getByTestId("compact-switch-assets").classList.contains("btn-ghost")).toBe(false);

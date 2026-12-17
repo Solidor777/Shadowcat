@@ -139,7 +139,7 @@ async fn recv_until(ws: &mut Ws, ty: &str) -> serde_json::Value {
 /// ingest rides the existing document create/broadcast path end-to-end, with
 /// no message-specific transport code.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn send_message_is_broadcast_as_message_document_event() {
+async fn timed_send_message_is_broadcast_as_message_document_event() {
     let h = spawn().await;
 
     let cookie_p = h.add_member("player", WorldRole::Player).await;
@@ -185,7 +185,7 @@ async fn send_message_is_broadcast_as_message_document_event() {
 /// `chat_error` frame correlated by `request_id`, instead of vanishing silently.
 /// End-to-end proof of `conn::handle_socket`'s dispatch + `SendMessageError` Display wiring.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn rejected_send_returns_a_correlated_chat_error_to_the_sender() {
+async fn timed_rejected_send_returns_a_correlated_chat_error_to_the_sender() {
     let h = spawn().await;
     let cookie_p = h.add_member("player", WorldRole::Player).await;
     let mut ws_p = h.connect_with(&cookie_p).await;

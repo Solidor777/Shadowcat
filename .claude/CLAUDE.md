@@ -26,6 +26,7 @@ pnpm gate:push
 ```
 
 - `scripts/gates.toml` lists what each tier runs. `pnpm lint:gate-manifest` fails when it and `ci.yml` disagree.
+- A server test whose result depends on real elapsed time (it measures or compares real time, or gives up after a real-clock deadline, also inside a shared helper) is named `timed_<name>`, or `timed_recorded_<name>` when a dedicated gate runs its file. Tests on tokio's paused clock stay unmarked. `scripts/lib/timed-marks.test.mjs` (in `pnpm run test:scripts`) fails when an unmarked test reaches a deadline (`timeout`, `timeout_at`, `recv_timeout`) or a measured duration (`.elapsed()`), also through a shared helper in another file, and when a `timed_recorded_` test sits in a file no timed-tier command in `scripts/gates.toml` runs.
 - Every gate is retroactive. A violation already in the tree is a defect to fix, not a precedent.
 - A gate that changes the state other checks read (a compile, a migration, an asset validation that recompiles) runs after them.
 - The test run at the end of a phase covers the phase's own tests plus the earlier tests that read what it changed, and finishes within 20 minutes. Trim or combine tests to fit.
@@ -36,7 +37,8 @@ pnpm gate:push
 | `cargo fmt --all -- --check` | Rust code is not formatted |
 | `cargo clippy --all-targets -- -D warnings` | any clippy warning |
 | `cargo clippy --all-targets -- -D missing-docs -D clippy::missing-docs-in-private-items` | a Rust item, public or private, has no doc |
-| `cargo test --all`, `pnpm -r test`, `pnpm run test:scripts` | a test fails |
+| `cargo test --all -- --skip timed_`, `pnpm -r test`, `pnpm run test:scripts` | a test fails. The wide run covers every server test except the ones named `timed_*` (those whose result depends on real elapsed time) |
+| `cargo test --all --tests -- timed_ --skip timed_recorded_` and the recorded timing gates (`h2_send_buf_gate`, `asset_open_handle`, the `egress_stall` family) | a timed test fails. `gate:push` runs these last and alone, once the PC has been at least 80% idle for 10 seconds; after 10 minutes without that it stops, says the timed tests did not run, and the push gate stays red. `pnpm gate:timed` reruns only this group on the same clean tree. CI runs the same split with no wait |
 | `pnpm -r typecheck` | a TypeScript type error |
 | `pnpm lint` | an ESLint error |
 | `pnpm lint:docs` | a function, method or class lacks a doc comment with description, params and an `@example` |

@@ -144,7 +144,8 @@ async fn bytes_before_close(addr: SocketAddr) -> Option<usize> {
 }
 
 #[tokio::test]
-async fn loopback_peers_are_not_refused_by_the_live_per_peer_cap_but_the_global_cap_still_binds() {
+async fn timed_loopback_peers_are_not_refused_by_the_live_per_peer_cap_but_the_global_cap_still_binds(
+) {
     for loopback in ["127.0.0.1", "::ffff:127.0.0.1"] {
         let server = serve(loopback, caps(3, 2)).await;
         let _a = open_served(server.addr).await;
@@ -159,7 +160,7 @@ async fn loopback_peers_are_not_refused_by_the_live_per_peer_cap_but_the_global_
 }
 
 #[tokio::test]
-async fn an_ordinary_peer_is_refused_by_the_live_per_peer_cap() {
+async fn timed_an_ordinary_peer_is_refused_by_the_live_per_peer_cap() {
     let server = serve("192.0.2.1", caps(3, 2)).await;
     let _a = open_served(server.addr).await;
     let _b = open_served(server.addr).await;
@@ -171,7 +172,7 @@ async fn an_ordinary_peer_is_refused_by_the_live_per_peer_cap() {
 }
 
 #[tokio::test]
-async fn a_refused_connection_is_closed_unread_and_a_closed_one_releases_its_slot() {
+async fn timed_a_refused_connection_is_closed_unread_and_a_closed_one_releases_its_slot() {
     let server = serve("192.0.2.1", caps(100, 1)).await;
     let first = open_served(server.addr).await;
     // Refused at accept: closed with no response bytes, never left to time out.
@@ -191,7 +192,7 @@ async fn a_refused_connection_is_closed_unread_and_a_closed_one_releases_its_slo
 }
 
 #[tokio::test]
-async fn a_stall_cut_releases_a_peers_slot_while_its_client_stays_connected() {
+async fn timed_a_stall_cut_releases_a_peers_slot_while_its_client_stays_connected() {
     let server = serve(
         "192.0.2.1",
         ConnLimits {

@@ -1,3 +1,4 @@
+import type { PlayingTrack } from "@shadowcat/types";
 import type { WireAudioOp } from "./wire";
 
 /** A device-independent audio bus. Mirrors `crate::data::engine::audio::AudioChannel`'s three
@@ -22,10 +23,16 @@ export interface AudioChannelPatch {
   muted?: boolean;
 }
 
+/** Where a sound comes from, the fields of its `PlayingTrack` that name its default volume: the
+ * playlist track, or the active scene's background list when `backgroundGain` is set without a
+ * playlist. */
+export type SoundSource = Pick<PlayingTrack, "asset" | "playlist" | "trackIndex" | "backgroundGain">;
+
 /** This device's own setting for one sound (an asset): it replaces the sound's playlist or
  * caller volume and can silence it, and applies whenever the sound plays again. */
 export interface SoundPreference {
-  /** The user's own volume, `0..=1`; absent = follow the volume the sound arrives with. */
+  /** The user's own volume, `0..=1`; absent = follow the volume the sound arrives with. Not used for
+   * a sound whose default volume this user may edit: they hear the default. */
   gain?: number;
   /** Whether the user silenced this sound; the volume is kept. */
   muted?: boolean;
@@ -50,6 +57,8 @@ export interface RecentSound {
   /** The volume the sound arrived with (the playlist track's gain, or the one-shot's gain),
    * before the user's own volume replaces it. */
   gain: number;
+  /** The playlist track or background sound it was; absent for a one-shot. */
+  source?: SoundSource;
 }
 
 /** Default length of `AudioApi.recent`. */
@@ -69,6 +78,9 @@ export interface OneShotOptions {
   /** Whether the call is a preview button: the user's own mute for the sound is ignored (their
    * own volume, a muted channel and a muted master still apply); default `false`. */
   preview?: boolean;
+  /** The playlist track or background sound the call previews or replays, so the user hears it at the
+   * volume they would hear it at when the server plays it; absent = a sound of its own. */
+  source?: SoundSource;
 }
 
 /** A registered ducking demand source (`DuckController.addSource`). Any number may be active;

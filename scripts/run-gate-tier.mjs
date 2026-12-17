@@ -71,35 +71,72 @@ import { join } from "node:path";
 import process from "node:process";
 import { isDirectEntry } from "./lib/is-main.mjs";
 import { runGit } from "./lib/run-git.mjs";
-import { cpuBudget } from "./lib/cpu-budget.mjs";
+import {
+  cpuBudget,
+  waitForIdle,
+  TIMED_IDLE_FRACTION,
+  TIMED_IDLE_HOLD_MS,
+  TIMED_IDLE_GIVE_UP_MS,
+} from "./lib/cpu-budget.mjs";
 import { parseGateManifest, MANIFEST } from "./check-gate-manifest.mjs";
 
-const INCLUDED = { commit: ["commit"], push: ["commit", "push"] };
+const INCLUDED = { commit: ["commit"], push: ["commit", "push", "timed"], timed: ["timed"] };
 
-/** The commands a tier runs, deduped to first occurrence, in workflow order. */
+/**
+ * The commands a tier runs, deduped to first occurrence, in workflow order, except that the
+ * `timed` entries (tests whose result depends on real elapsed time) come last: they run alone,
+ * once the machine is idle, so nothing else may run after them.
+ *
+ * @param {{ command: string, tier: string }[]} entries - The parsed gate manifest.
+ * @param {"commit" | "push" | "timed"} tier - The tier to run.
+ * @returns {string[]} The commands, timed ones last.
+ * @example
+ * tierCommands([{ command: "a", tier: "timed" }, { command: "b", tier: "push" }], "push"); // ["b", "a"]
+ */
 export function tierCommands(entries, tier) {
   const want = INCLUDED[tier];
   if (!want) throw new Error(`unknown tier: ${tier}`);
   const seen = new Set();
   const out = [];
+  const timed = [];
   for (const e of entries) {
     if (!want.includes(e.tier) || seen.has(e.command)) continue;
     seen.add(e.command);
-    out.push(e.command);
+    (e.tier === "timed" ? timed : out).push(e.command);
   }
-  return out;
+  return [...out, ...timed];
+}
+
+/**
+ * The commands of the `timed` tier, deduped, in workflow order.
+ *
+ * @param {{ command: string, tier: string }[]} entries - The parsed gate manifest.
+ * @returns {string[]} The timed commands.
+ * @example
+ * timedCommands([{ command: "a", tier: "timed" }, { command: "b", tier: "push" }]); // ["a"]
+ */
+export function timedCommands(entries) {
+  return tierCommands(entries, "timed");
 }
 
 /**
  * The environment one gate command runs with: cargo's build and test widths follow `budget`, which
  * a static `.cargo/config.toml` cannot, and `pnpm -r` runs two packages at once, each with its own
- * test workers (`packageTestWorkers`). A width the caller set is kept. Test threads stay at or
- * under the four the repo's cargo config allows, because wall-clock bounds in tests are sized to it.
+ * test workers (`packageTestWorkers`). A width the caller set is kept. The tests that run in the
+ * wide group take the whole budget; the `timed` tests, which measure real time, keep the at most
+ * four threads their wall-clock bounds are sized to.
+ *
+ * @param {Record<string, string | undefined>} env - The caller's environment.
+ * @param {number} budget - Workers from `cpuBudget`.
+ * @param {boolean} [timed] - Whether the command belongs to the `timed` tier.
+ * @returns {Record<string, string | undefined>} The environment for the command.
+ * @example
+ * gateEnv({}, 9, true).RUST_TEST_THREADS; // "4"
  */
-export function gateEnv(env, budget) {
+export function gateEnv(env, budget, timed = false) {
   return {
     CARGO_BUILD_JOBS: String(budget),
-    RUST_TEST_THREADS: String(Math.min(4, budget)),
+    RUST_TEST_THREADS: String(timed ? Math.min(4, budget) : budget),
     npm_config_workspace_concurrency: "2",
     ...env,
   };
@@ -147,6 +184,12 @@ export function receiptMatches(receipt, { tree, manifest }) {
   }
   if (receipt.manifest !== manifest) {
     return { ok: false, why: "the gate manifest changed since the receipt: re-run `pnpm gate:push`" };
+  }
+  if (receipt.timedPending) {
+    return {
+      ok: false,
+      why: "the timed tests have not passed on this tree: run `pnpm gate:timed` (they run alone, once the machine is idle)",
+    };
   }
   return { ok: true, why: "" };
 }
@@ -267,8 +310,15 @@ export function parseHeadAndTree(stdout) {
  * test, not a property this function's own unit tests can verify — they can only confirm this
  * function doesn't drop or swap the fields it's handed.
  */
-export function buildReceipt({ sha, tree }, manifest, finishedAt = new Date().toISOString()) {
-  return { tree, sha, manifest, finishedAt };
+export function buildReceipt(
+  { sha, tree },
+  manifest,
+  finishedAt = new Date().toISOString(),
+  timedPending = false,
+) {
+  // A pending receipt records that every untimed gate passed on this tree; `pre-push` refuses it
+  // until `pnpm gate:timed` replaces it with a complete one.
+  return timedPending ? { tree, sha, manifest, finishedAt, timedPending: true } : { tree, sha, manifest, finishedAt };
 }
 
 // Impure capture helpers — mirrors the git-invoking helpers below: real filesystem/`git` reads,
@@ -337,6 +387,70 @@ function gitOrAbort(args, what, mode) {
   process.exit(1);
 }
 
+/**
+ * Runs gate commands one after another, aborting the process on the first failure. Output streams
+ * live rather than buffering: a hung step (this codebase has a recorded history of suites
+ * hanging) must show the operator real output, not a frozen prefix, and `stdio: "inherit"` also
+ * removes execFileSync's default 10MB maxBuffer ceiling — a real limit against a verbose step
+ * like `cargo test --all`.
+ *
+ * @param {string} mode - The tier being run, for the messages.
+ * @param {string[]} commands - The commands, run verbatim through the shell.
+ * @param {boolean} timed - Whether they belong to the `timed` tier, which keeps its thread cap.
+ * @returns {void}
+ * @example
+ * runSteps("push", ["pnpm build"], false);
+ */
+function runSteps(mode, commands, timed) {
+  for (const cmd of commands) {
+    const started = Date.now();
+    const budget = cpuBudget();
+    console.log(`  ${cmd}  (CPU budget ${budget})`);
+    try {
+      execFileSync(cmd, { shell: true, stdio: "inherit", env: gateEnv(process.env, budget, timed) });
+    } catch (err) {
+      console.error(`\ngate:${mode} FAILED at: ${cmd}\n${err.message}`);
+      process.exit(1);
+    }
+    console.log(`  ok ${Math.round((Date.now() - started) / 1000)}s`);
+  }
+}
+
+/**
+ * Waits for an idle machine, then runs the timed commands alone. When the machine is not idle
+ * long enough, says the tests did not run and exits non-zero, which leaves the push gate red.
+ *
+ * @param {string} mode - The tier being run, for the messages.
+ * @param {string[]} commands - The timed commands.
+ * @returns {Promise<void>} Resolves once every command passed; exits the process otherwise.
+ * @example
+ * await runTimedPhase("timed", ["cargo test --all --tests -- timed_"]);
+ */
+async function runTimedPhase(mode, commands) {
+  const percent = Math.round(TIMED_IDLE_FRACTION * 100);
+  const holdSeconds = TIMED_IDLE_HOLD_MS / 1000;
+  const giveUpMinutes = TIMED_IDLE_GIVE_UP_MS / 60000;
+  console.log(
+    `gate:${mode} — timed tests wait for the machine to be at least ${percent}% idle for ${holdSeconds} s (gives up after ${giveUpMinutes} min)`,
+  );
+  let nextReport = 30000;
+  const waited = await waitForIdle({
+    onTick: ({ idle, waitedMs }) => {
+      if (waitedMs < nextReport) return;
+      nextReport += 30000;
+      console.log(`  still waiting: ${Math.round(idle * 100)}% idle after ${Math.round(waitedMs / 1000)} s`);
+    },
+  });
+  if (!waited.idle) {
+    console.error(
+      `\ngate:${mode} — the timed tests did NOT run: the machine was not ${percent}% idle for ${holdSeconds} s within ${giveUpMinutes} min (last reading ${Math.round(waited.lastIdle * 100)}% idle). The push gate stays red until they pass: close what is using the CPU, then run \`pnpm gate:timed\`.`,
+    );
+    process.exit(1);
+  }
+  console.log(`  idle after ${Math.round(waited.waitedMs / 1000)} s`);
+  runSteps(mode, commands, true);
+}
+
 if (isDirectEntry(import.meta.url)) {
   const [mode, arg] = process.argv.slice(2);
 
@@ -364,7 +478,8 @@ if (isDirectEntry(import.meta.url)) {
   let trackedFiles = [];
   let startTable = {};
   let mtimeExemptions = [];
-  if (mode === "push") {
+  const sealing = mode === "push" || mode === "timed";
+  if (sealing) {
     const status = gitOrAbort(["status", "--porcelain"], "the working tree status", mode);
     const refusal = pushDirtyTreeRefusal(status);
     if (!refusal.ok) {
@@ -377,28 +492,32 @@ if (isDirectEntry(import.meta.url)) {
     startTable = captureFileTable(trackedFiles);
   }
 
-  // The steps keep normal priority: at a lower one, another program's build starves them, and tests
-  // with wall-clock limits then fail on the host's load instead of on the code.
-  const commands = tierCommands(entries, mode);
-  console.log(`gate:${mode} — ${commands.length} step(s)`);
-  for (const cmd of commands) {
-    const started = Date.now();
-    const budget = cpuBudget();
-    console.log(`  ${cmd}  (CPU budget ${budget})`);
-    try {
-      // Streams live rather than buffering: a hung step (this codebase has a recorded history of
-      // suites hanging) must show the operator real output, not a frozen prefix, and `stdio:
-      // "inherit"` also removes execFileSync's default 10MB maxBuffer ceiling — a real limit
-      // against a verbose step like `cargo test --all` or `cargo +nightly doc`.
-      execFileSync(cmd, { shell: true, stdio: "inherit", env: gateEnv(process.env, budget) });
-    } catch (err) {
-      console.error(`\ngate:${mode} FAILED at: ${cmd}\n${err.message}`);
+  if (mode === "timed") {
+    // Rerunning the timed tier alone is sound only on the tree whose untimed gates passed: the
+    // pending receipt a push run leaves names that tree and the gate list it ran.
+    const current = parseHeadAndTree(
+      gitOrAbort(["rev-parse", "HEAD", "HEAD^{tree}"], "HEAD and its tree", mode),
+    );
+    const pending = readReceipt(gitDir);
+    if (!pending?.timedPending || pending.tree !== current.tree || pending.manifest !== hash) {
+      console.error(
+        "gate:timed — no pending receipt for this tree and gate list: run `pnpm gate:push`, which leaves one when only the timed tests are missing",
+      );
       process.exit(1);
     }
-    console.log(`  ok ${Math.round((Date.now() - started) / 1000)}s`);
   }
 
-  if (mode === "push") {
+  /**
+   * Writes the receipt for the tree the run just covered, after the same refusals both before and
+   * after the timed phase: a tree that went dirty, a tracked file edited and reverted, or a moved
+   * HEAD means the gates did not describe the commit now at HEAD.
+   *
+   * @param {boolean} timedPending - Whether the timed tests still have to pass for this tree.
+   * @returns {void}
+   * @example
+   * sealReceipt(true); // untimed gates passed; `pre-push` still refuses until `gate:timed` passes
+   */
+  const sealReceipt = (timedPending) => {
     // Re-checked here rather than trusted from before the run: the run just took up to ~19
     // minutes, and either check moving during that window means the receipt is about to name a
     // tree the gates never actually ran against as a whole.
@@ -429,8 +548,25 @@ if (isDirectEntry(import.meta.url)) {
       console.error(headRefusal.why);
       process.exit(1);
     }
-    writeReceipt(gitDir, buildReceipt(captured, hash));
+    writeReceipt(gitDir, buildReceipt(captured, hash, undefined, timedPending));
     // GIT-CALL-BUDGET-END
-    console.log("gate:push green — receipt written");
+  };
+
+  // The steps keep normal priority: at a lower one, another program's build starves them, and tests
+  // with wall-clock limits then fail on the host's load instead of on the code.
+  const commands = tierCommands(entries, mode);
+  const timedSet = new Set(timedCommands(entries));
+  const untimed = commands.filter((c) => !timedSet.has(c));
+  const timed = commands.filter((c) => timedSet.has(c));
+  console.log(`gate:${mode} — ${commands.length} step(s)`);
+  runSteps(mode, untimed, false);
+
+  // A push run that cannot get an idle machine still leaves the pending receipt, so the timed
+  // tests can run alone later without repeating every other gate.
+  if (mode === "push" && timed.length > 0) sealReceipt(true);
+  if (timed.length > 0) await runTimedPhase(mode, timed);
+  if (sealing) {
+    sealReceipt(false);
+    console.log(mode === "push" ? "gate:push green — receipt written" : "gate:timed green — receipt completed");
   }
 }

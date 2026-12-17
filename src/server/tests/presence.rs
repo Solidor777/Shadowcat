@@ -25,7 +25,7 @@ where
 /// connection of the same user announces nothing, closing one of two announces nothing, and
 /// closing the last announces offline.
 #[tokio::test]
-async fn presence_broadcasts_only_on_connection_count_transitions() {
+async fn timed_presence_broadcasts_only_on_connection_count_transitions() {
     let h = common::spawn().await;
     let (player, cookie) = h.add_player("presence-player").await;
 

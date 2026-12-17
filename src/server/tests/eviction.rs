@@ -8,7 +8,7 @@ use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
 #[tokio::test]
-async fn world_delete_removes_asset_dir_and_room() {
+async fn timed_world_delete_removes_asset_dir_and_room() {
     let h = common::spawn().await;
     let res = h
         .upload("a.png", "image/png", common::PNG_1X1.to_vec())
@@ -122,7 +122,7 @@ async fn world_delete_failure_lifts_tombstone() {
 }
 
 #[tokio::test]
-async fn user_delete_revokes_sessions_and_kicks() {
+async fn timed_user_delete_revokes_sessions_and_kicks() {
     let h = common::spawn().await;
     let (player_id, player_cookie) = h.add_player("victim").await;
     // The session is live before the deletion.
@@ -195,7 +195,7 @@ async fn user_delete_revokes_sessions_and_kicks() {
 }
 
 #[tokio::test]
-async fn evicted_frame_targets_and_closes() {
+async fn timed_evicted_frame_targets_and_closes() {
     let h = common::spawn().await;
     let mut ws = h.connect().await;
     drain_until_type(&mut ws, "welcome").await;
@@ -275,19 +275,19 @@ async fn assert_membership_change_closes_player_socket(change: &str, reason: &st
 }
 
 #[tokio::test]
-async fn removing_a_member_closes_their_open_socket() {
+async fn timed_removing_a_member_closes_their_open_socket() {
     assert_membership_change_closes_player_socket("remove", "removed").await;
 }
 
 #[tokio::test]
-async fn changing_a_members_role_closes_their_open_socket() {
+async fn timed_changing_a_members_role_closes_their_open_socket() {
     assert_membership_change_closes_player_socket("role", "role_changed").await;
 }
 
 /// The second connected player's socket stays open, and receives no eviction, while another
 /// member of the same world is removed.
 #[tokio::test]
-async fn removing_a_member_leaves_other_members_of_the_world_connected() {
+async fn timed_removing_a_member_leaves_other_members_of_the_world_connected() {
     let h = common::spawn().await;
     let (removed_id, removed_cookie) = h.add_player("MOCK_USER_A").await;
     let (_kept_id, kept_cookie) = h.add_player("MOCK_USER_B").await;
@@ -331,7 +331,7 @@ where
 
 /// Saving the role a member already has leaves them connected.
 #[tokio::test]
-async fn saving_a_members_current_role_leaves_them_connected() {
+async fn timed_saving_a_members_current_role_leaves_them_connected() {
     let h = common::spawn().await;
     let (player_id, player_cookie) = h.add_player("MOCK_USER_A").await;
     let mut ws = h.connect_as(&player_cookie).await;

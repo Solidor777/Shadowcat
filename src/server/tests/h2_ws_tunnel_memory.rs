@@ -69,7 +69,7 @@ const MEASURED_FRAMES: usize = 600;
 const BLOCKED_DEADLINE: Duration = Duration::from_secs(20);
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_tunnel_whose_peer_returns_no_credit_pins_no_more_than_a_send_buffer() {
+async fn timed_a_tunnel_whose_peer_returns_no_credit_pins_no_more_than_a_send_buffer() {
     let (state, world) = seeded_state().await;
     let ws = state.ws.clone();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

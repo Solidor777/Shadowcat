@@ -221,7 +221,7 @@ async fn a_caught_panic_is_counted() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_live_tunnel_is_closed_at_the_deadline() {
+async fn timed_a_live_tunnel_is_closed_at_the_deadline() {
     let _serial = SERIAL.lock().await;
     install_hook();
     let before = PANICS.load(Ordering::SeqCst);
@@ -231,7 +231,7 @@ async fn a_live_tunnel_is_closed_at_the_deadline() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_tunnel_whose_peer_stopped_reading_the_stream_is_closed_at_the_deadline() {
+async fn timed_a_tunnel_whose_peer_stopped_reading_the_stream_is_closed_at_the_deadline() {
     let _serial = SERIAL.lock().await;
     install_hook();
     let before = PANICS.load(Ordering::SeqCst);
@@ -244,7 +244,7 @@ async fn a_tunnel_whose_peer_stopped_reading_the_stream_is_closed_at_the_deadlin
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_stalled_tunnel_told_to_close_is_closed_at_the_deadline() {
+async fn timed_a_stalled_tunnel_told_to_close_is_closed_at_the_deadline() {
     let _serial = SERIAL.lock().await;
     install_hook();
     let before = PANICS.load(Ordering::SeqCst);
@@ -284,7 +284,8 @@ async fn flood_client(addr: std::net::SocketAddr) -> TcpStream {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_connection_blocked_writing_to_a_peer_that_stopped_reading_is_closed_at_the_deadline() {
+async fn timed_a_connection_blocked_writing_to_a_peer_that_stopped_reading_is_closed_at_the_deadline(
+) {
     let _serial = SERIAL.lock().await;
     install_hook();
     let before = PANICS.load(Ordering::SeqCst);

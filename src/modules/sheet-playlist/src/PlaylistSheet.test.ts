@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/svelte";
+import { render, fireEvent, waitFor } from "@testing-library/svelte";
 import {
   DocumentStore,
   buildPlaylistDoc,
@@ -13,7 +13,7 @@ import PlaylistSheet from "./PlaylistSheet.svelte";
 import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 function engine(tracks: PlaylistEngine["tracks"] = []): PlaylistEngine {
-  return { tracks, mode: "sequential", channel: "music", fadeMs: 0 };
+  return { tracks, mode: "sequential", channel: "music" };
 }
 
 function storeWith(...docs: WireDocument[]) {
@@ -39,8 +39,8 @@ function confirmingDispatch(documents: DocumentStore, calls: unknown[]) {
   };
 }
 
-const TRACK_A = { asset: "a1", name: null, gain: 1, loop: false };
-const TRACK_B = { asset: "b2", name: "Second", gain: 0.5, loop: true };
+const TRACK_A = { asset: "a1", name: null, gain: 1, loop: false, synced: false };
+const TRACK_B = { asset: "b2", name: "Second", gain: 0.5, loop: true, synced: false };
 
 describe("PlaylistSheet landmarks", () => {
   it("has no header element, so no banner landmark nests in the dialog", () => {
@@ -53,12 +53,35 @@ describe("PlaylistSheet landmarks", () => {
 });
 
 describe("PlaylistSheet", () => {
-  it("shows each track's volume with a percent unit", () => {
+  it("shows each track's volume in percent on the shared slider", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A, TRACK_B]));
     const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
     const { getAllByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
-    expect(getAllByTestId("track-gain").map((el) => (el as HTMLInputElement).value)).toEqual(["100", "50"]);
-    expect(getAllByTestId("track-gain-unit").map((el) => el.textContent)).toEqual(["%", "%"]);
+    expect(getAllByTestId("track-gain-value").map((el) => el.textContent)).toEqual(["100%", "50%"]);
+  });
+
+  it("the starting volume shows the world's for the channel until set, and only tracks added later get it", async () => {
+    const calls: unknown[] = [];
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: null, lateSoundWaitSecs: null } }, "ws1");
+    const documents = storeWith(doc, ws);
+    const context = setAppContextForTest({
+      documents,
+      dispatchIntent: confirmingDispatch(documents, calls),
+      canEdit: () => true,
+      pickAsset: vi.fn().mockResolvedValue("picked-asset") as never,
+    });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const field = getByTestId("playlist-start-gain") as HTMLInputElement;
+    expect(field.value).toBe("40");
+    await fireEvent.change(field, { target: { value: "25" } });
+    expect(calls).toEqual([[{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/startGain", old: null, new: 0.25 }] }]]);
+    await fireEvent.click(getByTestId("playlist-add-track"));
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect((documents.get(doc.id)!.engine as PlaylistEngine).tracks.map((t) => t.gain)).toEqual([TRACK_A.gain, 0.25]);
+    await fireEvent.change(field, { target: { value: "" } });
+    expect(field.value).toBe("40");
+    expect((documents.get(doc.id)!.engine as PlaylistEngine).startGain).toBeNull();
   });
 
   it("edits scalar fields with the real pre-image", async () => {
@@ -80,10 +103,45 @@ describe("PlaylistSheet", () => {
     expect(calls).toEqual([
       [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/mode", old: "sequential", new: "shuffle" }] }],
     ]);
-    await fireEvent.change(getByTestId("playlist-fade"), { target: { value: "1500" } });
-    expect(calls[1]).toEqual([
-      { op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeMs", old: 0, new: 1500 }] },
+  });
+
+  it("shows and sets a playlist's two fades in seconds, starting at its channel's default", async () => {
+    const calls: unknown[] = [];
+    const doc = buildPlaylistDoc("w1", "Tavern", engine());
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const fades = ["playlist-fade-in", "playlist-fade-out"].map((id) => getByTestId(id) as HTMLInputElement);
+    expect(fades.map((el) => el.value)).toEqual(["2.0", "2.0"]);
+    await pickOption(getByTestId("playlist-channel"), { value: "sfx" });
+    expect(fades.map((el) => el.value)).toEqual(["0.0", "0.0"]);
+    await fireEvent.change(fades[0], { target: { value: "1.5" } });
+    await fireEvent.change(fades[1], { target: { value: "60" } });
+    expect(calls.slice(1)).toEqual([
+      [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeInMs", old: null, new: 1500 }] }],
+      [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeOutMs", old: null, new: 10_000 }] }],
     ]);
+    await fireEvent.change(fades[0], { target: { value: "" } });
+    expect(fades[0].value).toBe("0.0");
+  });
+
+  it("a track's fades are blank over the playlist's times until they are set, 0 included, and can be cleared", async () => {
+    const calls: unknown[] = [];
+    const doc = buildPlaylistDoc("w1", "Tavern", { ...engine([TRACK_A]), fadeInMs: 3_000 });
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const [fadeIn, fadeOut] = ["track-fade-in", "track-fade-out"].map((id) => getByTestId(id) as HTMLInputElement);
+    expect([fadeIn.value, fadeIn.placeholder, fadeOut.value, fadeOut.placeholder]).toEqual(["", "3.0", "", "2.0"]);
+    await fireEvent.change(getByTestId("playlist-fade-in"), { target: { value: "4" } });
+    expect(fadeIn.placeholder).toBe("4.0");
+    const stored = (): unknown => (documents.get(doc.id)!.engine as PlaylistEngine).tracks[0];
+    await fireEvent.change(fadeIn, { target: { value: "0" } });
+    expect(fadeIn.value).toBe("0.0");
+    expect(stored()).toEqual({ ...TRACK_A, fadeInMs: 0 });
+    await fireEvent.change(fadeIn, { target: { value: "" } });
+    expect(fadeIn.value).toBe("");
+    expect(stored()).toEqual({ ...TRACK_A, fadeInMs: null });
   });
 
   it("a track mutation replaces the WHOLE tracks array with the correct old/new pair", async () => {
@@ -117,7 +175,7 @@ describe("PlaylistSheet", () => {
     ]);
   });
 
-  it("the preview and move controls draw svg icons, hold no glyph text and keep their names", () => {
+  it("the move controls draw svg icons, hold no glyph text and keep their names", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A, TRACK_B]));
     const documents = storeWith(doc);
     const context = setAppContextForTest({ documents, canEdit: () => true });
@@ -125,7 +183,7 @@ describe("PlaylistSheet", () => {
       props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
-    for (const [id, label] of [["track-preview", "sheetPlaylist.trackPreview"], ["track-up", "sheetPlaylist.trackUp"], ["track-down", "sheetPlaylist.trackDown"]] as const) {
+    for (const [id, label] of [["track-up", "sheetPlaylist.trackUp"], ["track-down", "sheetPlaylist.trackDown"]] as const) {
       const button = getAllByTestId(id)[0];
       expect(button.querySelector("svg"), id).not.toBeNull();
       expect(button.textContent?.trim(), id).toBe("");
@@ -148,9 +206,9 @@ describe("PlaylistSheet", () => {
     expect(remove.getAttribute("aria-label")).toBe("sheetPlaylist.trackRemove");
   });
 
-  it("the preview button plays the track's asset as a one-shot", async () => {
+  it("the preview button plays the track on this device only, at the track's volume", async () => {
     const playOneShot = vi.fn();
-    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_B]));
     const documents = storeWith(doc);
     const context = setAppContextForTest({
       documents,
@@ -159,6 +217,7 @@ describe("PlaylistSheet", () => {
       audio: {
         channels: { master: { gain: 1, muted: false } },
         setChannel: () => {},
+        sounds: {},
         unlock: async () => {},
         duck: { addSource: () => ({ set: () => {} }), removeSource: () => {}, gain: 1, depth: 0.7, setDepth: () => {} },
         playOneShot,
@@ -171,47 +230,29 @@ describe("PlaylistSheet", () => {
       context,
     });
     await fireEvent.click(getByTestId("track-preview"));
-    expect(playOneShot).toHaveBeenCalledWith("a1", { preview: true });
+    expect(playOneShot).toHaveBeenCalledWith("b2", { preview: true, channel: "music", gain: 0.5, source: { asset: "b2", playlist: doc.id, trackIndex: 0 } });
   });
 
-  it("a soundboard track's trigger sends the transport play op and never the local one-shot", async () => {
+  it.each(["sequential", "shuffle", "soundboard"] as const)("a GM starts a track for everyone in a %s playlist, through the server and not on this device only", async (mode) => {
     const playOneShot = vi.fn();
     const transport = vi.fn();
-    const calls: unknown[] = [];
-    const doc = buildPlaylistDoc("w1", "Board", engine([TRACK_A, TRACK_B]));
-    const documents = storeWith(doc);
-    const context = setAppContextForTest({
-      documents,
-      dispatchIntent: confirmingDispatch(documents, calls),
-      canEdit: () => true,
-      audio: {
-        channels: { master: { gain: 1, muted: false } },
-        setChannel: () => {},
-        unlock: async () => {},
-        duck: { addSource: () => ({ set: () => {} }), removeSource: () => {}, gain: 1, depth: 0.7, setDepth: () => {} },
-        playOneShot,
-        serverNow: () => 0,
-        transport,
-      } as unknown as AudioApi,
-    });
-    const { getByTestId, getAllByTestId, queryAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system" },
-      context,
-    });
-    // The trigger exists only in soundboard mode.
-    expect(queryAllByTestId("track-trigger")).toHaveLength(0);
-    await pickOption(getByTestId("playlist-mode"), { value: "soundboard" });
-    await fireEvent.click(getAllByTestId("track-trigger")[0]);
-    expect(transport).toHaveBeenCalledWith({
-      type: "play",
-      playlist: doc.id,
-      asset: null,
-      track_index: 0,
-      channel: null,
-      gain: null,
-      loop: null,
-    });
+    const doc = buildPlaylistDoc("w1", "Board", { ...engine([TRACK_A, TRACK_B]), mode });
+    const audio = { sounds: {}, playOneShot, transport } as unknown as AudioApi;
+    const show = (role: "gm" | "player") =>
+      render(PlaylistSheet, {
+        props: { docId: doc.id, systemPrefix: "/system" },
+        context: setAppContextForTest({ documents: storeWith(doc), canEdit: () => true, role, audio }),
+      });
+    const { getAllByTestId, unmount } = show("gm");
+    const button = getAllByTestId("track-trigger")[1];
+    expect(button.getAttribute("aria-label")).toBe("sheetPlaylist.trackTrigger");
+    expect(getAllByTestId("track-preview")[1].getAttribute("aria-label")).toBe("sheetPlaylist.trackPreview");
+    await fireEvent.click(button);
+    expect(transport).toHaveBeenCalledWith({ type: "play", playlist: doc.id, asset: null, track_index: 1, channel: null, gain: null, loop: null });
     expect(playOneShot).not.toHaveBeenCalled();
+    unmount();
+    // Only a GM may start a playlist, so nobody else gets the button.
+    expect(show("player").queryAllByTestId("track-trigger")).toHaveLength(0);
   });
 
   it("the asset picker is scoped to the audio kind", async () => {
@@ -252,7 +293,7 @@ describe("PlaylistSheet", () => {
     const calls: unknown[] = [];
     const pickAsset = vi.fn().mockResolvedValue("picked-asset");
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
-    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: 0.1 } }, "ws1");
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: 0.1, lateSoundWaitSecs: null } }, "ws1");
     const documents = storeWith(doc, ws);
     const context = setAppContextForTest({
       documents,
@@ -271,7 +312,7 @@ describe("PlaylistSheet", () => {
           {
             path: "/engine/tracks",
             old: [TRACK_A],
-            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 0.4, loop: false }],
+            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 0.4, loop: false, synced: false }],
           },
         ],
       },
@@ -304,7 +345,7 @@ describe("PlaylistSheet", () => {
           {
             path: "/engine/tracks",
             old: [TRACK_A],
-            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 1, loop: false }],
+            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 1, loop: false, synced: false }],
           },
         ],
       },
@@ -386,5 +427,57 @@ describe("PlaylistSheet headings", () => {
     const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     expect(container.querySelector("h4")).toBeNull();
     expect(container.querySelector("h3.section-title")).not.toBeNull();
+  });
+});
+
+describe("PlaylistSheet display", () => {
+  it("a track shows its asset's file name on the asset button and the name placeholder, never the asset id", async () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({ ok: true, json: async () => ({ id: url.split("/")[3], original_name: "rain.ogg", duration_ms: 1000 }) })),
+    );
+    try {
+      const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+      const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+      expect(getByTestId("track-asset").textContent?.trim()).toBe("audio.untitledTrack");
+      expect((getByTestId("track-name") as HTMLInputElement).placeholder).toBe("audio.untitledTrack");
+      await waitFor(() => expect(getByTestId("track-asset").textContent?.trim()).toBe("rain.ogg"));
+      expect((getByTestId("track-name") as HTMLInputElement).placeholder).toBe("rain.ogg");
+      expect(getByTestId("track-row").textContent).not.toContain("a1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a track whose asset is gone keeps the untitled label, never the asset id", async () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const fetchMock = vi.fn().mockRejectedValue(new Error("gone"));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+      const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(getByTestId("track-asset").textContent?.trim()).toBe("audio.untitledTrack");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the Loop checkbox has a visible label", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const label = getByTestId("track-loop").closest("label");
+    expect(label?.textContent?.trim()).toBe("sheetPlaylist.loop");
+  });
+
+  it("the Synced checkbox is off by default and has a visible label", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const box = getByTestId("track-synced") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")?.textContent?.trim()).toBe("sheetPlaylist.synced");
   });
 });

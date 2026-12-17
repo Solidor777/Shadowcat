@@ -794,6 +794,11 @@ pub enum Occlusion {
     None,
 }
 
+/// `AudioOverlay.late_sound_wait_secs` when the world sets none, seconds. Equals the client's
+/// constant of the same name: a longer wait there would let the server forget an effect a listener
+/// still hears.
+pub const DEFAULT_LATE_SOUND_WAIT_SECS: f64 = 5.0;
+
 /// World-level audio overlay (mirrors the client's `AudioOverlay`). Every leaf is optional;
 /// absent means the engine-literal default listed on each field.
 ///
@@ -819,19 +824,33 @@ pub struct AudioOverlay {
     /// (`RegionEngine::occludes`) is stricter: an emitter across its edge has gain `0`.
     #[serde(rename = "throughWallGain")]
     pub through_wall_gain: Option<f64>,
-    /// Gain, 0..=1, a track added to a music playlist starts at; absent = `1` (100 %). Read once
-    /// when the track is added: later changes leave existing tracks as they are.
+    /// Gain, 0..=1, a track added to a music playlist that sets no starting volume of its own starts
+    /// at; absent = `1` (100 %). Read when a track is added: later changes leave existing tracks as
+    /// they are.
     pub music_start_gain: Option<f64>,
-    /// Gain, 0..=1, a track added to an ambience playlist starts at; absent = `1` (100 %).
+    /// The same for an ambience playlist.
     pub ambience_start_gain: Option<f64>,
-    /// Gain, 0..=1, a track added to an effects playlist starts at; absent = `1` (100 %).
+    /// The same for an effects playlist.
     pub sfx_start_gain: Option<f64>,
+    /// Seconds a sound effect may take to become ready, counted from when it was triggered: a
+    /// listener whose browser has it ready within the wait hears all of it from its start, any
+    /// other listener does not hear it. Absent = `5`.
+    pub late_sound_wait_secs: Option<f64>,
 }
 
 impl AudioOverlay {
     /// Ingress validation beyond serde shape: `throughWallGain`, when present, is finite, and
-    /// each starting gain, when present, is within 0..=1.
+    /// each starting gain, when present, is within 0..=1, and `lateSoundWaitSecs`, when present, is
+    /// finite and not negative.
     pub(crate) fn validate(&self) -> Result<(), String> {
+        if self
+            .late_sound_wait_secs
+            .is_some_and(|w| !w.is_finite() || w < 0.0)
+        {
+            return Err(
+                "lateSoundWaitSecs must be a finite number of seconds, 0 or more".to_string(),
+            );
+        }
         if let Some(g) = self.through_wall_gain {
             if !g.is_finite() {
                 return Err("throughWallGain must be finite".to_string());

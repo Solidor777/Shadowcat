@@ -141,7 +141,7 @@ async fn offered_world(h: &Harness) -> (Uuid, Ws, Ws, Ws, serde_json::Value, ser
 /// The owner and the GM receive the offer, a stranger does not; the owner's answer teleports the
 /// token and a stranger's answer is refused with the uniform wording.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_offer_reaches_only_the_owner_and_gm_and_the_owners_answer_teleports() {
+async fn timed_the_offer_reaches_only_the_owner_and_gm_and_the_owners_answer_teleports() {
     let h = spawn().await;
     let (owner, mut gm, mut ows, mut sws, to_owner, to_gm) = offered_world(&h).await;
 
@@ -195,7 +195,8 @@ async fn the_offer_reaches_only_the_owner_and_gm_and_the_owners_answer_teleports
 /// A paused session refuses a player's accepting answer with the typed `paused` reason while a
 /// decline and `open_portal` stay allowed and the GM's answer goes through.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_paused_session_refuses_a_players_accepting_answer_but_not_a_decline_open_or_the_gm() {
+async fn timed_a_paused_session_refuses_a_players_accepting_answer_but_not_a_decline_open_or_the_gm(
+) {
     let h = spawn().await;
     let (_owner, mut gm, mut ows, _sws, to_owner, _to_gm) = offered_world(&h).await;
 
@@ -280,7 +281,7 @@ async fn a_paused_session_refuses_a_players_accepting_answer_but_not_a_decline_o
 /// request is refused with the uniform `portal_choice_error` instead of taking the world's
 /// publish guard again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_open_portal_loop_is_refused_once_the_write_budget_is_spent() {
+async fn timed_an_open_portal_loop_is_refused_once_the_write_budget_is_spent() {
     let h = spawn().await;
     let (_owner, _gm, mut ows, _sws, _to_owner, _to_gm) = offered_world(&h).await;
 

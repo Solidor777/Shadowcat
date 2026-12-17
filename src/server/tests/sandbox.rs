@@ -55,7 +55,7 @@ fn install_example(modules_dir: &std::path::Path) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_negative_hp_actor_create_is_refused_a_non_negative_one_is_accepted() {
+async fn timed_a_negative_hp_actor_create_is_refused_a_non_negative_one_is_accepted() {
     let modules_dir =
         std::env::temp_dir().join(format!("shadowcat-sandbox-e2e-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&modules_dir).unwrap();

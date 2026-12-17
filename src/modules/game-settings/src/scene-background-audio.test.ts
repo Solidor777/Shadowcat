@@ -41,7 +41,7 @@ function playlistHit(id: string, name: string): WireSearchHit {
       permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
       embedded: {},
       parent_id: null,
-      engine: { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 },
+      engine: { tracks: [], mode: "sequential", channel: "music" },
       system: {},
       created_at: 0,
       updated_at: 0,

@@ -330,7 +330,7 @@ where
 }
 
 #[tokio::test]
-async fn wss_and_ws_share_one_port_and_both_round_trip_an_intent() {
+async fn timed_wss_and_ws_share_one_port_and_both_round_trip_an_intent() {
     let h = spawn_tls().await;
     // wss:// with the HTTPS-flavour cookie.
     let https = h.https_client();
@@ -344,7 +344,7 @@ async fn wss_and_ws_share_one_port_and_both_round_trip_an_intent() {
 }
 
 #[tokio::test]
-async fn ws_over_http2_extended_connect_round_trips_with_compression_offered() {
+async fn timed_ws_over_http2_extended_connect_round_trips_with_compression_offered() {
     let h = spawn_tls().await;
     let https = h.https_client();
     let res = login(&https, &format!("https://{}", h.addr)).await;
@@ -376,7 +376,7 @@ async fn ws_over_http2_extended_connect_round_trips_with_compression_offered() {
 }
 
 #[tokio::test]
-async fn alpn_prefers_h2_and_falls_back_to_http11() {
+async fn timed_alpn_prefers_h2_and_falls_back_to_http11() {
     let h = spawn_tls().await;
     let addr = h.socket_addr();
     let (_s, p) = handshake_any(addr, None, &["h2", "http/1.1"])
@@ -473,7 +473,7 @@ async fn api_config_publishes_a_secret_free_tls_block() {
 }
 
 #[tokio::test]
-async fn admin_route_publishes_the_fingerprint_of_the_certificate_a_client_reads() {
+async fn timed_admin_route_publishes_the_fingerprint_of_the_certificate_a_client_reads() {
     let h = spawn_tls().await;
     // A real admin, a plain user (the harness account is a GM of its world but only a `User` at
     // the server tier), and an anonymous caller.
@@ -557,7 +557,7 @@ impl CertGenerator for FailingGenerator {
 }
 
 #[tokio::test]
-async fn plain_http_health_and_login_survive_each_tls_degradation() {
+async fn timed_plain_http_health_and_login_survive_each_tls_degradation() {
     // Expired operator PEM.
     let dir = tempfile::tempdir().unwrap();
     let old = generate(

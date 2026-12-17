@@ -103,7 +103,7 @@ async fn open_websocket(builder: H2Builder, limits: ConnLimits) -> Live {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_live_h2_websocket_does_not_block_serve_when_the_source_ends() {
+async fn timed_recorded_a_live_h2_websocket_does_not_block_serve_when_the_source_ends() {
     let live = open_websocket(H2Builder::new(), drain_limits(DRAIN_BOUND)).await;
     assert_eq!(live.ws.live_connection_count(), 1);
     let started = std::time::Instant::now();
@@ -130,7 +130,7 @@ async fn a_live_h2_websocket_does_not_block_serve_when_the_source_ends() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn shutdown_returns_within_the_bound_when_an_h2_client_has_stopped_reading() {
+async fn timed_recorded_shutdown_returns_within_the_bound_when_an_h2_client_has_stopped_reading() {
     // A zero stream window: the peer takes no tunnel DATA, so once the session is a send buffer
     // ahead of the wire (`TunnelGate`) its next frame is pending and it never reaches its shutdown
     // arm; the sink's Close bound and the drain bound end it.
@@ -181,7 +181,7 @@ async fn shutdown_returns_within_the_bound_when_an_h2_client_has_stopped_reading
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_live_h2_websocket_keeps_its_connection_past_the_idle_bound() {
+async fn timed_recorded_a_live_h2_websocket_keeps_its_connection_past_the_idle_bound() {
     let mut live = open_websocket(
         H2Builder::new(),
         ConnLimits {

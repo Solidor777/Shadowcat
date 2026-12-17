@@ -1032,7 +1032,7 @@ async fn unnormalized_candidate_without_a_redirect_keys_its_job_on_the_candidate
 }
 
 #[tokio::test]
-async fn two_candidates_redirecting_to_one_page_share_one_image_job() {
+async fn timed_two_candidates_redirecting_to_one_page_share_one_image_job() {
     let addr = spawn_stub(
         Router::new()
             .route(
@@ -1104,7 +1104,7 @@ async fn two_candidates_redirecting_to_one_page_share_one_image_job() {
 }
 
 #[tokio::test]
-async fn fetched_previews_append_in_message_order_not_completion_order() {
+async fn timed_fetched_previews_append_in_message_order_not_completion_order() {
     let addr = spawn_stub(
         Router::new()
             .route(

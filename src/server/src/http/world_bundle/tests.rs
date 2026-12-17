@@ -21,7 +21,7 @@ fn check_upload_cap_rejects_only_once_the_total_exceeds_cap() {
 /// flag the writer thread sets only after `write_all` for "second"
 /// returns, never via a `try_recv` race with the writer thread itself.
 #[test]
-fn channel_writer_blocks_the_writer_thread_once_the_channel_is_full() {
+fn timed_channel_writer_blocks_the_writer_thread_once_the_channel_is_full() {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, std::io::Error>>(1);
     let mut writer = ChannelWriter { tx };
     let second_write_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));

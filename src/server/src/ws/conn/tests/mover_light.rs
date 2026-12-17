@@ -358,7 +358,7 @@ async fn light_admission_reads_the_targets_own_in_flight_timeline() {
 /// judged from R's committed (walled) viewpoint — dropped; at abs `now+1000` R's viewpoint is
 /// past the wall — admitted.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
+async fn timed_egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
     let (room, _, obs_ctx, scene_id, repo) =
         setup_dark_clip_room(Some((50.0, 50.0)), Some(wall())).await;
     let now = crate::ws::time::now_millis();
@@ -508,7 +508,7 @@ async fn egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
 /// wall at x=300, and only from R's viewpoint past the first wall does A's 150-unit glow
 /// light a cell (250,50) in R's sight (one cell out, level 0.67 — above the dim floor).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches() {
+async fn timed_egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches() {
     use crate::data::command::Operation;
     let (room, gm_ctx, obs_ctx, scene_id, repo) =
         setup_dark_clip_room(Some((50.0, 50.0)), Some(wall())).await;

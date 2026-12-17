@@ -144,6 +144,9 @@ export function entry(id: string, over: Partial<PlayingTrack> = {}): PlayingTrac
     startedAt: 0,
     pausedAt: null,
     sessionPaused: false,
+    synced: true,
+    fadeInMs: 0,
+    fadeOutMs: 0,
     ...over,
   };
 }

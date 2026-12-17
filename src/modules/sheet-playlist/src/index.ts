@@ -4,7 +4,7 @@ import PlaylistSheet from "./PlaylistSheet.svelte";
 export { addTrack, removeTrack, moveTrack, setTrack, defaultTrack } from "./trackOps";
 
 /** The playlist sheet: registers `sheetContract(PLAYLIST_DOC_TYPE)` at priority 0. Edits the
- * playlist's name, playback mode, mixer channel, crossfade duration, and its ordered tracks
+ * playlist's name, playback mode, mixer channel, fade in and fade out, and its ordered tracks
  * (asset, per-track name/gain/loop) via a whole-array editor (`trackOps`). */
 export const sheetPlaylist: Module = {
   manifest: {

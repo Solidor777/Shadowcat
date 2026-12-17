@@ -12,7 +12,7 @@
 //! (`record_cut_overshoot`): the overshoot is timer and task wake-up latency, which no premise
 //! bounds, so its ceiling is empirical. The tighter upper bound asserted is the partly drained
 //! tail's, derived from the window with its premises asserted beside it
-//! (`a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window`). Cut counts
+//! (`timed_recorded_a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window`). Cut counts
 //! are read from the `DrainReport` the serve loop returns at shutdown, never mid-run.
 
 use std::time::Duration;
@@ -65,7 +65,7 @@ fn assert_cut_timing(elapsed: Duration, what: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_stream_with_no_credit_is_cut_alone_and_the_connection_keeps_serving() {
+async fn timed_recorded_a_stream_with_no_credit_is_cut_alone_and_the_connection_keeps_serving() {
     let server = serve().await;
     // A zero stream window: no DATA can be sent on any stream, so the first chunk waits.
     let mut client = server.connect(0, 1 << 20).await;
@@ -105,7 +105,7 @@ async fn a_stream_with_no_credit_is_cut_alone_and_the_connection_keeps_serving()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_cut_frees_the_stream_slot_for_a_new_request() {
+async fn timed_recorded_a_cut_frees_the_stream_slot_for_a_new_request() {
     let server = serve().await;
     let mut client = server.connect(0, 1 << 20).await;
     // One stream first, so the client has the server's advertised stream limit.
@@ -161,7 +161,8 @@ async fn a_cut_frees_the_stream_slot_for_a_new_request() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn steady_data_on_a_sibling_and_a_live_tunnel_do_not_postpone_a_stalled_streams_cut() {
+async fn timed_recorded_steady_data_on_a_sibling_and_a_live_tunnel_do_not_postpone_a_stalled_streams_cut(
+) {
     let server = serve().await;
     // A 64 KiB stream window with a connection window far above it: an unread stream cannot
     // exhaust the credit its sibling needs.
@@ -216,7 +217,7 @@ async fn steady_data_on_a_sibling_and_a_live_tunnel_do_not_postpone_a_stalled_st
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_live_tunnel_with_no_response_is_never_cut_and_survives_a_siblings_cut() {
+async fn timed_recorded_a_live_tunnel_with_no_response_is_never_cut_and_survives_a_siblings_cut() {
     let server = serve().await;
     let mut client = server.connect(0, 1 << 20).await;
     let _tunnel = server.open_tunnel(&mut client).await;
@@ -256,7 +257,7 @@ async fn a_live_tunnel_with_no_response_is_never_cut_and_survives_a_siblings_cut
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_sparse_producer_with_a_healthy_reader_is_not_cut_across_five_windows() {
+async fn timed_recorded_a_sparse_producer_with_a_healthy_reader_is_not_cut_across_five_windows() {
     // Producer gaps below and above the window: the stream waits on its producer, never on the
     // peer, so the marker is clear while hyper waits and no gap length is a stall. The gap above
     // the window is the one that distinguishes a marker cleared when hyper polls the body from
@@ -296,7 +297,8 @@ async fn a_sparse_producer_with_a_healthy_reader_is_not_cut_across_five_windows(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_http2_peer_that_stops_reading_the_socket_has_its_connection_cut_not_a_stream() {
+async fn timed_recorded_an_http2_peer_that_stops_reading_the_socket_has_its_connection_cut_not_a_stream(
+) {
     let server = serve().await;
     let started = Instant::now();
     // Windows at the protocol maximum: only the socket can stop the server.
@@ -342,7 +344,8 @@ async fn an_http2_peer_that_stops_reading_the_socket_has_its_connection_cut_not_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_ping_flood_from_a_peer_that_stops_reading_does_not_postpone_the_connection_cut() {
+async fn timed_recorded_a_ping_flood_from_a_peer_that_stops_reading_does_not_postpone_the_connection_cut(
+) {
     use std::sync::Arc;
 
     use shadowcat_test_support::egress::EventTimes;
@@ -481,7 +484,7 @@ async fn drain_without_credit(body: &mut h2::RecvStream) -> u64 {
 /// entry was not refreshed by traffic that must not count is established by the tests that drive
 /// such traffic: from the order of events they cause, or, for the partly drained tail, from a
 /// bound derived from the window with its premises asserted (see
-/// `a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window`). The tick is
+/// `timed_recorded_a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window`). The tick is
 /// `egress_tick(window)`, the sampler period `ConnLimits::egress_window` yields.
 fn assert_tail_cut_timing(cut_at: Instant, since: Instant, window: Duration, what: &str) {
     let elapsed = cut_at.duration_since(since);
@@ -538,37 +541,39 @@ async fn zombie_is_cut_as_a_connection(post: bool, tunnel: bool, end: BodyEnd) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_get_zombie_is_cut_as_a_connection() {
+async fn timed_recorded_a_get_zombie_is_cut_as_a_connection() {
     zombie_is_cut_as_a_connection(false, false, BodyEnd::Final).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_get_zombie_is_cut_as_a_connection_with_a_tunnel_on_it() {
+async fn timed_recorded_a_get_zombie_is_cut_as_a_connection_with_a_tunnel_on_it() {
     zombie_is_cut_as_a_connection(false, true, BodyEnd::Final).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_post_zombie_whose_request_side_is_open_is_cut_and_ends_on_the_io_failure() {
+async fn timed_recorded_a_post_zombie_whose_request_side_is_open_is_cut_and_ends_on_the_io_failure()
+{
     zombie_is_cut_as_a_connection(true, false, BodyEnd::Final).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_post_zombie_with_a_tunnel_is_cut_and_ends_on_the_io_failure() {
+async fn timed_recorded_a_post_zombie_with_a_tunnel_is_cut_and_ends_on_the_io_failure() {
     zombie_is_cut_as_a_connection(true, true, BodyEnd::Final).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_body_that_ends_with_an_empty_data_frame_is_cut_as_a_connection() {
+async fn timed_recorded_a_body_that_ends_with_an_empty_data_frame_is_cut_as_a_connection() {
     zombie_is_cut_as_a_connection(false, false, BodyEnd::Empty).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_body_that_ends_with_trailers_is_cut_as_a_connection() {
+async fn timed_recorded_a_body_that_ends_with_trailers_is_cut_as_a_connection() {
     zombie_is_cut_as_a_connection(false, false, BodyEnd::Trailers).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_final_chunk_waiting_at_zero_credit_is_cut_as_a_stream_and_the_tunnel_survives() {
+async fn timed_recorded_a_final_chunk_waiting_at_zero_credit_is_cut_as_a_stream_and_the_tunnel_survives(
+) {
     let server = serve().await;
     let mut client = server.connect(SMALL_WINDOW, 1 << 20).await;
     let _tunnel = server.open_tunnel(&mut client).await;
@@ -608,7 +613,8 @@ async fn a_final_chunk_waiting_at_zero_credit_is_cut_as_a_stream_and_the_tunnel_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_body_with_more_than_one_chunk_past_the_window_is_cut_as_a_stream_and_not_a_connection() {
+async fn timed_recorded_a_body_with_more_than_one_chunk_past_the_window_is_cut_as_a_stream_and_not_a_connection(
+) {
     // h2 lets hyper hand over a chunk only while the stream's send buffer holds less than the
     // client's window, so behind a 1 KiB window the second chunk waits at zero capacity: the body
     // has not ended, the stream marker acts, and nothing is left queued for the table to track. The
@@ -635,7 +641,7 @@ async fn a_body_with_more_than_one_chunk_past_the_window_is_cut_as_a_stream_and_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_tail_the_reader_drains_inside_the_window_is_not_cut() {
+async fn timed_recorded_a_tail_the_reader_drains_inside_the_window_is_not_cut() {
     // The unwritten tail of an ended response is at most one chunk past the client's window: h2
     // lets hyper hand over a chunk only while the send buffer holds less than the window. So the
     // tail is at most one floor, and `min(floor, remaining)` is what remains. 8 KiB is a tail
@@ -666,7 +672,7 @@ async fn a_tail_the_reader_drains_inside_the_window_is_not_cut() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window() {
+async fn timed_recorded_a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window() {
     let window = PARTIAL_TAIL_WINDOW;
     assert_eq!(
         EGRESS_TICKS_PER_WINDOW, 4,
@@ -734,7 +740,7 @@ async fn a_tail_the_reader_drains_only_in_part_is_cut_at_the_end_of_the_window()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_client_that_cancels_a_queued_tail_costs_the_connection_nothing() {
+async fn timed_recorded_a_client_that_cancels_a_queued_tail_costs_the_connection_nothing() {
     let server = serve().await;
     let mut client = server.connect(SMALL_WINDOW, 1 << 20).await;
     let already = closes(&server);
@@ -761,7 +767,8 @@ async fn a_client_that_cancels_a_queued_tail_costs_the_connection_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_zombie_is_cut_while_a_sibling_stream_carries_steady_data_and_a_tunnel_echoes() {
+async fn timed_recorded_a_zombie_is_cut_while_a_sibling_stream_carries_steady_data_and_a_tunnel_echoes(
+) {
     let server = serve().await;
     let mut client = server.connect(SMALL_WINDOW, 16 << 20).await;
     let _tunnel = server.open_tunnel(&mut client).await;
@@ -826,7 +833,7 @@ async fn ping_flooded_peer(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_ping_flood_does_not_postpone_the_cut_of_a_zombie_connection() {
+async fn timed_recorded_a_ping_flood_does_not_postpone_the_cut_of_a_zombie_connection() {
     let server = serve().await;
     let (flood, sent, seen) = ping_flooded_peer(&server, "/scripted?sizes=8192&end=final").await;
     let dropped_at = first_body_drop(&server).await;
@@ -845,7 +852,8 @@ async fn a_ping_flood_does_not_postpone_the_cut_of_a_zombie_connection() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_ping_flood_does_not_postpone_the_cut_of_a_stream_waiting_at_zero_credit() {
+async fn timed_recorded_a_ping_flood_does_not_postpone_the_cut_of_a_stream_waiting_at_zero_credit()
+{
     use std::sync::atomic::Ordering;
 
     let server = serve().await;
@@ -876,7 +884,8 @@ async fn a_ping_flood_does_not_postpone_the_cut_of_a_stream_waiting_at_zero_cred
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_browser_style_cancel_and_read_soak_with_a_tunnel_on_the_connection_cuts_nothing() {
+async fn timed_recorded_a_browser_style_cancel_and_read_soak_with_a_tunnel_on_the_connection_cuts_nothing(
+) {
     let server = serve().await;
     let mut client = server.connect(64 * 1024, 16 << 20).await;
     let _tunnel = server.open_tunnel(&mut client).await;

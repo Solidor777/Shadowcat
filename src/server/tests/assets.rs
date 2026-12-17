@@ -277,7 +277,7 @@ async fn serve_denies_non_member() {
 /// The notice the audio upgrade sweep calls reaches the world's sockets as `measured`, never as
 /// a `moved` or `replaced` that would make clients reload listings or the stage.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_loudness_notice_broadcasts_a_measured_frame() {
+async fn timed_the_loudness_notice_broadcasts_a_measured_frame() {
     use common::drain_until_type;
     let h = spawn().await;
     let mut ws = h.connect().await;
@@ -291,7 +291,7 @@ async fn the_loudness_notice_broadcasts_a_measured_frame() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
+async fn timed_replace_swaps_bytes_bumps_version_and_broadcasts() {
     use common::drain_until_type;
     let h = spawn().await;
     let asset: serde_json::Value = h
@@ -344,7 +344,7 @@ async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn delete_removes_record_and_file_and_broadcasts() {
+async fn timed_delete_removes_record_and_file_and_broadcasts() {
     use common::drain_until_type;
     let h = spawn().await;
     let asset: serde_json::Value = h
@@ -378,7 +378,7 @@ async fn delete_removes_record_and_file_and_broadcasts() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn delete_broadcast_reflects_the_truly_removed_version_despite_a_racing_replace() {
+async fn timed_delete_broadcast_reflects_the_truly_removed_version_despite_a_racing_replace() {
     use common::drain_until_type;
     // `http::assets::delete` reads `existing` once at request entry, before the row is actually
     // removed; a `replace` on the same id can commit (bumping the version) in the window between
@@ -465,7 +465,7 @@ async fn delete_broadcast_reflects_the_truly_removed_version_despite_a_racing_re
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_deletes_never_double_broadcast_or_error() {
+async fn timed_concurrent_deletes_never_double_broadcast_or_error() {
     use common::drain_until_type;
     // Two real concurrent HTTP DELETEs against the same asset: the repository's atomic
     // `DELETE ... RETURNING` guarantees only one actually removes the row, and the handler's
@@ -845,7 +845,7 @@ async fn original_route_is_gm_only_and_404_when_not_retained() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn reconvert_bumps_version_and_broadcasts_replaced() {
+async fn timed_reconvert_bumps_version_and_broadcasts_replaced() {
     use common::drain_until_type;
     let h = spawn().await;
     let asset: serde_json::Value = h
@@ -953,6 +953,42 @@ async fn reconvert_reclassifies_a_mislabeled_unretained_audio() {
     );
     assert!(dir.join(format!("{id}.opus.ogg")).exists());
     assert!(dir.join(format!("{id}.opus.webm")).exists());
+}
+
+/// A GM converts a sound stored earlier again with the reconvert route: whatever Opus file is on
+/// disk is replaced by one that holds exactly the original's samples, resampled to 48 kHz.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reconvert_gives_a_stored_sound_the_length_of_its_original() {
+    let h = spawn().await;
+    // 1600 frames at 8 kHz are 9600 frames at 48 kHz.
+    let asset: serde_json::Value = h
+        .upload("tone.wav", "audio/wav", silent_wav())
+        .await
+        .json()
+        .await
+        .unwrap();
+    let id = asset["id"].as_str().unwrap().to_string();
+    let ogg = h
+        .assets_dir
+        .join(h.world.to_string())
+        .join(format!("{id}.opus.ogg"));
+    // The file a sweep or an older server left behind: not a valid Opus stream at all.
+    std::fs::write(&ogg, b"stale").unwrap();
+
+    let res = h
+        .client
+        .post(format!("http://{}/api/assets/{id}/reconvert", h.addr))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{:?}", res.text().await);
+
+    let bytes = std::fs::read(&ogg).unwrap();
+    let head = bytes.windows(8).position(|w| w == b"OpusHead").unwrap();
+    let pre_skip = u16::from_le_bytes(bytes[head + 10..head + 12].try_into().unwrap());
+    let last_page = bytes.windows(4).rposition(|w| w == b"OggS").unwrap();
+    let granule = u64::from_le_bytes(bytes[last_page + 6..last_page + 14].try_into().unwrap());
+    assert_eq!(granule - u64::from(pre_skip), 9_600);
 }
 
 /// A minimal PCM16 mono 8 kHz WAV (~0.2 s of silence): small, but enough for the audio

@@ -35,10 +35,15 @@ pub(super) fn playlist_doc(world: Uuid) -> crate::data::document::Document {
             name: None,
             gain: 0.8,
             loop_: false,
+            synced: false,
+            fade_in_ms: None,
+            fade_out_ms: None,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
-        fade_ms: 0,
+        fade_in_ms: Some(0),
+        fade_out_ms: Some(0),
+        start_gain: None,
     };
     crate::data::document::Document {
         id: Uuid::new_v4(),
@@ -294,10 +299,15 @@ fn playlist_doc_with_asset(world: Uuid, asset: Uuid) -> crate::data::document::D
                 name: None,
                 gain: 1.0,
                 loop_: false,
+                synced: false,
+                fade_in_ms: None,
+                fade_out_ms: None,
             }],
             mode: PlaylistMode::Sequential,
             channel: AudioChannel::Music,
-            fade_ms: 0,
+            fade_in_ms: Some(0),
+            fade_out_ms: Some(0),
+            start_gain: None,
         })
         .unwrap(),
     );
@@ -603,6 +613,9 @@ async fn a_soundboard_background_plays_all_its_sounds_together() {
             name: None,
             gain: 1.0,
             loop_: false,
+            synced: false,
+            fade_in_ms: None,
+            fade_out_ms: None,
         })
         .collect();
     board.engine = Some(serde_json::to_value(engine).unwrap());
@@ -1081,7 +1094,8 @@ async fn ticking_pause_audio_mid_pause_pauses_every_track() {
     assert_eq!(track.paused_at, Some(4_000.0));
 }
 
-/// A playlist document with `tracks` in `mode` on the Music channel with a `fade_ms` crossfade.
+/// A playlist document with `tracks` in `mode` on the Music channel, fading in and out
+/// over `fade_ms`.
 pub(super) fn playlist_of(
     world: Uuid,
     tracks: Vec<PlaylistTrack>,
@@ -1094,7 +1108,9 @@ pub(super) fn playlist_of(
             tracks,
             mode,
             channel: AudioChannel::Music,
-            fade_ms,
+            fade_in_ms: Some(fade_ms),
+            fade_out_ms: Some(fade_ms),
+            start_gain: None,
         })
         .unwrap(),
     );
@@ -1108,6 +1124,9 @@ pub(super) fn track_of(asset: Uuid) -> PlaylistTrack {
         name: None,
         gain: 1.0,
         loop_: false,
+        synced: false,
+        fade_in_ms: None,
+        fade_out_ms: None,
     }
 }
 
@@ -1180,6 +1199,34 @@ async fn ticking_loop_on_the_playing_track_keeps_it_from_moving_on() {
 }
 
 #[tokio::test]
+async fn a_new_fade_reaches_the_track_that_is_playing() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    let playlist = audio_state(&repo, world).await.playing[0].playlist.unwrap();
+    let change = |path: &str, new: u32| Operation::Update {
+        doc_id: playlist,
+        changes: vec![FieldChange {
+            path: path.into(),
+            old: serde_json::json!(0),
+            new: serde_json::json!(new),
+            remove: false,
+        }],
+    };
+    let ops = vec![
+        change("/engine/fadeInMs", 400),
+        change("/engine/fadeOutMs", 900),
+    ];
+    for op in ops {
+        room.publish(&repo, &ctx, vec![op], 2_000, WriteOrigin::Client)
+            .await
+            .unwrap();
+    }
+    let entry = audio_state(&repo, world).await.playing.remove(0);
+    assert_eq!((entry.fade_in_ms, entry.fade_out_ms), (400, 900));
+}
+
+#[tokio::test]
 async fn clearing_loop_on_a_looping_track_lets_it_finish_its_pass_and_move_on() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
@@ -1224,7 +1271,125 @@ async fn a_lone_and_a_soundboard_sound_are_removed_when_they_end() {
     room.sweep_audio(&repo, 5_999).await.unwrap();
     assert_eq!(audio_state(&repo, world).await.playing.len(), 2);
     room.sweep_audio(&repo, 6_000).await.unwrap();
-    assert!(audio_state(&repo, world).await.playing.is_empty());
+    let ended = audio_state(&repo, world).await;
+    assert!(ended.playing.is_empty());
+    assert_eq!(ended.finished.len(), 2, "a late listener still hears both");
+
+    handle_transport(&repo, &ctx, &room, AudioOp::StopAll, 6_500)
+        .await
+        .unwrap();
+    assert!(audio_state(&repo, world).await.finished.is_empty());
+}
+
+#[tokio::test]
+async fn a_change_stays_small_after_an_evening_of_short_sounds() {
+    for on_board in [false, true] {
+        let (repo, world, ctx) = repo_with_world().await;
+        let room = seeded_room(&repo, world, &ctx).await;
+        let asset = Uuid::new_v4();
+        insert_audio_asset(&repo, world, asset, 1_000).await;
+        // The soundboard plays on the Music channel.
+        let board = playlist_of(world, vec![track_of(asset)], PlaylistMode::Soundboard, 0);
+        let board = create_playlist(&repo, world, &ctx, board).await;
+        occupy(&room, &ctx, 0);
+        for now in (1..=100).map(|i| i * 2_000) {
+            let op = AudioOp::Play {
+                playlist: on_board.then_some(board),
+                asset: (!on_board).then(|| asset.to_string()),
+                track_index: on_board.then_some(0),
+                channel: None,
+                gain: None,
+                loop_: None,
+            };
+            handle_transport(&repo, &ctx, &room, op, now).await.unwrap();
+            room.sweep_audio(&repo, now + 1_000).await.unwrap();
+        }
+        let events = repo.events_since(world, 0).await.unwrap();
+        let size = serde_json::to_string(events.last().unwrap()).unwrap().len();
+        assert!(
+            size < 5_000,
+            "on_board {on_board}: one change takes {size} bytes"
+        );
+    }
+}
+
+/// Creates a playlist of three 5 s tracks in `mode` and plays it at 1000.
+async fn playing_three_tracks(
+    repo: &SqliteRepository,
+    world: Uuid,
+    ctx: &PermissionContext,
+    room: &std::sync::Arc<Room>,
+    mode: PlaylistMode,
+) -> Uuid {
+    let mut tracks = Vec::new();
+    for _ in 0..3 {
+        let asset = Uuid::new_v4();
+        insert_audio_asset(repo, world, asset, 5_000).await;
+        tracks.push(track_of(asset));
+    }
+    let id = create_playlist(repo, world, ctx, playlist_of(world, tracks, mode, 0)).await;
+    gm_play(repo, ctx, room, id, 1_000).await;
+    id
+}
+
+#[tokio::test]
+async fn a_start_by_hand_takes_over_from_all_its_playlist_still_has_to_play() {
+    for mode in [PlaylistMode::Sequential, PlaylistMode::Shuffle] {
+        let (repo, world, ctx) = repo_with_world().await;
+        let room = seeded_room(&repo, world, &ctx).await;
+        let other = playing_three_tracks(&repo, world, &ctx, &room, mode).await;
+        let pressed = playing_three_tracks(&repo, world, &ctx, &room, mode).await;
+        occupy(&room, &ctx, 1_000);
+        for now in [6_000, 11_000] {
+            room.sweep_audio(&repo, now).await.unwrap();
+        }
+        let before = audio_state(&repo, world).await;
+        assert_eq!(before.finished.len(), 4);
+
+        gm_play(&repo, &ctx, &room, pressed, 15_900).await;
+        let after = audio_state(&repo, world).await;
+        assert_eq!(after.playing.len(), 2, "{mode:?}: one entry per playlist");
+        assert_eq!(after.playing[0], before.playing[0]);
+        assert_eq!(after.playing[1].started_at, 15_900.0);
+        assert_eq!(after.finished.len(), 2);
+        assert!(after
+            .finished
+            .iter()
+            .all(|f| f.track.playlist == Some(other)));
+    }
+}
+
+#[tokio::test]
+async fn a_start_by_hand_takes_over_from_the_tail_of_a_playlist_that_ended() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let pressed = playing_three_tracks(&repo, world, &ctx, &room, PlaylistMode::Sequential).await;
+    occupy(&room, &ctx, 1_000);
+    let asset = audio_state(&repo, world).await.playing[0].asset.clone();
+    write_tracks(&repo, &ctx, &room, pressed, vec![], 2_000).await;
+    room.sweep_audio(&repo, 6_000).await.unwrap();
+    let ended = audio_state(&repo, world).await;
+    assert!(ended.playing.is_empty());
+    assert_eq!(ended.finished.len(), 1);
+
+    let tracks = vec![track_of(asset.parse().unwrap())];
+    write_tracks(&repo, &ctx, &room, pressed, tracks, 7_000).await;
+    gm_play(&repo, &ctx, &room, pressed, 8_000).await;
+    let after = audio_state(&repo, world).await;
+    assert_eq!(after.playing.len(), 1);
+    assert!(after.finished.is_empty());
+}
+
+#[tokio::test]
+async fn a_soundboard_started_again_leaves_its_sounds_playing() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let board = playing_three_tracks(&repo, world, &ctx, &room, PlaylistMode::Soundboard).await;
+    let first = audio_state(&repo, world).await.playing;
+    gm_play(&repo, &ctx, &room, board, 2_000).await;
+    let after = audio_state(&repo, world).await.playing;
+    assert_eq!(after.len(), 6);
+    assert_eq!(after[..3], first);
 }
 
 #[tokio::test]
@@ -1246,7 +1411,7 @@ async fn ticking_loop_reaches_a_track_that_moved_in_the_playlist() {
 }
 
 #[tokio::test]
-async fn a_crossfading_playlist_moves_on_its_fade_before_the_end() {
+async fn a_playlist_with_a_fade_out_moves_on_its_fade_before_the_end() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let asset = Uuid::new_v4();
@@ -1561,8 +1726,15 @@ async fn a_playlist_whose_files_are_all_gone_stops_instead_of_moving_on_again_an
     gm_play(&repo, &ctx, &room, list, 1_000).await;
     occupy(&room, &ctx, 1_000);
 
+    let first = audio_state(&repo, world).await.playing[0].id;
+
     room.sweep_audio(&repo, 1_000).await.unwrap();
-    assert!(audio_state(&repo, world).await.playing.is_empty());
+    let state = audio_state(&repo, world).await;
+    assert!(state.playing.is_empty());
+    assert_eq!(
+        state.finished[0].track.id, first,
+        "a listener who has the first track loaded hears it out"
+    );
 }
 
 #[tokio::test]

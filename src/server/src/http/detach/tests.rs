@@ -49,7 +49,7 @@ async fn wait_for(flag: &AtomicBool) -> bool {
 /// A request that changes something finishes after its connection closes. Fails if the layer
 /// is removed: hyper then drops the handler's future when the socket closes.
 #[tokio::test]
-async fn a_changing_request_finishes_after_its_connection_closes() {
+async fn timed_a_changing_request_finishes_after_its_connection_closes() {
     let probe = Arc::new(Probe::default());
     let app = Router::new()
         .route("/save", post(slow))
@@ -97,7 +97,7 @@ async fn a_connected_client_gets_the_handlers_answer() {
 /// A body that stops arriving half way ends the request through the handler's ordinary error
 /// path: the extractor refuses it, the handler body never runs, and the task ends.
 #[tokio::test]
-async fn a_body_cut_half_way_ends_the_request_with_an_error() {
+async fn timed_a_body_cut_half_way_ends_the_request_with_an_error() {
     let ended = Arc::new(AtomicBool::new(false));
     let answer = Arc::new(std::sync::atomic::AtomicU16::new(0));
     let seen = ended.clone();
