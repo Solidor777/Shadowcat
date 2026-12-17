@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { getAppContext, Icon, ICONS, Select, setField } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, Icon, ICONS, Select, setField } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { duckPercent } from "./duckPercent";
   import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
   import {
     buildPlaylistDoc,
-    getAssetMeta,
     AUDIO_STATE_DOC_TYPE,
     PLAYLIST_DOC_TYPE,
     type AudioChannelId,
@@ -47,35 +46,11 @@
    * spec can assert (it cannot inspect Web Audio internals). */
   const liveCount = $derived((audioState?.playing ?? []).filter((p) => p.pausedAt == null).length);
 
-  // Asset durations in seconds for the seek slider's max, each read from its asset's own metadata
-  // the first time an entry for it plays. (A listing fetched once at mount misses an asset created
-  // after the panel opened, and a failed read is retried on the next state change.)
-  let durations = $state(new Map<string, number>());
-  // Each playing asset's original file name, read by the same metadata fetch as the duration;
-  // the now-playing row falls back to it when no playlist track name resolves.
-  let fileNames = $state(new Map<string, string>());
-  const requested = new Set<string>();
-  let mounted = true;
-  $effect(() => () => {
-    mounted = false;
-  });
+  // Each playing or recent asset's file name and duration (the seek slider's max), read from its asset
+  // metadata the first time it appears; a failed read is retried on the next state change.
+  const assetMeta = createAssetMeta();
   $effect(() => {
-    const assets: string[] = [];
-    for (const p of audioState?.playing ?? []) assets.push(p.asset);
-    for (const r of ctx.audio.recent) assets.push(r.asset);
-    for (const id of assets) {
-      if (requested.has(id)) continue;
-      requested.add(id);
-      void getAssetMeta(id)
-        .then((asset) => {
-          if (!mounted) return;
-          if (asset.original_name) fileNames = new Map(fileNames).set(id, asset.original_name);
-          if (asset.duration_ms != null) durations = new Map(durations).set(id, Number(asset.duration_ms) / 1000);
-        })
-        .catch(() => {
-          requested.delete(id);
-        });
-    }
+    assetMeta.request([...(audioState?.playing ?? []).map((p) => p.asset), ...ctx.audio.recent.map((r) => r.asset)]);
   });
 
   // Playlists live search — the ActorsPanel $effect shape (cancel guard, handle capture,
@@ -195,7 +170,7 @@
     subscribe();
     const playlist = p.playlist == null ? undefined : (ctx.documents.get(p.playlist)?.engine as PlaylistEngine | undefined);
     const track: PlaylistTrack | undefined = playlist?.tracks?.[p.trackIndex ?? -1];
-    return track?.name || fileNames.get(p.asset) || t("audio.untitledTrack");
+    return track?.name || assetMeta.fileName(p.asset) || t("audio.untitledTrack");
   }
 
   /** A playlist track and the document that holds it. */
@@ -258,7 +233,7 @@
    * ```
    */
   function recentName(asset: string): string {
-    return fileNames.get(asset) || t("audio.untitledTrack");
+    return assetMeta.fileName(asset) || t("audio.untitledTrack");
   }
 
   /** Send a GM `play` transport op for a playlist, with every override absent.
@@ -413,7 +388,7 @@
           <input
             type="range"
             min="0"
-            max={Math.max(durations.get(p.asset) ?? 0, positionSecs(p) + 60)}
+            max={Math.max(assetMeta.durationSecs(p.asset) ?? 0, positionSecs(p) + 60)}
             step="1"
             data-testid="playing-seek"
             aria-label={t("audio.seek")}

@@ -133,6 +133,9 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    // Opaque so the stage canvas behind the switcher never shows through a panel that paints no
+    // background of its own.
+    background: var(--surface-base);
     // A plain `[hidden]` selector (the UA default `[hidden]{display:none}`)
     // has the same specificity as this scoped class selector; being the
     // scoped rule declared LATER in the cascade, `display: flex` above wins

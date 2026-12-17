@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/svelte";
+import { render, fireEvent, waitFor } from "@testing-library/svelte";
 import {
   DocumentStore,
   buildPlaylistDoc,
@@ -386,5 +386,48 @@ describe("PlaylistSheet headings", () => {
     const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     expect(container.querySelector("h4")).toBeNull();
     expect(container.querySelector("h3.section-title")).not.toBeNull();
+  });
+});
+
+describe("PlaylistSheet display", () => {
+  it("a track shows its asset's file name on the asset button and the name placeholder, never the asset id", async () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({ ok: true, json: async () => ({ id: url.split("/")[3], original_name: "rain.ogg", duration_ms: 1000 }) })),
+    );
+    try {
+      const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+      const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+      expect(getByTestId("track-asset").textContent?.trim()).toBe("audio.untitledTrack");
+      expect((getByTestId("track-name") as HTMLInputElement).placeholder).toBe("audio.untitledTrack");
+      await waitFor(() => expect(getByTestId("track-asset").textContent?.trim()).toBe("rain.ogg"));
+      expect((getByTestId("track-name") as HTMLInputElement).placeholder).toBe("rain.ogg");
+      expect(getByTestId("track-row").textContent).not.toContain("a1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a track whose asset is gone keeps the untitled label, never the asset id", async () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const fetchMock = vi.fn().mockRejectedValue(new Error("gone"));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+      const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(getByTestId("track-asset").textContent?.trim()).toBe("audio.untitledTrack");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the Loop checkbox has a visible label", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const label = getByTestId("track-loop").closest("label");
+    expect(label?.textContent?.trim()).toBe("sheetPlaylist.loop");
   });
 });

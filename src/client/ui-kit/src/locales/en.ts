@@ -1551,6 +1551,7 @@ export const en: Messages = {
   "sheetPlaylist.trackPreview": "Preview track {n}",
   "sheetPlaylist.trackName": "Track {n} name",
   "sheetPlaylist.trackGain": "Track {n} volume",
+  "sheetPlaylist.loop": "Loop",
   "sheetPlaylist.trackLoop": "Loop track {n}",
   "sheetPlaylist.trackRemove": "Remove track {n}",
   "sheetPlaylist.trackUp": "Move track {n} up",

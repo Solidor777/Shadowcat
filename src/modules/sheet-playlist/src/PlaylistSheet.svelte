@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, consoleLogger } from "@shadowcat/core";
   import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel, WorldSettingsEngine } from "@shadowcat/core";
@@ -42,6 +42,25 @@
     doc ? (getPointer(doc, enginePrefix) as PlaylistEngine | undefined) : undefined,
   );
   const readOnly = $derived(!doc || !ctx.canEdit(doc, enginePrefix));
+
+  // Each track's asset file name, read from the asset's metadata; the asset button and the name field's
+  // placeholder show it, and "Untitled track" while it loads or when the asset is gone.
+  const assetMeta = createAssetMeta();
+  $effect(() => {
+    assetMeta.request((engine?.tracks ?? []).map((track) => track.asset));
+  });
+
+  /** The label for a track's asset: its file name, else the "Untitled track" text. Never the asset id.
+   * @param asset The track's asset id.
+   * @returns The label text.
+   * @example
+   * ```
+   * // private helper; rendered as the asset button text and the name placeholder
+   * ```
+   */
+  function assetLabel(asset: string): string {
+    return assetMeta.fileName(asset) ?? t("audio.untitledTrack");
+  }
 
   /** Playback-mode options for the mode select (wire snake_case value → i18n label key). */
   const MODES: {
@@ -199,7 +218,7 @@
   <h3 class="section-title">{t("sheetPlaylist.tracks")}</h3>
   <ul data-testid="playlist-tracks">
     {#each engine.tracks as track, i (i)}
-      <li data-testid="track-row" data-track-index={i}>
+      <li class="track-row" data-testid="track-row" data-track-index={i}>
         <button
           type="button"
           data-testid="track-asset"
@@ -207,7 +226,7 @@
           disabled={readOnly}
           onclick={() => void pickAsset(i)}
         >
-          {track.asset || "—"}
+          {assetLabel(track.asset)}
         </button>
         <button
           type="button"
@@ -229,7 +248,7 @@
           aria-label={t("sheetPlaylist.trackName", { n: i + 1 })}
           disabled={readOnly}
           value={track.name ?? ""}
-          placeholder={track.asset}
+          placeholder={assetLabel(track.asset)}
           onchange={(e) => patchTrack(i, { name: (e.currentTarget as HTMLInputElement).value || null })}
         />
         <input
@@ -244,14 +263,17 @@
           onchange={(e) => patchTrack(i, { gain: Math.min(1, Math.max(0, Number((e.currentTarget as HTMLInputElement).value) / 100)) })}
         />
         <output data-testid="track-gain-unit">%</output>
-        <input
-          type="checkbox"
-          data-testid="track-loop"
-          aria-label={t("sheetPlaylist.trackLoop", { n: i + 1 })}
-          disabled={readOnly}
-          checked={track.loop}
-          onchange={(e) => patchTrack(i, { loop: (e.currentTarget as HTMLInputElement).checked })}
-        />
+        <label class="track-check">
+          <input
+            type="checkbox"
+            data-testid="track-loop"
+            aria-label={t("sheetPlaylist.trackLoop", { n: i + 1 })}
+            disabled={readOnly}
+            checked={track.loop}
+            onchange={(e) => patchTrack(i, { loop: (e.currentTarget as HTMLInputElement).checked })}
+          />
+          {t("sheetPlaylist.loop")}
+        </label>
         <button
           type="button"
           data-testid="track-up"
@@ -289,4 +311,21 @@
 
 <style lang="scss">
   .section-title { margin-block-start: var(--gap-section); }
+  /* A track's controls wrap onto further lines inside a narrow window instead of overflowing it. */
+  .track-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .track-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  @media (pointer: coarse) {
+    .track-check {
+      min-block-size: 44px;
+    }
+  }
 </style>

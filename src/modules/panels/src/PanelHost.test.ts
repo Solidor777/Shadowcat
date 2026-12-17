@@ -374,6 +374,42 @@ test("compact staging: only the active view is adopted; flipping to expanded rel
   expect(launcherSlot.parentElement!.isSameNode(stagingEl)).toBe(true);
 });
 
+test("compact staging: a panel registered after another panel was adopted stays in staging, never in the active view", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "chat:panel",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const context = setAppContextForTest({ contributions: registry, role: "gm" });
+  const { container } = render(PanelHost, { context });
+  mql.fire(false); // compact
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-switch-chat:panel"));
+  await Promise.resolve();
+  const chatSlot = container.querySelector('[data-panel="chat:panel"]')!;
+  expect(chatSlot.parentElement!.classList.contains("active-view")).toBe(true);
+
+  for (const id of ["audio:panel", "actors:panel"]) {
+    registry.contribute({
+      id,
+      contract: PANEL_CONTRACT,
+      // A lower order sorts it ahead of the adopted panel, so the list inserts its slot before that one.
+      order: -1,
+      component: CountingPanel,
+      props: { onMountFn: () => {} },
+      panel: { icon: "a", labelKey: "chat.tab" },
+    });
+  }
+  await Promise.resolve();
+  await Promise.resolve();
+
+  const active = container.querySelector(".active-view")!;
+  expect([...active.children].map((el) => el.getAttribute("data-panel"))).toEqual(["chat:panel"]);
+});
+
 test("live region: minimizing a panel announces panels.moved with its label and 'Minimize'", async () => {
   const registry = new ContributionRegistry();
   registry.contribute({
