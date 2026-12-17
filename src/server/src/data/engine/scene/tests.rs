@@ -233,3 +233,31 @@ fn world_settings_rejects_a_starting_gain_outside_zero_to_one() {
         }
     }
 }
+
+#[test]
+fn world_settings_accepts_a_late_sound_wait_of_zero_or_more_seconds() {
+    for wait in [0.0, 5.0, 120.0] {
+        let settings = WorldSettingsEngine {
+            audio: Some(AudioOverlay {
+                late_sound_wait_secs: Some(wait),
+                ..AudioOverlay::default()
+            }),
+            ..WorldSettingsEngine::default()
+        };
+        assert!(settings.validate().is_ok(), "{wait}");
+    }
+}
+
+#[test]
+fn world_settings_rejects_a_negative_or_nonfinite_late_sound_wait() {
+    for wait in [-1.0, f64::NAN, f64::INFINITY] {
+        let settings = WorldSettingsEngine {
+            audio: Some(AudioOverlay {
+                late_sound_wait_secs: Some(wait),
+                ..AudioOverlay::default()
+            }),
+            ..WorldSettingsEngine::default()
+        };
+        assert!(settings.validate().is_err(), "{wait}");
+    }
+}

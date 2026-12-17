@@ -3340,6 +3340,27 @@ describe("WorldSession.audio", () => {
     session.leave();
   });
 
+  test("the AudioEngine's editsDefault opt is true for a sound whose default volume this user may edit", async () => {
+    const audioModule = await import("@shadowcat/audio");
+    const { buildPlaylistDoc } = await import("@shadowcat/core");
+    const ctorSpy = vi.spyOn(audioModule, "AudioEngine");
+    try {
+      const session = audioSession();
+      const tracks = [{ asset: "MOCK_ASSET_A", name: null, gain: 1, loop: false, synced: false }];
+      const doc = buildPlaylistDoc("w1", "Mock", { tracks, mode: "sequential", channel: "music" }, { id: "pl1" });
+      vi.spyOn(session.documents, "get").mockImplementation((id) => (id === "pl1" ? doc : undefined));
+      const editsDefault = ctorSpy.mock.calls[0][0].editsDefault!;
+      const source = { asset: "MOCK_ASSET_A", playlist: "pl1", trackIndex: 0 };
+      session.role = "player";
+      expect(editsDefault(source)).toBe(false);
+      session.role = "gm";
+      expect(editsDefault(source)).toBe(true);
+      expect(editsDefault({ ...source, playlist: null })).toBe(false);
+    } finally {
+      ctorSpy.mockRestore();
+    }
+  });
+
   test("the AudioEngine's timer opt is the window's timers", async () => {
     const audioModule = await import("@shadowcat/audio");
     const ctorSpy = vi.spyOn(audioModule, "AudioEngine");
@@ -3455,12 +3476,11 @@ describe("WorldSession.audio", () => {
       "Playlist",
       {
         tracks: [
-          { asset: "a1", name: null, gain: 1, loop: false },
-          { asset: "a2", name: null, gain: 1, loop: false },
+          { asset: "a1", name: null, gain: 1, loop: false, synced: false },
+          { asset: "a2", name: null, gain: 1, loop: false, synced: false },
         ],
         mode: "sequential",
         channel: "music",
-        fadeMs: 0,
       },
       { id: "pl1" },
     );
@@ -3478,7 +3498,7 @@ describe("WorldSession.audio", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Playlist",
-      { tracks: [{ asset: "a1", name: null, gain: 1, loop: false }], mode: "soundboard", channel: "music", fadeMs: 0 },
+      { tracks: [{ asset: "a1", name: null, gain: 1, loop: false, synced: false }], mode: "soundboard", channel: "music" },
       { id: "pl1" },
     );
     session.documents.seedDocuments([playlist, audioStateDoc({ playlist: "pl1", trackIndex: 0 }) as never]);

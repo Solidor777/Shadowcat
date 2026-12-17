@@ -22,9 +22,9 @@ pub mod table_folder;
 pub mod token;
 
 pub use audio::{
-    AudioChannel, AudioStateEngine, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack,
-    AUDIO_STATE_DOC_TYPE, MAX_PLAYING_TRACKS, MAX_PLAYLIST_FADE_MS, MAX_PLAYLIST_TRACKS,
-    PLAYLIST_DOC_TYPE,
+    AudioChannel, AudioStateEngine, FinishedTrack, PlayingTrack, PlaylistEngine, PlaylistMode,
+    PlaylistTrack, AUDIO_STATE_DOC_TYPE, MAX_FINISHED_TRACKS, MAX_PLAYING_TRACKS,
+    MAX_PLAYLIST_FADE_MS, MAX_PLAYLIST_TRACKS, PLAYLIST_DOC_TYPE,
 };
 pub use bars::{
     validate_bars, BarAttribute, BarDisplayMode, MAX_BAR_ATTRIBUTES, MAX_BAR_LABEL_CHARS,
@@ -58,8 +58,8 @@ pub use scene::{
     MovementRestriction, Occlusion, OwnerTokenControls, Pathfinding, Perception, RenderHint,
     SceneDimensions, SceneEngine, SceneLevel, SceneLightingOverrides, SceneVisionOverrides,
     SessionState, VisionMode, VisionModesEngine, WorldSceneDefaults, WorldSettingsEngine,
-    MAX_LEVEL_ID_CHARS, MAX_RENDER_TREATMENT_CHARS, MAX_SCENE_LEVELS, MAX_SCENE_PADDING_CELLS,
-    MAX_SESSION_MESSAGE_CHARS,
+    DEFAULT_LATE_SOUND_WAIT_SECS, MAX_LEVEL_ID_CHARS, MAX_RENDER_TREATMENT_CHARS, MAX_SCENE_LEVELS,
+    MAX_SCENE_PADDING_CELLS, MAX_SESSION_MESSAGE_CHARS,
 };
 pub use system_defaults::{
     AnimationOverlay, PathfindingOverlay, SceneDefaultsOverlay, SystemDefaultsEngine,

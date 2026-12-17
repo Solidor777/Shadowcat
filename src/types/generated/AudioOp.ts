@@ -81,12 +81,4 @@ id: string, } | { "type": "track_ended",
 /**
  * The entry that ended.
  */
-id: string, } | { "type": "set_gain", 
-/**
- * The entry to adjust.
- */
-id: string, 
-/**
- * The new gain, `0..=1` (presentation range; ingress validates finiteness).
- */
-gain: number, };
+id: string, };

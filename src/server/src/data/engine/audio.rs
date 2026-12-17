@@ -25,10 +25,15 @@ pub const PLAYLIST_DOC_TYPE: &str = "playlist";
 pub const AUDIO_STATE_DOC_TYPE: &str = "audio-state";
 /// `PlaylistEngine::validate`'s track-count cap.
 pub const MAX_PLAYLIST_TRACKS: usize = 512;
-/// `PlaylistEngine::validate`'s `fade_ms` cap (10 seconds).
+/// The longest fade in or fade out a playlist or a track may have (10 seconds).
 pub const MAX_PLAYLIST_FADE_MS: u32 = 10_000;
+/// The fade in and the fade out of a music or ambience playlist whose GM set none. Equals the
+/// client's constant of the same name, which the playlist sheet shows.
+pub const DEFAULT_PLAYLIST_FADE_MS: u32 = 2_000;
 /// `AudioStateEngine::validate`'s concurrently-playing-entries cap.
 pub const MAX_PLAYING_TRACKS: usize = 16;
+/// How many ended sounds `AudioStateEngine.finished` remembers; past it the oldest is forgotten.
+pub const MAX_FINISHED_TRACKS: usize = 64;
 
 /// How a playlist plays its tracks. A track's own `loop` flag repeats that one track in every mode.
 ///
@@ -85,7 +90,7 @@ pub enum AudioChannel {
 /// ```
 /// use shadowcat::data::engine::audio::PlaylistTrack;
 ///
-/// let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true };
+/// let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true, synced: false, fade_in_ms: None, fade_out_ms: None };
 /// assert!(track.loop_);
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -98,12 +103,27 @@ pub struct PlaylistTrack {
     /// filename client-side.
     #[serde(default)]
     pub name: Option<String>,
-    /// Per-track gain multiplier, `0..=1` (presentation range; ingress validates finiteness).
+    /// The track's volume for everyone who sets none of their own, `0..=1` (presentation range; ingress validates finiteness).
     pub gain: f64,
     /// Repeat this track until it is skipped or stopped, in every mode. A looping track never
     /// moves on by itself; the playlist's `mode` governs the move after a track that ends.
     #[serde(rename = "loop")]
     pub loop_: bool,
+    /// Keep every listener at the same point of this track. A synced track starts at once for
+    /// everyone and plays a late or entering listener from the shared position; an unsynced track
+    /// plays from its beginning for each listener, however late it loads. Absent = `false`.
+    #[serde(default)]
+    pub synced: bool,
+    /// How long this track takes to reach its volume when it starts, ms; `0` starts at once. `None` =
+    /// the playlist's `fade_in_ms`, also when that changes.
+    #[serde(default, rename = "fadeInMs")]
+    #[ts(optional = nullable)]
+    pub fade_in_ms: Option<u32>,
+    /// How long this track takes to fall silent when it ends, stops or is replaced, ms; `0` cuts.
+    /// `None` = the playlist's `fade_out_ms`, also when that changes.
+    #[serde(default, rename = "fadeOutMs")]
+    #[ts(optional = nullable)]
+    pub fade_out_ms: Option<u32>,
 }
 
 /// The engine body of a "playlist" document. Envelope `name` is the playlist's display name.
@@ -114,10 +134,12 @@ pub struct PlaylistTrack {
 /// use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode, PlaylistTrack};
 ///
 /// let playlist = PlaylistEngine {
-///     tracks: vec![PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 1.0, loop_: false }],
+///     tracks: vec![PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 1.0, loop_: false, synced: false, fade_in_ms: None, fade_out_ms: None }],
 ///     mode: PlaylistMode::Sequential,
 ///     channel: AudioChannel::Music,
-///     fade_ms: 2000,
+///     fade_in_ms: Some(500),
+///     fade_out_ms: None,
+///     start_gain: None,
 /// };
 /// assert!(playlist.validate().is_ok());
 /// ```
@@ -132,21 +154,58 @@ pub struct PlaylistEngine {
     pub mode: PlaylistMode,
     /// The mixer channel every track in this playlist plays through.
     pub channel: AudioChannel,
-    /// Crossfade duration (ms) between one track ending and the next starting; `0` = hard cut.
-    #[serde(rename = "fadeMs")]
-    pub fade_ms: u32,
+    /// The fade in of every track that sets none of its own, ms. `None` = the channel's default
+    /// (`DEFAULT_PLAYLIST_FADE_MS` on music and ambience, `0` on effects).
+    #[serde(default, rename = "fadeInMs")]
+    #[ts(optional = nullable)]
+    pub fade_in_ms: Option<u32>,
+    /// The fade out of every track that sets none of its own, ms. `None` = the channel's default, as
+    /// for `fade_in_ms`.
+    #[serde(default, rename = "fadeOutMs")]
+    #[ts(optional = nullable)]
+    pub fade_out_ms: Option<u32>,
+    /// The starting volume, `0..=1`: the gain a track gets when it is added. Changing it leaves the
+    /// tracks already there as they are. `None` = the world's starting volume for the channel
+    /// (`AudioOverlay`'s `*_start_gain`).
+    #[serde(default, rename = "startGain")]
+    #[ts(optional = nullable)]
+    pub start_gain: Option<f64>,
 }
 
 impl PlaylistEngine {
+    /// The fade in and the fade out `track` plays with, ms: its own where it sets one, else the
+    /// playlist's, else the channel's default.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode, PlaylistTrack};
+    ///
+    /// let track = PlaylistTrack { asset: "a".into(), name: None, gain: 1.0, loop_: false, synced: false, fade_in_ms: Some(0), fade_out_ms: None };
+    /// let playlist = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_in_ms: Some(500), fade_out_ms: None, start_gain: None };
+    /// assert_eq!(playlist.fades(&track), (0, 2_000));
+    /// ```
+    pub fn fades(&self, track: &PlaylistTrack) -> (u32, u32) {
+        let default = match self.channel {
+            AudioChannel::Music | AudioChannel::Ambience => DEFAULT_PLAYLIST_FADE_MS,
+            AudioChannel::Sfx => 0,
+        };
+        let resolve = |own: Option<u32>, playlist: Option<u32>| own.or(playlist).unwrap_or(default);
+        (
+            resolve(track.fade_in_ms, self.fade_in_ms),
+            resolve(track.fade_out_ms, self.fade_out_ms),
+        )
+    }
+
     /// Ingress validation beyond serde shape: track count and per-field caps (`MAX_PLAYLIST_TRACKS`,
-    /// valid asset ids, finite gains, `MAX_PLAYLIST_FADE_MS`).
+    /// valid asset ids, finite gains, `MAX_PLAYLIST_FADE_MS`, a starting volume within 0 to 1).
     ///
     /// # Examples
     ///
     /// ```
     /// use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode};
     ///
-    /// let empty = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_ms: 0 };
+    /// let empty = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_in_ms: None, fade_out_ms: None, start_gain: None };
     /// assert!(empty.validate().is_ok()); // an empty playlist is legal (nothing to play yet)
     /// ```
     pub fn validate(&self) -> Result<(), String> {
@@ -163,8 +222,16 @@ impl PlaylistEngine {
                 return Err("every track's gain must be finite".into());
             }
         }
-        if self.fade_ms > MAX_PLAYLIST_FADE_MS {
-            return Err(format!("fadeMs exceeds {MAX_PLAYLIST_FADE_MS}"));
+        let of_tracks = self
+            .tracks
+            .iter()
+            .flat_map(|t| [t.fade_in_ms, t.fade_out_ms]);
+        let fades = of_tracks.chain([self.fade_in_ms, self.fade_out_ms]);
+        if fades.flatten().any(|ms| ms > MAX_PLAYLIST_FADE_MS) {
+            return Err(format!("a fade may take at most {MAX_PLAYLIST_FADE_MS} ms"));
+        }
+        if self.start_gain.is_some_and(|g| !(0.0..=1.0).contains(&g)) {
+            return Err("startGain must be within 0 to 1".into());
         }
         Ok(())
     }
@@ -186,6 +253,9 @@ impl PlaylistEngine {
 ///     channel: AudioChannel::Sfx,
 ///     gain: 1.0,
 ///     loop_: false,
+///     synced: false,
+///     fade_in_ms: 0,
+///     fade_out_ms: 0,
 ///     started_at: 0.0,
 ///     paused_at: None,
 ///     session_paused: false,
@@ -217,6 +287,18 @@ pub struct PlayingTrack {
     /// Loop this entry when it reaches its end.
     #[serde(rename = "loop")]
     pub loop_: bool,
+    /// The source track's `synced` flag, kept equal to it while the entry plays: a synced entry
+    /// keeps every listener at the shared position, an unsynced one plays from its beginning for
+    /// each listener. A direct play and a one-shot sound carry `false`.
+    #[serde(default)]
+    pub synced: bool,
+    /// The fade in the entry starts with, ms (`PlaylistEngine::fades`), kept equal to its track's
+    /// while it plays; `0` for a sound of no playlist.
+    #[serde(default, rename = "fadeInMs")]
+    pub fade_in_ms: u32,
+    /// The fade out the entry ends with, ms, as `fade_in_ms`.
+    #[serde(default, rename = "fadeOutMs")]
+    pub fade_out_ms: u32,
     /// Server wall-clock ms at which this entry's position 0 was live. `f64`, not `i64`:
     /// `ws::protocol::ServerMsg::MoveStream.start_server_ms` is the existing precedent for a
     /// server-clock-ms field on a ts-rs-derived type a client reads directly — `i64`/`u64`
@@ -244,6 +326,73 @@ pub struct PlayingTrack {
     pub background_gain: Option<f64>,
 }
 
+impl PlayingTrack {
+    /// How long before its end a track of `duration_ms` begins to fade out, ms: its fade out, but at
+    /// most half the track. The next track of a playlist starts at that moment, so the half keeps a
+    /// track that is shorter than its fade from being followed as soon as it begins.
+    /// `TrackPlayer` in the client computes the same time for each listener.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::audio::PlayingTrack;
+    ///
+    /// let entry: PlayingTrack = serde_json::from_value(serde_json::json!({
+    ///     "id": uuid::Uuid::nil(), "trackIndex": 0, "asset": "a", "channel": "music", "gain": 1.0,
+    ///     "loop": false, "startedAt": 0.0, "fadeInMs": 1000, "fadeOutMs": 3000,
+    /// })).unwrap();
+    /// assert_eq!(entry.end_fade_ms(60_000.0), 3_000.0);
+    /// assert_eq!(entry.end_fade_ms(2_000.0), 1_000.0);
+    /// ```
+    pub fn end_fade_ms(&self, duration_ms: f64) -> f64 {
+        f64::from(self.fade_out_ms).min(duration_ms / 2.0)
+    }
+}
+
+/// A sound that reached its end by the server's clock and that a listener who began it late may still
+/// be hearing. Only an end of its own is recorded: a sound the GM stopped, skipped or moved is in
+/// neither list, so a listener tells the two apart without guessing from a clock.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::audio::{AudioChannel, FinishedTrack, PlayingTrack};
+/// use uuid::Uuid;
+///
+/// let finished = FinishedTrack {
+///     track: PlayingTrack {
+///         id: Uuid::new_v4(),
+///         playlist: None,
+///         track_index: 0,
+///         asset: "22222222-2222-2222-2222-222222222222".into(),
+///         channel: AudioChannel::Sfx,
+///         gain: 1.0,
+///         loop_: false,
+///         synced: false,
+///         fade_in_ms: 0,
+///         fade_out_ms: 0,
+///         started_at: 0.0,
+///         paused_at: None,
+///         session_paused: false,
+///         background_gain: None,
+///     },
+///     next: None,
+/// };
+/// assert!(finished.next.is_none());
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/engine/")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FinishedTrack {
+    /// The entry as it played, with Loop and Synced off: it is heard to its end once, from where
+    /// each listener is. A pause that covers it sets its `paused_at` as it does a playing entry's.
+    pub track: PlayingTrack,
+    /// The id of the entry that took its place when the playlist moved on, which a listener hears
+    /// after it; `None` for a soundboard sound and a lone sound.
+    #[serde(default)]
+    pub next: Option<Uuid>,
+}
+
 /// The engine body of the world's singleton "audio-state" document: the server's own transport
 /// writes only. Every recipient's copy is authoritative (broadcast, standard) — a joiner or
 /// reconnect hears exactly what the table hears with no replay protocol, since position is
@@ -264,6 +413,11 @@ pub struct PlayingTrack {
 pub struct AudioStateEngine {
     /// Currently playing/paused entries, at most `MAX_PLAYING_TRACKS`.
     pub playing: Vec<PlayingTrack>,
+    /// Sounds that ended by themselves, oldest first, at most `MAX_FINISHED_TRACKS`. A Stop all, and
+    /// a Stop, a skip, a Seek or a newly set Synced on the entry that follows one, removes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FinishedTrack>>", optional)]
+    pub finished: Vec<FinishedTrack>,
     /// Deterministic shuffle order seed — every client reproduces the same "up next" order for
     /// `PlaylistMode::Shuffle` from this seed, never a client-local `Math.random()`. `u32`, not
     /// `u64`: same bigint-drift rationale as `PlayingTrack.started_at` — a 4-billion-state seed
@@ -274,7 +428,7 @@ pub struct AudioStateEngine {
 
 impl AudioStateEngine {
     /// Ingress validation beyond serde shape: at most `MAX_PLAYING_TRACKS` concurrently
-    /// playing entries, each carrying a valid asset ref.
+    /// playing entries and `MAX_FINISHED_TRACKS` finished ones, each carrying a valid asset ref.
     ///
     /// # Examples
     ///
@@ -290,7 +444,14 @@ impl AudioStateEngine {
                 self.playing.len()
             ));
         }
-        for entry in &self.playing {
+        if self.finished.len() > MAX_FINISHED_TRACKS {
+            return Err(format!(
+                "at most {MAX_FINISHED_TRACKS} finished tracks are kept, got {}",
+                self.finished.len()
+            ));
+        }
+        let finished = self.finished.iter().map(|f| &f.track);
+        for entry in self.playing.iter().chain(finished) {
             crate::data::engine::geometry::validate_asset_ref(&entry.asset)
                 .map_err(|m| format!("playing entry asset: {m}"))?;
         }

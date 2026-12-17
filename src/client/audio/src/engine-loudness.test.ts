@@ -2,8 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AudioEngineOpts } from "./engine";
 import { rig, entry, state, settle } from "./__fixtures__/engineHarness";
-import { stubBuffer } from "./__fixtures__/stubContext";
-import type { GainNodeLike } from "./context";
+import { stubBuffer, type StubParam } from "./__fixtures__/stubContext";
 
 /** A loudness source over a table of corrections in decibels; an asset absent from the table is
  * loaded by `warm` from `later`. */
@@ -233,7 +232,7 @@ describe("AudioEngine loudness correction", () => {
     expect(elements[0].volume).toBeCloseTo(0.5, 3);
   });
 
-  it("a crossfade whose next track waits for its correction keeps the old track playing, then fades both", async () => {
+  it("a start by hand whose track waits for its correction leaves the old track at full level until then", async () => {
     const releases: (() => void)[] = [];
     const stored = new Map<string, { loudness_gain_db: number | null }>([["a1", { loudness_gain_db: 0 }]]);
     const loudness = {
@@ -248,37 +247,21 @@ describe("AudioEngine loudness correction", () => {
           }),
       ),
     };
-    const { engine, elements, ctx } = rig({ loudness, fadeMsFor: () => 900 });
-    type Spied = GainNodeLike & { targets: number[][] };
-    const createGain = ctx.createGain;
-    ctx.createGain = () => {
-      const node = createGain() as Spied;
-      node.targets = [];
-      const original = node.gain.setTargetAtTime.bind(node.gain);
-      node.gain.setTargetAtTime = (target: number, at: number, tau: number) => {
-        node.targets.push([target, tau]);
-        original(target, at, tau);
-      };
-      return node;
-    };
+    const { engine, elements, ctx } = rig({ loudness });
     await engine.unlock();
     const before = ctx.gains.length;
-    engine.applyState(state(entry("e1", { playlist: "p1", asset: "a1" })));
-    const oldGain = ctx.gains[before] as Spied;
-    expect(elements).toHaveLength(1);
-
-    const paused = vi.spyOn(elements[0], "pause");
-    engine.applyState(state(entry("e2", { playlist: "p1", asset: "a2" })));
+    const fades = { playlist: "p1", fadeOutMs: 900 };
+    engine.applyState(state(entry("e1", { ...fades, asset: "a1" })));
+    const old = ctx.gains[before].gain as StubParam;
+    engine.applyState(state(entry("e2", { ...fades, asset: "a2" })));
     expect(elements, "no second element yet").toHaveLength(1);
-    expect(paused, "the old track is not stopped while the next one waits").not.toHaveBeenCalled();
-    expect(oldGain.targets.at(-1)![0]).not.toBe(0);
+    expect(elements[0].paused).toBe(false);
+    expect(old.at(5)).toBe(1);
 
     releases[0]();
     await settle();
     expect(elements).toHaveLength(2);
-    expect(oldGain.targets.at(-1), "the old track fades out over the playlist's fade").toEqual([0, 0.3]);
-    const newGain = ctx.gains.at(-1) as Spied;
-    expect(newGain.targets.at(-1), "the new track fades in over the same time").toEqual([1, 0.3]);
+    expect(old.at(0.9)).toBe(0);
   });
 
   it("a placed sound still waiting for its first correction starts when an asset notice arrives before the answer", async () => {
@@ -318,13 +301,13 @@ describe("AudioEngine loudness correction", () => {
 
   it("a pause while the next playlist track waits for its correction silences the old track at once", async () => {
     const loudness = { get: (id: string) => (id === "a1" ? { loudness_gain_db: 0 } : null), warm: vi.fn(() => new Promise<void>(() => {})) };
-    const { engine, elements } = rig({ loudness, fadeMsFor: () => 900 });
+    const { engine, elements } = rig({ loudness });
     await engine.unlock();
-    engine.applyState(state(entry("e1", { playlist: "p1", asset: "a1" })));
+    engine.applyState(state(entry("e1", { playlist: "p1", fadeOutMs: 900, asset: "a1" })));
     const paused = vi.spyOn(elements[0], "pause");
-    engine.applyState(state(entry("e2", { playlist: "p1", asset: "a2" })));
+    engine.applyState(state(entry("e2", { playlist: "p1", fadeOutMs: 900, asset: "a2" })));
     expect(paused).not.toHaveBeenCalled();
-    engine.applyState(state(entry("e2", { playlist: "p1", asset: "a2", pausedAt: 5 })));
+    engine.applyState(state(entry("e2", { playlist: "p1", fadeOutMs: 900, asset: "a2", pausedAt: 5 })));
     expect(paused).toHaveBeenCalled();
   });
 

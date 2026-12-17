@@ -5,17 +5,12 @@ import type { AudioChannelId } from "@shadowcat/core";
 import type { GainNodeLike } from "./context";
 import { decodeAudioCandidate, decodeCandidates } from "./decode";
 import { OneShotPlayer, ONE_SHOT_CACHE_BUDGET_BYTES } from "./one-shot-player";
-import { oggBytes, stubAudioContext, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { oggBytes, stubAudioContext, stubGain, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 afterEach(() => vi.restoreAllMocks());
 
 function channelGains(): Record<AudioChannelId, GainNodeLike> {
-  const gain = (): GainNodeLike => ({
-    gain: { value: 1, setTargetAtTime: () => {} },
-    connect: () => {},
-    disconnect: () => {},
-  });
-  return { master: gain(), music: gain(), ambience: gain(), sfx: gain(), ui: gain() };
+  return { master: stubGain(), music: stubGain(), ambience: stubGain(), sfx: stubGain(), ui: stubGain() };
 }
 
 function mockFetchBytes(bytes: ArrayBuffer) {

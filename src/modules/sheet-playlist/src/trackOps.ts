@@ -14,11 +14,11 @@ import type { PlaylistTrack } from "@shadowcat/core";
  * @example
  * ```ts
  * import { defaultTrack } from "@shadowcat/module-sheet-playlist";
- * defaultTrack("a1", 0.4); // { asset: "a1", name: null, gain: 0.4, loop: false }
+ * defaultTrack("a1", 0.4); // { asset: "a1", name: null, gain: 0.4, loop: false, synced: false }
  * ```
  */
 export function defaultTrack(asset: string, gain = 1): PlaylistTrack {
-  return { asset, name: null, gain, loop: false };
+  return { asset, name: null, gain, loop: false, synced: false };
 }
 
 /** Append a default track for `asset` to a copy of `tracks`.
@@ -43,7 +43,7 @@ export function addTrack(tracks: PlaylistTrack[], asset: string, gain = 1): Play
  * @example
  * ```ts
  * import { removeTrack } from "@shadowcat/module-sheet-playlist";
- * removeTrack([{ asset: "a", name: null, gain: 1, loop: false }], 0).length; // 0
+ * removeTrack([{ asset: "a", name: null, gain: 1, loop: false, synced: false }], 0).length; // 0
  * ```
  */
 export function removeTrack(tracks: PlaylistTrack[], i: number): PlaylistTrack[] {
@@ -61,7 +61,7 @@ export function removeTrack(tracks: PlaylistTrack[], i: number): PlaylistTrack[]
  * @example
  * ```ts
  * import { moveTrack } from "@shadowcat/module-sheet-playlist";
- * const t = (a: string) => ({ asset: a, name: null, gain: 1, loop: false });
+ * const t = (a: string) => ({ asset: a, name: null, gain: 1, loop: false, synced: false });
  * moveTrack([t("a"), t("b")], 0, 1)[0].asset; // "b"
  * ```
  */
@@ -82,7 +82,7 @@ export function moveTrack(tracks: PlaylistTrack[], i: number, dir: -1 | 1): Play
  * @example
  * ```ts
  * import { setTrack } from "@shadowcat/module-sheet-playlist";
- * const t = (a: string) => ({ asset: a, name: null, gain: 1, loop: false });
+ * const t = (a: string) => ({ asset: a, name: null, gain: 1, loop: false, synced: false });
  * setTrack([t("a")], 0, t("b"))[0].asset; // "b"
  * ```
  */

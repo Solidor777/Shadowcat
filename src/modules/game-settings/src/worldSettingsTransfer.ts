@@ -66,7 +66,7 @@ const COMBAT_KEYS: readonly string[] = [
 ];
 
 /** The `AudioOverlay` leaves of the world `audio` object. */
-const AUDIO_KEYS: readonly string[] = ["spatial", "occlusion", "throughWallGain", "musicStartGain", "ambienceStartGain", "sfxStartGain"];
+const AUDIO_KEYS: readonly string[] = ["spatial", "occlusion", "throughWallGain", "musicStartGain", "ambienceStartGain", "sfxStartGain", "lateSoundWaitSecs"];
 
 /** The `ChatSettingsEngine` keys. */
 const CHAT_KEYS: readonly string[] = ["markdown", "html", "images", "hyperlinks", "emails", "link_previews", "blind_visible_to_players", "blind_visible_to_actor_owner"];
@@ -518,7 +518,7 @@ export function createWorldSettingsTransfer(ctx: AppContext, shownSceneId?: () =
       } else if (ws && key === "combat" && wsEngine.combat != null) {
         addEdit(edits, ws.id, { path: "/engine/combat", old: wsEngine.combat, value: null });
       } else if (ws && key === "audio" && isRecord(wsEngine.audio) && AUDIO_KEYS.some((leaf) => (wsEngine.audio as Record<string, unknown>)[leaf] != null)) {
-        addEdit(edits, ws.id, { path: "/engine/audio", old: wsEngine.audio, value: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } });
+        addEdit(edits, ws.id, { path: "/engine/audio", old: wsEngine.audio, value: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null, lateSoundWaitSecs: null } });
       } else if (ws && key === "session.pauseAudio" && isRecord(wsEngine.session) && wsEngine.session.pauseAudio === true) {
         addEdit(edits, ws.id, { path: "/engine/session", old: wsEngine.session, value: sessionWith(wsEngine.session, false) });
       } else if (key === "dice-settings") {

@@ -1,18 +1,21 @@
 <script lang="ts">
-  import { getAppContext, Icon, ICONS, Select, setField } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, Icon, ICONS, Select, SoundVolume } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { duckPercent } from "./duckPercent";
-  import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
   import {
     buildPlaylistDoc,
-    getAssetMeta,
     AUDIO_STATE_DOC_TYPE,
     PLAYLIST_DOC_TYPE,
+    gainToSliderPosition,
+    sliderPositionToGain,
+    soundDefault,
     type AudioChannelId,
     type AudioStateEngine,
     type PlayingTrack,
     type PlaylistEngine,
     type PlaylistTrack,
+    type RecentSound,
+    type SoundSource,
     type WireAudioOp,
     type WireDocument,
     type WireSearchHit,
@@ -47,35 +50,11 @@
    * spec can assert (it cannot inspect Web Audio internals). */
   const liveCount = $derived((audioState?.playing ?? []).filter((p) => p.pausedAt == null).length);
 
-  // Asset durations in seconds for the seek slider's max, each read from its asset's own metadata
-  // the first time an entry for it plays. (A listing fetched once at mount misses an asset created
-  // after the panel opened, and a failed read is retried on the next state change.)
-  let durations = $state(new Map<string, number>());
-  // Each playing asset's original file name, read by the same metadata fetch as the duration;
-  // the now-playing row falls back to it when no playlist track name resolves.
-  let fileNames = $state(new Map<string, string>());
-  const requested = new Set<string>();
-  let mounted = true;
-  $effect(() => () => {
-    mounted = false;
-  });
+  // Each playing or recent asset's file name and duration (the seek slider's max), read from its asset
+  // metadata the first time it appears; a failed read is retried on the next state change.
+  const assetMeta = createAssetMeta();
   $effect(() => {
-    const assets: string[] = [];
-    for (const p of audioState?.playing ?? []) assets.push(p.asset);
-    for (const r of ctx.audio.recent) assets.push(r.asset);
-    for (const id of assets) {
-      if (requested.has(id)) continue;
-      requested.add(id);
-      void getAssetMeta(id)
-        .then((asset) => {
-          if (!mounted) return;
-          if (asset.original_name) fileNames = new Map(fileNames).set(id, asset.original_name);
-          if (asset.duration_ms != null) durations = new Map(durations).set(id, Number(asset.duration_ms) / 1000);
-        })
-        .catch(() => {
-          requested.delete(id);
-        });
-    }
+    assetMeta.request([...(audioState?.playing ?? []).map((p) => p.asset), ...ctx.audio.recent.map((r) => r.asset)]);
   });
 
   // Playlists live search — the ActorsPanel $effect shape (cancel guard, handle capture,
@@ -195,58 +174,7 @@
     subscribe();
     const playlist = p.playlist == null ? undefined : (ctx.documents.get(p.playlist)?.engine as PlaylistEngine | undefined);
     const track: PlaylistTrack | undefined = playlist?.tracks?.[p.trackIndex ?? -1];
-    return track?.name || fileNames.get(p.asset) || t("audio.untitledTrack");
-  }
-
-  /** A playlist track and the document that holds it. */
-  interface SourceTrack {
-    /** The playlist document. */
-    doc: WireDocument;
-    /** The track the playing entry came from. */
-    track: PlaylistTrack;
-    /** The track's current index in the playlist. */
-    index: number;
-  }
-
-  /** The playlist track a playing entry came from, with its document. The entry remembers the
-   * index the track had when it started; a track moved within the playlist since is found again by
-   * its asset, the nearest one when several tracks share it.
-   * @param p The playing entry.
-   * @returns The document, track and current index, or `undefined` for a direct play, a deleted
-   *   playlist, or a playlist that no longer holds the playing asset.
-   * @example
-   * ```
-   * // private helper; rendered as the Default slider's presence and value
-   * ```
-   */
-  function sourceTrack(p: PlayingTrack): SourceTrack | undefined {
-    subscribe();
-    if (p.playlist == null) return undefined;
-    const doc = ctx.documents.get(p.playlist);
-    const tracks = (doc?.engine as PlaylistEngine | undefined)?.tracks ?? [];
-    let index = -1;
-    tracks.forEach((track, i) => {
-      if (track.asset === p.asset && (index < 0 || Math.abs(i - p.trackIndex) < Math.abs(index - p.trackIndex))) index = i;
-    });
-    return doc && index >= 0 ? { doc, track: tracks[index], index } : undefined;
-  }
-
-  /** Save a volume to the playlist track a playing sound came from, and move the playing sound to
-   * it at once (the playlist edit alone only affects the next play of the track). A background entry
-   * plays at the track's volume times its list item's volume (`backgroundGain`), so the moved
-   * volume keeps that factor.
-   * @param p The playing entry.
-   * @param gain The new default volume, `0..=1`.
-   * @example
-   * ```
-   * // private handler; exercised through `AudioPanel.test.ts`'s default-volume case
-   * ```
-   */
-  function setDefaultGain(p: PlayingTrack, gain: number): void {
-    const source = sourceTrack(p);
-    if (!source) return;
-    setField(ctx, source.doc.id, `/engine/tracks/${source.index}/gain`, source.track.gain, gain);
-    playOp({ type: "set_gain", id: p.id, gain: gain * (p.backgroundGain ?? 1) });
+    return track?.name || assetMeta.fileName(p.asset) || t("audio.untitledTrack");
   }
 
   /** The display name of a recently played sound: its asset's original file name.
@@ -258,7 +186,20 @@
    * ```
    */
   function recentName(asset: string): string {
-    return fileNames.get(asset) || t("audio.untitledTrack");
+    return assetMeta.fileName(asset) || t("audio.untitledTrack");
+  }
+
+  /** Play a recently played sound again on this device only, at the volume this user hears it at now.
+   * @param sound The sound.
+   * @example
+   * ```
+   * // private handler; exercised through `AudioPanel.test.ts`'s recently-played cases
+   * ```
+   */
+  function replay(sound: RecentSound): void {
+    const { asset, channel, gain, source } = sound;
+    const saved = source && soundDefault(source, ctx.documents);
+    ctx.audio.playOneShot(asset, { channel, gain: saved ? saved.gain * saved.itemGain : gain, source });
   }
 
   /** Send a GM `play` transport op for a playlist, with every override absent.
@@ -286,7 +227,7 @@
     const doc = buildPlaylistDoc(
       ctx.world,
       name,
-      { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 },
+      { tracks: [], mode: "sequential", channel: "music" },
       { owner: ctx.selfId },
     );
     ctx.dispatchIntent([{ op: "create", doc }]);
@@ -317,31 +258,16 @@
   }
 </script>
 
-{#snippet ownControls(prefix: string, asset: string, arrived: number)}
-  {@const own = ctx.audio.sounds[asset]}
+{#snippet soundControls(prefix: string, source: SoundSource, name: string, arrived: number)}
+  {@const muted = ctx.audio.sounds[source.asset]?.muted}
   <span class="sound-controls">
     <button
       type="button"
       data-testid={`${prefix}-own-mute`}
-      aria-label={t(own?.muted ? "audio.unmuteSound" : "audio.muteSound")}
-      onclick={() => ctx.audio.setSound(asset, { muted: !own?.muted })}><Icon svg={own?.muted ? ICONS.muted : ICONS.audio} /></button
+      aria-label={t(muted ? "audio.unmuteSound" : "audio.muteSound")}
+      onclick={() => ctx.audio.setSound(source.asset, { muted: !muted })}><Icon svg={muted ? ICONS.muted : ICONS.audio} /></button
     >
-    <label class="gain-field">
-      {t("audio.ownGain")}
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        data-testid={`${prefix}-own-gain`}
-        value={gainToSliderPosition(own?.gain ?? arrived)}
-        onchange={(e) => ctx.audio.setSound(asset, { gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
-      />
-      <output data-testid={`${prefix}-own-gain-value`}>{duckPercent(own?.gain ?? arrived)}%</output>
-    </label>
-    <button type="button" data-testid={`${prefix}-own-reset`} disabled={own?.gain === undefined} onclick={() => ctx.audio.setSound(asset, { gain: null })}
-      >{t("audio.reset")}</button
-    >
+    <SoundVolume {source} {name} {arrived} testid={prefix} />
   </span>
 {/snippet}
 
@@ -400,7 +326,7 @@
       <li data-testid="playing-row" data-playing-id={p.id}>
         <span class="playing-name">{displayName(p)}</span>
         <span class="playing-pos">{positionLabel(p)}</span>
-        {@render ownControls("playing", p.asset, p.gain)}
+        {@render soundControls("playing", p, displayName(p), p.gain)}
         {#if isGm}
           {#if p.pausedAt == null}
             <button type="button" data-testid="playing-pause" onclick={() => playOp({ type: "pause", id: p.id })}>{t("audio.pause")}</button>
@@ -413,7 +339,7 @@
           <input
             type="range"
             min="0"
-            max={Math.max(durations.get(p.asset) ?? 0, positionSecs(p) + 60)}
+            max={Math.max(assetMeta.durationSecs(p.asset) ?? 0, positionSecs(p) + 60)}
             step="1"
             data-testid="playing-seek"
             aria-label={t("audio.seek")}
@@ -421,36 +347,6 @@
             onchange={(e) =>
               playOp({ type: "seek", id: p.id, position_ms: Math.round(Number((e.currentTarget as HTMLInputElement).value) * 1000) })}
           />
-          {@const source = sourceTrack(p)}
-          {#if source && ctx.canEdit(source.doc, "/engine/tracks")}
-            <label class="gain-field">
-              {t("audio.defaultGain")}
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                data-testid="playing-default-gain"
-                value={gainToSliderPosition(source.track.gain)}
-                onchange={(e) => setDefaultGain(p, sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)))}
-              />
-              <output data-testid="playing-default-gain-value">{duckPercent(source.track.gain)}%</output>
-            </label>
-          {/if}
-          <label class="gain-field">
-            {t("audio.nowGain")}
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              data-testid="playing-gain"
-              value={gainToSliderPosition(p.gain)}
-              onchange={(e) =>
-                playOp({ type: "set_gain", id: p.id, gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
-            />
-            <output data-testid="playing-gain-value">{duckPercent(p.gain)}%</output>
-          </label>
         {/if}
       </li>
     {/each}
@@ -458,7 +354,8 @@
   {#if (audioState?.playing.length ?? 0) === 0}
     <p class="empty-line" data-testid="playing-empty">{t("audio.nothingPlaying")}</p>
   {/if}
-  {#if isGm && (audioState?.playing.length ?? 0) > 0}
+  {#if isGm}
+    <!-- Offered with an empty list too: a late listener may still hear a sound the server has finished with. -->
     <button type="button" data-testid="stop-all" onclick={() => playOp({ type: "stop_all" })}>{t("audio.stopAll")}</button>
   {/if}
 
@@ -468,12 +365,8 @@
       {#each ctx.audio.recent as r (r.asset)}
         <li data-testid="recent-row" data-recent-asset={r.asset}>
           <span class="playing-name">{recentName(r.asset)}</span>
-          {@render ownControls("recent", r.asset, r.gain)}
-          <button
-            type="button"
-            data-testid="recent-replay"
-            onclick={() => ctx.audio.playOneShot(r.asset, { channel: r.channel, gain: r.gain })}>{t("audio.replay")}</button
-          >
+          {@render soundControls("recent", r.source ?? { asset: r.asset, playlist: null, trackIndex: 0 }, recentName(r.asset), r.gain)}
+          <button type="button" data-testid="recent-replay" onclick={() => replay(r)}>{t("audio.replay")}</button>
         </li>
       {/each}
     </ul>
@@ -562,25 +455,17 @@
     list-style: none;
     padding: 0;
   }
-  /* One row of mute, labelled slider and reset per sound; wraps inside a narrow panel. */
-  .audio-panel .sound-controls,
-  .audio-panel .gain-field {
+  /* One row of mute and volume per sound; the slider narrows with the panel. */
+  .audio-panel .sound-controls {
     display: inline-flex;
+    max-inline-size: 100%;
     align-items: center;
     gap: var(--gap-group);
   }
-  .audio-panel .sound-controls {
-    flex-wrap: wrap;
-  }
   @media (pointer: coarse) {
     .audio-panel .sound-controls button,
-    .audio-panel .sound-controls input[type="range"],
-    .audio-panel .gain-field input[type="range"],
     .audio-panel [data-testid="recent-replay"] {
       min-block-size: 44px;
-    }
-    .audio-panel .sound-controls button,
-    .audio-panel [data-testid="recent-replay"] {
       min-inline-size: 44px;
     }
   }

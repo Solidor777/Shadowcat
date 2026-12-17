@@ -5,10 +5,10 @@ import { EmitterPlayer, AUDIBILITY_RAMP_TAU_SECS, MUFFLED_LOWPASS_HZ } from "./e
 import { OneShotPlayer } from "./one-shot-player";
 import { setMediaElementFactory } from "./track-player";
 import type { GainNodeLike } from "./context";
-import { stubAudioContext, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { stubAudioContext, stubGain, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 function dest(): GainNodeLike {
-  return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => {}, disconnect: () => {} };
+  return stubGain();
 }
 
 /** An emitter player's decode source; a stereo file unless a case sets `ctx.decodeAudioData` itself. */

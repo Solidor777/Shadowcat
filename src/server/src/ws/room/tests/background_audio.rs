@@ -250,25 +250,27 @@ async fn an_edit_of_the_active_list_adds_changes_and_removes_without_restarting_
 #[tokio::test]
 async fn leaving_a_scene_stops_only_what_its_list_started() {
     let f = fixture().await;
+    let by_hand = playlist_doc(f.world);
+    let hand_id = by_hand.id;
     let playlist = playlist_doc(f.world);
-    let pid = playlist.id;
-    let scene = scene_doc(f.world, vec![list_playlist(pid, 0.6)]);
+    let scene = scene_doc(f.world, vec![list_playlist(playlist.id, 0.6)]);
     let sid = scene.id;
-    f.create(vec![playlist, scene]).await;
-    f.play_by_hand(pid, 1_000).await.unwrap();
+    f.create(vec![by_hand, playlist, scene]).await;
+    f.play_by_hand(hand_id, 1_000).await.unwrap();
 
     f.activate(None, Some(sid), 2).await;
     assert_eq!(
         f.playing().await.len(),
         2,
-        "the list starts its own entry beside the hand-started one"
+        "the list starts its playlist beside the hand-started one"
     );
 
     f.activate(Some(sid), None, 3).await;
     let left = f.playing().await;
     assert_eq!(left.len(), 1);
     assert_eq!(
-        left[0].background_gain, None,
+        left[0].playlist,
+        Some(hand_id),
         "the hand-started entry keeps playing"
     );
 }

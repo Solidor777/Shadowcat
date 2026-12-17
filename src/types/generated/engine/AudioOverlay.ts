@@ -31,15 +31,22 @@ occlusion: Occlusion | null,
  */
 throughWallGain: number | null, 
 /**
- * Gain, 0..=1, a track added to a music playlist starts at; absent = `1` (100 %). Read once
- * when the track is added: later changes leave existing tracks as they are.
+ * Gain, 0..=1, a track added to a music playlist that sets no starting volume of its own starts
+ * at; absent = `1` (100 %). Read when a track is added: later changes leave existing tracks as
+ * they are.
  */
 musicStartGain: number | null, 
 /**
- * Gain, 0..=1, a track added to an ambience playlist starts at; absent = `1` (100 %).
+ * The same for an ambience playlist.
  */
 ambienceStartGain: number | null, 
 /**
- * Gain, 0..=1, a track added to an effects playlist starts at; absent = `1` (100 %).
+ * The same for an effects playlist.
  */
-sfxStartGain: number | null, };
+sfxStartGain: number | null, 
+/**
+ * Seconds a sound effect may take to become ready, counted from when it was triggered: a
+ * listener whose browser has it ready within the wait hears all of it from its start, any
+ * other listener does not hear it. Absent = `5`.
+ */
+lateSoundWaitSecs: number | null, };
