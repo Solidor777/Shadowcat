@@ -122,6 +122,13 @@ test("without a retained original there is no download link and reconvert is dis
   ).toBe(true);
 });
 
+test("a sound can be reimported although it has no retained original", () => {
+  pane(asset({ content_type: "audio/wav", original_retained: false }));
+  expect(
+    (screen.getByTestId("preview-reconvert") as HTMLButtonElement).disabled,
+  ).toBe(false);
+});
+
 /** A recording `notifyProgress` seam for the reconvert tests. */
 function progressSeam() {
   const events: string[] = [];

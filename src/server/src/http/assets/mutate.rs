@@ -147,7 +147,8 @@ pub(super) fn attachment_disposition(original_name: &str) -> String {
 /// pipeline on a copy of the retained original (404 when not retained) and
 /// commits the result exactly like a replace (row-first, sibling swap under
 /// the barrier, derived-tag refresh, `Replaced` broadcast). Whether the
-/// original survives follows the CURRENT `retain_originals` setting.
+/// original survives follows the CURRENT `retain_originals` setting. Audio has
+/// no retained original: its stored file is the source and is always accepted.
 ///
 /// # Examples
 ///

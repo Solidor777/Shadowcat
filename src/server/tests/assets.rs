@@ -955,6 +955,42 @@ async fn reconvert_reclassifies_a_mislabeled_unretained_audio() {
     assert!(dir.join(format!("{id}.opus.webm")).exists());
 }
 
+/// A GM converts a sound stored earlier again with the reconvert route: whatever Opus file is on
+/// disk is replaced by one that holds exactly the original's samples, resampled to 48 kHz.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reconvert_gives_a_stored_sound_the_length_of_its_original() {
+    let h = spawn().await;
+    // 1600 frames at 8 kHz are 9600 frames at 48 kHz.
+    let asset: serde_json::Value = h
+        .upload("tone.wav", "audio/wav", silent_wav())
+        .await
+        .json()
+        .await
+        .unwrap();
+    let id = asset["id"].as_str().unwrap().to_string();
+    let ogg = h
+        .assets_dir
+        .join(h.world.to_string())
+        .join(format!("{id}.opus.ogg"));
+    // The file a sweep or an older server left behind: not a valid Opus stream at all.
+    std::fs::write(&ogg, b"stale").unwrap();
+
+    let res = h
+        .client
+        .post(format!("http://{}/api/assets/{id}/reconvert", h.addr))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{:?}", res.text().await);
+
+    let bytes = std::fs::read(&ogg).unwrap();
+    let head = bytes.windows(8).position(|w| w == b"OpusHead").unwrap();
+    let pre_skip = u16::from_le_bytes(bytes[head + 10..head + 12].try_into().unwrap());
+    let last_page = bytes.windows(4).rposition(|w| w == b"OggS").unwrap();
+    let granule = u64::from_le_bytes(bytes[last_page + 6..last_page + 14].try_into().unwrap());
+    assert_eq!(granule - u64::from(pre_skip), 9_600);
+}
+
 /// A minimal PCM16 mono 8 kHz WAV (~0.2 s of silence): small, but enough for the audio
 /// pipeline's decoder to report a non-zero duration.
 fn silent_wav() -> Vec<u8> {

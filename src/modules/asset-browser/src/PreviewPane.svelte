@@ -294,7 +294,7 @@
       <button
         type="button"
         data-testid="preview-reconvert"
-        disabled={!asset.original_retained || busy}
+        disabled={!(asset.original_retained || asset.content_type.startsWith("audio/")) || busy}
         onclick={() =>
           void run(
             () => reconvertAsset(asset.id),

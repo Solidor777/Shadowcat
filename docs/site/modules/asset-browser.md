@@ -7,7 +7,8 @@ compact controls row (search over name and tags with a regex toggle, a Filters
 button holding tags / kind / sort / favorites / view / layout, and Upload and
 New folder icon buttons), virtualized thumbnail grid, and a
 preview pane with tag editing, rename, byte replacement, original download,
-reconvert, and delete. Uploads run through the chunked, resumable client
+reimport (an image from its retained original, a sound from its stored file),
+and delete. Uploads run through the chunked, resumable client
 (`startChunkedUpload`) with a per-file progress queue; drop files on the grid
 or a folder node, or use the file input. Multi-select drives bulk move / tag /
 delete. Uploads are size- and rate-capped server-side; images convert to WebP
