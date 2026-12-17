@@ -37,12 +37,21 @@ const MAX_DIE_SCREEN_PX = 200;
  * {@link MAX_DIE_SCREEN_PX} it sets the overlay height at which the camera starts moving back. */
 const DIE_HEIGHT_FRACTION = 0.5;
 /** Roughness of a metal die; with metalness 1 it gives a brushed-metal highlight. */
-const METAL_ROUGHNESS = 0.35;
+const METAL_ROUGHNESS = 0.2;
 /** Roughness of a glass die; low, so the key light leaves a sharp highlight. */
 const GLASS_ROUGHNESS = 0.1;
-/** Opacity of a glass die. The label glyph and the body are blended at the same opacity, so their
- * contrast is the same as on an opaque die and the numbers stay readable. */
-const GLASS_OPACITY = 0.55;
+/** Opacity of a glass die's body fill. The label glyph is drawn opaque, so the numbers keep their
+ * full contrast against whatever shows through the body; a die-wide opacity would fade the glyph
+ * with the body and lose that contrast. */
+const GLASS_OPACITY = 0.3;
+/** Strength of the reflected environment on a metal die. */
+const METAL_ENV_INTENSITY = 1.2;
+/** Strength of the reflected environment on a glass die; the reflections are what separate glass
+ * from a tinted plastic. */
+const GLASS_ENV_INTENSITY = 0.6;
+/** Blur radius, in radians, of the environment map's reflection prefilter (see
+ * `PMREMGenerator.fromScene`); 0.04 is the value three's own environment examples use. */
+const ENV_BLUR_SIGMA = 0.04;
 /** The camera position at the base distance, before {@link cameraDistanceScale}. */
 const BASE_CAMERA_POSITION: readonly [number, number, number] = [0, 12, 6];
 
@@ -170,6 +179,11 @@ export class DiceEngine {
   #disposed = false;
   /** The one in-flight or finished {@link init} construction, `null` before the first call. */
   #initPromise: Promise<void> | null = null;
+  /** The reflection environment that metal and glass dice sample; built on the first throw of such
+   * a die, so a plastic-only device never pays for it. */
+  #envMap: import("three").Texture | null = null;
+  /** The one in-flight or finished construction of {@link #envMap}. */
+  #envPromise: Promise<import("three").Texture> | null = null;
 
   /** Creates an engine bound to one overlay canvas; the WebGL context and physics
    * world are not constructed until {@link init} (or the first {@link throwDice}).
@@ -333,6 +347,7 @@ export class DiceEngine {
     const scene = this.#scene!;
     const next = mulberry32(seedFromRollId(rollId));
     const look = this.#look;
+    const envMap = look.material === "plastic" ? null : await this.#environment();
 
     const bodies: LiveDie[] = [];
     dice.forEach((spec, i) => {
@@ -353,8 +368,9 @@ export class DiceEngine {
       const geometry = meshGeometry(THREE, geom);
       const materials = Array.from({ length: shape.physicalFaceCount }, (_, faceIndex) =>
         new THREE.MeshStandardMaterial({
-          map: buildLabelTexture(THREE, spec.labels[faceIndex] ?? "", look.color, look.labelColor),
+          map: buildLabelTexture(THREE, spec.labels[faceIndex] ?? "", look),
           ...materialParams(look.material),
+          ...(envMap ? { envMap } : {}),
         }),
       );
       const mesh = new THREE.Mesh(geometry, materials);
@@ -424,7 +440,7 @@ export class DiceEngine {
               const mat = materials[faceIndex] as import("three").MeshStandardMaterial | undefined;
               if (!mat) return;
               mat.map?.dispose();
-              mat.map = buildLabelTexture(THREE, b.spec.labels[labelIndex] ?? "", b.look.color, b.look.labelColor);
+              mat.map = buildLabelTexture(THREE, b.spec.labels[labelIndex] ?? "", b.look);
               mat.needsUpdate = true;
             });
             return { index: i, shape: b.shape.shape, labelOrder };
@@ -465,6 +481,35 @@ export class DiceEngine {
     }
   }
 
+  /**
+   * Builds, once, the reflection environment metal and glass dice sample: three's `RoomEnvironment`
+   * (a small lit room of boxes, shipped inside the `three` package) prefiltered by
+   * `PMREMGenerator` into a cube-UV map. Without one a fully metallic surface reflects only the
+   * key light and renders near black. Concurrent callers share one construction.
+   * @returns Resolves with the prefiltered environment texture.
+   * @example
+   * ```ts
+   * // private; invoked from `throwDice` before a metal or glass die is spawned
+   * const envMap = await this.#environment();
+   * ```
+   */
+  #environment(): Promise<import("three").Texture> {
+    this.#envPromise ??= (async () => {
+      const [THREE, { RoomEnvironment }] = await Promise.all([
+        import("three"),
+        import("three/examples/jsm/environments/RoomEnvironment.js"),
+      ]);
+      const generator = new THREE.PMREMGenerator(this.#renderer!);
+      const room = new RoomEnvironment();
+      const texture = generator.fromScene(room, ENV_BLUR_SIGMA).texture;
+      room.dispose();
+      generator.dispose();
+      this.#envMap = texture;
+      return texture;
+    })();
+    return this.#envPromise;
+  }
+
   /** Renders the scene on every animation frame until disposed.
    * @example
    * ```ts
@@ -497,6 +542,9 @@ export class DiceEngine {
     // freed world.
     for (const die of this.#live) die.cleared = true;
     this.#live = [];
+    this.#envMap?.dispose();
+    this.#envMap = null;
+    this.#envPromise = null;
     this.#renderer?.dispose();
     this.#world?.free();
     this.#renderer = null;
@@ -511,22 +559,32 @@ export class DiceEngine {
  * @returns The parameters to spread into the material options.
  * @example
  * ```ts
- * materialParams("metal"); // { metalness: 1, roughness: 0.35 }
+ * materialParams("metal"); // { metalness: 1, roughness: 0.2, envMapIntensity: 1.2 }
  * ```
  */
 export function materialParams(material: DiceMaterial): {
+  /** How strongly the environment reflects, 0 and up. */
+  envMapIntensity?: number;
   /** How metallic the surface is, 0 to 1. */
   metalness?: number;
   /** How rough the surface is, 0 to 1. */
   roughness?: number;
   /** Whether the surface blends with what is behind it. */
   transparent?: boolean;
-  /** Surface opacity when `transparent`. */
-  opacity?: number;
+  /** Whether the surface writes depth; off for glass, so its far faces draw through its near ones. */
+  depthWrite?: boolean;
 } {
-  if (material === "metal") return { metalness: 1, roughness: METAL_ROUGHNESS };
+  if (material === "metal") {
+    return { metalness: 1, roughness: METAL_ROUGHNESS, envMapIntensity: METAL_ENV_INTENSITY };
+  }
   if (material === "glass") {
-    return { metalness: 0, roughness: GLASS_ROUGHNESS, transparent: true, opacity: GLASS_OPACITY };
+    return {
+      metalness: 0,
+      roughness: GLASS_ROUGHNESS,
+      transparent: true,
+      depthWrite: false,
+      envMapIntensity: GLASS_ENV_INTENSITY,
+    };
   }
   return {};
 }
@@ -612,20 +670,19 @@ const LABEL_TEXTURE_SIZE = 256;
  * `shapes.ts`) draws just the body color with no glyph — a blank face.
  * @param THREE The lazily-imported `three` module (the caller already holds it).
  * @param label The text to draw (a number, a comma-joined symbol list, or `""` for blank).
- * @param bodyColor The die body's background color (a css color string).
- * @param labelColor The glyph color (a css color string).
+ * @param look The die's look: `color` fills the body, `labelColor` draws the glyph, and a glass
+ * `material` fills the body at {@link GLASS_OPACITY} while the glyph stays opaque.
  * @returns A texture ready to assign to a `MeshStandardMaterial.map`.
  * @example
  * ```ts
  * declare const THREE: typeof import("three");
- * buildLabelTexture(THREE, "7", "#2d6ee8", "#ffffff");
+ * buildLabelTexture(THREE, "7", { color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" });
  * ```
  */
 function buildLabelTexture(
   THREE: typeof import("three"),
   label: string,
-  bodyColor: string,
-  labelColor: string,
+  look: DiceLook,
 ): import("three").CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = LABEL_TEXTURE_SIZE;
@@ -637,10 +694,14 @@ function buildLabelTexture(
   // pixel content is Playwright-covered, never unit-tested.
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = bodyColor;
+    // The body fill carries the glass opacity as texture alpha (the material itself is opaque to
+    // the glyph); a canvas fill with globalAlpha below 1 writes that alpha into the texture.
+    ctx.globalAlpha = look.material === "glass" ? GLASS_OPACITY : 1;
+    ctx.fillStyle = look.color;
     ctx.fillRect(0, 0, LABEL_TEXTURE_SIZE, LABEL_TEXTURE_SIZE);
+    ctx.globalAlpha = 1;
     if (label !== "") {
-      ctx.fillStyle = labelColor;
+      ctx.fillStyle = look.labelColor;
       ctx.font = `${Math.floor(LABEL_TEXTURE_SIZE * 0.4)}px sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

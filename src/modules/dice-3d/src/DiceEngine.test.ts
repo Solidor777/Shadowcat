@@ -4,11 +4,15 @@ const rigidBodies: unknown[] = [];
 /** Every scene the mocked renderer stack constructed, in construction order. */
 const scenes: Array<{ add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }> = [];
 /** Every mesh the mocked three constructed, with its geometry and per-face materials. */
-const meshes: Array<{ geometry: { dispose: ReturnType<typeof vi.fn> }; material: Array<{ dispose: ReturnType<typeof vi.fn>; metalness?: number; roughness?: number; transparent?: boolean; opacity?: number }> }> = [];
+const meshes: Array<{ geometry: { dispose: ReturnType<typeof vi.fn> }; material: Array<{ dispose: ReturnType<typeof vi.fn>; metalness?: number; roughness?: number; transparent?: boolean; depthWrite?: boolean; envMap?: unknown; envMapIntensity?: number }> }> = [];
 /** Every rigid body handle the mocked world was asked to remove. */
 const removedBodies: unknown[] = [];
 /** Every renderer the mocked three constructed. */
 const renderers: Array<{ render: ReturnType<typeof vi.fn>; setPixelRatio: ReturnType<typeof vi.fn> }> = [];
+/** The texture every mocked `PMREMGenerator.fromScene` call returns. */
+const envTexture = { dispose: vi.fn() };
+/** Every `PMREMGenerator` the mocked three constructed. */
+const pmremGenerators: Array<{ fromScene: ReturnType<typeof vi.fn> }> = [];
 /** Every camera position the mocked three constructed, updated by `position.set`. */
 const cameraPositions: Array<{ x: number; y: number; z: number }> = [];
 
@@ -89,6 +93,11 @@ vi.mock("three", () => ({
     meshes.push(mesh as (typeof meshes)[number]);
     return mesh;
   }),
+  PMREMGenerator: vi.fn().mockImplementation(function () {
+    const generator = { fromScene: vi.fn(() => ({ texture: envTexture })), dispose: vi.fn() };
+    pmremGenerators.push(generator);
+    return generator;
+  }),
   MeshStandardMaterial: vi.fn().mockImplementation(function (opts: { map?: unknown }) {
     return { ...opts, needsUpdate: false, dispose: vi.fn() };
   }),
@@ -100,6 +109,11 @@ vi.mock("three", () => ({
   }),
   Float32BufferAttribute: vi.fn().mockImplementation(function (array: unknown, itemSize: number) {
     return { array, itemSize };
+  }),
+}));
+vi.mock("three/examples/jsm/environments/RoomEnvironment.js", () => ({
+  RoomEnvironment: vi.fn().mockImplementation(function () {
+    return { dispose: vi.fn() };
   }),
 }));
 vi.mock("@dimforge/rapier3d-compat", () => makeRapierMock());
@@ -114,6 +128,7 @@ describe("DiceEngine", () => {
     removedBodies.length = 0;
     renderers.length = 0;
     cameraPositions.length = 0;
+    pmremGenerators.length = 0;
     vi.useFakeTimers();
   });
 
@@ -146,21 +161,21 @@ describe("DiceEngine", () => {
     await settling;
   }
 
-  it("setAppearance with metal gives the next die fully metallic faces", async () => {
+  it("setAppearance with metal gives the next die fully metallic faces that reflect the environment", async () => {
     const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
     await engine.init();
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
     await throwOneD6(engine, "roll-metal");
-    expect(meshes[0].material.every((m) => m.metalness === 1 && m.roughness === 0.35)).toBe(true);
+    expect(meshes[0].material.every((m) => m.metalness === 1 && m.roughness === 0.2 && m.envMap === envTexture && m.envMapIntensity === 1.2)).toBe(true);
     engine.dispose();
   });
 
-  it("setAppearance with glass gives the next die translucent faces", async () => {
+  it("setAppearance with glass gives the next die translucent faces that reflect the environment", async () => {
     const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
     await engine.init();
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "glass" });
     await throwOneD6(engine, "roll-glass");
-    expect(meshes[0].material.every((m) => m.metalness === 0 && m.roughness === 0.1 && m.transparent === true && m.opacity === 0.55)).toBe(true);
+    expect(meshes[0].material.every((m) => m.metalness === 0 && m.roughness === 0.1 && m.transparent === true && m.depthWrite === false && m.envMap === envTexture && m.envMapIntensity === 0.6)).toBe(true);
     engine.dispose();
   });
 
@@ -173,6 +188,57 @@ describe("DiceEngine", () => {
     expect(meshes[0].material.every((m) => m.metalness === 1)).toBe(true);
     expect(meshes[1].material.every((m) => m.metalness === undefined)).toBe(true);
     engine.dispose();
+  });
+
+  it("a plastic die gets no environment map and builds none", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    await throwOneD6(engine, "roll-plastic");
+    expect(meshes[0].material.every((m) => m.envMap === undefined)).toBe(true);
+    expect(pmremGenerators).toHaveLength(0);
+    engine.dispose();
+  });
+
+  it("metal and glass dice share one environment map, which dispose releases", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
+    await engine.init();
+    await throwOneD6(engine, "roll-env-1");
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "glass" });
+    await throwOneD6(engine, "roll-env-2");
+    expect(pmremGenerators).toHaveLength(1);
+    expect(pmremGenerators[0].fromScene).toHaveBeenCalledTimes(1);
+    engine.dispose();
+    expect(envTexture.dispose).toHaveBeenCalled();
+  });
+
+  it("a glass die fills its body at the glass opacity and draws the number opaque; other materials fill opaque", async () => {
+    const fills: Array<{ style: string; alpha: number }> = [];
+    const texts: Array<{ style: string; alpha: number }> = [];
+    const context = {
+      globalAlpha: 1,
+      fillStyle: "",
+      fillRect() {
+        fills.push({ style: this.fillStyle, alpha: this.globalAlpha });
+      },
+      fillText() {
+        texts.push({ style: this.fillStyle, alpha: this.globalAlpha });
+      },
+    };
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => context as never);
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "glass" });
+    await throwOneD6(engine, "roll-glass-fill");
+    expect(fills.length).toBeGreaterThan(0);
+    expect(fills.every((f) => f.style === "#2d6ee8" && f.alpha === 0.3)).toBe(true);
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.every((t) => t.style === "#ffffff" && t.alpha === 1)).toBe(true);
+    fills.length = 0;
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
+    await throwOneD6(engine, "roll-metal-fill");
+    expect(fills.every((f) => f.alpha === 1)).toBe(true);
+    engine.dispose();
+    spy.mockRestore();
   });
 
   it("dicePixelRatio follows the device up to 2 and applies the render scale", () => {

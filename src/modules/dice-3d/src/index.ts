@@ -50,4 +50,3 @@ export {
 export type { RollPlay, TriggerState, QueuedRoll, RollQueue, DequeueResult } from "./trigger";
 export { DiceEngine } from "./DiceEngine";
 export type { DieThrowSpec, SettledDie, DiceEngineOpts, DiceLook, DiceMaterial } from "./DiceEngine";
-export { default as DiceAppearance } from "./DiceAppearance.svelte";

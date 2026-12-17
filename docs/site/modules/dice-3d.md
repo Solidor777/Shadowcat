@@ -35,8 +35,10 @@ device with 3D dice turned off.
 - **Provides** `shadowcat.stage-overlay` (multi cardinality).
 - **Requires** `shadowcat.settings-section` for the appearance section.
 - `DiceEngine.setAppearance(look)` (also the `color`, `labelColor` and `material` constructor
-  options) sets the look of the dice thrown next. Plastic is the default look, metal is fully
-  metallic with roughness 0.35, and glass is translucent (opacity 0.55) with roughness 0.1.
+  options) sets the look of the dice thrown next. Plastic is the default look. Metal is fully
+  metallic with roughness 0.2, and glass has roughness 0.1 and a body filled at 0.3 opacity with
+  an opaque number, so the die is see-through and the number keeps its contrast. Metal and glass dice
+  reflect a small built-in room environment, built on the first throw of such a die.
 - Subscribes directly to `AppContext.documents` for `message` documents carrying
   `roll_embed`/`table_draw` segments; no dependency on `chat-card`.
 - `AppContext.dice3d.roll(outcome, rollId)`/`.clear()` — a late-binding bridge

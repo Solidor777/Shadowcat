@@ -1,11 +1,20 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DEFAULT_THEME_ID, theme } from "@shadowcat/ui-kit";
 import DiceAppearance from "./DiceAppearance.svelte";
 import { readDice3DSettings, writeDice3DSettings } from "./settings";
 
 describe("DiceAppearance", () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => theme.setActive(DEFAULT_THEME_ID));
+
+  it("with no color stored, each swatch shows the active theme's accent and text colors", () => {
+    theme.setActive("slate-light");
+    render(DiceAppearance, { context: setAppContextForTest({}) });
+    expect((screen.getByLabelText("dice3d.color") as HTMLInputElement).value).toBe("#245ac0");
+    expect((screen.getByLabelText("dice3d.labelColor") as HTMLInputElement).value).toBe("#17171f");
+  });
 
   it("choosing a dice color stores it and keeps the other settings", async () => {
     writeDice3DSettings({ color: "", labelColor: "#abcdef", material: "metal" });
