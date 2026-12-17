@@ -172,6 +172,7 @@ async fn asset_length(repo: &dyn Repository, asset: &str) -> Result<AssetLength,
 
 /// The guarded body `Room::commit_audio_transport` runs with `publish_guard` HELD (never call
 /// this directly without the guard — `commit_ops_locked`'s ECS-hydration precondition).
+/// `AudioOp::Play` of a sequential or shuffle playlist replaces whatever that playlist plays.
 /// `AudioOp::Next` is the GM's EXPLICIT skip and applies unconditionally. `TrackEnded` is the
 /// client-observed end report and counts only for a track whose length the server does not know,
 /// and only from a GM: with a known length the server's own advance (`advance_ended`) decides
@@ -220,8 +221,22 @@ pub(crate) async fn handle_transport_locked(
 
     let cache = prefetch_playlist(repo, world_id, &state, &op).await?;
     let lookup = |id: Uuid| cache.get(&id).cloned();
+    // A start by hand takes over from what its playlist still has to play. A soundboard's sounds
+    // are independent of each other.
+    let base = match &op {
+        AudioOp::Play {
+            playlist: Some(pid),
+            ..
+        } if cache
+            .get(pid)
+            .is_some_and(|pl| pl.mode != eng::PlaylistMode::Soundboard) =>
+        {
+            crate::audio::state::without_playlist(&state, *pid)
+        }
+        _ => state.clone(),
+    };
     let next =
-        crate::audio::state::apply(&state, &op, now_f, &lookup).map_err(TransportError::Op)?;
+        crate::audio::state::apply(&base, &op, now_f, &lookup).map_err(TransportError::Op)?;
     // A soundboard Play all starts what fits under the cap; the shortfall is committed and then
     // reported to the GM who asked.
     let wanted = match &op {
@@ -236,7 +251,7 @@ pub(crate) async fn handle_transport_locked(
         _ => 1,
     };
     let short =
-        matches!(op, AudioOp::Play { .. }) && next.playing.len() - state.playing.len() < wanted;
+        matches!(op, AudioOp::Play { .. }) && next.playing.len() - base.playing.len() < wanted;
     commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await?;
     if short {
         return Err(TransportError::Op(crate::audio::state::AudioError::Cap));

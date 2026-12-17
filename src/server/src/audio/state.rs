@@ -502,6 +502,26 @@ pub fn resume_where(
     }
 }
 
+/// `state` without anything of `playlist`: its playing entries and the finished tracks late listeners
+/// still hear, the scene background's included. The state a track started by hand in a sequential
+/// or shuffle playlist is added to, so it takes over for every listener at once.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::without_playlist;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let state = AudioStateEngine::default();
+/// assert!(without_playlist(&state, uuid::Uuid::nil()).playing.is_empty());
+/// ```
+pub fn without_playlist(state: &AudioStateEngine, playlist: Uuid) -> AudioStateEngine {
+    let mut next = state.clone();
+    next.playing.retain(|t| t.playlist != Some(playlist));
+    next.finished.retain(|f| f.track.playlist != Some(playlist));
+    next
+}
+
 /// The track of `pl` that `entry` plays: the one holding the entry's asset, the nearest to the
 /// index the entry remembers when several tracks share the asset (the audio panel's `sourceTrack`
 /// rule), so a track moved, added or removed since the entry started is still found. `None` when

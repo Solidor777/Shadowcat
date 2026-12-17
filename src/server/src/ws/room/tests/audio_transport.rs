@@ -1238,6 +1238,85 @@ async fn a_lone_and_a_soundboard_sound_are_removed_when_they_end() {
     assert!(audio_state(&repo, world).await.finished.is_empty());
 }
 
+/// Creates a playlist of three 5 s tracks in `mode` and plays it at 1000.
+async fn playing_three_tracks(
+    repo: &SqliteRepository,
+    world: Uuid,
+    ctx: &PermissionContext,
+    room: &std::sync::Arc<Room>,
+    mode: PlaylistMode,
+) -> Uuid {
+    let mut tracks = Vec::new();
+    for _ in 0..3 {
+        let asset = Uuid::new_v4();
+        insert_audio_asset(repo, world, asset, 5_000).await;
+        tracks.push(track_of(asset));
+    }
+    let id = create_playlist(repo, world, ctx, playlist_of(world, tracks, mode, 0)).await;
+    gm_play(repo, ctx, room, id, 1_000).await;
+    id
+}
+
+#[tokio::test]
+async fn a_start_by_hand_takes_over_from_all_its_playlist_still_has_to_play() {
+    for mode in [PlaylistMode::Sequential, PlaylistMode::Shuffle] {
+        let (repo, world, ctx) = repo_with_world().await;
+        let room = seeded_room(&repo, world, &ctx).await;
+        let other = playing_three_tracks(&repo, world, &ctx, &room, mode).await;
+        let pressed = playing_three_tracks(&repo, world, &ctx, &room, mode).await;
+        occupy(&room, &ctx, 1_000);
+        for now in [6_000, 11_000] {
+            room.sweep_audio(&repo, now).await.unwrap();
+        }
+        let before = audio_state(&repo, world).await;
+        assert_eq!(before.finished.len(), 4);
+
+        gm_play(&repo, &ctx, &room, pressed, 15_900).await;
+        let after = audio_state(&repo, world).await;
+        assert_eq!(after.playing.len(), 2, "{mode:?}: one entry per playlist");
+        assert_eq!(after.playing[0], before.playing[0]);
+        assert_eq!(after.playing[1].started_at, 15_900.0);
+        assert_eq!(after.finished.len(), 2);
+        assert!(after
+            .finished
+            .iter()
+            .all(|f| f.track.playlist == Some(other)));
+    }
+}
+
+#[tokio::test]
+async fn a_start_by_hand_takes_over_from_the_tail_of_a_playlist_that_ended() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let pressed = playing_three_tracks(&repo, world, &ctx, &room, PlaylistMode::Sequential).await;
+    occupy(&room, &ctx, 1_000);
+    let asset = audio_state(&repo, world).await.playing[0].asset.clone();
+    write_tracks(&repo, &ctx, &room, pressed, vec![], 2_000).await;
+    room.sweep_audio(&repo, 6_000).await.unwrap();
+    let ended = audio_state(&repo, world).await;
+    assert!(ended.playing.is_empty());
+    assert_eq!(ended.finished.len(), 1);
+
+    let tracks = vec![track_of(asset.parse().unwrap())];
+    write_tracks(&repo, &ctx, &room, pressed, tracks, 7_000).await;
+    gm_play(&repo, &ctx, &room, pressed, 8_000).await;
+    let after = audio_state(&repo, world).await;
+    assert_eq!(after.playing.len(), 1);
+    assert!(after.finished.is_empty());
+}
+
+#[tokio::test]
+async fn a_soundboard_started_again_leaves_its_sounds_playing() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let board = playing_three_tracks(&repo, world, &ctx, &room, PlaylistMode::Soundboard).await;
+    let first = audio_state(&repo, world).await.playing;
+    gm_play(&repo, &ctx, &room, board, 2_000).await;
+    let after = audio_state(&repo, world).await.playing;
+    assert_eq!(after.len(), 6);
+    assert_eq!(after[..3], first);
+}
+
 #[tokio::test]
 async fn ticking_loop_reaches_a_track_that_moved_in_the_playlist() {
     let (repo, world, ctx) = repo_with_world().await;

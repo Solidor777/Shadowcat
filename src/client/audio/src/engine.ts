@@ -920,7 +920,7 @@ export class AudioEngine implements AudioApi {
   }
 
   /** Hand a cut player to the new entry of its playlist, which takes over from it when it starts (a
-   * skip, with the playlist's crossfade), or stop it when there is none. A paused entry is not waited
+   * skip or a start by hand, with the playlist's crossfade), or stop it when there is none. A paused entry is not waited
    * for: the pause silences the old track at once.
    * @param player The cut player.
    * @param added The entries new in this state.

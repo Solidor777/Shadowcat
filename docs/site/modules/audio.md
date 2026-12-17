@@ -47,7 +47,9 @@ playing sound, a recently played list with replay, and the playlists list with l
   (off by default) keeps everyone at the same point: a late or entering listener hears it from the shared position,
   and when it starts it starts at once for everyone, a listener still behind included. Stop, Stop all, Pause, Next,
   Previous and a scene change reach every listener at once and drop what a listener still had to hear; Resume goes on
-  from where each listener was, however long the pause; Seek puts every listener at that point. Stop all stays available to the GM
+  from where each listener was, however long the pause; Seek puts every listener at that point. Starting a sequential or shuffle playlist by hand takes over at once for every
+  listener in the same way: whatever that playlist still has to play is dropped, and the new track comes in over the
+  playlist's crossfade (a hard cut at 0). Stop all stays available to the GM
   when nothing is listed as playing, because a late listener may still hear a sound the server has finished with. Ticking Synced on a playing track brings
   everyone to the shared position; clearing it leaves each listener where they are. Ticking Loop on a playing track goes on
   from where each listener is; clearing it lets each listener finish the pass they are hearing before the next track follows. Sound effects (the effects
