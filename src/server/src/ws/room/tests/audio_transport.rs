@@ -36,10 +36,13 @@ pub(super) fn playlist_doc(world: Uuid) -> crate::data::document::Document {
             gain: 0.8,
             loop_: false,
             synced: false,
+            fade_in_ms: None,
+            fade_out_ms: None,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
-        fade_ms: 0,
+        fade_in_ms: Some(0),
+        fade_out_ms: Some(0),
     };
     crate::data::document::Document {
         id: Uuid::new_v4(),
@@ -296,10 +299,13 @@ fn playlist_doc_with_asset(world: Uuid, asset: Uuid) -> crate::data::document::D
                 gain: 1.0,
                 loop_: false,
                 synced: false,
+                fade_in_ms: None,
+                fade_out_ms: None,
             }],
             mode: PlaylistMode::Sequential,
             channel: AudioChannel::Music,
-            fade_ms: 0,
+            fade_in_ms: Some(0),
+            fade_out_ms: Some(0),
         })
         .unwrap(),
     );
@@ -606,6 +612,8 @@ async fn a_soundboard_background_plays_all_its_sounds_together() {
             gain: 1.0,
             loop_: false,
             synced: false,
+            fade_in_ms: None,
+            fade_out_ms: None,
         })
         .collect();
     board.engine = Some(serde_json::to_value(engine).unwrap());
@@ -1084,7 +1092,8 @@ async fn ticking_pause_audio_mid_pause_pauses_every_track() {
     assert_eq!(track.paused_at, Some(4_000.0));
 }
 
-/// A playlist document with `tracks` in `mode` on the Music channel with a `fade_ms` crossfade.
+/// A playlist document with `tracks` in `mode` on the Music channel, fading in and out
+/// over `fade_ms`.
 pub(super) fn playlist_of(
     world: Uuid,
     tracks: Vec<PlaylistTrack>,
@@ -1097,7 +1106,8 @@ pub(super) fn playlist_of(
             tracks,
             mode,
             channel: AudioChannel::Music,
-            fade_ms,
+            fade_in_ms: Some(fade_ms),
+            fade_out_ms: Some(fade_ms),
         })
         .unwrap(),
     );
@@ -1112,6 +1122,8 @@ pub(super) fn track_of(asset: Uuid) -> PlaylistTrack {
         gain: 1.0,
         loop_: false,
         synced: false,
+        fade_in_ms: None,
+        fade_out_ms: None,
     }
 }
 
@@ -1181,6 +1193,34 @@ async fn ticking_loop_on_the_playing_track_keeps_it_from_moving_on() {
     assert!(state.playing[0].loop_);
     room.sweep_audio(&repo, 99_000).await.unwrap();
     assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
+}
+
+#[tokio::test]
+async fn a_new_fade_reaches_the_track_that_is_playing() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    let playlist = audio_state(&repo, world).await.playing[0].playlist.unwrap();
+    let change = |path: &str, new: u32| Operation::Update {
+        doc_id: playlist,
+        changes: vec![FieldChange {
+            path: path.into(),
+            old: serde_json::json!(0),
+            new: serde_json::json!(new),
+            remove: false,
+        }],
+    };
+    let ops = vec![
+        change("/engine/fadeInMs", 400),
+        change("/engine/fadeOutMs", 900),
+    ];
+    for op in ops {
+        room.publish(&repo, &ctx, vec![op], 2_000, WriteOrigin::Client)
+            .await
+            .unwrap();
+    }
+    let entry = audio_state(&repo, world).await.playing.remove(0);
+    assert_eq!((entry.fade_in_ms, entry.fade_out_ms), (400, 900));
 }
 
 #[tokio::test]

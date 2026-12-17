@@ -516,7 +516,8 @@ export async function seedWorld(baseURL: string, options: SeedOptions = {}): Pro
         ],
         mode: "sequential",
         channel: "ambience",
-        fadeMs: 1000,
+        fadeInMs: 1000,
+        fadeOutMs: 1000,
       }),
     );
 

@@ -261,7 +261,7 @@
     const doc = buildPlaylistDoc(
       ctx.world,
       name,
-      { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 },
+      { tracks: [], mode: "sequential", channel: "music" },
       { owner: ctx.selfId },
     );
     ctx.dispatchIntent([{ op: "create", doc }]);

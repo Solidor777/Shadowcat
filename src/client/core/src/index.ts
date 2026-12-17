@@ -270,7 +270,7 @@ export type {
 } from "./table-docs";
 export { NOTE_DOC_TYPE, buildNoteDoc, parseNoteBody, parseNotePageKind, appendNoteSortKey } from "./note-docs";
 export type { NoteEngine, NotePageKind, BuildNoteDocOptions } from "./note-docs";
-export { PLAYLIST_DOC_TYPE, AUDIO_STATE_DOC_TYPE, buildPlaylistDoc, resolveNextTrackAsset } from "./playlist-docs";
+export { PLAYLIST_DOC_TYPE, AUDIO_STATE_DOC_TYPE, buildPlaylistDoc, defaultPlaylistFadeMs, resolveNextTrackAsset } from "./playlist-docs";
 export type { AudioChannel, AudioStateEngine, FinishedTrack, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack, BuildPlaylistDocOptions } from "./playlist-docs";
 export { DEFAULT_DUCK_DEPTH, DEFAULT_RECENT_SIZE, MAX_RECENT_SIZE } from "./audio";
 export type { AudioChannelId, AudioChannelPatch, AudioChannelState, AudioApi, OneShotOptions, DuckController, DuckSource, RecentSound, SoundPatch, SoundPreference } from "./audio";

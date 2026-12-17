@@ -8,7 +8,7 @@
  * ```
  * use shadowcat::data::engine::audio::PlaylistTrack;
  *
- * let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true, synced: false };
+ * let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true, synced: false, fade_in_ms: None, fade_out_ms: None };
  * assert!(track.loop_);
  * ```
  */
@@ -36,4 +36,14 @@ loop: boolean,
  * everyone and plays a late or entering listener from the shared position; an unsynced track
  * plays from its beginning for each listener, however late it loads. Absent = `false`.
  */
-synced: boolean, };
+synced: boolean, 
+/**
+ * How long this track takes to reach its volume when it starts, ms; `0` starts at once. `None` =
+ * the playlist's `fade_in_ms`, also when that changes.
+ */
+fadeInMs?: number | null, 
+/**
+ * How long this track takes to fall silent when it ends, stops or is replaced, ms; `0` cuts.
+ * `None` = the playlist's `fade_out_ms`, also when that changes.
+ */
+fadeOutMs?: number | null, };

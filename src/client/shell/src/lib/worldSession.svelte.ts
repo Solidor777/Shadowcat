@@ -979,16 +979,6 @@ export class WorldSession {
       listenAs: (token) => this.#ws?.audioListenAs(token),
       createContext: createDeviceAudioContext,
       onTrackEnded: (id) => this.#ws?.audioTransport({ type: "track_ended", id }),
-      fadeMsFor: (playlistId) => {
-        if (!playlistId) return 0;
-        const doc = this.documents.query("playlist").find((d) => d.id === playlistId);
-        /** The playlist document's engine body (only `fadeMs` is read here). */
-        const engine = doc?.engine as {
-          /** The playlist's crossfade duration, ms. */
-          fadeMs?: number;
-        } | undefined;
-        return engine?.fadeMs ?? 0;
-      },
       lateSoundWaitSecs: () => {
         const doc = this.documents.query("world-settings")[0];
         /** The world-settings engine body (only the audio overlay's effect wait is read here). */

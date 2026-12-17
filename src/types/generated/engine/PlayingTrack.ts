@@ -19,6 +19,8 @@ import type { AudioChannel } from "./AudioChannel";
  *     gain: 1.0,
  *     loop_: false,
  *     synced: false,
+ *     fade_in_ms: 0,
+ *     fade_out_ms: 0,
  *     started_at: 0.0,
  *     paused_at: None,
  *     session_paused: false,
@@ -65,6 +67,15 @@ loop: boolean,
  * each listener. A direct play and a one-shot sound carry `false`.
  */
 synced: boolean, 
+/**
+ * The fade in the entry starts with, ms (`PlaylistEngine::fades`), kept equal to its track's
+ * while it plays; `0` for a sound of no playlist.
+ */
+fadeInMs: number, 
+/**
+ * The fade out the entry ends with, ms, as `fade_in_ms`.
+ */
+fadeOutMs: number, 
 /**
  * Server wall-clock ms at which this entry's position 0 was live. `f64`, not `i64`:
  * `ws::protocol::ServerMsg::MoveStream.start_server_ms` is the existing precedent for a

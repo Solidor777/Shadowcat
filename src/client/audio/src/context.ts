@@ -8,7 +8,17 @@ export interface AudioParamLike {
    * @param startTime The context time the ramp starts at.
    * @param timeConstant The ramp's time constant, seconds. */
   setTargetAtTime(target: number, startTime: number, timeConstant: number): void;
-
+  /** Set the value at a time; a ramp that follows begins there.
+   * @param value The value.
+   * @param startTime The context time. */
+  setValueAtTime(value: number, startTime: number): void;
+  /** Move in a straight line from the event before to `value`, which is reached at `endTime`.
+   * @param value The value to end at.
+   * @param endTime The context time the line ends at. */
+  linearRampToValueAtTime(value: number, endTime: number): void;
+  /** Drop every scheduled change from a time on.
+   * @param cancelTime The context time. */
+  cancelScheduledValues(cancelTime: number): void;
 }
 
 /** The subset of `GainNode` the mixer graph needs. */
@@ -166,6 +176,9 @@ export interface MediaElementLike {
   /** Load-failure callback: the file cannot be fetched or played, so `onended` never follows.
    * @param ev The DOM `Event` (unused by every current handler). */
   onerror: ((ev: Event) => void) | null;
+  /** Called when playback really begins or goes on, which a slow download delays past `play()`.
+   * @param ev The DOM `Event` (unused by every current handler). */
+  onplaying: ((ev: Event) => void) | null;
   /** Metadata-loaded callback (the resource's `duration` is known from then on).
    * @param ev The DOM `Event` (unused by every current handler). */
   onloadedmetadata: ((ev: Event) => void) | null;

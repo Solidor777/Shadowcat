@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createAssetMeta, getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
-  import { getPointer, consoleLogger } from "@shadowcat/core";
+  import { getPointer, consoleLogger, defaultPlaylistFadeMs } from "@shadowcat/core";
   import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel, WorldSettingsEngine } from "@shadowcat/core";
   import { addTrack, removeTrack, moveTrack, setTrack } from "./trackOps";
 
@@ -84,6 +84,39 @@
     { value: "ambience", label: "sheetPlaylist.channelAmbience" },
     { value: "sfx", label: "sheetPlaylist.channelSfx" },
   ];
+
+  /** The longest fade, seconds (server: `MAX_PLAYLIST_FADE_MS`). */
+  const MAX_FADE_SECS = 10;
+  /** The two fades a playlist and each of its tracks has, with their label keys. */
+  const FADES = [
+    { field: "fadeInMs", id: "fade-in", label: "sheetPlaylist.fadeIn", own: "sheetPlaylist.fadeInSeconds", track: "sheetPlaylist.trackFadeIn" },
+    { field: "fadeOutMs", id: "fade-out", label: "sheetPlaylist.fadeOut", own: "sheetPlaylist.fadeOutSeconds", track: "sheetPlaylist.trackFadeOut" },
+  ] as const;
+
+  /** A stored time as the fade fields show it.
+   * @param ms The time, ms; nothing when none is set.
+   * @returns The time in seconds with one decimal; empty when none is set.
+   * @example
+   * ```
+   * // private helper; exercised through `PlaylistSheet.test.ts`'s fade cases
+   * ```
+   */
+  function fadeText(ms: number | null | undefined): string {
+    return ms == null ? "" : (ms / 1000).toFixed(1);
+  }
+
+  /** What a fade field holds after a change.
+   * @param field The number field, in seconds.
+   * @returns The time, ms, held to 0 and the longest fade; `null` for an emptied field, which sets none.
+   * @example
+   * ```
+   * // private helper; exercised through `PlaylistSheet.test.ts`'s fade cases
+   * ```
+   */
+  function fadeMs(field: HTMLInputElement): number | null {
+    if (field.value === "") return null;
+    return Math.round(Math.min(MAX_FADE_SECS, Math.max(0, Number(field.value))) * 10) * 100;
+  }
 
   /** Apply a partial edit to one track as a whole-array write.
    * @param i The track index.
@@ -176,44 +209,54 @@
     />
   </div>
 
-  <label>
-    {t("sheetPlaylist.mode")}
-    <Select
-      label={t("sheetPlaylist.mode")}
-      options={MODES.map((m) => ({ value: m.value, label: t(m.label) }))}
-      value={engine.mode}
-      onchange={(picked) => setField(ctx, docId, `${enginePrefix}/mode`, engine.mode, picked)}
-      testid="playlist-mode"
-      disabled={readOnly}
-    />
-  </label>
+  <div class="fields">
+    <label>
+      {t("sheetPlaylist.mode")}
+      <Select
+        label={t("sheetPlaylist.mode")}
+        options={MODES.map((m) => ({ value: m.value, label: t(m.label) }))}
+        value={engine.mode}
+        onchange={(picked) => setField(ctx, docId, `${enginePrefix}/mode`, engine.mode, picked)}
+        testid="playlist-mode"
+        disabled={readOnly}
+      />
+    </label>
 
-  <label>
-    {t("sheetPlaylist.channel")}
-    <Select
-      label={t("sheetPlaylist.channel")}
-      options={CHANNELS.map((c) => ({ value: c.value, label: t(c.label) }))}
-      value={engine.channel}
-      onchange={(picked) => setField(ctx, docId, `${enginePrefix}/channel`, engine.channel, picked)}
-      testid="playlist-channel"
-      disabled={readOnly}
-    />
-  </label>
+    <label>
+      {t("sheetPlaylist.channel")}
+      <Select
+        label={t("sheetPlaylist.channel")}
+        options={CHANNELS.map((c) => ({ value: c.value, label: t(c.label) }))}
+        value={engine.channel}
+        onchange={(picked) => setField(ctx, docId, `${enginePrefix}/channel`, engine.channel, picked)}
+        testid="playlist-channel"
+        disabled={readOnly}
+      />
+    </label>
 
-  <label>
-    {t("sheetPlaylist.fade")}
-    <input
-      type="number"
-      min="0"
-      max="10000"
-      step="100"
-      data-testid="playlist-fade"
-      aria-label={t("sheetPlaylist.fade")}
-      disabled={readOnly}
-      value={engine.fadeMs}
-      onchange={(e) => setField(ctx, docId, `${enginePrefix}/fadeMs`, engine.fadeMs, Number((e.currentTarget as HTMLInputElement).value))}
-    />
-  </label>
+    {#each FADES as fade (fade.field)}
+      {@const shown = fadeText(engine[fade.field] ?? defaultPlaylistFadeMs(engine.channel))}
+      <label class="fade">
+        {t(fade.label)}
+        <input
+          type="number"
+          min="0"
+          max={MAX_FADE_SECS}
+          step="0.1"
+          data-testid="playlist-{fade.id}"
+          aria-label={t(fade.own)}
+          disabled={readOnly}
+          value={shown}
+          onchange={(e) => {
+            const ms = fadeMs(e.currentTarget);
+            if (ms === null) e.currentTarget.value = fadeText(defaultPlaylistFadeMs(engine.channel));
+            setField(ctx, docId, `${enginePrefix}/${fade.field}`, engine[fade.field] ?? null, ms);
+          }}
+        />
+        {t("sheetPlaylist.seconds")}
+      </label>
+    {/each}
+  </div>
 
   <h3 class="section-title">{t("sheetPlaylist.tracks")}</h3>
   <ul data-testid="playlist-tracks">
@@ -263,6 +306,26 @@
           onchange={(e) => patchTrack(i, { gain: Math.min(1, Math.max(0, Number((e.currentTarget as HTMLInputElement).value) / 100)) })}
         />
         <output data-testid="track-gain-unit">%</output>
+        <span class="fields">
+          {#each FADES as fade (fade.field)}
+            <label class="fade">
+              {t(fade.label)}
+              <input
+                type="number"
+                min="0"
+                max={MAX_FADE_SECS}
+                step="0.1"
+                data-testid="track-{fade.id}"
+                aria-label={t(fade.track, { n: i + 1 })}
+                disabled={readOnly}
+                value={fadeText(track[fade.field])}
+                placeholder={fadeText(engine[fade.field] ?? defaultPlaylistFadeMs(engine.channel))}
+                onchange={(e) => patchTrack(i, { [fade.field]: fadeMs(e.currentTarget) })}
+              />
+              {t("sheetPlaylist.seconds")}
+            </label>
+          {/each}
+        </span>
         <label class="track-check">
           <input
             type="checkbox"
@@ -322,6 +385,13 @@
 
 <style lang="scss">
   .section-title { margin-block-start: var(--gap-section); }
+  /* Fields wrap onto further lines, each with its label and unit. */
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
   /* A track's controls wrap onto further lines inside a narrow window instead of overflowing it. */
   .track-row {
     display: flex;
@@ -329,10 +399,18 @@
     align-items: center;
     gap: var(--gap-group);
   }
-  .track-check {
+  /* The space that tells one track's wrapped lines from the next track's. */
+  .track-row + .track-row {
+    margin-block-start: var(--gap-section);
+  }
+  .track-check,
+  .fade {
     display: inline-flex;
     align-items: center;
     gap: var(--gap-group);
+  }
+  .fade input {
+    inline-size: 5em;
   }
   @media (pointer: coarse) {
     .track-check {

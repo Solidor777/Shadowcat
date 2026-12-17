@@ -161,6 +161,29 @@ fn resolve_track_index(
     }
 }
 
+/// The entry that plays the track at `index` of `pl`, the playlist `id`, from `now` on as the playlist
+/// says. `index` must be below the number of tracks.
+fn entry_of(id: Uuid, pl: &PlaylistEngine, index: u32, now: f64) -> PlayingTrack {
+    let track = &pl.tracks[index as usize];
+    let (fade_in_ms, fade_out_ms) = pl.fades(track);
+    PlayingTrack {
+        id: Uuid::new_v4(),
+        playlist: Some(id),
+        track_index: index,
+        asset: track.asset.clone(),
+        channel: pl.channel,
+        gain: track.gain,
+        loop_: track.loop_,
+        synced: track.synced,
+        fade_in_ms,
+        fade_out_ms,
+        started_at: now,
+        paused_at: None,
+        session_paused: false,
+        background_gain: None,
+    }
+}
+
 /// Apply one `AudioOp` to `state`, returning the fresh post-image or a refusal. Pure and
 /// I/O-free: `playlist_lookup` resolves a playlist id to its already-fetched engine body. The
 /// caller reads the playlist before calling this: `transport::handle_transport_locked` through
@@ -204,55 +227,29 @@ pub fn apply(
             if next.playing.len() >= MAX_PLAYING_TRACKS {
                 return Err(AudioError::Cap);
             }
-            let resolved_playlist = match playlist {
+            let source = match playlist {
                 Some(pid) => {
                     let pl = playlist_lookup(*pid).ok_or(AudioError::UnknownPlaylist)?;
                     if pl.tracks.is_empty() {
                         return Err(AudioError::EmptyPlaylist);
                     }
-                    Some(pl)
+                    Some((*pid, pl))
                 }
                 None => None,
             };
-            // A Soundboard play naming no track starts every track as its own entry, as many as
-            // fit under `MAX_PLAYING_TRACKS`, in track order: the ones that do not fit do not
-            // start (the caller compares the entry counts to tell the GM). The `asset` override
-            // is ignored because each sound plays its own track's asset.
-            if let (Some(pid), Some(pl)) = (playlist, &resolved_playlist) {
-                if pl.mode == PlaylistMode::Soundboard && track_index.is_none() {
+            let entries = match source {
+                // A Soundboard play naming no track starts every track as its own entry, as many as
+                // fit under `MAX_PLAYING_TRACKS`, in track order: the ones that do not fit do not
+                // start (the caller compares the entry counts to tell the GM). The `asset` override
+                // is ignored because each sound plays its own track's asset.
+                Some((pid, pl)) if pl.mode == PlaylistMode::Soundboard && track_index.is_none() => {
                     let room = MAX_PLAYING_TRACKS - next.playing.len();
-                    for (idx, track) in pl.tracks.iter().enumerate().take(room) {
-                        let gain = gain.unwrap_or(track.gain);
-                        if !gain.is_finite() {
-                            return Err(AudioError::InvalidGain);
-                        }
-                        next.playing.push(PlayingTrack {
-                            id: Uuid::new_v4(),
-                            playlist: Some(*pid),
-                            track_index: idx as u32,
-                            asset: track.asset.clone(),
-                            channel: channel.unwrap_or(pl.channel),
-                            gain,
-                            loop_: loop_.unwrap_or(track.loop_),
-                            synced: track.synced,
-                            started_at: now,
-                            paused_at: None,
-                            session_paused: false,
-                            background_gain: None,
-                        });
-                    }
-                    return Ok(next);
+                    (0..pl.tracks.len() as u32)
+                        .take(room)
+                        .map(|idx| entry_of(pid, &pl, idx, now))
+                        .collect()
                 }
-            }
-            let (
-                resolved_asset,
-                resolved_channel,
-                resolved_gain,
-                resolved_loop,
-                resolved_synced,
-                resolved_index,
-            ) = match resolved_playlist {
-                Some(pl) => {
+                Some((pid, pl)) => {
                     // A fresh Shuffle play (no explicit track_index) advances the world's
                     // shuffle_seed first, so the order does not repeat identically forever;
                     // the committed seed still drives every client's walk identically.
@@ -265,45 +262,38 @@ pub fn apply(
                         })
                         .unwrap_or(0)
                         .min(pl.tracks.len() as u32 - 1);
-                    let track = &pl.tracks[idx as usize];
-                    (
-                        asset.clone().unwrap_or_else(|| track.asset.clone()),
-                        channel.unwrap_or(pl.channel),
-                        gain.unwrap_or(track.gain),
-                        loop_.unwrap_or(track.loop_),
-                        track.synced,
-                        idx,
-                    )
+                    let mut entry = entry_of(pid, &pl, idx, now);
+                    if let Some(asset) = asset {
+                        entry.asset.clone_from(asset);
+                    }
+                    vec![entry]
                 }
-                None => {
-                    let a = asset.clone().ok_or(AudioError::UnknownId)?;
-                    (
-                        a,
-                        channel.unwrap_or(AudioChannel::Sfx),
-                        gain.unwrap_or(1.0),
-                        loop_.unwrap_or(false),
-                        false,
-                        track_index.unwrap_or(0),
-                    )
-                }
+                None => vec![PlayingTrack {
+                    id: Uuid::new_v4(),
+                    playlist: None,
+                    track_index: track_index.unwrap_or(0),
+                    asset: asset.clone().ok_or(AudioError::UnknownId)?,
+                    channel: AudioChannel::Sfx,
+                    gain: 1.0,
+                    loop_: false,
+                    synced: false,
+                    fade_in_ms: 0,
+                    fade_out_ms: 0,
+                    started_at: now,
+                    paused_at: None,
+                    session_paused: false,
+                    background_gain: None,
+                }],
             };
-            if !resolved_gain.is_finite() {
-                return Err(AudioError::InvalidGain);
+            for mut entry in entries {
+                entry.channel = channel.unwrap_or(entry.channel);
+                entry.gain = gain.unwrap_or(entry.gain);
+                entry.loop_ = loop_.unwrap_or(entry.loop_);
+                if !entry.gain.is_finite() {
+                    return Err(AudioError::InvalidGain);
+                }
+                next.playing.push(entry);
             }
-            next.playing.push(PlayingTrack {
-                id: Uuid::new_v4(),
-                playlist: *playlist,
-                track_index: resolved_index,
-                asset: resolved_asset,
-                channel: resolved_channel,
-                gain: resolved_gain,
-                loop_: resolved_loop,
-                synced: resolved_synced,
-                started_at: now,
-                paused_at: None,
-                session_paused: false,
-                background_gain: None,
-            });
         }
         AudioOp::Pause { id } => {
             let track = next
@@ -379,28 +369,15 @@ pub fn apply(
                 let seed = next.shuffle_seed;
                 let idx =
                     resolve_track_index(&pl, pl.mode, seed, Some(current.track_index), forward)?;
-                let track = &pl.tracks[idx as usize];
+                let mut entry = entry_of(current.playlist?, &pl, idx, now);
                 // A track of the scene's background audio stays on its channel and keeps the
                 // list item's volume on top of the new track's own.
-                let scale = current.background_gain;
-                Some(PlayingTrack {
-                    id: Uuid::new_v4(),
-                    playlist: current.playlist,
-                    track_index: idx,
-                    asset: track.asset.clone(),
-                    channel: if scale.is_some() {
-                        current.channel
-                    } else {
-                        pl.channel
-                    },
-                    gain: track.gain * scale.unwrap_or(1.0),
-                    loop_: track.loop_,
-                    synced: track.synced,
-                    started_at: now,
-                    paused_at: None,
-                    session_paused: false,
-                    background_gain: scale,
-                })
+                if let Some(scale) = current.background_gain {
+                    entry.channel = current.channel;
+                    entry.gain *= scale;
+                    entry.background_gain = Some(scale);
+                }
+                Some(entry)
             });
             // A skip, and a Synced follower, which starts at once for everyone, end what a late
             // listener still had to hear.
@@ -564,7 +541,8 @@ pub fn without_playlist(state: &AudioStateEngine, playlist: Uuid) -> AudioStateE
 ///     tracks: vec![],
 ///     mode: PlaylistMode::Sequential,
 ///     channel: AudioChannel::Music,
-///     fade_ms: 0,
+///     fade_in_ms: None,
+///     fade_out_ms: None,
 /// };
 /// let entry = PlayingTrack {
 ///     id: Uuid::nil(),
@@ -575,6 +553,8 @@ pub fn without_playlist(state: &AudioStateEngine, playlist: Uuid) -> AudioStateE
 ///     gain: 1.0,
 ///     loop_: false,
 ///     synced: false,
+///     fade_in_ms: 0,
+///     fade_out_ms: 0,
 ///     started_at: 0.0,
 ///     paused_at: None,
 ///     session_paused: false,
@@ -591,20 +571,20 @@ pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<
         .map(|(_, track)| track)
 }
 
-/// `state` after copying the loop and synced flags of each playing entry of `playlist` from the playlist's
-/// track it plays, so ticking or clearing Loop or Synced on a track reaches the track that is playing. The
-/// entry remembers the index its track had when it started; a track moved, added or removed since
-/// is found again by its asset, the nearest one to the remembered index when several tracks share
-/// it (the audio panel's `sourceTrack` rule). An entry whose asset no track holds is left alone. An entry whose loop is
-/// cleared is moved to the start of the pass it is in (`duration_ms` gives its asset's length), so
-/// it plays that pass to its end and then moves on instead of being due at once; with no known
-/// length its start time is kept. An entry that becomes Synced starts at once for everyone, so what
-/// late listeners still had to hear before it is forgotten.
+/// `state` after copying the loop and synced flags and the fades of each playing entry of `playlist`
+/// from the playlist's track it plays, so an edit reaches the track that is playing. The entry
+/// remembers the index its track had when it started; a track moved, added or removed since is found
+/// again by its asset (`source_track`). An entry whose asset no track holds is left alone. An entry
+/// whose loop is cleared is moved to the start of the pass it is in (`duration_ms` gives its asset's
+/// length), so it plays that pass to its end and then moves on instead of being due at once; with no
+/// known length its start time is kept. An entry that becomes Synced starts at once for everyone, so
+/// what late listeners still had to hear before it is forgotten. The finished entries late listeners
+/// still hear get the fades too.
 ///
 /// # Examples
 ///
 /// ```
-/// use shadowcat::audio::state::sync_loops;
+/// use shadowcat::audio::state::sync_tracks;
 /// use shadowcat::data::engine::{AudioChannel, AudioStateEngine, PlaylistEngine, PlaylistMode};
 /// use uuid::Uuid;
 ///
@@ -613,11 +593,12 @@ pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<
 ///     tracks: vec![],
 ///     mode: PlaylistMode::Sequential,
 ///     channel: AudioChannel::Music,
-///     fade_ms: 0,
+///     fade_in_ms: None,
+///     fade_out_ms: None,
 /// };
-/// assert!(sync_loops(&state, Uuid::nil(), &pl, 0.0, &|_| None).playing.is_empty());
+/// assert!(sync_tracks(&state, Uuid::nil(), &pl, 0.0, &|_| None).playing.is_empty());
 /// ```
-pub fn sync_loops(
+pub fn sync_tracks(
     state: &AudioStateEngine,
     playlist: Uuid,
     pl: &PlaylistEngine,
@@ -625,6 +606,11 @@ pub fn sync_loops(
     duration_ms: &dyn Fn(&str) -> Option<i64>,
 ) -> AudioStateEngine {
     let mut next = state.clone();
+    for t in heard_mut(&mut next).filter(|t| t.playlist == Some(playlist)) {
+        if let Some(track) = source_track(pl, t) {
+            (t.fade_in_ms, t.fade_out_ms) = pl.fades(track);
+        }
+    }
     for t in &mut next.playing {
         if t.playlist != Some(playlist) {
             continue;
@@ -654,10 +640,10 @@ pub fn sync_loops(
 ///
 /// An entry is due when it is not paused, does not loop, and its asset's length is known
 /// (`duration_ms` returns it): looping and paused entries never move on by themselves, and an
-/// entry of unknown length is moved on only by a GM's report. The entry is due `lead_ms(entry)`
-/// before the end, so a playlist with a crossfade starts its next track while the old one still
-/// has its fade-out left to play; the lead is capped at half the track so a fade longer than the
-/// track cannot make a track due the moment it starts.
+/// entry of unknown length is moved on only by a GM's report. An entry another
+/// track follows (`followed`) is due when its fade out begins (`PlayingTrack::end_fade_ms`), so the
+/// next track starts while the old one fades and that fade ends with the track. Any other entry is due
+/// at its end.
 ///
 /// # Examples
 ///
@@ -666,24 +652,28 @@ pub fn sync_loops(
 /// use shadowcat::data::engine::AudioStateEngine;
 ///
 /// let state = AudioStateEngine::default();
-/// assert!(due_ids(&state, 10.0, &|_| Some(1000), &|_| 0).is_empty());
+/// assert!(due_ids(&state, 10.0, &|_| Some(1000), &|_| true).is_empty());
 /// ```
 pub fn due_ids(
     state: &AudioStateEngine,
     now: f64,
     duration_ms: &dyn Fn(&PlayingTrack) -> Option<i64>,
-    lead_ms: &dyn Fn(&PlayingTrack) -> u32,
+    followed: &dyn Fn(&PlayingTrack) -> bool,
 ) -> Vec<Uuid> {
     state
         .playing
         .iter()
         .filter(|t| t.paused_at.is_none() && !t.loop_)
         .filter(|t| {
-            let Some(duration) = duration_ms(t) else {
+            let Some(duration) = duration_ms(t).map(|ms| ms as f64) else {
                 return false;
             };
-            let lead = (lead_ms(t) as f64).min(duration as f64 / 2.0);
-            now - t.started_at >= duration as f64 - lead
+            let lead = if followed(t) {
+                t.end_fade_ms(duration)
+            } else {
+                0.0
+            };
+            now - t.started_at >= duration - lead
         })
         .map(|t| t.id)
         .collect()

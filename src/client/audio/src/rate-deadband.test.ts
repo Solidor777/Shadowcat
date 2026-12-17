@@ -13,7 +13,7 @@ import {
   SYNC_SEEK_THRESHOLD_SECS,
   TrackPlayer,
 } from "./track-player";
-import { quietGate, stubAudioContext, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { quietGate, stubAudioContext, stubGain, stubParam, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 const JITTER_SECS = 0.005;
 const TICKS = 60;
@@ -31,12 +31,14 @@ function entry(over: Partial<PlayingTrack> = {}): PlayingTrack {
     pausedAt: null,
     sessionPaused: false,
     synced: true,
+    fadeInMs: 0,
+    fadeOutMs: 0,
     ...over,
   };
 }
 
 function dest(): GainNodeLike {
-  return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => {}, disconnect: () => {} };
+  return stubGain();
 }
 
 /** Replace the element's `playbackRate` with a recording accessor.
@@ -139,6 +141,7 @@ describe("rate deadband per arm", () => {
     let rate = 1;
     Object.defineProperty(ctx.sources[0], "playbackRate", {
       value: {
+        ...stubParam(1),
         get value() {
           return rate;
         },
@@ -146,7 +149,6 @@ describe("rate deadband per arm", () => {
           rate = v;
           writes.push(v);
         },
-        setTargetAtTime: () => {},
       } satisfies AudioParamLike,
     });
     for (let i = 1; i <= TICKS; i++) {

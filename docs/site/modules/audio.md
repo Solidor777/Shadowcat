@@ -42,7 +42,7 @@ playing sound, a recently played list with replay, and the playlists list with l
 - What a listener hears when they are late. Music and ambience play from the beginning for each listener
   however late their browser loads the sound; nothing pulls them to the shared position. When a playlist moves on by itself,
   each listener finishes the track they are hearing, then hears the next ones in order, each in full (a listener may
-  be behind by any number of tracks), with the playlist's crossfade between them. To make that possible the shared audio state
+  be behind by any number of tracks), with the fades of those tracks between them. To make that possible the shared audio state
   also remembers the sounds that reached their end by the server's clock and the track that followed each (`AudioStateEngine.finished`,
   at most 64, the oldest forgotten first; a sound effect is forgotten once nobody can still hear it, so a world that
   plays many effects keeps its changes small; Stop all and the world standing empty clear them). The sounds of a soundboard, and single sounds, never wait for
@@ -51,8 +51,8 @@ playing sound, a recently played list with replay, and the playlists list with l
   and when it starts it starts at once for everyone, a listener still behind included. Stop, Stop all, Pause, Next,
   Previous and a scene change reach every listener at once and drop what a listener still had to hear; Resume goes on
   from where each listener was, however long the pause; Seek puts every listener at that point. Starting a sequential or shuffle playlist by hand takes over at once for every
-  listener in the same way: whatever that playlist still has to play is dropped, and the new track comes in over the
-  playlist's crossfade (a hard cut at 0). Stop all stays available to the GM
+  listener in the same way: whatever that playlist still has to play is dropped, and the new track comes in with the
+  fades below. Stop all stays available to the GM
   when nothing is listed as playing, because a late listener may still hear a sound the server has finished with. Ticking Synced on a playing track brings
   everyone to the shared position; clearing it leaves each listener where they are. Ticking Loop on a playing track goes on
   from where each listener is; it repeats without a gap once the browser has loaded the whole file, and with a short gap when
@@ -63,6 +63,18 @@ playing sound, a recently played list with replay, and the playlists list with l
   ambience track replayed from Recently played has no wait. The wait is a world setting in seconds
   (Game settings, Audio, default 5) that reaches every listener without a reload. A looping effect has no wait limit.
   A scene background's single sounds follow the music rule; the tracks of a background playlist follow their own Synced setting.
+- Every playlist has a **Fade in** and a **Fade out** time, 0 to 10 seconds: 2 seconds each on the music and
+  ambience channels and 0 on effects until the GM sets another. Each track can have its own two times and follows the
+  playlist while they are blank. When one track of a sequential or shuffle playlist follows another (by itself, by hand, or
+  with Next or Previous), the old one fades out over its own Fade out while the new one fades in over its own Fade in, both
+  starting together; when a playlist moves on by itself, the next track starts early enough that the old one's fade ends with the
+  file. Stop and Stop all fade each track out; Pause and Resume are instant, and a fade a pause interrupts goes
+  on after Resume. Each sound of a soundboard fades in at its start and out at its stop and its natural end. A
+  looping track fades in once and out when it is stopped or replaced, never at a repeat. A late listener hears the fade in from
+  the moment the sound starts for them, and someone who joins a Synced track in the middle starts at the level of
+  that point. A track shorter than its two fades together shares its length between them. Both times also reach a
+  track that is playing when the GM changes them. Background playlists fade the same way; single background sounds, placed sounds and one-shot
+  effects never fade. Without Web Audio nothing fades.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.
@@ -85,7 +97,7 @@ playing sound, a recently played list with replay, and the playlists list with l
   them, so a boosted sound plays above its slider's full position (tracks, placed sounds, short effects,
   previews and replays alike). Without Web Audio a browser element cannot play above full volume, so only cuts
   apply there. A sound starts once its correction is known, and plays uncorrected when it cannot be loaded; when the
-  next track of a playlist waits for its correction, the playing one keeps playing until it can crossfade. A placed
+  next track of a playlist waits for its correction, the playing one keeps playing until then. A placed
   mono sound is raised by 3 dB, the loss of a centred mono input through the stereo panner (Web Audio API,
   StereoPannerNode), so it plays as loud as a stereo file of the same measured loudness. When the upgrade pass
   stores a correction, connected clients forget their cached correction for that sound (`asset_changed` with op

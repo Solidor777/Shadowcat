@@ -5,7 +5,7 @@ import type { AudioChannelId } from "@shadowcat/core";
 import type { GainNodeLike } from "./context";
 import { OneShotPlayer } from "./one-shot-player";
 import { seekedTo, setMediaElementFactory, TrackPlayer } from "./track-player";
-import { quietGate, stubAudioContext, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { quietGate, stubAudioContext, stubGain, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -30,6 +30,8 @@ function track(over: Partial<PlayingTrack> = {}): PlayingTrack {
     pausedAt: null,
     sessionPaused: false,
     synced: false,
+    fadeInMs: 0,
+    fadeOutMs: 0,
     ...over,
   };
 }
@@ -42,7 +44,7 @@ function track(over: Partial<PlayingTrack> = {}): PlayingTrack {
  * ```
  */
 function gain(): GainNodeLike {
-  return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => {}, disconnect: () => {} };
+  return stubGain();
 }
 
 /** A one-shot player over a stub context.

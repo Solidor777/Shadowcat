@@ -131,10 +131,6 @@ export interface AudioEngineOpts {
    * A track with a stored length reports nothing, because the server ends it by its own clock. The
    * shell wires this to `WsClient.audioTransport`. */
   onTrackEnded?: (id: string) => void;
-  /** The crossfade duration for a replaced entry, ms, by source playlist id — the playlist
-   * document's own `fadeMs`, looked up by the caller (this package never touches the
-   * document store). `0`/absent = hard cut. */
-  fadeMsFor?: (playlistId: string | null) => number;
   /** How long after its trigger a sound effect may become ready and still play, seconds: the
    * world's audio setting, read at each use so a change needs no reload. Absent = `DEFAULT_LATE_SOUND_WAIT_SECS`. */
   lateSoundWaitSecs?: () => number;
@@ -176,8 +172,16 @@ interface Waiting {
   behind: boolean;
 }
 
-/** How much early, ms, the crossfade timer may fire and still count as due: timers and the audio
- * clock are not the same clock. */
+/** A player fading out that no entry of the state plays any longer. */
+interface Tail {
+  /** The timer that disposes the player. */
+  timer: number;
+  /** The entry that took over from it, whose Pause silences it too; `null` after a Stop. */
+  under: string | null;
+}
+
+/** How much early, ms, the fade timer may fire and still count as due: timers and the audio clock are
+ * not the same clock. */
 const FADE_DUE_SLACK_MS = 50;
 
 /** How long after its trigger a sound effect may become ready and still play, seconds, when the
@@ -223,9 +227,10 @@ export class AudioEngine implements AudioApi {
   #trackPlayers = new Map<string, TrackPlayer>();
   /** Entries that have not started, by `PlayingTrack.id`, in arrival order. */
   #pending = new Map<string, Waiting>();
-  /** Players fading out, each with the timer that disposes it. */
-  #fading = new Map<TrackPlayer, number>();
-  /** The timer that starts the next track whose crossfade comes due, or `null`. */
+  /** Players fading out that no entry of the state plays any longer. */
+  #fading = new Map<TrackPlayer, Tail>();
+  /** The timer for the next fade out before a natural end, which also starts the track after it, or
+   * `null`. */
   #fadeTimer: number | null = null;
   /** The entries whose Loop was ticked while they stream and whose file is being decoded for the
    * gapless loop; a file that cannot be decoded keeps its id here, so it is not asked for again. */
@@ -617,7 +622,7 @@ export class AudioEngine implements AudioApi {
    * (`createContext` throws), the engine degrades instead of rejecting: every playback path
    * falls back to bare `<audio>` elements (`FallbackTrackPlayer`, loops included via the
    * element's own `loop`), so streaming playback still works — just without the graph's
-   * sample-accurate loops, per-bus gains, ducking, and crossfades.
+   * sample-accurate loops, per-bus gains, ducking, and fades.
    * @returns Resolves once the context is running, once the bounded resume wait
    * (`RESUME_WAIT_MS`) elapsed with `needsGesture` set, or once the degraded mode is armed.
    * @example
@@ -866,9 +871,10 @@ export class AudioEngine implements AudioApi {
    *
    * Every sound this device plays is in `playing` or in `finished`. `playing` holds what the server
    * plays now; `finished` holds what reached its end by the server's clock and what came after it,
-   * so a listener who began late hears it out and then the next one, in order and in full, with the
-   * playlist's crossfade at their own change. A sound in neither list was stopped, skipped or moved
-   * and is cut at once. Sounds that follow nothing (a soundboard's, a lone one) never wait for each
+   * so a listener who began late hears it out and then the next one, in order and in full. A sound in
+   * neither list was stopped or skipped: it fades out, while the entry that takes over from it, if any,
+   * fades in. A track that ends by itself fades out at this listener's own end of it, and the one after
+   * it starts when that fade begins. A pause silences everything of its entry at once. Sounds that follow nothing (a soundboard's, a lone one) never wait for each
    * other, and a finished sound this device never began is not started, except one still waiting for
    * its loudness correction.
    *
@@ -920,13 +926,12 @@ export class AudioEngine implements AudioApi {
   }
 
   /** Hand a cut player to the new entry of its playlist, which takes over from it when it starts (a
-   * skip or a start by hand, with the playlist's crossfade), or stop it when there is none. A paused entry is not waited
-   * for: the pause silences the old track at once.
+   * skip or a start by hand), or let it fade out when there is none. A paused entry is not waited for.
    * @param player The cut player.
    * @param added The entries new in this state.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s crossfade-replace case
+   * // private helper; exercised through `engine-fade.test.ts`'s Next and Stop cases
    * ```
    */
   #replace(player: TrackPlayer, added: Waiting[]): void {
@@ -938,8 +943,30 @@ export class AudioEngine implements AudioApi {
       next.replaces = player;
       return;
     }
-    player.dispose();
-    this.#stopFading(playlist);
+    this.#letGo(player, null);
+  }
+
+  /** Let a player that no entry plays any longer fade out, then dispose it.
+   * @param player The player.
+   * @param under The entry that takes over from it, or `null`.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s Next and Stop cases
+   * ```
+   */
+  #letGo(player: TrackPlayer, under: string | null): void {
+    // What was fading under the player now fades under the entry that takes over from it.
+    for (const tail of this.#fading.values()) if (tail.under === player.entry.id) tail.under = under;
+    const secs = player.fadeOut();
+    if (secs <= 0) {
+      player.dispose();
+      return;
+    }
+    const end = (): void => {
+      this.#fading.delete(player);
+      player.dispose();
+    };
+    this.#fading.set(player, { timer: this.#opts.timer.setTimeout(end, secs * 1000), under });
   }
 
   /** Bring what this device holds for an entry up to the state: its player, or its place in the queue.
@@ -952,7 +979,7 @@ export class AudioEngine implements AudioApi {
    */
   #refresh(entry: PlayingTrack, serverNow: number): void {
     const paused = entry.pausedAt !== null;
-    if (paused) this.#stopFading(entry.playlist);
+    if (paused) this.#cutTails(entry.id);
     const waiting = this.#pending.get(entry.id);
     if (waiting) {
       const position = Math.max(0, ((entry.pausedAt ?? serverNow) - entry.startedAt) / 1000);
@@ -970,9 +997,9 @@ export class AudioEngine implements AudioApi {
     if (entry.loop && !player.buffered) this.#loadLoop(entry);
   }
 
-  /** Start every entry that may start, then arm the timer for the next crossfade that comes due. An
-   * entry waits for its loudness correction, and for the track before it on its playlist while this
-   * device still plays or awaits that one, up to the crossfade.
+  /** Begin every fade out that is due, start every entry that may start, then arm the timer for the next
+   * fade out. An entry waits for its loudness correction, and for the track before it on its playlist
+   * while this device still plays or awaits that one, until that one's fade out begins.
    * @example
    * ```
    * // private helper; exercised through `engine-late.test.ts`'s cases
@@ -988,8 +1015,11 @@ export class AudioEngine implements AudioApi {
       player.dispose();
       this.#trackPlayers.delete(track.id);
     }
+    for (const player of this.#players()) {
+      const due = player.endFadeDueInMs;
+      if (due !== null && due <= FADE_DUE_SLACK_MS) player.endFade();
+    }
     const before = new Map((state.finished ?? []).map((f) => [f.next, f.track.id]));
-    let dueMs = Infinity;
     for (const [id, waiting] of [...this.#pending]) {
       // Starting an entry can end it at once, which runs this method again inside the loop.
       if (!this.#pending.has(id) || this.#correction(waiting.entry.asset) === null) continue;
@@ -1000,24 +1030,42 @@ export class AudioEngine implements AudioApi {
       if (prior !== undefined) {
         waiting.behind = true;
         const earlier = this.#trackPlayers.get(prior);
-        const fadeMs = waiting.entry.pausedAt === null ? this.#fadeMs(waiting.entry) : 0;
-        const due = earlier && fadeMs > 0 ? earlier.fadeDueInMs(fadeMs) : null;
-        if (!earlier || due === null || due > FADE_DUE_SLACK_MS) {
-          dueMs = Math.min(dueMs, due ?? Infinity);
-          continue;
-        }
+        if (!earlier?.ending) continue;
         this.#trackPlayers.delete(prior);
         waiting.replaces = earlier;
       }
       this.#pending.delete(id);
       this.#startEntry(waiting);
     }
-    if (this.#fadeTimer !== null) this.#opts.timer.clearTimeout(this.#fadeTimer);
-    this.#fadeTimer = null;
-    if (dueMs < Infinity) this.#fadeTimer = this.#opts.timer.setTimeout(() => this.#start(), dueMs);
+    this.#armFade();
   }
 
-  /** Create the player of an entry and start it, crossfading from the track it takes over from.
+  /** The players of the state's entries, with the cut ones that play on until the entry taking over from
+   * them starts.
+   * @returns The players.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s natural-end cases
+   * ```
+   */
+  #players(): TrackPlayer[] {
+    return [...this.#trackPlayers.values(), ...[...this.#pending.values()].flatMap((w) => w.replaces ?? [])];
+  }
+
+  /** Set the timer for the next fade out before a natural end.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`'s natural-end cases
+   * ```
+   */
+  #armFade(): void {
+    if (this.#fadeTimer !== null) this.#opts.timer.clearTimeout(this.#fadeTimer);
+    this.#fadeTimer = null;
+    const due = Math.min(...this.#players().map((p) => p.endFadeDueInMs ?? Infinity));
+    if (due < Infinity) this.#fadeTimer = this.#opts.timer.setTimeout(() => this.#start(), due);
+  }
+
+  /** Create the player of an entry and start it, while the track it takes over from fades out.
    * @param waiting The entry with where it starts and what it takes over from.
    * @example
    * ```
@@ -1035,19 +1083,7 @@ export class AudioEngine implements AudioApi {
     });
     if (waiting.seekTo !== null) player.startAt(waiting.seekTo);
     player.sync(this.#heard(entry), this.#opts.serverNow());
-    const fadeMs = this.#fadeMs(entry);
-    if (!replaces) return;
-    if (fadeMs <= 0) {
-      replaces.dispose();
-      return;
-    }
-    player.fadeIn(fadeMs);
-    replaces.fadeOut(fadeMs);
-    const stop = (): void => {
-      this.#fading.delete(replaces);
-      replaces.dispose();
-    };
-    this.#fading.set(replaces, this.#opts.timer.setTimeout(stop, fadeMs));
+    if (replaces) this.#letGo(replaces, entry.id);
   }
 
   /** Create the player of an entry and make it the one this device plays the entry with.
@@ -1068,38 +1104,26 @@ export class AudioEngine implements AudioApi {
       this.#channelNodes.get(channelIdOf(entry))!,
       this.#endReport(entry.asset),
       this.#playGate,
-      { ...opts, lengthSecs: this.#knownLengthSecs(entry.asset), onDone: () => this.#start() },
+      { ...opts, lengthSecs: this.#knownLengthSecs(entry.asset), onDone: () => this.#start(), onBegin: () => this.#armFade() },
     );
     this.#trackPlayers.set(entry.id, player);
     return player;
   }
 
-  /** Stop the players of a playlist that are fading out.
-   * @param playlist The playlist id, or `null` for none.
+  /** Silence at once what is fading out under an entry.
+   * @param id The entry id.
    * @example
    * ```
    * // private helper; exercised through `engine-loudness.test.ts`'s pause case
    * ```
    */
-  #stopFading(playlist: string | null): void {
-    for (const [player, timer] of this.#fading) {
-      if (player.entry.playlist !== playlist) continue;
-      this.#opts.timer.clearTimeout(timer);
+  #cutTails(id: string): void {
+    for (const [player, tail] of this.#fading) {
+      if (tail.under !== id) continue;
+      this.#opts.timer.clearTimeout(tail.timer);
       this.#fading.delete(player);
       player.dispose();
     }
-  }
-
-  /** The crossfade of an entry's playlist.
-   * @param entry The entry.
-   * @returns The crossfade, ms; `0` for a hard cut.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s crossfade-replace case
-   * ```
-   */
-  #fadeMs(entry: PlayingTrack): number {
-    return this.#opts.fadeMsFor?.(entry.playlist) ?? 0;
   }
 
   /** The length the server stored for an asset, seconds.
@@ -1148,7 +1172,7 @@ export class AudioEngine implements AudioApi {
       const old = this.#trackPlayers.get(entry.id);
       if (!old?.entry.loop) return;
       const next = this.#createPlayer(old.entry, { buffer });
-      next.startAt(old.positionSecs);
+      next.takeOver(old);
       next.sync(old.entry, this.#opts.serverNow());
       old.dispose();
     };
@@ -1156,8 +1180,8 @@ export class AudioEngine implements AudioApi {
   }
 
   /** The degraded-mode `applyState` arm: the same create/sync/dispose id-diff the graph mode
-   * runs, over `FallbackTrackPlayer`s. Crossfades are NOT paired here — a degraded replace is
-   * a hard cut (one of the three accepted degradations `FallbackTrackPlayer`'s doc lists).
+   * runs, over `FallbackTrackPlayer`s. Nothing fades here — a degraded start, stop or
+   * replace is a hard cut (one of the three accepted degradations `FallbackTrackPlayer`'s doc lists).
    * @param state The world's current `AudioStateEngine`.
    * @example
    * ```
@@ -1371,7 +1395,7 @@ export class AudioEngine implements AudioApi {
     this.#trackPlayers.clear();
     for (const waiting of this.#pending.values()) waiting.replaces?.dispose();
     this.#pending.clear();
-    for (const [player, timer] of this.#fading) {
+    for (const [player, { timer }] of this.#fading) {
       this.#opts.timer.clearTimeout(timer);
       player.dispose();
     }

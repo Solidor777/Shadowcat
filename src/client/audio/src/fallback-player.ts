@@ -13,7 +13,7 @@ import { createMediaElement, pickStreamSrc, seekedTo, syncElementPosition, Track
  * no decode, no LRU). Three deliberate degradations versus `TrackPlayer`, all accepted costs
  * of having no graph: (1) a looping entry sets the element's own `loop` — the seam is NOT
  * sample-accurate (a small hiccup per repeat); (2) channel/master bus gain and mute land on
- * the element's one `volume` knob, ducking included as a no-op; (3) crossfades are hard cuts.
+ * the element's one `volume` knob, ducking included as a no-op; (3) nothing fades.
  * Position/rate sync against the server-authoritative `PlayingTrack` mirrors `TrackPlayer`'s
  * streaming arm: a synced entry is held at the shared position, any other plays from its own
  * beginning and moves only on a Seek. A track change is a hard cut with no play-out queue, and a

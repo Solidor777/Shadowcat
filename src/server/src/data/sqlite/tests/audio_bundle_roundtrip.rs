@@ -20,10 +20,13 @@ fn playlist_engine() -> PlaylistEngine {
             gain: 0.8,
             loop_: true,
             synced: false,
+            fade_in_ms: None,
+            fade_out_ms: None,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
-        fade_ms: 1500,
+        fade_in_ms: Some(1500),
+        fade_out_ms: Some(1500),
     }
 }
 

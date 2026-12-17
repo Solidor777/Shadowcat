@@ -4,7 +4,7 @@
 // and adds only the client-side construction helper for `playlist` (nothing ever client-
 // constructs an `audio-state` document — see `WriteOrigin::AudioTransport`'s guard).
 import { envelope, grantAuthor } from "./scene-docs";
-import type { PlaylistEngine } from "@shadowcat/types";
+import type { AudioChannel, PlaylistEngine } from "@shadowcat/types";
 import type { WireDocument } from "./wire";
 
 export type {
@@ -24,6 +24,24 @@ export const PLAYLIST_DOC_TYPE = "playlist";
  * `data::engine::audio::AUDIO_STATE_DOC_TYPE`). Never client-constructed — see this doc's own
  * module comment. */
 export const AUDIO_STATE_DOC_TYPE = "audio-state";
+
+/** The fade in and the fade out of a playlist on the music or ambience channel that sets none, ms
+ * (server: `data::engine::audio::DEFAULT_PLAYLIST_FADE_MS`). */
+const DEFAULT_PLAYLIST_FADE_MS = 2_000;
+
+/** The fade in and the fade out of a playlist that sets none, as the server's `PlaylistEngine::fades`
+ * decides it: a sound effect starts and stops at once.
+ * @param channel The playlist's channel.
+ * @returns The time, ms.
+ * @example
+ * ```ts
+ * import { defaultPlaylistFadeMs } from "@shadowcat/core";
+ * defaultPlaylistFadeMs("sfx"); // 0
+ * ```
+ */
+export function defaultPlaylistFadeMs(channel: AudioChannel): number {
+  return channel === "sfx" ? 0 : DEFAULT_PLAYLIST_FADE_MS;
+}
 
 /** Optional construction parameters for `buildPlaylistDoc`. */
 export interface BuildPlaylistDocOptions {
@@ -49,7 +67,7 @@ export interface BuildPlaylistDocOptions {
  *   tracks: [],
  *   mode: "sequential",
  *   channel: "music",
- *   fadeMs: 2000,
+ *   fadeOutMs: 4000,
  * }, { owner: "00000000-0000-0000-0000-0000000000aa" });
  * ```
  */
@@ -90,7 +108,6 @@ export function buildPlaylistDoc(
  *   ],
  *   mode: "sequential",
  *   channel: "music",
- *   fadeMs: 0,
  * };
  * resolveNextTrackAsset(playlist, 1); // "a1" (wraps)
  * ```

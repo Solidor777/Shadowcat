@@ -12,10 +12,11 @@ import type { PlaylistTrack } from "./PlaylistTrack";
  * use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode, PlaylistTrack};
  *
  * let playlist = PlaylistEngine {
- *     tracks: vec![PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 1.0, loop_: false, synced: false }],
+ *     tracks: vec![PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 1.0, loop_: false, synced: false, fade_in_ms: None, fade_out_ms: None }],
  *     mode: PlaylistMode::Sequential,
  *     channel: AudioChannel::Music,
- *     fade_ms: 2000,
+ *     fade_in_ms: Some(500),
+ *     fade_out_ms: None,
  * };
  * assert!(playlist.validate().is_ok());
  * ```
@@ -35,6 +36,12 @@ mode: PlaylistMode,
  */
 channel: AudioChannel, 
 /**
- * Crossfade duration (ms) between one track ending and the next starting; `0` = hard cut.
+ * The fade in of every track that sets none of its own, ms. `None` = the channel's default
+ * (`DEFAULT_PLAYLIST_FADE_MS` on music and ambience, `0` on effects).
  */
-fadeMs: number, };
+fadeInMs?: number | null, 
+/**
+ * The fade out of every track that sets none of its own, ms. `None` = the channel's default, as
+ * for `fade_in_ms`.
+ */
+fadeOutMs?: number | null, };

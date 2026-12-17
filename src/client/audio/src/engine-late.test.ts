@@ -70,6 +70,9 @@ async function unlocked(over: Parameters<typeof rig>[0] = {}) {
   return r;
 }
 
+/** Two-second fades at both ends. */
+const faded = { fadeInMs: 2_000, fadeOutMs: 2_000 };
+
 const ended = new Event("ended");
 
 describe("AudioEngine - a listener behind the server", () => {
@@ -115,12 +118,12 @@ describe("AudioEngine - a listener behind the server", () => {
     expect(elements[1].currentTime).toBe(7);
   });
 
-  it("gets the playlist's crossfade at its own change", async () => {
-    const { engine, elements, timer } = await unlocked({ fadeMsFor: () => 2_000 });
-    const e1 = track("e1");
+  it("gets the fade from one track to the next at its own change", async () => {
+    const { engine, elements, timer } = await unlocked();
+    const e1 = track("e1", faded);
     engine.applyState(state(e1));
     elements[0].currentTime = 3;
-    engine.applyState(behind([e1], track("e2")));
+    engine.applyState(behind([e1], track("e2", faded)));
     expect(elements).toHaveLength(1);
     expect(timer.pendingTimeoutMs()).toEqual([5_000]);
     elements[0].currentTime = 8;
@@ -182,16 +185,16 @@ describe("AudioEngine - a press", () => {
     expect(elements).toHaveLength(2);
   });
 
-  it("that starts a track by hand crossfades into it from what a listener far behind hears", async () => {
-    const { engine, elements, timer, clock } = await unlocked({ fadeMsFor: () => 2_000 });
-    const [e1, e2, e3] = [0, 1, 2].map((i) => track(`e${i + 1}`, { startedAt: i * 8_000 }));
+  it("that starts a track by hand fades into it from what a listener far behind hears", async () => {
+    const { engine, elements, timer, clock } = await unlocked();
+    const [e1, e2, e3] = [0, 1, 2].map((i) => track(`e${i + 1}`, { ...faded, startedAt: i * 8_000 }));
     engine.applyState(state(e1));
     elements[0].currentTime = 8;
     engine.applyState(behind([e1], e2));
     clock.ms = 16_000;
     engine.applyState(behind([e1, e2], e3));
     clock.ms = 17_000;
-    engine.applyState(state(track("e4", { startedAt: 17_000 })));
+    engine.applyState(state(track("e4", { ...faded, startedAt: 17_000 })));
     expect(elements.map((el) => el.paused)).toEqual([false, false, false]);
     expect(elements[2].currentTime).toBe(0);
     timer.fireTimeouts();
@@ -295,15 +298,15 @@ describe("AudioEngine - Loop", () => {
     expect(ctx.sources.at(-1)!.start).toHaveBeenLastCalledWith(0, 30);
   });
 
-  it("cleared lets the listener finish the pass, then the next track follows with the crossfade", async () => {
-    const { engine, elements, ctx, clock, timer } = await unlocked({ fadeMsFor: () => 2_000 });
-    engine.applyState(state(track("e1", { loop: true })));
+  it("cleared lets the listener finish the pass, then the next track follows as it fades out", async () => {
+    const { engine, elements, ctx, clock, timer } = await unlocked();
+    engine.applyState(state(track("e1", { ...faded, loop: true })));
     await settle();
     const source = ctx.sources[0];
     // The listener is 40 s into the second pass of the 100-second file.
     ctx.currentTime = 140;
     clock.ms = 200_000;
-    const cleared = track("e1", { startedAt: 100_000 });
+    const cleared = track("e1", { ...faded, startedAt: 100_000 });
     engine.applyState(state(cleared));
     engine.applyState(behind([cleared], track("e2", { startedAt: 198_000 })));
     expect(source.loop).toBe(false);
@@ -417,13 +420,13 @@ describe("AudioEngine - effects and the wait", () => {
 
 describe("AudioEngine - leaving a world", () => {
   it("stops every sound, the fading and the finished ones too, and leaves no timer", async () => {
-    const { engine, elements, ctx, timer } = await unlocked({ fadeMsFor: () => 2_000 });
+    const { engine, elements, ctx, timer } = await unlocked();
     engine.playOneShot("fx");
-    engine.applyState(state(track("e1")));
+    engine.applyState(state(track("e1", faded)));
     await settle();
     vi.useFakeTimers();
-    engine.applyState(state(track("e2")));
-    engine.applyState(behind([track("e2")], track("e3")));
+    engine.applyState(state(track("e2", faded)));
+    engine.applyState(behind([track("e2", faded)], track("e3")));
     expect(elements.map((el) => el.paused)).toEqual([false, false]);
     engine.dispose();
     expect(elements.map((el) => el.paused)).toEqual([true, true]);

@@ -12,11 +12,14 @@ fn playlist(mode: PlaylistMode, n: u128) -> PlaylistEngine {
                 gain: 0.5,
                 loop_: false,
                 synced: false,
+                fade_in_ms: None,
+                fade_out_ms: None,
             })
             .collect(),
         mode,
         channel: AudioChannel::Music,
-        fade_ms: 0,
+        fade_in_ms: Some(0),
+        fade_out_ms: Some(0),
     }
 }
 

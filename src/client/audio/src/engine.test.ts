@@ -19,6 +19,8 @@ function entry(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
     pausedAt: null,
     sessionPaused: false,
     synced: true,
+    fadeInMs: 0,
+    fadeOutMs: 0,
     ...over,
   };
 }
@@ -278,28 +280,6 @@ describe("AudioEngine", () => {
     expect(ctx.mediaSources[0].disconnect).toHaveBeenCalledTimes(1);
     pump.pump(9_999); // no re-arm after dispose
     expect(pump.hasQueued()).toBe(false);
-  });
-
-  it("crossfades a replaced entry over the playlist's fadeMs instead of a hard cut", async () => {
-    const timer = timerHarness();
-    const opts = makeOpts({ timer, fadeMsFor: (pid) => (pid === "pl1" ? 5 : 0) });
-    const ctx = stubAudioContext();
-    opts.createContext = () => ctx;
-    const engine = new AudioEngine(opts);
-    await engine.unlock();
-    engine.applyState(state(entry("a", { playlist: "pl1" })));
-    const oldSource = ctx.mediaSources[0];
-    // The advance: same playlist, fresh id.
-    engine.applyState(state(entry("b", { playlist: "pl1" })));
-    // The outgoing player RAMPED to 0 (crossfade) rather than disconnecting immediately...
-    const oldPlayerGains = ctx.gains.filter((g) => g.gain.value === 0);
-    expect(oldPlayerGains.length).toBeGreaterThan(0);
-    expect(oldSource.disconnect).not.toHaveBeenCalled();
-    // ...and the incoming player exists (second element created).
-    expect(ctx.mediaSources.length).toBe(2);
-    // The deferred dispose lands after fadeMs.
-    timer.fireTimeouts();
-    expect(oldSource.disconnect).toHaveBeenCalledTimes(1);
   });
 
   it("a buffered-loop entry creates a player without a media element", async () => {

@@ -7,6 +7,7 @@ import type {
   MediaElementLike,
   MediaElementSourceNodeLike,
 } from "./context";
+import { Fader } from "./fader";
 import type { OneShotPlayer } from "./one-shot-player";
 import type { PlaybackGate } from "./playback-gate";
 
@@ -24,9 +25,9 @@ export const SYNC_RATE_ENGAGE_SECS = 0.025;
  * `SYNC_RATE_ENGAGE_SECS`: the gap is the hysteresis band inside which a player keeps its
  * current rate instead of toggling it every tick. */
 export const SYNC_RATE_RELEASE_SECS = 0.01;
-/** `AudioParam.setTargetAtTime`'s time constant for a `sync`-driven gain update outside an
- * active crossfade, seconds — a gain change (transport SetGain) arrives step-free without a
- * direct `.value` write that would click (or cancel an in-flight fade's automation). */
+/** `AudioParam.setTargetAtTime`'s time constant for a `sync`-driven volume update, seconds: the new
+ * volume arrives without the click a direct `.value` write makes. Also how long a sound moved out of
+ * its fade out takes to be back at its volume. */
 export const GAIN_RAMP_TAU_SECS = 0.05;
 
 /** Largest difference between the offset read before a hard seek and the offset read after it
@@ -271,6 +272,8 @@ export interface TrackPlayerOptions {
   /** Called when the player has nothing left to play: its sound ended, cannot be loaded, or was
    * ready too late. */
   onDone?: () => void;
+  /** Called when the sound begins, from which on `endFadeDueInMs` can tell when its fade out is due. */
+  onBegin?: () => void;
 }
 
 /** Position anchor for the buffered mode: the unwrapped buffer position at the moment the
@@ -297,7 +300,13 @@ interface PositionAnchor {
  * held at the server's shared position; any other plays from its own beginning and moves only on a
  * Seek, a Pause or a Resume. A buffered source's position is measured on the audio context clock
  * (`PositionAnchor`), a streaming element's on its own `currentTime`; a Synced entry decides seek
- * versus rate nudge through `SYNC_SEEK_THRESHOLD_SECS` and `rateForDrift`. */
+ * versus rate nudge through `SYNC_SEEK_THRESHOLD_SECS` and `rateForDrift`.
+ *
+ * The sound fades in over its entry's `fadeInMs` from the moment this device really begins it, which
+ * may be long after the server did, and out over `fadeOutMs` before its natural end (`endFade`) or
+ * when the engine lets it go (`fadeOut`). A Synced entry joined in the middle begins at the level of
+ * that point. A track shorter than both fades gives each its share of the length. A loop fades once at
+ * its start and once when it is let go, never at a repeat. */
 export class TrackPlayer {
   /** The mixer graph's `AudioContextLike`. */
   #context: AudioContextLike;
@@ -319,14 +328,16 @@ export class TrackPlayer {
   #entry: PlayingTrack;
   /** Called when the player has nothing left to play. */
   #onDone: () => void;
-  /** The per-track gain node (routes into the channel bus). */
+  /** Called when the sound begins. */
+  #onBegin: () => void;
+  /** The node carrying the entry's volume (routes into the fader). */
   #gain: GainNodeLike;
-  /** The current target gain (the entry's own gain; `fadeIn` ramps from 0 toward it). */
-  #targetGain: number;
-  /** The context-time the active crossfade's automation ends, or `null` outside a fade —
-   * `sync` must never write the gain directly while one is in flight (a direct write cancels
-   * the scheduled ramp and snaps to full volume). */
-  #fadeUntil: number | null = null;
+  /** The node carrying the fades (routes into the channel bus). */
+  #fader: Fader;
+  /** Whether the sound has begun on this device. */
+  #begun = false;
+  /** Whether the fade out before the natural end has begun. */
+  #ending = false;
   /** Resolves asset ids to playback URL sets (streaming mode). */
   #resolver: AssetResolver;
   /** Streaming-mode element (null in buffered mode). */
@@ -395,6 +406,7 @@ export class TrackPlayer {
     this.#inTime = opts.inTime ?? null;
     this.#buffer = opts.buffer ?? null;
     this.#onDone = opts.onDone ?? (() => {});
+    this.#onBegin = opts.onBegin ?? (() => {});
     this.#buffered = entry.loop || this.#inTime !== null || this.#buffer !== null;
     this.#entry = entry;
     this.#context = context;
@@ -402,13 +414,13 @@ export class TrackPlayer {
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
     this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
+    this.#fader = new Fader(context, dest);
+    if (entry.fadeInMs > 0) this.#fader.fade(0, 0);
     this.#gain = context.createGain();
     // Held at 0 or above; the engine has already held the volume to 0..1 and applied the loudness
     // correction, which can take the product above 1 (a gain node amplifies).
-    const gain = Math.max(0, entry.gain);
-    this.#targetGain = gain;
-    this.#gain.gain.value = gain;
-    this.#gain.connect(dest);
+    this.#gain.gain.value = Math.max(0, entry.gain);
+    this.#gain.connect(this.#fader.node);
     if (!this.#buffered) this.#openStream();
   }
 
@@ -429,9 +441,55 @@ export class TrackPlayer {
       if (!(el.duration - el.currentTime > TRACK_END_WINDOW_SECS)) this.#finish();
     };
     el.onerror = () => this.#fail();
+    el.onplaying = () => this.#begin(el.currentTime);
     this.#el = el;
     this.#source = this.#context.createMediaElementSource(el);
     this.#source.connect(this.#gain);
+  }
+
+  /** Start the fade in, once, when the sound begins on this device.
+   * @param position Where it begins, seconds.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-fade.test.ts`
+   * ```
+   */
+  #begin(position: number): void {
+    if (this.#begun) return;
+    this.#begun = true;
+    const fadeIn = this.#fadeSecs.in;
+    const level = this.#entry.synced && fadeIn > 0 ? Math.min(1, position / fadeIn) : 0;
+    this.#fader.fade(1, fadeIn * (1 - level), level);
+    this.#onBegin();
+  }
+
+  /** The entry's fades, seconds, each cut to its share of a track shorter than both together.
+   * @returns The fade in and the fade out. */
+  get #fadeSecs(): {
+    /** The fade in. */
+    in: number;
+    /** The fade out. */
+    out: number;
+  } {
+    const { fadeInMs, fadeOutMs, loop } = this.#entry;
+    const both = (fadeInMs + fadeOutMs) / 1000;
+    const length = loop ? null : this.#length;
+    const share = length !== null && both > length ? length / both : 1;
+    return { in: (fadeInMs / 1000) * share, out: (fadeOutMs / 1000) * share };
+  }
+
+  /** The track's length, seconds.
+   * @returns The length, or `null` while it is unknown. */
+  get #length(): number | null {
+    return this.#buffered ? (this.#buffer?.duration ?? null) : this.#lengthSecs;
+  }
+
+  /** What this listener still has to hear of the pass they are in, seconds.
+   * @returns The time, or `null` while the length is unknown. */
+  get #leftSecs(): number | null {
+    const length = this.#length;
+    if (length === null) return null;
+    return Math.max(0, length - (this.#buffered ? this.positionSecs % length : this.positionSecs));
   }
 
   /** Mark the sound as played out and tell the engine.
@@ -500,6 +558,7 @@ export class TrackPlayer {
     this.#bufferSource = source;
     this.#started = true;
     this.#anchor = { offset: target, ctxTime: this.#context.currentTime, rate };
+    this.#begin(target);
   }
 
   /** Decode the file on first use, then apply any stashed sync — latched
@@ -558,19 +617,7 @@ export class TrackPlayer {
   sync(entry: PlayingTrack, serverNow: number): void {
     // Held at 0 or above: a negative value must never reach a real `AudioParam`. The engine has
     // already held the volume to 0..1 and applied the loudness correction on top.
-    const gain = Math.max(0, entry.gain);
-    this.#targetGain = gain;
-    const now = this.#context.currentTime;
-    if (this.#fadeUntil !== null && now < this.#fadeUntil) {
-      // A crossfade's automation is driving the gain toward its scheduled end — a direct
-      // `.value` write here would cancel the ramp and snap to full volume, so the automation
-      // is RE-TARGETED (never rewritten): the new target is approached over the fade's
-      // remaining time (tau = remaining/3, the same 3τ ≈ full-fade shape fadeIn schedules).
-      this.#gain.gain.setTargetAtTime(gain, now, (this.#fadeUntil - now) / 3);
-    } else {
-      this.#fadeUntil = null;
-      this.#gain.gain.setTargetAtTime(gain, now, GAIN_RAMP_TAU_SECS);
-    }
+    this.#gain.gain.setTargetAtTime(Math.max(0, entry.gain), this.#context.currentTime, GAIN_RAMP_TAU_SECS);
     // Clamped ≥ 0: a negatively-skewed clock calibration must never reach
     // `source.start(0, negative)` or `el.currentTime = negative` (both throw).
     const targetSecs = Math.max(
@@ -583,6 +630,12 @@ export class TrackPlayer {
     this.#carriedSeek = null;
     this.#entry = entry;
     if (this.#failed) return;
+    if (this.#ending && (seek !== null || entry.loop)) {
+      this.#ending = false;
+      this.#fader.fade(1, GAIN_RAMP_TAU_SECS);
+    }
+    if (entry.pausedAt === null) this.#fader.release();
+    else this.#fader.hold();
     if (this.#buffered) this.#syncBuffered(entry, targetSecs, seek, serverNow);
     else this.#syncStreaming(entry, targetSecs, seek);
   }
@@ -720,23 +773,51 @@ export class TrackPlayer {
     return this.#anchor ? this.#positionAt() : (this.#frozen ?? 0);
   }
 
-  /** How long until this listener has only the crossfade left of the pass they hear: half the track
-   * when the track is shorter than two crossfades, the lead the server takes too.
-   * @param fadeMs The playlist's crossfade, ms.
-   * @returns The time, ms, `0` once the crossfade is due, or `null` while the length is unknown.
+  /** How long until this listener reaches the fade out before the track's natural end.
+   * @returns The time, ms, `0` once it is due; `null` when none is ahead: the entry repeats, is paused,
+   * has not begun, is fading out already, has no fade out or is of unknown length.
    * @example
    * ```
-   * // exercised through `engine-late.test.ts`'s crossfade case
+   * // exercised through `engine-fade.test.ts`'s natural-end cases
    * ```
    */
-  fadeDueInMs(fadeMs: number): number | null {
-    const length = this.#buffered ? (this.#buffer?.duration ?? null) : this.#lengthSecs;
-    if (length === null) return null;
-    const left = length - (this.#buffered ? this.positionSecs % length : this.positionSecs);
-    return Math.max(0, (left - Math.min(fadeMs / 1000, length / 2)) * 1000);
+  get endFadeDueInMs(): number | null {
+    const fadeOut = this.#fadeSecs.out;
+    const left = this.#leftSecs;
+    if (!this.#sounding || this.#ending || this.#entry.loop || fadeOut <= 0 || left === null) return null;
+    return Math.max(0, (left - fadeOut) * 1000);
   }
 
-  /** Whether the player has nothing left to play: its sound ended, cannot be loaded, or was ready
+  /** Fade out over what is left of the track.
+   * @example
+   * ```
+   * // exercised through `engine-fade.test.ts`'s natural-end cases
+   * ```
+   */
+  endFade(): void {
+    this.#ending = true;
+    this.#fader.fade(0, this.#leftSecs ?? 0);
+  }
+
+  /** Whether this listener is in the fade out before the track's natural end, or past the end, so the
+   * next track starts.
+   * @returns `true` when the next track may start.
+   * @example
+   * ```
+   * // exercised through `engine-fade.test.ts`'s natural-end cases
+   * ```
+   */
+  get ending(): boolean {
+    return this.#ending || this.done;
+  }
+
+  /** Whether this device is playing the sound now.
+   * @returns `false` before it begins, while it is paused and once it is done. */
+  get #sounding(): boolean {
+    return this.#begun && this.#entry.pausedAt === null && !this.done;
+  }
+
+  /** Whether the player has nothing left to play  /** Whether the player has nothing left to play: its sound ended, cannot be loaded, or was ready
    * too late.
    * @returns `true` when the player is silent for good unless the GM seeks or ticks Loop.
    * @example
@@ -770,36 +851,38 @@ export class TrackPlayer {
     return this.#buffered;
   }
 
-  /** Ramp this player's gain to its entry gain from 0 over `fadeMs` (the incoming half of a
-   * crossfade — the server-assigned fresh entry on an advance).
-   * @param fadeMs The crossfade duration, ms (the source playlist's own `fadeMs`).
+  /** Fade out because the entry was stopped or replaced. The caller disposes the player afterwards.
+   * @returns How long the fade takes, seconds: the entry's fade out, or what is left of the track when
+   * that is less; `0` when nothing sounds, so there is nothing to fade.
    * @example
    * ```
-   * // exercised through `engine.test.ts`'s crossfade-replace case
+   * // exercised through `engine-fade.test.ts`'s Stop cases
    * ```
    */
-  fadeIn(fadeMs: number): void {
-    const now = this.#context.currentTime;
-    this.#gain.gain.value = 0;
-    this.#gain.gain.setTargetAtTime(this.#targetGain, now, fadeMs / 3000);
-    this.#fadeUntil = now + fadeMs / 1000;
+  fadeOut(): number {
+    if (!this.#sounding) return 0;
+    if (this.#ending) return this.#fader.leftSecs;
+    const left = this.#entry.loop ? null : this.#leftSecs;
+    const secs = Math.min(this.#fadeSecs.out, left ?? Infinity);
+    this.#fader.fade(0, secs);
+    return secs;
   }
 
-  /** Ramp this player's gain to 0 over `fadeMs` (the outgoing half of a crossfade — the superseded
-   * entry on an advance). The caller disposes the player once the fade is over.
-   * @param fadeMs The crossfade duration, ms (the source playlist's own `fadeMs`).
+  /** Take over from another player of the same entry before the first `sync`: start where it is, at
+   * its level and with the rest of its fade.
+   * @param old The player to take over from.
    * @example
    * ```
-   * // exercised through `engine.test.ts`'s crossfade-replace case
+   * // exercised through `engine-fade.test.ts`'s loop case
    * ```
    */
-  fadeOut(fadeMs: number): void {
-    const now = this.#context.currentTime;
-    this.#gain.gain.setTargetAtTime(0, now, fadeMs / 3000);
-    this.#fadeUntil = now + fadeMs / 1000;
+  takeOver(old: TrackPlayer): void {
+    this.startAt(old.positionSecs);
+    this.#begun = old.#begun;
+    this.#fader.follow(old.#fader);
   }
 
-  /** Stop and detach from the graph. Idempotent-ish: marks the player dead first, so an
+  /** Stop and detach from the graph.  /** Stop and detach from the graph. Idempotent-ish: marks the player dead first, so an
    * in-flight decode continuation becomes a no-op (never starts a source on a detached gain).
    * @example
    * ```
@@ -814,11 +897,13 @@ export class TrackPlayer {
       this.#el.onended = null;
       this.#el.onerror = null;
       this.#el.onloadedmetadata = null;
+      this.#el.onplaying = null;
     }
     this.#source?.disconnect();
     if (this.#bufferSource) this.#bufferSource.onended = null;
     this.#bufferSource?.stop();
     this.#gain.disconnect();
+    this.#fader.node.disconnect();
   }
 }
 

@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { AssetResolver, type PlayingTrack } from "@shadowcat/core";
-import type { AudioParamLike, GainNodeLike } from "./context";
+import type { GainNodeLike } from "./context";
 import { OneShotPlayer } from "./one-shot-player";
 import { setMediaElementFactory, SYNC_SEEK_THRESHOLD_SECS, TrackPlayer } from "./track-player";
-import { quietGate, stubAudioContext, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { quietGate, type StubParam, stubAudioContext, stubGain, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 function entry(over: Partial<PlayingTrack> = {}): PlayingTrack {
   return {
@@ -19,12 +19,14 @@ function entry(over: Partial<PlayingTrack> = {}): PlayingTrack {
     pausedAt: null,
     sessionPaused: false,
     synced: true,
+    fadeInMs: 0,
+    fadeOutMs: 0,
     ...over,
   };
 }
 
 function dest(): GainNodeLike {
-  return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => {}, disconnect: () => {} };
+  return stubGain();
 }
 
 function oneShotFor(ctx: ReturnType<typeof stubAudioContext>): OneShotPlayer {
@@ -124,12 +126,11 @@ describe("TrackPlayer — streaming mode", () => {
     const ctx = stubAudioContext();
     setMediaElementFactory(() => stubMediaElement());
     new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry({ gain: -0.3 }), dest(), () => {}, quietGate());
-    expect(ctx.gains[0].gain.value).toBe(0);
+    expect(ctx.gains.at(-1)!.gain.value).toBe(0);
 
     const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
     player.sync(entry({ gain: -1.5 }), 0);
-    expect(ctx.gains[1].gain.value).toBeGreaterThanOrEqual(0);
-    expect(ctx.gains[1].gain.value).toBe(0);
+    expect(ctx.gains.at(-1)!.gain.value).toBe(0);
   });
 });
 
@@ -307,40 +308,17 @@ describe("TrackPlayer — buffered loop mode", () => {
     player.dispose();
   });
 
-  it("a mid-fade sync re-targets the fade's automation rather than snapping the gain directly", () => {
+  it("a volume change during a fade leaves the fade alone", () => {
     const ctx = stubAudioContext();
-    const e = entry({ id: "e-fade", gain: 0.8 });
+    setMediaElementFactory(() => stubMediaElement());
+    const e = entry({ gain: 0.8, fadeInMs: 1_000 });
     const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), () => {}, quietGate());
-    // Swap the player's gain param for a recording one: a direct `.value` write during a fade
-    // is exactly the defect under test; an automation call is the correct re-target.
-    const directWrites: number[] = [];
-    const ramp = vi.fn();
-    let current = 0.8;
-    (ctx.gains[0] as { gain: AudioParamLike }).gain = {
-      get value() {
-        return current;
-      },
-      set value(v: number) {
-        current = v;
-        directWrites.push(v);
-      },
-      setTargetAtTime: (target: number, at: number, tau: number) => ramp(target, at, tau),
-    };
-    player.fadeIn(1_000);
-    expect(directWrites, "fadeIn zeroes the gain directly, then automates").toEqual([0]);
-    directWrites.length = 0;
-    ramp.mockClear();
-
-    player.sync(e, 0); // mid-fade (stub context sits at currentTime 0)
-    expect(directWrites, "no direct write may cancel the in-flight fade").toEqual([]);
-    expect(ramp, "the automation is re-targeted over the fade's remaining time").toHaveBeenCalledTimes(1);
-
-    // Past the fade's end a sync ramps normally again (small tau — no click, no snap).
-    (ctx as { currentTime: number }).currentTime = 2;
-    ramp.mockClear();
     player.sync(e, 0);
-    expect(directWrites).toEqual([]);
-    expect(ramp).toHaveBeenCalledWith(0.8, 2, expect.any(Number));
+    ctx.currentTime = 0.5;
+    player.sync({ ...e, gain: 0.4 }, 0);
+    const [fader, volume] = ctx.gains.map((node) => node.gain as StubParam);
+    expect(volume.value).toBe(0.4);
+    expect([0.5, 1].map((secs) => fader.at(secs))).toEqual([0.5, 1]);
     player.dispose();
   });
 });

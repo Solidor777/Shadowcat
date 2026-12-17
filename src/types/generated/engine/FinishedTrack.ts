@@ -22,6 +22,8 @@ import type { PlayingTrack } from "./PlayingTrack";
  *         gain: 1.0,
  *         loop_: false,
  *         synced: false,
+ *         fade_in_ms: 0,
+ *         fade_out_ms: 0,
  *         started_at: 0.0,
  *         paused_at: None,
  *         session_paused: false,

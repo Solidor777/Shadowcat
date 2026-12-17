@@ -13,7 +13,7 @@ import PlaylistSheet from "./PlaylistSheet.svelte";
 import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 function engine(tracks: PlaylistEngine["tracks"] = []): PlaylistEngine {
-  return { tracks, mode: "sequential", channel: "music", fadeMs: 0 };
+  return { tracks, mode: "sequential", channel: "music" };
 }
 
 function storeWith(...docs: WireDocument[]) {
@@ -80,10 +80,45 @@ describe("PlaylistSheet", () => {
     expect(calls).toEqual([
       [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/mode", old: "sequential", new: "shuffle" }] }],
     ]);
-    await fireEvent.change(getByTestId("playlist-fade"), { target: { value: "1500" } });
-    expect(calls[1]).toEqual([
-      { op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeMs", old: 0, new: 1500 }] },
+  });
+
+  it("shows and sets a playlist's two fades in seconds, starting at its channel's default", async () => {
+    const calls: unknown[] = [];
+    const doc = buildPlaylistDoc("w1", "Tavern", engine());
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const fades = ["playlist-fade-in", "playlist-fade-out"].map((id) => getByTestId(id) as HTMLInputElement);
+    expect(fades.map((el) => el.value)).toEqual(["2.0", "2.0"]);
+    await pickOption(getByTestId("playlist-channel"), { value: "sfx" });
+    expect(fades.map((el) => el.value)).toEqual(["0.0", "0.0"]);
+    await fireEvent.change(fades[0], { target: { value: "1.5" } });
+    await fireEvent.change(fades[1], { target: { value: "60" } });
+    expect(calls.slice(1)).toEqual([
+      [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeInMs", old: null, new: 1500 }] }],
+      [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeOutMs", old: null, new: 10_000 }] }],
     ]);
+    await fireEvent.change(fades[0], { target: { value: "" } });
+    expect(fades[0].value).toBe("0.0");
+  });
+
+  it("a track's fades are blank over the playlist's times until they are set, 0 included, and can be cleared", async () => {
+    const calls: unknown[] = [];
+    const doc = buildPlaylistDoc("w1", "Tavern", { ...engine([TRACK_A]), fadeInMs: 3_000 });
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const [fadeIn, fadeOut] = ["track-fade-in", "track-fade-out"].map((id) => getByTestId(id) as HTMLInputElement);
+    expect([fadeIn.value, fadeIn.placeholder, fadeOut.value, fadeOut.placeholder]).toEqual(["", "3.0", "", "2.0"]);
+    await fireEvent.change(getByTestId("playlist-fade-in"), { target: { value: "4" } });
+    expect(fadeIn.placeholder).toBe("4.0");
+    const stored = (): unknown => (documents.get(doc.id)!.engine as PlaylistEngine).tracks[0];
+    await fireEvent.change(fadeIn, { target: { value: "0" } });
+    expect(fadeIn.value).toBe("0.0");
+    expect(stored()).toEqual({ ...TRACK_A, fadeInMs: 0 });
+    await fireEvent.change(fadeIn, { target: { value: "" } });
+    expect(fadeIn.value).toBe("");
+    expect(stored()).toEqual({ ...TRACK_A, fadeInMs: null });
   });
 
   it("a track mutation replaces the WHOLE tracks array with the correct old/new pair", async () => {
