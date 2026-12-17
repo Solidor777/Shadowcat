@@ -234,6 +234,7 @@ pub fn apply(
                             channel: channel.unwrap_or(pl.channel),
                             gain,
                             loop_: loop_.unwrap_or(track.loop_),
+                            synced: track.synced,
                             started_at: now,
                             paused_at: None,
                             session_paused: false,
@@ -243,41 +244,49 @@ pub fn apply(
                     return Ok(next);
                 }
             }
-            let (resolved_asset, resolved_channel, resolved_gain, resolved_loop, resolved_index) =
-                match resolved_playlist {
-                    Some(pl) => {
-                        // A fresh Shuffle play (no explicit track_index) advances the world's
-                        // shuffle_seed first, so the order does not repeat identically forever;
-                        // the committed seed still drives every client's walk identically.
-                        if pl.mode == PlaylistMode::Shuffle && track_index.is_none() {
-                            next.shuffle_seed = advance_seed(next.shuffle_seed);
-                        }
-                        let idx = track_index
-                            .or_else(|| {
-                                resolve_track_index(&pl, pl.mode, next.shuffle_seed, None, true)
-                            })
-                            .unwrap_or(0)
-                            .min(pl.tracks.len() as u32 - 1);
-                        let track = &pl.tracks[idx as usize];
-                        (
-                            asset.clone().unwrap_or_else(|| track.asset.clone()),
-                            channel.unwrap_or(pl.channel),
-                            gain.unwrap_or(track.gain),
-                            loop_.unwrap_or(track.loop_),
-                            idx,
-                        )
+            let (
+                resolved_asset,
+                resolved_channel,
+                resolved_gain,
+                resolved_loop,
+                resolved_synced,
+                resolved_index,
+            ) = match resolved_playlist {
+                Some(pl) => {
+                    // A fresh Shuffle play (no explicit track_index) advances the world's
+                    // shuffle_seed first, so the order does not repeat identically forever;
+                    // the committed seed still drives every client's walk identically.
+                    if pl.mode == PlaylistMode::Shuffle && track_index.is_none() {
+                        next.shuffle_seed = advance_seed(next.shuffle_seed);
                     }
-                    None => {
-                        let a = asset.clone().ok_or(AudioError::UnknownId)?;
-                        (
-                            a,
-                            channel.unwrap_or(AudioChannel::Sfx),
-                            gain.unwrap_or(1.0),
-                            loop_.unwrap_or(false),
-                            track_index.unwrap_or(0),
-                        )
-                    }
-                };
+                    let idx = track_index
+                        .or_else(|| {
+                            resolve_track_index(&pl, pl.mode, next.shuffle_seed, None, true)
+                        })
+                        .unwrap_or(0)
+                        .min(pl.tracks.len() as u32 - 1);
+                    let track = &pl.tracks[idx as usize];
+                    (
+                        asset.clone().unwrap_or_else(|| track.asset.clone()),
+                        channel.unwrap_or(pl.channel),
+                        gain.unwrap_or(track.gain),
+                        loop_.unwrap_or(track.loop_),
+                        track.synced,
+                        idx,
+                    )
+                }
+                None => {
+                    let a = asset.clone().ok_or(AudioError::UnknownId)?;
+                    (
+                        a,
+                        channel.unwrap_or(AudioChannel::Sfx),
+                        gain.unwrap_or(1.0),
+                        loop_.unwrap_or(false),
+                        false,
+                        track_index.unwrap_or(0),
+                    )
+                }
+            };
             if !resolved_gain.is_finite() {
                 return Err(AudioError::InvalidGain);
             }
@@ -289,6 +298,7 @@ pub fn apply(
                 channel: resolved_channel,
                 gain: resolved_gain,
                 loop_: resolved_loop,
+                synced: resolved_synced,
                 started_at: now,
                 paused_at: None,
                 session_paused: false,
@@ -393,6 +403,7 @@ pub fn apply(
                         },
                         gain: track.gain * scale.unwrap_or(1.0),
                         loop_: track.loop_,
+                        synced: track.synced,
                         started_at: now,
                         paused_at: None,
                         session_paused: false,
@@ -442,6 +453,7 @@ pub fn apply(
 ///     channel: AudioChannel::Music,
 ///     gain: 1.0,
 ///     loop_: false,
+///     synced: false,
 ///     started_at: 0.0,
 ///     paused_at: None,
 ///     session_paused: false,
@@ -458,8 +470,8 @@ pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<
         .map(|(_, track)| track)
 }
 
-/// `state` after copying the loop flag of each playing entry of `playlist` from the playlist's
-/// track it plays, so ticking or clearing Loop on a track reaches the track that is playing. The
+/// `state` after copying the loop and synced flags of each playing entry of `playlist` from the playlist's
+/// track it plays, so ticking or clearing Loop or Synced on a track reaches the track that is playing. The
 /// entry remembers the index its track had when it started; a track moved, added or removed since
 /// is found again by its asset, the nearest one to the remembered index when several tracks share
 /// it (the audio panel's `sourceTrack` rule). An entry whose asset no track holds is left alone. An entry whose loop is
@@ -498,6 +510,7 @@ pub fn sync_loops(
         let Some(track) = source_track(pl, t) else {
             continue;
         };
+        t.synced = track.synced;
         if track.loop_ == t.loop_ {
             continue;
         }

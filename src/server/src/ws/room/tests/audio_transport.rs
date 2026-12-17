@@ -35,6 +35,7 @@ pub(super) fn playlist_doc(world: Uuid) -> crate::data::document::Document {
             name: None,
             gain: 0.8,
             loop_: false,
+            synced: false,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
@@ -294,6 +295,7 @@ fn playlist_doc_with_asset(world: Uuid, asset: Uuid) -> crate::data::document::D
                 name: None,
                 gain: 1.0,
                 loop_: false,
+                synced: false,
             }],
             mode: PlaylistMode::Sequential,
             channel: AudioChannel::Music,
@@ -603,6 +605,7 @@ async fn a_soundboard_background_plays_all_its_sounds_together() {
             name: None,
             gain: 1.0,
             loop_: false,
+            synced: false,
         })
         .collect();
     board.engine = Some(serde_json::to_value(engine).unwrap());
@@ -1108,6 +1111,7 @@ pub(super) fn track_of(asset: Uuid) -> PlaylistTrack {
         name: None,
         gain: 1.0,
         loop_: false,
+        synced: false,
     }
 }
 

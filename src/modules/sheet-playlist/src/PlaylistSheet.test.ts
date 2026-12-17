@@ -39,8 +39,8 @@ function confirmingDispatch(documents: DocumentStore, calls: unknown[]) {
   };
 }
 
-const TRACK_A = { asset: "a1", name: null, gain: 1, loop: false };
-const TRACK_B = { asset: "b2", name: "Second", gain: 0.5, loop: true };
+const TRACK_A = { asset: "a1", name: null, gain: 1, loop: false, synced: false };
+const TRACK_B = { asset: "b2", name: "Second", gain: 0.5, loop: true, synced: false };
 
 describe("PlaylistSheet landmarks", () => {
   it("has no header element, so no banner landmark nests in the dialog", () => {
@@ -252,7 +252,7 @@ describe("PlaylistSheet", () => {
     const calls: unknown[] = [];
     const pickAsset = vi.fn().mockResolvedValue("picked-asset");
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
-    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: 0.1 } }, "ws1");
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: 0.1, lateSoundWaitSecs: null } }, "ws1");
     const documents = storeWith(doc, ws);
     const context = setAppContextForTest({
       documents,
@@ -271,7 +271,7 @@ describe("PlaylistSheet", () => {
           {
             path: "/engine/tracks",
             old: [TRACK_A],
-            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 0.4, loop: false }],
+            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 0.4, loop: false, synced: false }],
           },
         ],
       },
@@ -304,7 +304,7 @@ describe("PlaylistSheet", () => {
           {
             path: "/engine/tracks",
             old: [TRACK_A],
-            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 1, loop: false }],
+            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 1, loop: false, synced: false }],
           },
         ],
       },
@@ -429,5 +429,14 @@ describe("PlaylistSheet display", () => {
     const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     const label = getByTestId("track-loop").closest("label");
     expect(label?.textContent?.trim()).toBe("sheetPlaylist.loop");
+  });
+
+  it("the Synced checkbox is off by default and has a visible label", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const box = getByTestId("track-synced") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")?.textContent?.trim()).toBe("sheetPlaylist.synced");
   });
 });

@@ -8,7 +8,7 @@
  * ```
  * use shadowcat::data::engine::audio::PlaylistTrack;
  *
- * let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true };
+ * let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true, synced: false };
  * assert!(track.loop_);
  * ```
  */
@@ -30,4 +30,10 @@ gain: number,
  * Repeat this track until it is skipped or stopped, in every mode. A looping track never
  * moves on by itself; the playlist's `mode` governs the move after a track that ends.
  */
-loop: boolean, };
+loop: boolean, 
+/**
+ * Keep every listener at the same point of this track. A synced track starts at once for
+ * everyone and plays a late or entering listener from the shared position; an unsynced track
+ * plays from its beginning for each listener, however late it loads. Absent = `false`.
+ */
+synced: boolean, };

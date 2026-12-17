@@ -85,7 +85,7 @@ pub enum AudioChannel {
 /// ```
 /// use shadowcat::data::engine::audio::PlaylistTrack;
 ///
-/// let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true };
+/// let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true, synced: false };
 /// assert!(track.loop_);
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -104,6 +104,11 @@ pub struct PlaylistTrack {
     /// moves on by itself; the playlist's `mode` governs the move after a track that ends.
     #[serde(rename = "loop")]
     pub loop_: bool,
+    /// Keep every listener at the same point of this track. A synced track starts at once for
+    /// everyone and plays a late or entering listener from the shared position; an unsynced track
+    /// plays from its beginning for each listener, however late it loads. Absent = `false`.
+    #[serde(default)]
+    pub synced: bool,
 }
 
 /// The engine body of a "playlist" document. Envelope `name` is the playlist's display name.
@@ -114,7 +119,7 @@ pub struct PlaylistTrack {
 /// use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode, PlaylistTrack};
 ///
 /// let playlist = PlaylistEngine {
-///     tracks: vec![PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 1.0, loop_: false }],
+///     tracks: vec![PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 1.0, loop_: false, synced: false }],
 ///     mode: PlaylistMode::Sequential,
 ///     channel: AudioChannel::Music,
 ///     fade_ms: 2000,
@@ -186,6 +191,7 @@ impl PlaylistEngine {
 ///     channel: AudioChannel::Sfx,
 ///     gain: 1.0,
 ///     loop_: false,
+///     synced: false,
 ///     started_at: 0.0,
 ///     paused_at: None,
 ///     session_paused: false,
@@ -217,6 +223,11 @@ pub struct PlayingTrack {
     /// Loop this entry when it reaches its end.
     #[serde(rename = "loop")]
     pub loop_: bool,
+    /// The source track's `synced` flag, kept equal to it while the entry plays: a synced entry
+    /// keeps every listener at the shared position, an unsynced one plays from its beginning for
+    /// each listener. A direct play and a one-shot sound carry `false`.
+    #[serde(default)]
+    pub synced: bool,
     /// Server wall-clock ms at which this entry's position 0 was live. `f64`, not `i64`:
     /// `ws::protocol::ServerMsg::MoveStream.start_server_ms` is the existing precedent for a
     /// server-clock-ms field on a ts-rs-derived type a client reads directly — `i64`/`u64`

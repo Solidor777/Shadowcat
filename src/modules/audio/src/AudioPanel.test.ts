@@ -24,6 +24,7 @@ function track(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
     channel: "music",
     gain: 1,
     loop: false,
+    synced: false,
     startedAt: 0,
     pausedAt: null,
     sessionPaused: false,
@@ -200,7 +201,7 @@ describe("AudioPanel", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
-      { tracks: [{ asset: "asset-1", name: "Rain loop", gain: 1, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
+      { tracks: [{ asset: "asset-1", name: "Rain loop", gain: 1, loop: false, synced: false }], mode: "sequential", channel: "music", fadeMs: 0 },
       { id: "pl1" },
     );
     const fetchMock = vi.fn(async (url: string) => ({
@@ -304,7 +305,7 @@ describe("AudioPanel", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
-      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
+      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "music", fadeMs: 0 },
       { id: "pl1" },
     );
     const audio = audioFixture();
@@ -325,7 +326,7 @@ describe("AudioPanel", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
-      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false }], mode: "sequential", channel: "ambience", fadeMs: 0 },
+      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "ambience", fadeMs: 0 },
       { id: "pl1" },
     );
     const audio = audioFixture();
@@ -341,8 +342,8 @@ describe("AudioPanel", () => {
       "Weather",
       {
         tracks: [
-          { asset: "asset-2", name: "Wind", gain: 0.4, loop: false },
-          { asset: "asset-1", name: "Rain", gain: 0.6, loop: false },
+          { asset: "asset-2", name: "Wind", gain: 0.4, loop: false, synced: false },
+          { asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false },
         ],
         mode: "sequential",
         channel: "music",
@@ -365,7 +366,7 @@ describe("AudioPanel", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
-      { tracks: [{ asset: "asset-2", name: "Wind", gain: 0.4, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
+      { tracks: [{ asset: "asset-2", name: "Wind", gain: 0.4, loop: false, synced: false }], mode: "sequential", channel: "music", fadeMs: 0 },
       { id: "pl1" },
     );
     const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6, trackIndex: 0, asset: "asset-1" })]));
@@ -377,7 +378,7 @@ describe("AudioPanel", () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
-      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
+      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "music", fadeMs: 0 },
       { id: "pl1" },
     );
     const audio = audioFixture();

@@ -1,6 +1,7 @@
 import type { AssetResolver, AudioChannelId, OneShotOptions } from "@shadowcat/core";
 import type { AudioBufferLike, AudioContextLike, GainNodeLike, WasmOpusDecoderLike } from "./context";
 import { decodeAudioCandidate, type DecodePreference } from "./decode";
+import type { EffectWait } from "./track-player";
 
 /** Decoded-buffer cache budget, bytes (32 MiB). Tracked as the SUM of each cached buffer's
  * `byteLength` estimate (channels × frames × 4 bytes for f32 PCM), evicted least-recently-used
@@ -64,15 +65,18 @@ export class OneShotPlayer {
    * first play; a cache hit replays instantly.
    * @param asset Asset id to play.
    * @param opts Channel override and gain multiplier.
+   * @param wait When given, the sound is dropped if it is decoded later than `waitSecs()` after this call.
    * @example
    * ```
    * // exercised through `one-shot-player.test.ts`'s play/cache cases
    * ```
    */
-  async play(asset: string, opts: OneShotOptions = {}): Promise<void> {
+  async play(asset: string, opts: OneShotOptions = {}, wait?: EffectWait): Promise<void> {
     const channel = opts.channel ?? "sfx";
     const gain = opts.gain ?? 1;
+    const triggered = wait?.now() ?? 0;
     const buffer = await this.getBuffer(asset, "oneshot");
+    if (wait && (wait.now() - triggered) / 1000 > wait.waitSecs()) return;
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
     const perCallGain = this.#context.createGain();

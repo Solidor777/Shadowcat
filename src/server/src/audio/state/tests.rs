@@ -9,6 +9,7 @@ fn playlist(mode: PlaylistMode, n: usize) -> PlaylistEngine {
                 name: None,
                 gain: 1.0,
                 loop_: false,
+                synced: false,
             })
             .collect(),
         mode,
@@ -65,6 +66,7 @@ fn play_over_cap_is_rejected() {
             channel: AudioChannel::Sfx,
             gain: 1.0,
             loop_: false,
+            synced: false,
             started_at: 0.0,
             paused_at: None,
             session_paused: false,
@@ -131,6 +133,7 @@ fn pause_then_resume_shifts_started_at_by_paused_duration() {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -172,6 +175,7 @@ fn stop_all_clears_every_entry() {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -193,6 +197,7 @@ fn seek_rewrites_started_at_from_position() {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -225,6 +230,7 @@ fn next_sequential_advances_then_starts_over_after_the_last() {
         channel: AudioChannel::Music,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -258,6 +264,7 @@ fn next_direct_entry_with_no_playlist_just_stops() {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -302,6 +309,7 @@ fn set_gain_updates_in_place() {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -323,6 +331,7 @@ fn set_gain_nonfinite_is_rejected() {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -375,6 +384,7 @@ fn prev_from_the_first_track_wraps_to_the_last() {
         channel: AudioChannel::Music,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -496,6 +506,7 @@ fn filler_entry(i: usize) -> PlayingTrack {
         channel: AudioChannel::Sfx,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -595,6 +606,7 @@ fn playlist_entry(pid: uuid::Uuid, track_index: u32, started_at: f64) -> Playing
         channel: AudioChannel::Music,
         gain: 1.0,
         loop_: false,
+        synced: false,
         started_at,
         paused_at: None,
         session_paused: false,
@@ -723,6 +735,7 @@ fn a_background_entry_keeps_its_channel_and_item_volume_through_an_advance() {
         channel: AudioChannel::Ambience,
         gain: 0.4,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
@@ -785,6 +798,7 @@ fn pause_added_holds_an_entry_that_plays_now_but_was_paused_before() {
         channel: AudioChannel::Ambience,
         gain: 1.0,
         loop_: true,
+        synced: false,
         started_at: 0.0,
         paused_at: Some(2.0),
         session_paused: false,
@@ -799,4 +813,58 @@ fn pause_added_holds_an_entry_that_plays_now_but_was_paused_before() {
     let held = pause_added(&resumed, &previous, 5.0);
     assert_eq!(held.playing[0].paused_at, Some(5.0));
     assert!(held.playing[0].session_paused);
+}
+
+#[test]
+fn a_played_track_carries_the_synced_flag_of_its_playlist_track() {
+    let mut pl = playlist(PlaylistMode::Sequential, 2);
+    pl.tracks[1].synced = true;
+    let pid = uuid::Uuid::new_v4();
+    for (index, expected) in [(0, false), (1, true)] {
+        let op = play_playlist(pid, Some(index));
+        let next = apply(&AudioStateEngine::default(), &op, 0.0, &|id| {
+            (id == pid).then(|| pl.clone())
+        })
+        .unwrap();
+        assert_eq!(next.playing[0].synced, expected);
+    }
+}
+
+#[test]
+fn an_advance_carries_the_synced_flag_of_the_next_track() {
+    let mut pl = playlist(PlaylistMode::Sequential, 2);
+    pl.tracks[1].synced = true;
+    let pid = uuid::Uuid::new_v4();
+    let first = apply(
+        &AudioStateEngine::default(),
+        &play_playlist(pid, Some(0)),
+        0.0,
+        &|id| (id == pid).then(|| pl.clone()),
+    )
+    .unwrap();
+    let id = first.playing[0].id;
+    let next = apply(&first, &AudioOp::Next { id }, 10.0, &|id| {
+        (id == pid).then(|| pl.clone())
+    })
+    .unwrap();
+    assert!(next.playing[0].synced);
+}
+
+#[test]
+fn sync_loops_mirrors_an_edited_synced_flag_onto_the_playing_entry() {
+    let mut pl = playlist(PlaylistMode::Sequential, 1);
+    let pid = uuid::Uuid::new_v4();
+    let first = apply(
+        &AudioStateEngine::default(),
+        &play_playlist(pid, Some(0)),
+        0.0,
+        &|id| (id == pid).then(|| pl.clone()),
+    )
+    .unwrap();
+    assert!(!first.playing[0].synced);
+    pl.tracks[0].synced = true;
+    let on = sync_loops(&first, pid, &pl, 5.0, &|_| None);
+    assert!(on.playing[0].synced);
+    pl.tracks[0].synced = false;
+    assert!(!sync_loops(&on, pid, &pl, 6.0, &|_| None).playing[0].synced);
 }

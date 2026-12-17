@@ -84,8 +84,8 @@ export function buildPlaylistDoc(
  *
  * const playlist: PlaylistEngine = {
  *   tracks: [
- *     { asset: "a1", name: null, gain: 1, loop: false },
- *     { asset: "a2", name: null, gain: 1, loop: false },
+ *     { asset: "a1", name: null, gain: 1, loop: false, synced: false },
+ *     { asset: "a2", name: null, gain: 1, loop: false, synced: false },
  *   ],
  *   mode: "sequential",
  *   channel: "music",

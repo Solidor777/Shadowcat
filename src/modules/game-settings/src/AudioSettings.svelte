@@ -110,6 +110,23 @@
 {/each}
 
 <SettingsRow
+  label={ctx.t("gameSettings.audio.lateSoundWait")}
+  changed={wsys.audio?.lateSoundWaitSecs != null}
+  onreset={() => setAudio({ lateSoundWaitSecs: null })}
+>
+  <input
+    type="number" min="0" step="1"
+    aria-label={ctx.t("gameSettings.audio.lateSoundWait")}
+    value={wsys.audio?.lateSoundWaitSecs ?? 5}
+    onchange={(e) => {
+      const raw = (e.currentTarget as HTMLInputElement).value;
+      setAudio({ lateSoundWaitSecs: raw === "" ? null : Math.max(0, Number(raw)) });
+    }}
+  />
+  <output data-testid="late-sound-wait-unit">s</output>
+</SettingsRow>
+
+<SettingsRow
   label={ctx.t("gameSettings.audio.pause")}
   changed={wsys.session?.pauseAudio === true}
   onreset={() => setPauseAudio(false)}

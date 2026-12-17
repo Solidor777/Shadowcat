@@ -3,11 +3,11 @@ import { describe, it, expect } from "vitest";
 import { addTrack, defaultTrack, moveTrack, removeTrack, setTrack } from "./trackOps";
 import type { PlaylistTrack } from "@shadowcat/core";
 
-const t = (asset: string): PlaylistTrack => ({ asset, name: null, gain: 1, loop: false });
+const t = (asset: string): PlaylistTrack => ({ asset, name: null, gain: 1, loop: false, synced: false });
 
 describe("trackOps", () => {
   it("defaultTrack is a unity-gain, non-looping track", () => {
-    expect(defaultTrack("a1")).toEqual({ asset: "a1", name: null, gain: 1, loop: false });
+    expect(defaultTrack("a1")).toEqual({ asset: "a1", name: null, gain: 1, loop: false, synced: false });
   });
 
   it("a new track takes the given starting gain and existing tracks keep theirs", () => {

@@ -23,15 +23,23 @@ function renderCategory(engine: Partial<WorldSettingsEngine> = {}) {
 describe("AudioSettings", () => {
   it("draws one settings row per control, with no reset arrow or source line while nothing is set", () => {
     renderCategory();
-    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(7);
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(8);
     expect(document.querySelector(".sc-settings-row-reset")).toBeNull();
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
   });
 
   it("shows a reset arrow for a set value, and the arrow clears just that leaf", async () => {
-    const setAudio = renderCategory({ audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } });
+    const setAudio = renderCategory({ audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null, lateSoundWaitSecs: null } });
     expect(document.querySelectorAll(".sc-settings-row-reset")).toHaveLength(1);
     await fireEvent.click(screen.getByRole("button", { name: "Reset gameSettings.audio.spatial" }));
     expect(setAudio).toHaveBeenCalledWith({ spatial: null });
+  });
+
+  it("shows the effect wait as 5 seconds by default and saves a changed value", async () => {
+    const setAudio = renderCategory();
+    const input = screen.getByRole("spinbutton", { name: "gameSettings.audio.lateSoundWait" }) as HTMLInputElement;
+    expect(input.value).toBe("5");
+    await fireEvent.change(input, { target: { value: "8" } });
+    expect(setAudio).toHaveBeenCalledWith({ lateSoundWaitSecs: 8 });
   });
 });

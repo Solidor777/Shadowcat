@@ -274,6 +274,17 @@
           />
           {t("sheetPlaylist.loop")}
         </label>
+        <label class="track-check">
+          <input
+            type="checkbox"
+            data-testid="track-synced"
+            aria-label={t("sheetPlaylist.trackSynced", { n: i + 1 })}
+            disabled={readOnly}
+            checked={track.synced}
+            onchange={(e) => patchTrack(i, { synced: (e.currentTarget as HTMLInputElement).checked })}
+          />
+          {t("sheetPlaylist.synced")}
+        </label>
         <button
           type="button"
           data-testid="track-up"

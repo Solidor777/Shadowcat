@@ -6,7 +6,7 @@ import { AUTHOR_CAPS } from "./scene-docs";
 import type { PlaylistEngine } from "@shadowcat/types";
 
 const engine: PlaylistEngine = {
-  tracks: [{ asset: "a1", name: null, gain: 0.8, loop: true }],
+  tracks: [{ asset: "a1", name: null, gain: 0.8, loop: true, synced: false }],
   mode: "sequential",
   channel: "music",
   fadeMs: 1500,
@@ -40,9 +40,9 @@ describe("buildPlaylistDoc", () => {
 
 describe("resolveNextTrackAsset", () => {
   const tracks = [
-    { asset: "a1", name: null, gain: 1, loop: false },
-    { asset: "a2", name: null, gain: 1, loop: false },
-    { asset: "a3", name: null, gain: 1, loop: false },
+    { asset: "a1", name: null, gain: 1, loop: false, synced: false },
+    { asset: "a2", name: null, gain: 1, loop: false, synced: false },
+    { asset: "a3", name: null, gain: 1, loop: false, synced: false },
   ];
 
   test("sequential: returns the next-in-order track's asset", () => {

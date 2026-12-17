@@ -11,6 +11,7 @@ fn playlist(mode: PlaylistMode, n: u128) -> PlaylistEngine {
                 name: None,
                 gain: 0.5,
                 loop_: false,
+                synced: false,
             })
             .collect(),
         mode,
@@ -127,6 +128,7 @@ fn only_entries_the_list_started_stop_when_their_item_leaves() {
         channel: AudioChannel::Music,
         gain: 0.5,
         loop_: false,
+        synced: false,
         started_at: 0.0,
         paused_at: None,
         session_paused: false,

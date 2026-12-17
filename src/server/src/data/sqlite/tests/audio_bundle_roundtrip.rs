@@ -19,6 +19,7 @@ fn playlist_engine() -> PlaylistEngine {
             name: Some("Tavern".into()),
             gain: 0.8,
             loop_: true,
+            synced: false,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,

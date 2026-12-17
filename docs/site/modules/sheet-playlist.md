@@ -4,7 +4,8 @@
 
 The sheet for the `playlist` doc_type, registered at priority 0. Edits the playlist's name,
 playback mode (soundboard, sequential or shuffle), mixer channel, crossfade duration, and its ordered tracks (asset, per-track
-name/gain/loop) via a whole-array editor.
+name/gain/loop/synced) via a whole-array editor. A track's **Synced** checkbox (off by default) keeps every listener at the
+same point of that track instead of letting each hear it from the beginning; see the audio module page.
 
 ## Contributions
 

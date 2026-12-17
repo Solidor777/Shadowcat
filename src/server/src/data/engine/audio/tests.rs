@@ -15,6 +15,7 @@ fn playlist_engine_rejects_over_cap_tracks() {
             name: None,
             gain: 1.0,
             loop_: false,
+            synced: false,
         })
         .collect();
     let playlist = PlaylistEngine {
@@ -34,6 +35,7 @@ fn playlist_engine_rejects_empty_asset_id() {
             name: None,
             gain: 1.0,
             loop_: false,
+            synced: false,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
@@ -50,6 +52,7 @@ fn playlist_engine_rejects_nonfinite_gain() {
             name: None,
             gain: f64::NAN,
             loop_: false,
+            synced: false,
         }],
         mode: PlaylistMode::Sequential,
         channel: AudioChannel::Music,
@@ -80,6 +83,7 @@ fn audio_state_engine_rejects_over_cap_playing() {
             channel: AudioChannel::Sfx,
             gain: 1.0,
             loop_: false,
+            synced: false,
             started_at: 0.0,
             paused_at: None,
             session_paused: false,
