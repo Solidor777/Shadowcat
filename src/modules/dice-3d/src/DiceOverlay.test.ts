@@ -6,6 +6,7 @@ import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
 import { DiceEngine, dicePixelRatio } from "./DiceEngine";
 import { writeDice3DSettings } from "./settings";
+import { bannerHeightPx } from "./banner";
 
 vi.mock("./DiceEngine", () => ({
   // `DiceOverlay.svelte` invokes this as `new DiceEngine(...)` — the mock implementation must
@@ -499,7 +500,7 @@ describe("DiceOverlay", () => {
       expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#202830", labelColor: "#ff00ff", material: "plastic" });
     });
 
-    it("tells the engine how tall the stage's control bar is before a roll, and 0 when the stage has none", async () => {
+    it("tells the engine how tall the stage's control bar and the roll's banner are before a roll, and just the banner when the stage has no bar", async () => {
       const store = new DocumentStore();
       const stage = document.createElement("div");
       stage.className = "stage-host";
@@ -512,11 +513,13 @@ describe("DiceOverlay", () => {
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
       const engine = vi.mocked(DiceEngine).mock.results[0].value as { setReservedTop: ReturnType<typeof vi.fn> };
-      expect(engine.setReservedTop).toHaveBeenLastCalledWith(62);
+      // The roll's banner shows its formula as a caption and has no roller or target.
+      const banner = bannerHeightPx({ rollId: "r1", total: 1, target: null, verdict: null, caption: "1d20", roller: null });
+      expect(engine.setReservedTop).toHaveBeenLastCalledWith(62 + banner);
       bar.remove();
       deliver(store, 2, "r2");
       await vi.advanceTimersByTimeAsync(10);
-      expect(engine.setReservedTop).toHaveBeenLastCalledWith(0);
+      expect(engine.setReservedTop).toHaveBeenLastCalledWith(banner);
       stage.remove();
     });
 

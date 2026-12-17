@@ -12,6 +12,8 @@
   import { playThrowSound } from "./audioSeam";
   import { cssColorToHex } from "./cssColor";
   import { readableNumberColor } from "./dieColors";
+  import { bannerFor, bannerHeightPx, BANNER_MARGIN_PX, type BannerData } from "./banner";
+  import ResultBanner from "./ResultBanner.svelte";
   import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
   /** How long an idle (no roll tumbling, no roll queued) engine stays alive before
@@ -28,6 +30,15 @@
   let queue: RollQueue = createRollQueue();
   let settledState = $state<"idle" | "tumbling" | "settled">("idle");
   let lastSettledValues = $state("");
+  /** The banner of the roll that came to rest last, or `null` while nothing rests. */
+  let banner = $state<BannerData | null>(null);
+  /** Distance of the banner from the stage's top edge, in CSS pixels. */
+  let bannerTop = $state(0);
+  /** Whether the banner may animate in. */
+  let bannerAnimate = $state(false);
+  /** Height the banner of the roll being thrown will take at the top of the view, margin included; 0
+   * when that roll has no banner. The dice rest below it. */
+  let bannerReserve = 0;
   /** Bumped by every dismissal and failure; a roll started under an older value is
    * abandoned, so a late-resolving throw cannot re-show the dismiss layer. */
   let generation = 0;
@@ -87,14 +98,15 @@
 
   /** Lazily constructs (or reuses) the engine, cancelling any pending idle-disposal timer, and
    * hands it the device's current look so a change made since the last roll applies to this one.
+   * @param reserve The height of the banner the roll will show at the top of the view, margin included.
    * @returns The live engine, initialized and ready to throw.
    * @example
    * ```
    * // private helper; not part of the public API — invoked from `playQueued`
-   * await ensureEngine();
+   * await ensureEngine(0);
    * ```
    */
-  async function ensureEngine(): Promise<DiceEngine> {
+  async function ensureEngine(reserve: number): Promise<DiceEngine> {
     if (idleTimer !== null) {
       clearTimeout(idleTimer);
       idleTimer = null;
@@ -108,10 +120,10 @@
       await engine.init();
       // The ResizeObserver fires before the engine exists and again only on a size change, so
       // a new engine is sized here to apply the camera distance for the current height.
-      engine.setReservedTop(controlsHeightPx());
+      engine.setReservedTop(controlsHeightPx() + reserve);
       engine.resize(host.clientWidth, host.clientHeight);
     }
-    engine.setReservedTop(controlsHeightPx());
+    engine.setReservedTop(controlsHeightPx() + reserve);
     engine.setAppearance(resolveDeviceColors());
     return engine;
   }
@@ -199,6 +211,20 @@
     return q.outcome.records.length - q.overflow;
   }
 
+  /** The display name of whoever sent a roll, from the world's member list.
+   * @param q The queued roll.
+   * @returns The sender's name, or `null` for a roll that names no sender.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked from `playQueued`
+   * declare const q: QueuedRoll;
+   * rollerName(q);
+   * ```
+   */
+  function rollerName(q: QueuedRoll): string | null {
+    return q.card ? (ctx.members.get(q.card.userOwner) ?? null) : null;
+  }
+
   /** Plays one queued roll: throws its dice, waits for settle, records the settled values,
    * fades, then dequeues (promoting the next pending roll, if any).
    * @param q The queued roll to play.
@@ -214,10 +240,12 @@
     const startedIn = generation;
     settledState = "tumbling";
     const specs = throwSpecsFor(q.outcome.records.slice(0, specsCap(q)));
+    const data = bannerFor({ rollId: q.rollId, outcome: q.outcome, ...q.card }, rollerName(q));
+    bannerReserve = bannerHeightPx(data);
     // With reduced motion the dice appear already at rest, showing the rolled values, with no tumble.
     const animate = !reducedMotionPreferred(ctx);
     try {
-      const e = await ensureEngine();
+      const e = await ensureEngine(bannerReserve);
       // A dismissal while the engine loaded: spawn nothing.
       if (startedIn !== generation) {
         releaseIfIdle();
@@ -233,11 +261,15 @@
       return;
     }
     settledState = "settled";
+    bannerTop = controlsHeightPx() + BANNER_MARGIN_PX;
+    bannerAnimate = animate;
+    banner = data;
     lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     setTimeout(() => {
       if (startedIn !== generation) return;
       const result = dequeueRoll(queue, q.rollId);
       queue = result.queue;
+      if (banner?.rollId === q.rollId) banner = null;
       if (result.promoted) void playQueued(result.promoted);
       if (queue.active.length === 0) {
         engine?.clearDice();
@@ -257,6 +289,7 @@
    */
   function releaseIfIdle(): void {
     if (queue.active.length > 0) return;
+    banner = null;
     engine?.clearDice();
     scheduleIdleDisposal();
   }
@@ -274,6 +307,7 @@
   function abandonRendering(error: unknown): void {
     log.debug("dice-3d: 3D rendering failed; the overlay is skipped for this session", error);
     renderFailed = true;
+    banner = null;
     generation += 1;
     queue = createRollQueue();
     settledState = "idle";
@@ -327,6 +361,7 @@
     const detach = ctx.dice3d.attach({
       roll: (outcome, rollId) => handlePlay({ rollId, recalcCount: 0, outcome }),
       clear: () => {
+        banner = null;
         generation += 1;
         queue = createRollQueue();
         settledState = "idle";
@@ -335,7 +370,7 @@
       },
     });
     const observer = new ResizeObserver(() => {
-      engine?.setReservedTop(controlsHeightPx());
+      engine?.setReservedTop(controlsHeightPx() + bannerReserve);
       engine?.resize(host.clientWidth, host.clientHeight);
     });
     observer.observe(host);
@@ -506,6 +541,9 @@
   data-dice3d-values={lastSettledValues}
 >
   <canvas bind:this={canvas}></canvas>
+  {#if banner}
+    <ResultBanner data={banner} top={bannerTop} animate={bannerAnimate} />
+  {/if}
   {#if settledState !== "idle"}
     <button
       type="button"

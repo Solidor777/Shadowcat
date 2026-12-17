@@ -33,6 +33,22 @@ device with 3D dice turned off.
   always show the server's result (`remapFaces.ts`). `restPose.ts` holds the rest-pose checks
   (flat on a face, laid flat beside the others) and `underline.ts` the rule for which labels get
   an underline. `labelLayout.ts` fits each number, and its underline, inside its face.
+- `ResultBanner.svelte` — the result banner (`banner.ts` builds its content). When a roll's dice have come to
+  rest, a framed banner appears at the top centre of the stage, directly under the stage's View bar, and goes
+  away with the dice (also when the stage is clicked). It never takes a click and has no button. Top to
+  bottom it shows "Target N" when the roll had a target, the total in large type as the chat card shows it
+  (the number of successes for a success-counting roll), a ribbon with the caption (the formula when the roll
+  has none) followed by Success or Failure when there is a target, and who rolled. The frame and the verdict
+  use the theme's success and danger colours; a roll without a target is neutral and gives no verdict. Each
+  reader sees only what the chat card shows them: a blind roll withheld from a player gives no banner, and a
+  roll a module sent with only its outcome shows the total (and the verdict, if the outcome has one). The
+  target is shown where it can be worked out: always for a success-counting roll, and for a roll that counts
+  its total only to a reader the server sent the roll spec (the GM). With several rolls on the table the
+  banner shows the one that came to rest last, and a recalculated roll that plays again shows its new result.
+  There is no banner when 3D dice are off or cannot be drawn. The dice are kept out from under the banner:
+  its height is added to the reserved strip at the top before each throw. With reduced motion the banner does
+  not move as it appears. A screen reader skips it (`aria-hidden`), because the chat card already announces
+  the result.
 - `geometry.ts` — the per-shape convex geometry (vertex cloud + oriented physical faces)
   shared by the visual mesh, the physics collider, and the up-face normal table.
 
