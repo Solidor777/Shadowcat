@@ -95,7 +95,7 @@
   }
 </script>
 
-<div class="compact-switcher" hidden={sizeClass() !== "compact"}>
+<div class="compact-switcher" class:open={activeView !== null} hidden={sizeClass() !== "compact"}>
   <div class="active-view" bind:this={contentEl}></div>
   <div class="switcher-bar">
     <div class="switcher-tabs" role="tablist">
@@ -133,9 +133,13 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    // Opaque so the stage canvas behind the switcher never shows through a panel that paints no
-    // background of its own.
-    background: var(--surface-base);
+    // With no panel open the stage canvas behind the switcher shows and takes the pointer.
+    pointer-events: none;
+    &.open {
+      // Opaque so the canvas never shows through a panel that paints no background of its own.
+      background: var(--surface-base);
+      pointer-events: auto;
+    }
     // A plain `[hidden]` selector (the UA default `[hidden]{display:none}`)
     // has the same specificity as this scoped class selector; being the
     // scoped rule declared LATER in the cascade, `display: flex` above wins
@@ -153,6 +157,7 @@
     overflow: hidden;
   }
   .switcher-bar {
+    pointer-events: auto;
     display: flex;
     flex-direction: row;
     align-items: center;
