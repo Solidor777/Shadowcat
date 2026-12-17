@@ -493,3 +493,94 @@ fn import_stores_the_loudness_correction_and_leaves_the_file_unchanged() {
         process_staged_audio(&short, "audio/wav", wav.len() as i64, AudioContainers::Ogg).unwrap();
     assert_eq!(processed.meta.loudness_gain_db, Some(0.0));
 }
+
+/// A synthesized 440 Hz sine WAV with `channels` identical channels at `rate` Hz, `secs` long,
+/// 16-bit PCM.
+fn synth_wav_sine(rate: u32, channels: u16, secs: f64) -> Vec<u8> {
+    let n = (rate as f64 * secs).round() as u32;
+    let mut pcm = Vec::with_capacity(n as usize * channels as usize * 2);
+    for i in 0..n {
+        let sample = (i as f64 / rate as f64 * 440.0 * std::f64::consts::TAU).sin();
+        let value = ((sample * 0.5 * i16::MAX as f64) as i16).to_le_bytes();
+        for _ in 0..channels {
+            pcm.extend_from_slice(&value);
+        }
+    }
+    let data_len = pcm.len() as u32;
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * channels as u32 * 2).to_le_bytes());
+    wav.extend_from_slice(&(channels * 2).to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    wav.extend_from_slice(&pcm);
+    wav
+}
+
+/// Converts a synthesized sine and decodes its Ogg sibling back to its first channel at 48 kHz,
+/// with the encoder delay and end padding removed as a player removes them. Returns the decoded
+/// samples and the `duration_ms` the asset row records.
+fn convert_and_decode(rate: u32, channels: u16, secs: f64) -> (Vec<f32>, i64) {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("upload");
+    let wav = synth_wav_sine(rate, channels, secs);
+    std::fs::write(&staged, &wav).unwrap();
+    let processed =
+        process_staged_audio(&staged, "audio/wav", wav.len() as i64, AudioContainers::Ogg).unwrap();
+    let mut decoded = Vec::new();
+    pcm::read_pcm(&with_suffix(&staged, OPUS_SUFFIX), &mut |block| {
+        decoded.extend(block.samples.chunks(block.channels as usize).map(|f| f[0]));
+        Ok(())
+    })
+    .unwrap();
+    (decoded, processed.meta.duration_ms.unwrap())
+}
+
+#[test]
+fn a_converted_sound_decodes_to_the_length_of_its_original() {
+    // Rates the server accepts: the common ones plus a low and a high one; mono and stereo;
+    // shorter than one resampler chunk, a few chunks, and several seconds.
+    for rate in [8_000u32, 22_050, 32_000, 44_100, 88_200, 96_000] {
+        for channels in [1u16, 2] {
+            for secs in [0.05, 1.5, 7.3] {
+                let (decoded, duration_ms) = convert_and_decode(rate, channels, secs);
+                let source_frames = (rate as f64 * secs).round() as u64;
+                // The exact length at 48 kHz of `source_frames` source frames, rounded up to a
+                // whole sample.
+                let expected = (source_frames * 48_000).div_ceil(rate as u64) as i64;
+                assert_eq!(
+                    decoded.len() as i64,
+                    expected,
+                    "{rate} Hz, {channels} ch, {secs} s: decoded {} samples",
+                    decoded.len()
+                );
+                assert_eq!(duration_ms, (secs * 1000.0).round() as i64);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_resampled_sound_starts_where_its_original_starts() {
+    for rate in [22_050u32, 44_100] {
+        let (decoded, _) = convert_and_decode(rate, 1, 1.5);
+        // Compares against the ideal 48 kHz sine over the interior; the first and last 480
+        // samples are left out because the codec's own edge behaviour sits there. A start shifted
+        // by the resampler's delay would put the tone a large fraction of a cycle out of phase.
+        let mut squared_error = 0.0f64;
+        let interior = 480..decoded.len() - 480;
+        for i in interior.clone() {
+            let ideal = (i as f64 / 48_000.0 * 440.0 * std::f64::consts::TAU).sin() * 0.5;
+            squared_error += (decoded[i] as f64 - ideal).powi(2);
+        }
+        let rms = (squared_error / interior.len() as f64).sqrt();
+        assert!(rms < 0.02, "{rate} Hz: rms error {rms}");
+    }
+}

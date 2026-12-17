@@ -103,6 +103,11 @@ fn with_channels(samples: &[f32], from: u16, to: u16) -> Cow<'_, [f32]> {
 
 /// Resamples interleaved PCM to `OPUS_TARGET_SAMPLE_RATE` with `rubato`'s sinc resampler, one
 /// second of input at a time.
+///
+/// The output has exactly `ceil(input frames * target rate / input rate)` frames and starts where the input starts.
+/// The sinc filter delays its output by `output_delay` frames, so that many leading frames are
+/// dropped; the last partial chunk is zero-padded to a whole chunk by `rubato`, so the tail is cut
+/// to the exact length after enough zero input has been fed to flush the delayed samples out.
 struct BlockResampler {
     /// The resampler, with a fixed input chunk of `chunk_frames`.
     inner: Async<f32>,
@@ -110,8 +115,16 @@ struct BlockResampler {
     channels: usize,
     /// Samples per channel in one input chunk.
     chunk_frames: usize,
+    /// The input sample rate, Hz.
+    rate: u32,
     /// Input that does not fill a chunk yet.
     pending: Vec<f32>,
+    /// Leading output frames still to drop: the filter delay.
+    skip: usize,
+    /// Input frames received.
+    input_frames: u64,
+    /// Output frames passed to the sink.
+    output_frames: u64,
 }
 
 impl BlockResampler {
@@ -143,11 +156,16 @@ impl BlockResampler {
             FixedAsync::Input,
         )
         .map_err(|e| e.to_string())?;
+        let skip = inner.output_delay();
         Ok(Some(Self {
             inner,
             channels,
             chunk_frames,
+            rate,
             pending: Vec::new(),
+            skip,
+            input_frames: 0,
+            output_frames: 0,
         }))
     }
 
@@ -158,6 +176,7 @@ impl BlockResampler {
         sink: &mut dyn FnMut(&[f32]) -> Result<(), String>,
     ) -> Result<(), String> {
         self.pending.extend_from_slice(samples);
+        self.input_frames += (samples.len() / self.channels) as u64;
         let chunk = self.chunk_frames * self.channels;
         let mut used = 0;
         while self.pending.len() - used >= chunk {
@@ -167,21 +186,49 @@ impl BlockResampler {
                 self.channels,
                 None,
             )?;
-            sink(&out)?;
+            self.emit(out, u64::MAX, sink)?;
             used += chunk;
         }
         self.pending.drain(..used);
         Ok(())
     }
 
-    /// Passes the output of the last, partial chunk to `sink`.
+    /// Passes the output of the last, partial chunk to `sink`, then as many frames of the filter's
+    /// tail as bring the output to its exact length.
     fn flush(&mut self, sink: &mut dyn FnMut(&[f32]) -> Result<(), String>) -> Result<(), String> {
+        // Integer arithmetic: a floating-point ratio can land a hair above a whole number and round
+        // the exact length up by one frame.
+        let total = (self.input_frames * OPUS_TARGET_SAMPLE_RATE as u64).div_ceil(self.rate as u64);
         let frames = self.pending.len() / self.channels;
-        if frames == 0 {
-            return Ok(());
+        if frames > 0 {
+            let out = resample(&mut self.inner, &self.pending, self.channels, Some(frames))?;
+            self.pending.clear();
+            self.emit(out, total, sink)?;
         }
-        let out = resample(&mut self.inner, &self.pending, self.channels, Some(frames))?;
-        self.pending.clear();
+        // Each further chunk is all zeros; the filter delay means the last input samples are still
+        // inside the filter after the final real chunk.
+        let silence = vec![0.0f32; self.chunk_frames * self.channels];
+        while self.output_frames < total {
+            let out = resample(&mut self.inner, &silence, self.channels, Some(0))?;
+            self.emit(out, total, sink)?;
+        }
+        Ok(())
+    }
+
+    /// Drops the filter delay from the front of `out` while any remains, cuts the frames past
+    /// `limit` output frames in all, and passes the rest to `sink`.
+    fn emit(
+        &mut self,
+        mut out: Vec<f32>,
+        limit: u64,
+        sink: &mut dyn FnMut(&[f32]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let dropped = self.skip.min(out.len() / self.channels);
+        self.skip -= dropped;
+        out.drain(..dropped * self.channels);
+        let room = limit.saturating_sub(self.output_frames) as usize;
+        out.truncate(room.saturating_mul(self.channels));
+        self.output_frames += (out.len() / self.channels) as u64;
         sink(&out)
     }
 }
