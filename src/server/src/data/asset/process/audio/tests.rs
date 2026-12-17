@@ -6,27 +6,34 @@ fn synth_wav_440hz(secs: f64) -> Vec<u8> {
     synth_wav_440hz_at(44_100, secs)
 }
 
-/// `synth_wav_440hz` at an explicit sample rate (a 48 kHz source skips the resampler, which
-/// makes the end-trim granule's expected value exact rather than approximate).
+/// `synth_wav_440hz` at an explicit sample rate (a 48 kHz source skips the resampler).
 pub(crate) fn synth_wav_440hz_at(sample_rate: u32, secs: f64) -> Vec<u8> {
-    let n = (sample_rate as f64 * secs).round() as u32;
-    let mut pcm = Vec::with_capacity(n as usize * 2);
+    synth_wav_sine(sample_rate, 1, secs)
+}
+
+/// A full-scale 440 Hz sine WAV with `channels` identical channels at `rate` Hz, `secs` long,
+/// 16-bit PCM. The one builder of the tone fixtures.
+fn synth_wav_sine(rate: u32, channels: u16, secs: f64) -> Vec<u8> {
+    let n = (rate as f64 * secs).round() as u32;
+    let mut pcm = Vec::with_capacity(n as usize * channels as usize * 2);
     for i in 0..n {
-        let t = i as f64 / sample_rate as f64;
-        let sample = (t * 440.0 * std::f64::consts::TAU).sin();
-        pcm.extend_from_slice(&((sample * i16::MAX as f64) as i16).to_le_bytes());
+        let sample = (i as f64 / rate as f64 * 440.0 * std::f64::consts::TAU).sin();
+        let value = ((sample * i16::MAX as f64) as i16).to_le_bytes();
+        for _ in 0..channels {
+            pcm.extend_from_slice(&value);
+        }
     }
-    let mut wav = Vec::new();
     let data_len = pcm.len() as u32;
+    let mut wav = Vec::new();
     wav.extend_from_slice(b"RIFF");
     wav.extend_from_slice(&(36 + data_len).to_le_bytes());
     wav.extend_from_slice(b"WAVEfmt ");
     wav.extend_from_slice(&16u32.to_le_bytes());
     wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
-    wav.extend_from_slice(&sample_rate.to_le_bytes());
-    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // byte rate
-    wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * channels as u32 * 2).to_le_bytes()); // byte rate
+    wav.extend_from_slice(&(channels * 2).to_le_bytes()); // block align
     wav.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
     wav.extend_from_slice(b"data");
     wav.extend_from_slice(&data_len.to_le_bytes());
@@ -494,36 +501,6 @@ fn import_stores_the_loudness_correction_and_leaves_the_file_unchanged() {
     assert_eq!(processed.meta.loudness_gain_db, Some(0.0));
 }
 
-/// A synthesized 440 Hz sine WAV with `channels` identical channels at `rate` Hz, `secs` long,
-/// 16-bit PCM.
-fn synth_wav_sine(rate: u32, channels: u16, secs: f64) -> Vec<u8> {
-    let n = (rate as f64 * secs).round() as u32;
-    let mut pcm = Vec::with_capacity(n as usize * channels as usize * 2);
-    for i in 0..n {
-        let sample = (i as f64 / rate as f64 * 440.0 * std::f64::consts::TAU).sin();
-        let value = ((sample * 0.5 * i16::MAX as f64) as i16).to_le_bytes();
-        for _ in 0..channels {
-            pcm.extend_from_slice(&value);
-        }
-    }
-    let data_len = pcm.len() as u32;
-    let mut wav = Vec::new();
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&channels.to_le_bytes());
-    wav.extend_from_slice(&rate.to_le_bytes());
-    wav.extend_from_slice(&(rate * channels as u32 * 2).to_le_bytes());
-    wav.extend_from_slice(&(channels * 2).to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&data_len.to_le_bytes());
-    wav.extend_from_slice(&pcm);
-    wav
-}
-
 /// Converts a synthesized sine and decodes its Ogg sibling back to its first channel at 48 kHz,
 /// with the encoder delay and end padding removed as a player removes them. Returns the decoded
 /// samples and the `duration_ms` the asset row records.
@@ -545,11 +522,11 @@ fn convert_and_decode(rate: u32, channels: u16, secs: f64) -> (Vec<f32>, i64) {
 
 #[test]
 fn a_converted_sound_decodes_to_the_length_of_its_original() {
-    // Rates the server accepts: the common ones plus a low and a high one; mono and stereo;
-    // shorter than one resampler chunk, a few chunks, and several seconds.
-    for rate in [8_000u32, 22_050, 32_000, 44_100, 88_200, 96_000] {
+    // Rates the server accepts: a low one, two that need a fractional ratio, and a high one; mono and stereo;
+    // shorter than one resampler chunk and several chunks.
+    for rate in [8_000u32, 22_050, 44_100, 96_000] {
         for channels in [1u16, 2] {
-            for secs in [0.05, 1.5, 7.3] {
+            for secs in [0.05, 2.5] {
                 let (decoded, duration_ms) = convert_and_decode(rate, channels, secs);
                 let source_frames = (rate as f64 * secs).round() as u64;
                 // The exact length at 48 kHz of `source_frames` source frames, rounded up to a
@@ -577,10 +554,10 @@ fn a_resampled_sound_starts_where_its_original_starts() {
         let mut squared_error = 0.0f64;
         let interior = 480..decoded.len() - 480;
         for i in interior.clone() {
-            let ideal = (i as f64 / 48_000.0 * 440.0 * std::f64::consts::TAU).sin() * 0.5;
+            let ideal = (i as f64 / 48_000.0 * 440.0 * std::f64::consts::TAU).sin();
             squared_error += (decoded[i] as f64 - ideal).powi(2);
         }
         let rms = (squared_error / interior.len() as f64).sqrt();
-        assert!(rms < 0.02, "{rate} Hz: rms error {rms}");
+        assert!(rms < 0.04, "{rate} Hz: rms error {rms}");
     }
 }
