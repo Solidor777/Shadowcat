@@ -207,7 +207,7 @@ async fn head_of_a_missing_file_is_reported_like_a_get() {
 /// The length comes from the opened handle: a file replaced after the open still streams the bytes
 /// the handle was opened over, and a file that shrinks under the response aborts it.
 #[tokio::test]
-async fn timed_a_shrinking_file_aborts_the_response() {
+async fn a_shrinking_file_aborts_the_response() {
     let bytes = file_bytes(1_000_000);
     let (_dir, path) = stored(&bytes);
     let response = get(&path, "audio/ogg", Route::Embed, &request(None, None)).await;
@@ -412,7 +412,7 @@ async fn polling_the_body_after_its_end_yields_the_end_again() {
 
 /// An aborted body (the file shrank under it) is polled to its error and then past it.
 #[tokio::test]
-async fn timed_polling_an_aborted_body_again_yields_the_end() {
+async fn polling_an_aborted_body_again_yields_the_end() {
     use futures_util::StreamExt;
     let (_dir, path) = stored(&file_bytes(1_000_000));
     let response = get(&path, "audio/ogg", Route::Embed, &request(None, None)).await;

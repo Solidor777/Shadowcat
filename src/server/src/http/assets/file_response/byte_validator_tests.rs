@@ -128,7 +128,7 @@ async fn a_get_and_a_head_agree_and_a_same_length_rewrite_changes_the_validator(
 /// timestamp) still changes the validator, because the head bytes are hashed: only the head hash
 /// distinguishes the two files.
 #[tokio::test]
-async fn timed_a_rewrite_with_the_same_length_and_mtime_changes_the_validator_through_the_head() {
+async fn a_rewrite_with_the_same_length_and_mtime_changes_the_validator_through_the_head() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("derivative");
     std::fs::write(&path, bytes(10_000, 0)).unwrap();

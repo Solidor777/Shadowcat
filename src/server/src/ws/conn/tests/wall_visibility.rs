@@ -437,8 +437,7 @@ async fn a_player_opens_a_door_on_a_hidden_scene_and_is_sent_the_door_wall_and_t
 }
 
 #[tokio::test]
-async fn timed_a_world_stored_before_the_rule_sends_a_player_only_the_allowed_walls_after_startup()
-{
+async fn a_world_stored_before_the_rule_sends_a_player_only_the_allowed_walls_after_startup() {
     let dir = tempfile::tempdir().unwrap();
     let url = format!(
         "sqlite://{}?mode=rwc",
@@ -627,7 +626,7 @@ async fn restarted_world_with_logged_plain_wall() -> (
 }
 
 #[tokio::test]
-async fn timed_a_resync_after_startup_realignment_sends_a_player_no_logged_plain_wall() {
+async fn a_resync_after_startup_realignment_sends_a_player_no_logged_plain_wall() {
     let (_dir, repo, world, gm, player, plain, door) =
         restarted_world_with_logged_plain_wall().await;
     let for_player = delivered(&repo, world, &player, 0).await;
@@ -653,7 +652,7 @@ async fn timed_a_resync_after_startup_realignment_sends_a_player_no_logged_plain
 }
 
 #[tokio::test]
-async fn timed_a_live_update_of_a_realigned_plain_wall_reaches_the_gm_and_not_the_player() {
+async fn a_live_update_of_a_realigned_plain_wall_reaches_the_gm_and_not_the_player() {
     let (_dir, repo, world, gm, player, plain, _door) =
         restarted_world_with_logged_plain_wall().await;
     let stored = repo

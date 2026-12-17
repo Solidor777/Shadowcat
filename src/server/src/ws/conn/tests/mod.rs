@@ -752,7 +752,7 @@ async fn heartbeat_still_fires_despite_a_continuously_broadcasting_room() {
 }
 
 #[tokio::test]
-async fn timed_welcome_unions_enabled_modules_requirements_with_gm_authored_ones() {
+async fn welcome_unions_enabled_modules_requirements_with_gm_authored_ones() {
     use crate::data::document::CapabilityRequirement;
 
     let dir = tempfile::tempdir().unwrap();
@@ -889,7 +889,7 @@ async fn reseed_world_config_without_a_gm_is_a_noop_ok() {
 }
 
 #[tokio::test]
-async fn timed_welcome_capability_requirements_unions_caps_for_the_same_path_prefix() {
+async fn welcome_capability_requirements_unions_caps_for_the_same_path_prefix() {
     use crate::data::document::CapabilityRequirement;
     use std::collections::BTreeSet;
 
@@ -962,7 +962,7 @@ async fn timed_welcome_capability_requirements_unions_caps_for_the_same_path_pre
 /// not just once. Simulated by storing the id directly via `set_world_enabled_modules`
 /// (bypassing the HTTP enable-time gate) against a manifest declaring `^99.0.0`.
 #[tokio::test]
-async fn timed_welcome_excludes_requirements_from_an_enabled_but_now_incompatible_module() {
+async fn welcome_excludes_requirements_from_an_enabled_but_now_incompatible_module() {
     use crate::data::document::CapabilityRequirement;
 
     let dir = tempfile::tempdir().unwrap();
@@ -1024,12 +1024,11 @@ async fn timed_welcome_excludes_requirements_from_an_enabled_but_now_incompatibl
 /// correctly when the scan runs off the async worker thread. Not a
 /// red/green blocking-detection test (blocking-vs-non-blocking isn't
 /// directly unit-testable) — mirrors
-/// `timed_welcome_unions_enabled_modules_requirements_with_gm_authored_ones`'s
+/// `welcome_unions_enabled_modules_requirements_with_gm_authored_ones`'s
 /// setup, verifying the `spawn_blocking`-wrapped path yields results
 /// identical to the direct (non-blocking) path.
 #[tokio::test]
-async fn timed_welcome_capability_requirements_still_resolves_module_requirements_via_spawn_blocking(
-) {
+async fn welcome_capability_requirements_still_resolves_module_requirements_via_spawn_blocking() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("blocking-mod")).unwrap();
     std::fs::write(
@@ -1082,8 +1081,8 @@ async fn timed_welcome_capability_requirements_still_resolves_module_requirement
 /// `modules::tests::module_scan_cache_detects_an_in_place_manifest_edit`
 /// for that).
 #[tokio::test]
-async fn timed_welcome_capability_requirements_reflects_an_in_place_manifest_edit_through_a_shared_cache(
-) {
+async fn welcome_capability_requirements_reflects_an_in_place_manifest_edit_through_a_shared_cache()
+{
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("editable-mod")).unwrap();
     std::fs::write(
