@@ -16,6 +16,17 @@ describe("DiceAppearance", () => {
     expect((screen.getByLabelText("dice3d.labelColor") as HTMLInputElement).value).toBe("#17171f");
   });
 
+  it.each([
+    ["#abc", "rgb(23, 23, 31)", "#aabbcc", "#17171f"],
+    ["hsl(0, 100%, 50%)", "#fff", "#ff0000", "#ffffff"],
+  ])("a custom theme colour of %s and %s shows as %s and %s in the swatches", (accent, text, accentHex, textHex) => {
+    theme.saveCustom("mine", { label: "Mine", base: "slate-light", tokens: { accent, "text-primary": text } });
+    theme.setActive("custom:mine");
+    render(DiceAppearance, { context: setAppContextForTest({}) });
+    expect((screen.getByLabelText("dice3d.color") as HTMLInputElement).value).toBe(accentHex);
+    expect((screen.getByLabelText("dice3d.labelColor") as HTMLInputElement).value).toBe(textHex);
+  });
+
   it("choosing a dice color stores it and keeps the other settings", async () => {
     writeDice3DSettings({ color: "", labelColor: "#abcdef", material: "metal" });
     render(DiceAppearance, { context: setAppContextForTest({}) });

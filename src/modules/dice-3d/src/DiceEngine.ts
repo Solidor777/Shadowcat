@@ -1,4 +1,6 @@
 import { remapFaces } from "./remapFaces";
+import { footprintReach, highestFace, blendPose, layFlat, lowestFace, restsFlat, type Quat, type RestingDie } from "./restPose";
+import { needsUnderline } from "./underline";
 import { shapeFor, realFaceCountOf, type DieShapeId } from "./shapes";
 import { shapeGeometry, type ShapeGeometry } from "./geometry";
 import { mulberry32, seedFromRollId } from "./rng";
@@ -17,25 +19,31 @@ export interface DiceLook {
   material: DiceMaterial;
 }
 
-/** Fixed physics substep, decoupled from render framerate: the world steps at a fixed
- * 60 Hz substep regardless of the render frame rate. */
+/** Fixed physics substep: a throw is worked out at 60 steps per second whatever the render rate. */
 const FIXED_DT = 1 / 60;
-/** A body's linear+angular speed must stay below this for `SETTLE_HOLD_MS` to count as
- * settled. */
-const SETTLE_EPSILON = 0.02;
-/** How long a body must stay under `SETTLE_EPSILON` before it is considered settled. */
-const SETTLE_HOLD_MS = 300;
-/** Hard cap: settle (damped to rest) regardless of velocity past this many ms. */
-const SETTLE_TIMEOUT_MS = 4000;
+/** A body's linear+angular speed must stay below this to count as still. */
+const SETTLE_EPSILON = 0.08;
+/** How many consecutive still steps (300 ms) end a throw's simulation. */
+const SETTLE_HOLD_STEPS = 18;
+/** Hard cap on a throw's simulation, in steps (8 s); a die still moving then ends where it is. */
+const MAX_SIM_STEPS = 480;
+/** The step at which the table starts to slow the dice (2 s into the throw): from here a die that keeps
+ * rolling loses speed, so a round die such as a d20 comes to rest within the time cap. */
+const BRAKE_STEP = 120;
+/** Linear damping per second applied from {@link BRAKE_STEP}. */
+const BRAKE_LINEAR_DAMPING = 1.5;
+/** Angular damping per second applied from {@link BRAKE_STEP}. */
+const BRAKE_ANGULAR_DAMPING = 3;
+/** How long, in ms, the simulation runs before it hands the main thread back to the browser. */
+const SIM_SLICE_MS = 6;
+/** How many of a throw's last frames blend a die that ended leaning into the flat pose it is laid in (0.25 s). */
+const SETTLE_BLEND_FRAMES = 15;
 /** Upper bound on the device pixel ratio the dice canvas renders at; a ratio past 2 costs
  * fill rate for detail a die this small cannot show. */
 const MAX_PIXEL_RATIO = 2;
-/** The tallest a single die should look on screen, in CSS pixels; `cameraDistanceScale`
+/** The tallest a single die should look on screen, in CSS pixels; {@link cameraDistanceScale}
  * pulls the camera back on an overlay tall enough to push a die past it. */
 const MAX_DIE_SCREEN_PX = 200;
-/** The share of the overlay height one die spans at the base camera distance; with
- * {@link MAX_DIE_SCREEN_PX} it sets the overlay height at which the camera starts moving back. */
-const DIE_HEIGHT_FRACTION = 0.5;
 /** Roughness of a metal die; with metalness 1 it gives a brushed-metal highlight. */
 const METAL_ROUGHNESS = 0.2;
 /** Roughness of a glass die; low, so the key light leaves a sharp highlight. */
@@ -52,17 +60,23 @@ const GLASS_ENV_INTENSITY = 0.6;
 /** Blur radius, in radians, of the environment map's reflection prefilter (see
  * `PMREMGenerator.fromScene`); 0.04 is the value three's own environment examples use. */
 const ENV_BLUR_SIGMA = 0.04;
-/** The camera position at the base distance, before {@link cameraDistanceScale}. */
-const BASE_CAMERA_POSITION: readonly [number, number, number] = [0, 12, 6];
-/** The camera's vertical field of view in degrees. */
-const CAMERA_FOV = 35;
-/** How far inside the visible ground the tray walls stand, in world units. A die's top is
- * about 2 units above the ground, and the perspective projection pushes it outward on screen, so
- * a die against a wall would otherwise poke past the view edge. */
-const TRAY_INSET = 0.7;
-/** How far inside the visible ground the far wall stands: a die's top is projected farther up the
- * screen than its foot, so the far edge needs the most room. */
-const FAR_INSET = 3.4;
+/** The camera's height above the ground at the base distance, before {@link cameraDistanceScale}.
+ * The camera looks straight down, so a resting die's top face is square to the screen. */
+const BASE_CAMERA_HEIGHT = 7;
+/** The camera's vertical field of view in degrees. It is very wide on purpose: a die away from
+ * the centre shows its sides and looks solid, while each top face stays square to the screen. */
+export const CAMERA_FOV = 90;
+/** The far clip distance. The camera is never farther than {@link BASE_CAMERA_HEIGHT} times
+ * {@link MAX_DISTANCE_SCALE} from the ground, so doubling that keeps every die inside the frustum. */
+const CAMERA_FAR_DISTANCE = BASE_CAMERA_HEIGHT * 8 * 2;
+/** Height of the ground surface: the top face of the ground slab. */
+const GROUND_Y = 0.1;
+/** The height of the top of the tallest die at rest (a d20 stands about 3 units tall), which
+ * sets how far the tray stands inside the visible ground: a die's top is nearer the camera than its
+ * foot, so it appears farther from the view's centre and would otherwise poke past the edge. */
+const DIE_TOP_HEIGHT = 3.1;
+/** How far inside the edge a die's top may reach, in world units, as a margin. */
+const TRAY_INSET = 0.3;
 /** Ground area, in world units squared, a die of a roll needs to land without piling onto
  * another: a d6 tumbling occupies a footprint about 3 units across (9), and three times that
  * leaves room to come to rest apart. */
@@ -73,8 +87,12 @@ const MIN_TRAY_SIDE = 4.5;
 const FIT_STEP = 0.05;
 /** The farthest the camera is pulled back (a multiple of the base distance) to fit the dice. */
 const MAX_DISTANCE_SCALE = 8;
+/** How close, in world units, a new landing spot may be to a die already resting on the table. */
+const OCCUPIED_CLEARANCE = 3;
+/** Half-thickness of the ground slab, in world units. */
+const GROUND_HALF_THICKNESS = 1;
 /** Half-extent of the ground plane, in world units; far larger than any visible tray. */
-const GROUND_HALF_EXTENT = 20;
+const GROUND_HALF_EXTENT = 300;
 /** Fraction of the tray's half-extents, per axis, on which a roll's dice spawn; they start
  * near the tray edge and are thrown inward. */
 const SPAWN_RING = 0.8;
@@ -82,11 +100,13 @@ const SPAWN_RING = 0.8;
  * {@link SPAWN_STEP} so neighbours on the ring do not start overlapping. */
 const SPAWN_HEIGHT = 2.5;
 /** Height added per spawn-slot (three slots) to the height of successive dice. */
-const SPAWN_STEP = 1.5;
+const SPAWN_STEP = 2.2;
 /** The rate, in world units per second squared, at which a thrown die's sliding and rolling
  * slow down on the ground; the launch speed is `sqrt(2 * rate * distance)` so a die stops about
- * at its landing spot. Tuned by eye against the physics world's default friction. */
+ * at its landing spot. Tuned against the physics world's default friction. */
 const THROW_DECELERATION = 1.6;
+/** The farthest, in world units, a die is thrown from its start to its landing spot. */
+const MAX_THROW_REACH = 10;
 /** The slowest launch speed, so a die that spawns beside its landing spot still tumbles. */
 const MIN_THROW_SPEED = 2;
 /** Half-height of a tray wall; tall enough that a die thrown with the speeds above cannot
@@ -110,16 +130,18 @@ export function dicePixelRatio(devicePixelRatio: number, renderScale: number): n
 }
 
 /** How many times farther than the base distance the camera sits, so a die stays within
- * {@link MAX_DIE_SCREEN_PX} on a tall overlay; 1 while the overlay is short enough.
+ * {@link MAX_DIE_SCREEN_PX} on a tall overlay; 1 while the overlay is short enough. A 2-unit die seen
+ * straight down from the base height spans `heightPx / (BASE_CAMERA_HEIGHT * tan(CAMERA_FOV / 2))` pixels.
  * @param heightPx The overlay height in CSS pixels.
- * @returns A multiplier of at least 1 for the base camera position.
+ * @returns A multiplier of at least 1 for the base camera height.
  * @example
  * ```ts
- * cameraDistanceScale(1080); // 2.7
+ * cameraDistanceScale(1080); // 1
  * ```
  */
 export function cameraDistanceScale(heightPx: number): number {
-  return Math.max(1, (heightPx * DIE_HEIGHT_FRACTION) / MAX_DIE_SCREEN_PX);
+  const halfView = Math.tan((CAMERA_FOV * Math.PI) / 360);
+  return Math.max(1, heightPx / (BASE_CAMERA_HEIGHT * halfView * MAX_DIE_SCREEN_PX));
 }
 
 /** The ground rectangle a die may rest on, in world units, centred wherever the view is. */
@@ -128,48 +150,32 @@ export interface TrayRect {
   minX: number;
   /** Largest x. */
   maxX: number;
-  /** Smallest z (the far edge as seen from the camera). */
+  /** Smallest z (the top edge of the screen). */
   minZ: number;
-  /** Largest z (the near edge as seen from the camera). */
+  /** Largest z (the bottom edge of the screen). */
   maxZ: number;
 }
 
-/** The part of the ground plane a die can rest on and stay wholly in view: the camera frustum
- * cut by the plane y = 0, narrowed to the near edge's width (the frustum's ground footprint is a
- * trapezoid, narrowest at the near edge), then shrunk by {@link TRAY_INSET} on every side.
- * Algorithm: ray-plane intersection of the four frustum corner rays (standard pinhole camera
- * model, vertical field of view {@link CAMERA_FOV}); the camera sits at
- * {@link BASE_CAMERA_POSITION} times `distanceScale` and looks at the origin.
+/** The part of the ground plane a die can rest on and stay wholly in view. The camera looks
+ * straight down from {@link BASE_CAMERA_HEIGHT} times `distanceScale`, so the visible ground is a
+ * rectangle centred on the origin with half-height `height * tan(CAMERA_FOV / 2)`. A point at height
+ * `DIE_TOP_HEIGHT` appears farther from the centre by `height / (height - DIE_TOP_HEIGHT)` (pinhole
+ * projection), so the rectangle is shrunk by the inverse of that factor, then by {@link TRAY_INSET}.
  * @param distanceScale The camera distance multiplier, as {@link cameraDistanceScale} gives.
  * @param aspect The overlay's width divided by its height.
  * @returns The rectangle the walls enclose; `min` may exceed `max` when the view is too small.
  * @example
  * ```ts
- * trayRect(1, 16 / 9); // about { minX: -5.8, maxX: 5.8, minZ: -2.2, maxZ: 3.4 }
+ * trayRect(1, 16 / 9); // about { minX: -8, maxX: 8, minZ: -4.5, maxZ: 4.5 }
  * ```
  */
 export function trayRect(distanceScale: number, aspect: number): TrayRect {
-  const cam = BASE_CAMERA_POSITION.map((c) => c * distanceScale);
-  const length = Math.hypot(cam[0], cam[1], cam[2]);
-  const forward = cam.map((c) => -c / length);
-  // right = forward x worldUp (normalised, here +x); up = right x forward.
-  const right = [1, 0, 0];
-  const up = [0, -forward[2], forward[1]];
-  const v = Math.tan((CAMERA_FOV * Math.PI) / 360);
-  const h = v * aspect;
-  const hit = (nx: number, ny: number): [number, number] => {
-    const d = forward.map((f, i) => f + nx * h * right[i] + ny * v * up[i]);
-    const t = -cam[1] / d[1];
-    return [cam[0] + t * d[0], cam[2] + t * d[2]];
-  };
-  const [nearX, nearZ] = hit(1, -1);
-  const [, farZ] = hit(0, 1);
-  return {
-    minX: -Math.abs(nearX) + TRAY_INSET,
-    maxX: Math.abs(nearX) - TRAY_INSET,
-    minZ: farZ + FAR_INSET,
-    maxZ: nearZ - TRAY_INSET,
-  };
+  const height = BASE_CAMERA_HEIGHT * distanceScale;
+  const halfView = Math.tan((CAMERA_FOV * Math.PI) / 360);
+  const shrink = (height - DIE_TOP_HEIGHT) / height;
+  const halfZ = height * halfView * shrink - TRAY_INSET;
+  const halfX = height * halfView * aspect * shrink - TRAY_INSET;
+  return { minX: -halfX, maxX: halfX, minZ: -halfZ, maxZ: halfZ };
 }
 
 /** The smallest camera distance multiplier, at least `minScale`, at which the tray holds
@@ -197,23 +203,40 @@ export function fitDistanceScale(minScale: number, aspect: number, diceCount: nu
 }
 
 /** Spreads `count` landing spots over the tray: one jittered cell of a grid for each die, the cells
- * shuffled so neighbouring spawn positions do not land neighbouring. Deterministic for a given
- * random stream, so every client throws the same roll the same way.
+ * shuffled so neighbouring spawn positions do not land neighbouring. Cells within {@link OCCUPIED_CLEARANCE}
+ * of a die already resting on the table are skipped while enough other cells remain; otherwise the
+ * cells farthest from the resting dice are used. Deterministic for a given random stream and table, so
+ * every client throws the same roll the same way.
  * @param tray The ground rectangle to fill.
  * @param count How many dice are thrown.
  * @param next The roll's seeded random stream, values in [0, 1).
+ * @param occupied The `[x, z]` of every die resting on the table.
  * @returns One `[x, z]` per die.
  * @example
  * ```ts
  * landingSpots({ minX: -4, maxX: 4, minZ: -3, maxZ: 3 }, 1, () => 0.5); // [[0, 0]]
  * ```
  */
-export function landingSpots(tray: TrayRect, count: number, next: () => number): Array<[number, number]> {
+export function landingSpots(
+  tray: TrayRect,
+  count: number,
+  next: () => number,
+  occupied: ReadonlyArray<readonly [number, number]> = [],
+): Array<[number, number]> {
   const width = tray.maxX - tray.minX;
   const depth = tray.maxZ - tray.minZ;
-  const cols = Math.max(1, Math.round(Math.sqrt((count * width) / Math.max(depth, 1e-6))));
-  const rows = Math.max(1, Math.ceil(count / cols));
-  const cells = Array.from({ length: cols * rows }, (_, k) => k);
+  const total = count + occupied.length;
+  const cols = Math.max(1, Math.round(Math.sqrt((total * width) / Math.max(depth, 1e-6))));
+  const rows = Math.max(1, Math.ceil(total / cols));
+  const cellX = (k: number): number => tray.minX + (((k % cols) + 0.5) * width) / cols;
+  const cellZ = (k: number): number => tray.minZ + ((Math.floor(k / cols) + 0.5) * depth) / rows;
+  const clearance = (k: number): number =>
+    occupied.reduce((least, [x, z]) => Math.min(least, Math.hypot(cellX(k) - x, cellZ(k) - z)), Infinity);
+  let cells = Array.from({ length: cols * rows }, (_, k) => k);
+  if (occupied.length > 0) {
+    const free = cells.filter((k) => clearance(k) >= OCCUPIED_CLEARANCE);
+    cells = free.length >= count ? free : [...cells].sort((a, b) => clearance(b) - clearance(a)).slice(0, count);
+  }
   for (let k = cells.length - 1; k > 0; k--) {
     const swap = Math.floor(next() * (k + 1));
     [cells[k], cells[swap]] = [cells[swap], cells[k]];
@@ -226,6 +249,32 @@ export function landingSpots(tray: TrayRect, count: number, next: () => number):
       tray.minZ + ((row + 0.5 + (next() - 0.5) * 0.5) * depth) / rows,
     ];
   });
+}
+
+/** The angle, around the tray's centre, each die of a roll spawns at: the dice keep the angular order
+ * of their landing spots but spread evenly round the ring, so neighbours on the ring neither start
+ * overlapping nor cross each other's paths.
+ * @param tray The ground rectangle the dice are thrown in.
+ * @param spots Each die's landing spot, as {@link landingSpots} gives.
+ * @returns One angle in radians per spot, in `spots` order; angles are in the tray's normalised
+ * coordinates (x over half the width, z over half the depth).
+ * @example
+ * ```ts
+ * spawnAnglesFor({ minX: -4, maxX: 4, minZ: -3, maxZ: 3 }, [[1, 1], [-1, -1]]); // two opposite angles
+ * ```
+ */
+export function spawnAnglesFor(tray: TrayRect, spots: Array<[number, number]>): number[] {
+  const centreX = (tray.minX + tray.maxX) / 2;
+  const centreZ = (tray.minZ + tray.maxZ) / 2;
+  const halfX = Math.max((tray.maxX - tray.minX) / 2, 1e-6);
+  const halfZ = Math.max((tray.maxZ - tray.minZ) / 2, 1e-6);
+  const around = spots.map(([x, z], i) => ({ i, a: Math.atan2((z - centreZ) / halfZ, (x - centreX) / halfX) }));
+  around.sort((p, q) => p.a - q.a);
+  const angles = new Array<number>(spots.length);
+  around.forEach((p, k) => {
+    angles[p.i] = around[0].a + (k / spots.length) * Math.PI * 2;
+  });
+  return angles;
 }
 
 /** One die's request to `DiceEngine.throwDice`. */
@@ -267,10 +316,43 @@ interface LiveDie {
   geom: ShapeGeometry;
   /** The visual mesh (one material per physical face). */
   mesh: import("three").Mesh;
-  /** Set by {@link DiceEngine.clearDice}: the body is freed and the mesh released, so the
-   * pending settle loop must not touch either. */
+  /** `labelOrder[faceIndex]` — which label index each physical face shows (for a d4, each
+   * vertex, the vertex opposite face `i` being vertex `i`). */
+  labelOrder: number[];
+  /** Set by {@link DiceEngine.clearDice}: the body is freed and the mesh released. */
   cleared: boolean;
 }
+
+/** One throw whose landing is worked out: the dice and their recorded motion. */
+interface Play {
+  /** The dice of the throw, in `dice` order. */
+  dice: LiveDie[];
+  /** The recorded poses: for each frame, for each die, `x, y, z` then the rotation `x, y, z, w`. */
+  frames: Float32Array;
+  /** How many frames were recorded; the last one is the resting pose. */
+  frameCount: number;
+  /** The `performance.now()` time the motion started playing. */
+  start: number;
+  /** The last frame already shown, `-1` before the first. */
+  shown: number;
+  /** Whether the motion plays out; when `false` the dice appear at rest. */
+  animate: boolean;
+  /** Resolves the throw's promise with the remap result. */
+  resolve: (settled: SettledDie[]) => void;
+}
+
+/** One simulated attempt at a throw. */
+interface Attempt {
+  /** The recorded poses, as in {@link Play.frames}. */
+  frames: Float32Array;
+  /** How many frames were recorded. */
+  frameCount: number;
+  /** The indices of the dice that did not end flat on the ground. */
+  leaning: number[];
+}
+
+/** Floats recorded per die per frame: position (3) and rotation (4). */
+const POSE_FLOATS = 7;
 
 /** Construction options for {@link DiceEngine} (a named interface rather than an inline
  * object-literal type so every property can be documented). */
@@ -286,6 +368,26 @@ export interface DiceEngineOpts {
   /** Surface material preset; `"plastic"` when omitted. */
   material?: DiceMaterial;
 }
+
+/** Options of {@link DiceEngine.throwDice}. */
+export type ThrowOptions = {
+  /** `false` shows the dice already at rest, with no motion. */
+  animate?: boolean;
+};
+
+/** A throw that has been worked out and is appearing. */
+type PlannedThrow = {
+  /** Resolves once the recorded motion has played out. */
+  played: Promise<SettledDie[]>;
+};
+
+/** A canvas already filled with a die's face colour. */
+type PaintedCanvas = {
+  /** The canvas. */
+  canvas: HTMLCanvasElement;
+  /** Its 2D context, or `null` when the environment gives none. */
+  ctx: CanvasRenderingContext2D | null;
+};
 
 /**
  * Owns one tray's worth of tumbling dice: lazily-imported `three` scene/renderer and
@@ -313,7 +415,7 @@ export class DiceEngine {
   #renderer: import("three").WebGLRenderer | null = null;
   /** The three scene holding the tray's dice meshes. */
   #scene: import("three").Scene | null = null;
-  /** The top-down-with-tilt camera the dice read from. */
+  /** The camera that looks straight down at the table. */
   #camera: import("three").PerspectiveCamera | null = null;
   /** The physics world (gravity -9.81 on Y). */
   #world: import("@dimforge/rapier3d-compat").World | null = null;
@@ -325,9 +427,8 @@ export class DiceEngine {
   #disposed = false;
   /** The one in-flight or finished {@link init} construction, `null` before the first call. */
   #initPromise: Promise<void> | null = null;
-  /** The reflection environment that metal and glass dice sample; built on the first throw of such
-   * a die, so a plastic-only device never pays for it. */
-  #envMap: import("three").Texture | null = null;
+  /** The render target that owns {@link #envMap}'s graphics memory; disposing the texture alone leaves it allocated. */
+  #envTarget: import("three").WebGLRenderTarget | null = null;
   /** The one in-flight or finished construction of {@link #envMap}. */
   #envPromise: Promise<import("three").Texture> | null = null;
   /** The overlay's width over height; 1 until {@link resize} runs. */
@@ -338,6 +439,12 @@ export class DiceEngine {
   #walls: import("@dimforge/rapier3d-compat").RigidBody[] = [];
   /** The ground rectangle the walls enclose. */
   #tray: TrayRect = trayRect(1, 1);
+  /** The throws whose motion is playing. */
+  #plays: Play[] = [];
+  /** The latest throw's simulation: throws are worked out one at a time in one physics world. */
+  #simChain: Promise<unknown> = Promise.resolve();
+  /** Bumped by {@link clearDice} and {@link dispose}; a throw that started under an older value spawns nothing. */
+  #epoch = 0;
   /** The fixed ground body, `null` until the first {@link #buildTray}. */
   #ground: import("@dimforge/rapier3d-compat").RigidBody | null = null;
 
@@ -422,8 +529,10 @@ export class DiceEngine {
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
     key.position.set(4, 12, 6);
     this.#scene.add(key);
-    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(...BASE_CAMERA_POSITION);
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, CAMERA_FAR_DISTANCE);
+    // Screen-up is world -z, so the far edge of the tray is the top of the screen.
+    camera.up.set(0, 0, -1);
+    camera.position.set(0, BASE_CAMERA_HEIGHT, 0);
     camera.lookAt(0, 0, 0);
     this.#camera = camera;
     this.#world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -447,8 +556,9 @@ export class DiceEngine {
     for (const wall of this.#walls) world.removeRigidBody(wall);
     this.#walls = [];
     if (!this.#ground) {
-      this.#ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      world.createCollider(RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT), this.#ground);
+      // The slab's top face is at GROUND_Y; its thickness keeps a fast die from passing through it.
+      this.#ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, GROUND_Y - GROUND_HALF_THICKNESS, 0));
+      world.createCollider(RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, GROUND_HALF_THICKNESS, GROUND_HALF_EXTENT), this.#ground);
     }
     const { minX, maxX, minZ, maxZ } = this.#tray;
     const wallAt = (x: number, z: number, hx: number, hz: number): void => {
@@ -500,11 +610,7 @@ export class DiceEngine {
     const camera = this.#camera;
     if (!camera) return;
     const distance = fitDistanceScale(this.#heightScale, this.#aspect, diceCount);
-    camera.position.set(
-      BASE_CAMERA_POSITION[0] * distance,
-      BASE_CAMERA_POSITION[1] * distance,
-      BASE_CAMERA_POSITION[2] * distance,
-    );
+    camera.position.set(0, BASE_CAMERA_HEIGHT * distance, 0);
     camera.lookAt(0, 0, 0);
     this.#tray = trayRect(distance, this.#aspect);
     if (this.#world && this.#rapier) {
@@ -534,12 +640,18 @@ export class DiceEngine {
   }
 
   /**
-   * Spawns and throws one roll's dice, seeded from `rollId` so every client throws the SAME
-   * throw for the same roll. Resolves once every die has settled and its label texture
-   * swapped to show `targetIndex` — no motion after the last frame moves.
+   * Throws one roll's dice, seeded from `rollId` so every client throws the SAME throw for the same
+   * roll on the same table. The landing is worked out in full before any die appears: the physics runs
+   * to rest out of sight, the face that ends on top is relabelled to the rolled value, and only then do
+   * the dice appear, replaying the recorded motion. A die never changes its number while it is visible.
+   * Resolves once the motion has played out. A die that ends leaning on a wall or on another die is laid
+   * flat beside the others by {@link layFlat}, blended over the last frames.
    * @param dice The dice to throw.
    * @param rollId The roll's stable id (RNG seed source).
-   * @returns Resolves with the settled remap result per die, in `dice` order.
+   * @param opts Throw options.
+   * @param opts.animate `false` shows the dice already at rest, with no motion.
+   * @returns Resolves with the remap result per die, in `dice` order; empty when the dice were cleared
+   * or the engine disposed before the throw appeared.
    * @example
    * ```ts
    * declare const engine: DiceEngine;
@@ -549,31 +661,175 @@ export class DiceEngine {
    * );
    * ```
    */
-  async throwDice(dice: DieThrowSpec[], rollId: string): Promise<SettledDie[]> {
+  async throwDice(dice: DieThrowSpec[], rollId: string, opts: ThrowOptions = {}): Promise<SettledDie[]> {
+    const epoch = this.#epoch;
     if (!this.#three || !this.#rapier || !this.#world || !this.#scene) await this.init();
-    const THREE = this.#three!;
-    const RAPIER = this.#rapier!;
-    const world = this.#world!;
-    const scene = this.#scene!;
-    const next = mulberry32(seedFromRollId(rollId));
+    if (this.#disposed || epoch !== this.#epoch) return [];
     const look = this.#look;
-    this.#applyView(this.#live.length + dice.length);
     const envMap = look.material === "plastic" ? null : await this.#environment();
+    if (this.#disposed || epoch !== this.#epoch) return [];
+    // Only the planning is serialised: a throw is worked out after the one before it, but it plays while
+    // earlier throws are still playing.
+    const planned = this.#simChain.then(() => this.#planThrow(dice, rollId, look, envMap, epoch, opts.animate !== false));
+    this.#simChain = planned.then(
+      () => undefined,
+      () => undefined,
+    );
+    return (await planned).played;
+  }
 
-    const bodies: LiveDie[] = [];
-    const targets = landingSpots(this.#tray, dice.length, next);
-    dice.forEach((spec, i) => {
+  /** Whether a throw begun under `epoch` must give up: the engine was disposed or its dice were cleared.
+   * @param epoch The {@link #epoch} the throw started under.
+   * @returns `true` when the throw is stale.
+   * @example
+   * ```ts
+   * // private; invoked between the steps of a throw's simulation
+   * if (this.#stale(0)) return;
+   * ```
+   */
+  #stale(epoch: number): boolean {
+    return this.#disposed || epoch !== this.#epoch;
+  }
+
+  /** Removes the bodies of an abandoned or superseded simulation attempt from the world.
+   * @param bodies The bodies to remove.
+   * @example
+   * ```ts
+   * // private; invoked when an attempt is discarded
+   * this.#removeBodies([]);
+   * ```
+   */
+  #removeBodies(bodies: import("@dimforge/rapier3d-compat").RigidBody[]): void {
+    if (!this.#world) return;
+    for (const body of bodies) this.#world.removeRigidBody(body);
+  }
+
+  /** Works out one throw: simulates it (repeating with another random stream while a die ends leaning
+   * or on another die), lays any die still not flat flat, builds the dice with their final labels, fixes
+   * them where they rest so later throws land around them, and starts the replay.
+   * @param specs The dice to throw.
+   * @param rollId The roll's id.
+   * @param look The look the dice take.
+   * @param envMap The reflection map of a metal or glass look, else `null`.
+   * @param epoch The {@link #epoch} the throw started under.
+   * @param animate Whether the recorded motion plays out.
+   * @returns Resolves, once the throw is worked out and its dice are on the table, with a promise for the
+   * remap result that settles when the replay ends (empty when the throw went stale).
+   * @example
+   * ```ts
+   * // private; invoked from `throwDice`, one throw at a time
+   * await this.#planThrow([], "roll-1", { color: "#fff", labelColor: "#000", material: "plastic" }, null, 0, true);
+   * ```
+   */
+  async #planThrow(
+    specs: DieThrowSpec[],
+    rollId: string,
+    look: DiceLook,
+    envMap: import("three").Texture | null,
+    epoch: number,
+    animate: boolean,
+  ): Promise<PlannedThrow> {
+    const none = { played: Promise.resolve<SettledDie[]>([]) };
+    if (this.#stale(epoch) || !this.#three || !this.#rapier || !this.#world || !this.#scene) return none;
+    const THREE = this.#three;
+    const RAPIER = this.#rapier;
+    this.#applyView(this.#live.length + specs.length);
+    const occupied = this.#live.map((d): [number, number] => {
+      const p = d.body.translation();
+      return [p.x, p.z];
+    });
+    const attempt = await this.#simulate(specs, mulberry32(seedFromRollId(rollId)), occupied, epoch);
+    if (!attempt || this.#stale(epoch)) return none;
+    const { frames, frameCount } = attempt;
+    const stride = specs.length * POSE_FLOATS;
+    const last = (frameCount - 1) * stride;
+    const geoms = specs.map((spec) => shapeGeometry(shapeFor(realFaceCountOf(spec.kind)).shape));
+    // A die that ended leaning on a wall or another die is laid flat beside it; the last frames blend the
+    // die from the pose it came to rest in to the laid-flat one, so it reads as the die settling.
+    if (attempt.leaning.length > 0) {
+      const resting = geoms.map((geom, i): RestingDie => ({ geom, pose: Array.from(frames.slice(last + i * POSE_FLOATS, last + (i + 1) * POSE_FLOATS)) }));
+      const before = resting.map((d) => [...d.pose]);
+      layFlat(resting, this.#live.map((d) => [d.body.translation().x, d.body.translation().z, footprintReach(d.geom)] as const), attempt.leaning, this.#tray, GROUND_Y);
+      const blendFrames = Math.min(SETTLE_BLEND_FRAMES, frameCount - 1);
+      for (const i of attempt.leaning) {
+        for (let k = 0; k <= blendFrames; k++) {
+          const t = k / blendFrames;
+          const eased = t * t * (3 - 2 * t);
+          const o = last - (blendFrames - k) * stride + i * POSE_FLOATS;
+          blendPose(before[i], resting[i].pose, eased, frames, o);
+        }
+      }
+    }
+    const live = specs.map((spec, i): LiveDie => {
       const shape = shapeFor(realFaceCountOf(spec.kind));
       const geom = shapeGeometry(shape.shape);
-      // Dice start on a ring inside the tray, near its edge, and are thrown toward the middle.
-      const angle = (i / Math.max(1, dice.length)) * Math.PI * 2;
-      const tray = this.#tray;
-      const centreX = (tray.minX + tray.maxX) / 2;
-      const centreZ = (tray.minZ + tray.maxZ) / 2;
-      const spawnX = centreX + Math.cos(angle) * SPAWN_RING * ((tray.maxX - tray.minX) / 2);
-      const spawnZ = centreZ + Math.sin(angle) * SPAWN_RING * ((tray.maxZ - tray.minZ) / 2);
-      // Launch speed that carries the die about as far as its landing spot before friction stops it.
+      const o = last + i * POSE_FLOATS;
+      const q: Quat = [frames[o + 3], frames[o + 4], frames[o + 5], frames[o + 6]];
+      // A d4 is read at its top corner, which is the corner opposite the face it rests on.
+      const reading = shape.shape === "d4" ? lowestFace(q, geom) : highestFace(q, geom);
+      const labelOrder = remapFaces(reading, shape.physicalFaceCount, spec.targetIndex);
+      // The die stays on the table as a fixed body where it rests, so later throws land around it.
+      const body = this.#world!.createRigidBody(
+        RAPIER.RigidBodyDesc.fixed()
+          .setTranslation(frames[o], frames[o + 1], frames[o + 2])
+          .setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }),
+      );
+      this.#world!.createCollider(RAPIER.ColliderDesc.convexHull(geom.vertices) ?? RAPIER.ColliderDesc.ball(0.6), body);
+      const mesh = new THREE.Mesh(meshGeometry(THREE, geom), faceMaterials(THREE, spec, shape, geom, labelOrder, look, envMap));
+      return { body, spec, look, shape, geom, mesh, labelOrder, cleared: false };
+    });
+    this.#live.push(...live);
+    const played = new Promise<SettledDie[]>((resolve) => {
+      this.#plays.push({ dice: live, frames, frameCount, start: performance.now(), shown: -1, animate, resolve: (r) => resolve(r) });
+    });
+    // The first frame is shown now so a die never appears at the wrong place.
+    this.#advancePlays(performance.now());
+    return { played };
+  }
+
+  /** Runs the physics for one attempt at a throw, out of sight, recording every die's pose at each step. The
+   * run hands the main thread back every {@link SIM_SLICE_MS} ms so a roll of 30 dice never holds up a frame.
+   * @param specs The dice to throw.
+   * @param next The attempt's seeded random stream.
+   * @param occupied The `[x, z]` of every die already resting on the table.
+   * @param epoch The {@link #epoch} the throw started under.
+   * @returns The attempt, or `null` when the throw went stale while it ran.
+   * @example
+   * ```ts
+   * // private; invoked from `planThrow` for each attempt
+   * const attempt = await this.#simulate([], () => 0.5, [], 0);
+   * ```
+   */
+  async #simulate(
+    specs: DieThrowSpec[],
+    next: () => number,
+    occupied: Array<[number, number]>,
+    epoch: number,
+  ): Promise<Attempt | null> {
+    const RAPIER = this.#rapier!;
+    const world = this.#world!;
+    const tray = this.#tray;
+    const targets = landingSpots(tray, specs.length, next, occupied);
+    const spawnAngles = spawnAnglesFor(tray, targets);
+    const centreX = (tray.minX + tray.maxX) / 2;
+    const centreZ = (tray.minZ + tray.maxZ) / 2;
+    const halfX = (tray.maxX - tray.minX) / 2;
+    const halfZ = (tray.maxZ - tray.minZ) / 2;
+    const geoms = specs.map((spec) => shapeGeometry(shapeFor(realFaceCountOf(spec.kind)).shape));
+    const bodies = specs.map((_, i) => {
+      // Each die starts at the tray edge on the line from the tray's centre through its own landing
+      // spot and is thrown inward along that line, so no two throws cross.
       const [goalX, goalZ] = targets[i];
+      const angle = spawnAngles[i];
+      const ringX = centreX + Math.cos(angle) * SPAWN_RING * halfX;
+      const ringZ = centreZ + Math.sin(angle) * SPAWN_RING * halfZ;
+      // A die that lands near the ring starts on it; one that lands deeper starts at most
+      // MAX_THROW_REACH before its spot, so a long tray does not need a hard throw.
+      const ringReach = Math.hypot(goalX - ringX, goalZ - ringZ);
+      const startFraction = ringReach > MAX_THROW_REACH ? MAX_THROW_REACH / ringReach : 1;
+      const spawnX = goalX + (ringX - goalX) * startFraction;
+      const spawnZ = goalZ + (ringZ - goalZ) * startFraction;
+      // Launch speed that carries the die about as far as its landing spot before friction stops it.
       const reach = Math.hypot(goalX - spawnX, goalZ - spawnZ) || 1;
       const speed = Math.max(MIN_THROW_SPEED, Math.sqrt(2 * THROW_DECELERATION * reach));
       const body = world.createRigidBody(
@@ -582,106 +838,100 @@ export class DiceEngine {
           .setLinvel(((goalX - spawnX) / reach) * speed, 2, ((goalZ - spawnZ) / reach) * speed)
           .setAngvel({ x: (next() - 0.5) * 10, y: (next() - 0.5) * 10, z: (next() - 0.5) * 10 }),
       );
-      world.createCollider(RAPIER.ColliderDesc.convexHull(geom.vertices) ?? RAPIER.ColliderDesc.ball(0.6), body);
-      // One MeshStandardMaterial PER PHYSICAL FACE, each mapping a runtime-drawn canvas
-      // texture: face labels are drawn at runtime onto a canvas texture per die, so
-      // custom face sets need no art. `spec.labels[faceIndex]` is blank ("")
-      // for a face beyond the die's own real label count (unused-face padding, `shapes.ts`).
-      const geometry = meshGeometry(THREE, geom);
-      const materials = Array.from({ length: shape.physicalFaceCount }, (_, faceIndex) =>
-        new THREE.MeshStandardMaterial({
-          map: buildLabelTexture(THREE, spec.labels[faceIndex] ?? "", look),
-          ...materialParams(look.material),
-          ...(envMap ? { envMap } : {}),
-        }),
-      );
-      const mesh = new THREE.Mesh(geometry, materials);
-      scene.add(mesh);
-      bodies.push({ body, spec, look, shape, geom, mesh, cleared: false });
+      world.createCollider(RAPIER.ColliderDesc.convexHull(geoms[i].vertices) ?? RAPIER.ColliderDesc.ball(0.6), body);
+      return body;
     });
-    this.#live.push(...bodies);
-    for (const die of bodies) this.#syncMesh(die);
-
-    return this.#stepUntilSettled(THREE, world, bodies);
+    const poses: number[] = [];
+    const record = (): void => {
+      for (const body of bodies) {
+        const p = body.translation();
+        const q = body.rotation();
+        poses.push(p.x, p.y, p.z, q.x, q.y, q.z, q.w);
+      }
+    };
+    // The dice that do not lie flat on the ground right now (leaning on a wall or a die, or on top of one).
+    const leaningNow = (): number[] =>
+      bodies.flatMap((body, i) => {
+        const p = body.translation();
+        const q = body.rotation();
+        return restsFlat([q.x, q.y, q.z, q.w], p.y, geoms[i], GROUND_Y) ? [] : [i];
+      });
+    record();
+    let frameCount = 1;
+    let stillSteps = 0;
+    let sliceStart = performance.now();
+    for (;;) {
+      if (stillSteps >= SETTLE_HOLD_STEPS || frameCount > MAX_SIM_STEPS) break;
+      if (performance.now() - sliceStart > SIM_SLICE_MS) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+        if (this.#stale(epoch)) {
+          this.#removeBodies(bodies);
+          return null;
+        }
+        sliceStart = performance.now();
+      }
+      if (frameCount === BRAKE_STEP) {
+        for (const body of bodies) {
+          body.setLinearDamping(BRAKE_LINEAR_DAMPING);
+          body.setAngularDamping(BRAKE_ANGULAR_DAMPING);
+        }
+      }
+      world.step();
+      record();
+      frameCount++;
+      const still = bodies.every((b) => {
+        const v = b.linvel();
+        const w = b.angvel();
+        return Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) < SETTLE_EPSILON;
+      });
+      stillSteps = still ? stillSteps + 1 : 0;
+    }
+    const leaning = leaningNow();
+    this.#removeBodies(bodies);
+    if (this.#stale(epoch)) return null;
+    return { frames: Float32Array.from(poses), frameCount, leaning };
   }
 
-  /** Fixed-substep physics loop + settle detection; resolves the moment every body has
-   * either gone quiet for `SETTLE_HOLD_MS` or hit `SETTLE_TIMEOUT_MS`. Swaps each settled
-   * die's per-face label textures to `remapFaces`'s result BEFORE resolving — only the
-   * texture is swapped after settling, no motion after the last frame moves.
-   * @param THREE The lazily-imported `three` module (the caller already holds it).
-   * @param world The physics world to step.
-   * @param bodies The live dice to settle.
-   * @returns Resolves with the settled remap result per die, in `bodies` order.
+  /** Moves every playing throw to the frame its elapsed time calls for, and finishes the ones that
+   * reached their last frame: the dice sit exactly where their bodies rest and the throw resolves.
+   * @param now The current `performance.now()`.
    * @example
    * ```ts
-   * // private; invoked from `throwDice` after every die is spawned
-   * declare const THREE: typeof import("three");
-   * declare const world: import("@dimforge/rapier3d-compat").World;
-   * this.#stepUntilSettled(THREE, world, []);
+   * // private; invoked on every animation frame
+   * this.#advancePlays(performance.now());
    * ```
    */
-  #stepUntilSettled(
-    THREE: typeof import("three"),
-    world: import("@dimforge/rapier3d-compat").World,
-    bodies: LiveDie[],
-  ): Promise<SettledDie[]> {
-    return new Promise((resolve) => {
-      const quietSince = new Map<number, number>();
-      const start = performance.now();
-      const tick = (): void => {
-        // clearDice freed these bodies mid-tumble; there is nothing left to settle.
-        if (bodies.some((b) => b.cleared)) {
-          resolve([]);
-          return;
-        }
-        world.step();
-        for (const b of bodies) this.#syncMesh(b);
-        const now = performance.now();
-        const elapsed = now - start;
-        let allSettled = true;
-        bodies.forEach((b, i) => {
-          const v = b.body.linvel();
-          const w = b.body.angvel();
-          const speed = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z);
-          if (speed < SETTLE_EPSILON) {
-            if (!quietSince.has(i)) quietSince.set(i, now);
-          } else {
-            quietSince.delete(i);
-          }
-          const settled = (quietSince.has(i) && now - quietSince.get(i)! >= SETTLE_HOLD_MS) || elapsed >= SETTLE_TIMEOUT_MS;
-          if (!settled) allSettled = false;
+  #advancePlays(now: number): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    for (const play of [...this.#plays]) {
+      const lastFrame = play.frameCount - 1;
+      const frame = play.animate ? Math.min(lastFrame, Math.floor(((now - play.start) / 1000) / FIXED_DT)) : lastFrame;
+      if (frame !== play.shown) {
+        const stride = play.dice.length * POSE_FLOATS;
+        play.dice.forEach((die, i) => {
+          const o = frame * stride + i * POSE_FLOATS;
+          const f = play.frames;
+          die.mesh.position.set(f[o], f[o + 1], f[o + 2]);
+          die.mesh.quaternion.set(f[o + 3], f[o + 4], f[o + 5], f[o + 6]);
+          if (play.shown < 0) scene.add(die.mesh);
         });
-        if (allSettled) {
-          resolve(bodies.map((b, i) => {
-            b.body.setEnabled(false); // freeze — no motion after the last frame moves
-            const facingIndex = upFaceIndex(b.body, b.geom, this.#cameraDirection(b.body));
-            const labelOrder = remapFaces(facingIndex, b.shape.physicalFaceCount, b.spec.targetIndex);
-            // Swap each physical face's material to the label its remapped index now shows —
-            // the ONLY visual change settle makes; the mesh's transform is frozen above.
-            const materials = Array.isArray(b.mesh.material) ? b.mesh.material : [b.mesh.material];
-            labelOrder.forEach((labelIndex, faceIndex) => {
-              const mat = materials[faceIndex] as import("three").MeshStandardMaterial | undefined;
-              if (!mat) return;
-              mat.map?.dispose();
-              mat.map = buildLabelTexture(THREE, b.spec.labels[labelIndex] ?? "", b.look);
-              mat.needsUpdate = true;
-            });
-            return { index: i, shape: b.shape.shape, labelOrder };
-          }));
-          return;
-        }
-        setTimeout(tick, FIXED_DT * 1000);
-      };
-      tick();
-    });
+        play.shown = frame;
+      }
+      if (frame === lastFrame) {
+        // The bodies hold the final pose, which a resize may have moved back inside the tray.
+        for (const die of play.dice) this.#syncMesh(die);
+        this.#plays.splice(this.#plays.indexOf(play), 1);
+        play.resolve(play.dice.map((die, i) => ({ index: i, shape: die.shape.shape, labelOrder: die.labelOrder })));
+      }
+    }
   }
 
   /** Copies a die's physics pose onto its mesh; the mesh shows what the body did.
    * @param die The die whose mesh to move.
    * @example
    * ```ts
-   * // private; invoked after every physics step and when a die spawns
+   * // private; invoked when a throw ends
    * declare const die: LiveDie;
    * this.#syncMesh(die);
    * ```
@@ -693,28 +943,9 @@ export class DiceEngine {
     die.mesh.quaternion.set(q.x, q.y, q.z, q.w);
   }
 
-  /** The unit vector from a body to the camera: the direction in which a face is read.
-   * @param body The die's body.
-   * @returns A unit vector in world space (+Y when there is no camera yet).
-   * @example
-   * ```ts
-   * // private; invoked when a die settles
-   * declare const body: import("@dimforge/rapier3d-compat").RigidBody;
-   * this.#cameraDirection(body);
-   * ```
-   */
-  #cameraDirection(body: import("@dimforge/rapier3d-compat").RigidBody): [number, number, number] {
-    const cam = this.#camera?.position;
-    if (!cam) return [0, 1, 0];
-    const p = body.translation();
-    const d: [number, number, number] = [cam.x - p.x, cam.y - p.y, cam.z - p.z];
-    const len = Math.hypot(...d) || 1;
-    return [d[0] / len, d[1] / len, d[2] / len];
-  }
-
   /** Removes every die from the scene and the physics world, releases their geometry,
    * materials and label textures, and renders once so the canvas shows no dice. A throw
-   * still tumbling resolves with no settled dice. Safe to call with nothing in the scene.
+   * still playing, or still being worked out, resolves with no dice. Safe to call with nothing in the scene.
    * @example
    * ```ts
    * declare const engine: DiceEngine;
@@ -722,6 +953,8 @@ export class DiceEngine {
    * ```
    */
   clearDice(): void {
+    this.#epoch += 1;
+    for (const play of this.#plays.splice(0)) play.resolve([]);
     const live = this.#live;
     this.#live = [];
     for (const die of live) {
@@ -760,16 +993,20 @@ export class DiceEngine {
       ]);
       const generator = new THREE.PMREMGenerator(this.#renderer!);
       const room = new RoomEnvironment();
-      const texture = generator.fromScene(room, ENV_BLUR_SIGMA).texture;
+      const target = generator.fromScene(room, ENV_BLUR_SIGMA);
       room.dispose();
       generator.dispose();
-      this.#envMap = texture;
-      return texture;
+      if (this.#disposed) {
+        target.dispose();
+        return target.texture;
+      }
+      this.#envTarget = target;
+      return target.texture;
     })();
     return this.#envPromise;
   }
 
-  /** Renders the scene on every animation frame until disposed.
+  /** Advances the playing throws and renders the scene on every animation frame until disposed.
    * @example
    * ```ts
    * // private; invoked from `init` and self-reschedules on every animation frame
@@ -779,6 +1016,7 @@ export class DiceEngine {
   #loop(): void {
     const render = (): void => {
       if (this.#disposed) return;
+      this.#advancePlays(performance.now());
       if (this.#renderer && this.#scene && this.#camera) {
         this.#renderer.render(this.#scene, this.#camera);
       }
@@ -797,12 +1035,12 @@ export class DiceEngine {
   dispose(): void {
     this.#disposed = true;
     if (this.#rafHandle !== null) cancelAnimationFrame(this.#rafHandle);
-    // Mark every die cleared so a tumble still ticking resolves instead of stepping the
-    // freed world.
+    this.#epoch += 1;
+    for (const play of this.#plays.splice(0)) play.resolve([]);
     for (const die of this.#live) die.cleared = true;
     this.#live = [];
-    this.#envMap?.dispose();
-    this.#envMap = null;
+    this.#envTarget?.dispose();
+    this.#envTarget = null;
     this.#envPromise = null;
     this.#renderer?.dispose();
     this.#world?.free();
@@ -871,42 +1109,15 @@ function meshGeometry(
   const positions: number[] = [];
   const uvs: number[] = [];
   const geometry = new THREE.BufferGeometry();
-  const vertexAt = (index: number): [number, number, number] => [
-    geom.vertices[index * 3],
-    geom.vertices[index * 3 + 1],
-    geom.vertices[index * 3 + 2],
-  ];
   geom.faces.forEach((face, faceIndex) => {
     const start = positions.length / 3;
-    const pts = face.indices.map(vertexAt);
-    const centroid = pts.reduce<[number, number, number]>(
-      (acc, p) => [acc[0] + p[0] / pts.length, acc[1] + p[1] / pts.length, acc[2] + p[2] / pts.length],
-      [0, 0, 0],
-    );
-    // Planar UV projection: an orthonormal in-plane basis, each vertex projected and
-    // scaled so the face polygon lands inside the middle of its label texture (the
-    // glyph `buildLabelTexture` draws is centered, so it reads centered on the face).
-    const rel0: [number, number, number] = [pts[0][0] - centroid[0], pts[0][1] - centroid[1], pts[0][2] - centroid[2]];
-    const len0 = Math.hypot(rel0[0], rel0[1], rel0[2]) || 1;
-    const e1: [number, number, number] = [rel0[0] / len0, rel0[1] / len0, rel0[2] / len0];
-    const e2raw = [
-      face.normal[1] * e1[2] - face.normal[2] * e1[1],
-      face.normal[2] * e1[0] - face.normal[0] * e1[2],
-      face.normal[0] * e1[1] - face.normal[1] * e1[0],
-    ];
-    const coords = pts.map((p) => {
-      const rel = [p[0] - centroid[0], p[1] - centroid[1], p[2] - centroid[2]];
-      return [
-        rel[0] * e1[0] + rel[1] * e1[1] + rel[2] * e1[2],
-        rel[0] * e2raw[0] + rel[1] * e2raw[1] + rel[2] * e2raw[2],
-      ];
-    });
-    const maxR = Math.max(...coords.map(([u, v]) => Math.hypot(u, v))) || 1;
+    const pts = face.indices.map((index) => faceVertex(geom, index));
+    const uv = faceUvs(geom, faceIndex);
     // Fan triangulation of the (convex, boundary-ordered) face polygon.
     for (let k = 1; k < pts.length - 1; k++) {
       for (const idx of [0, k, k + 1]) {
         positions.push(pts[idx][0], pts[idx][1], pts[idx][2]);
-        uvs.push(0.5 + (0.45 * coords[idx][0]) / maxR, 0.5 + (0.45 * coords[idx][1]) / maxR);
+        uvs.push(uv[idx][0], uv[idx][1]);
       }
     }
     geometry.addGroup(start, positions.length / 3 - start, faceIndex);
@@ -917,10 +1128,177 @@ function meshGeometry(
   return geometry;
 }
 
+/** One vertex of a shape.
+ * @param geom The shape's geometry.
+ * @param index The vertex index.
+ * @returns The vertex position.
+ * @example
+ * ```ts
+ * declare const geom: ShapeGeometry;
+ * faceVertex(geom, 0);
+ * ```
+ */
+function faceVertex(geom: ShapeGeometry, index: number): [number, number, number] {
+  return [geom.vertices[index * 3], geom.vertices[index * 3 + 1], geom.vertices[index * 3 + 2]];
+}
+
+/** The texture coordinates of a face's corners: a planar projection onto an orthonormal in-plane
+ * basis, each corner scaled so the polygon lands inside the middle of the face's label texture (the
+ * glyph {@link buildLabelTexture} draws is centred, so it reads centred on the face).
+ * @param geom The shape's geometry.
+ * @param faceIndex The face.
+ * @returns One `[u, v]` per entry of the face's `indices`, in that order.
+ * @example
+ * ```ts
+ * import { shapeGeometry } from "./geometry";
+ * faceUvs(shapeGeometry("d4"), 0); // three corners
+ * ```
+ */
+function faceUvs(geom: ShapeGeometry, faceIndex: number): Array<[number, number]> {
+  const face = geom.faces[faceIndex];
+  const pts = face.indices.map((index) => faceVertex(geom, index));
+  const centroid = pts.reduce<[number, number, number]>(
+    (acc, p) => [acc[0] + p[0] / pts.length, acc[1] + p[1] / pts.length, acc[2] + p[2] / pts.length],
+    [0, 0, 0],
+  );
+  const rel0: [number, number, number] = [pts[0][0] - centroid[0], pts[0][1] - centroid[1], pts[0][2] - centroid[2]];
+  const len0 = Math.hypot(rel0[0], rel0[1], rel0[2]) || 1;
+  const e1: [number, number, number] = [rel0[0] / len0, rel0[1] / len0, rel0[2] / len0];
+  const e2raw = [
+    face.normal[1] * e1[2] - face.normal[2] * e1[1],
+    face.normal[2] * e1[0] - face.normal[0] * e1[2],
+    face.normal[0] * e1[1] - face.normal[1] * e1[0],
+  ];
+  const coords = pts.map((p) => {
+    const rel = [p[0] - centroid[0], p[1] - centroid[1], p[2] - centroid[2]];
+    return [
+      rel[0] * e1[0] + rel[1] * e1[1] + rel[2] * e1[2],
+      rel[0] * e2raw[0] + rel[1] * e2raw[1] + rel[2] * e2raw[2],
+    ];
+  });
+  const maxR = Math.max(...coords.map(([u, v]) => Math.hypot(u, v))) || 1;
+  return coords.map(([u, v]): [number, number] => [0.5 + (0.45 * u) / maxR, 0.5 + (0.45 * v) / maxR]);
+}
+
+/** One material per physical face, each mapping a runtime-drawn label texture. Every face's label is
+ * decided here, from the die's final resting pose, so the die shows the rolled value from its first
+ * frame. A d4 is read at its top corner, so each of its faces carries the three corner numbers, the
+ * label of the corner that points up standing at that corner on all three faces seen from above.
+ * @param THREE The lazily-imported `three` module.
+ * @param spec The die's throw request.
+ * @param shape The die's resolved shape.
+ * @param geom The shape's geometry.
+ * @param labelOrder Which label each face (for a d4, each corner) shows, from `remapFaces`.
+ * @param look The die's look.
+ * @param envMap The reflection map of a metal or glass look, else `null`.
+ * @returns `shape.physicalFaceCount` materials, in face order.
+ * @example
+ * ```ts
+ * // private; invoked when a throw's dice are built
+ * declare const THREE: typeof import("three");
+ * declare const throwSpec: DieThrowSpec;
+ * declare const shape: ReturnType<typeof shapeFor>;
+ * declare const geom: ShapeGeometry;
+ * faceMaterials(THREE, throwSpec, shape, geom, [0, 1, 2, 3], { color: "#fff", labelColor: "#000", material: "plastic" }, null);
+ * ```
+ */
+function faceMaterials(
+  THREE: typeof import("three"),
+  spec: DieThrowSpec,
+  shape: ReturnType<typeof shapeFor>,
+  geom: ShapeGeometry,
+  labelOrder: number[],
+  look: DiceLook,
+  envMap: import("three").Texture | null,
+): import("three").MeshStandardMaterial[] {
+  const labelAt = (index: number): string => spec.labels[labelOrder[index]] ?? "";
+  return Array.from({ length: shape.physicalFaceCount }, (_, faceIndex) => {
+    let map: import("three").CanvasTexture;
+    if (shape.shape === "d4") {
+      const uv = faceUvs(geom, faceIndex);
+      const corners = geom.faces[faceIndex].indices.map((vertex, k) => ({
+        label: labelAt(vertex),
+        underline: needsUnderline(labelAt(vertex), spec.kind, spec.labels),
+        u: uv[k][0],
+        v: uv[k][1],
+      }));
+      map = buildCornerTexture(THREE, corners, look);
+    } else {
+      const label = labelAt(faceIndex);
+      map = buildLabelTexture(THREE, label, look, needsUnderline(label, spec.kind, spec.labels));
+    }
+    return new THREE.MeshStandardMaterial({ map, ...materialParams(look.material), ...(envMap ? { envMap } : {}) });
+  });
+}
+
 /** Side length (px) of one runtime-drawn label texture: 256 x 256 RGBA is 256 KiB per face
  * before mipmaps, so a d20 holds about 5 MiB of textures; the size keeps glyph edges sharp
  * when a die fills a few hundred screen pixels. */
 const LABEL_TEXTURE_SIZE = 256;
+
+/** Draws a label centred at a point of a 2D canvas, upright toward `angle`, with an optional underline.
+ * @param ctx The 2D drawing context.
+ * @param label The text.
+ * @param x Centre x in canvas pixels.
+ * @param y Centre y in canvas pixels.
+ * @param fontPx Font size in pixels.
+ * @param angle Rotation in radians; 0 draws the text upright.
+ * @param underline Whether to draw a line under the text.
+ * @example
+ * ```ts
+ * declare const ctx: CanvasRenderingContext2D;
+ * drawGlyph(ctx, "6", 128, 128, 100, 0, true);
+ * ```
+ */
+function drawGlyph(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  x: number,
+  y: number,
+  fontPx: number,
+  angle: number,
+  underline: boolean,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.font = `${Math.floor(fontPx)}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, 0, 0);
+  if (underline) {
+    const half = ctx.measureText(label).width / 2;
+    ctx.fillRect(-half, fontPx * 0.5, half * 2, Math.max(2, fontPx * 0.08));
+  }
+  ctx.restore();
+}
+
+/** Fills a label canvas with the die's body colour; a glass die's fill carries {@link GLASS_OPACITY} as
+ * texture alpha (the glyph stays opaque).
+ * @param look The die's look.
+ * @returns The canvas and its 2D context (`null` where the environment has none).
+ * @example
+ * ```ts
+ * paintedCanvas({ color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" });
+ * ```
+ */
+function paintedCanvas(look: DiceLook): PaintedCanvas {
+  const canvas = document.createElement("canvas");
+  canvas.width = LABEL_TEXTURE_SIZE;
+  canvas.height = LABEL_TEXTURE_SIZE;
+  // Guard on a null 2D context: this repo's own jsdom test convention stubs
+  // `HTMLCanvasElement.prototype.getContext` to always return `null`, so every DiceEngine unit test
+  // constructs a blank-but-valid texture here; real label pixels are checked in the browser.
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.globalAlpha = look.material === "glass" ? GLASS_OPACITY : 1;
+    ctx.fillStyle = look.color;
+    ctx.fillRect(0, 0, LABEL_TEXTURE_SIZE, LABEL_TEXTURE_SIZE);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = look.labelColor;
+  }
+  return { canvas, ctx };
+}
 
 /**
  * Draws one face's label onto a 2D canvas and returns it as a `CanvasTexture` — face labels
@@ -931,93 +1309,82 @@ const LABEL_TEXTURE_SIZE = 256;
  * @param label The text to draw (a number, a comma-joined symbol list, or `""` for blank).
  * @param look The die's look: `color` fills the body, `labelColor` draws the glyph, and a glass
  * `material` fills the body at {@link GLASS_OPACITY} while the glyph stays opaque.
+ * @param underline Whether to underline the label (see `needsUnderline`).
  * @returns A texture ready to assign to a `MeshStandardMaterial.map`.
  * @example
  * ```ts
  * declare const THREE: typeof import("three");
- * buildLabelTexture(THREE, "7", { color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" });
+ * buildLabelTexture(THREE, "7", { color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" }, false);
  * ```
  */
 function buildLabelTexture(
   THREE: typeof import("three"),
   label: string,
   look: DiceLook,
+  underline: boolean,
 ): import("three").CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = LABEL_TEXTURE_SIZE;
-  canvas.height = LABEL_TEXTURE_SIZE;
-  // Guard on a null 2D context: this repo's own jsdom test convention stubs
-  // `HTMLCanvasElement.prototype.getContext` to always return `null` (see
-  // `src/modules/stage/vitest.setup.ts`, copied into this package's own setup),
-  // so every DiceEngine unit test constructs a blank-but-valid texture here — real label
-  // pixel content is Playwright-covered, never unit-tested.
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    // The body fill carries the glass opacity as texture alpha (the material itself is opaque to
-    // the glyph); a canvas fill with globalAlpha below 1 writes that alpha into the texture.
-    ctx.globalAlpha = look.material === "glass" ? GLASS_OPACITY : 1;
-    ctx.fillStyle = look.color;
-    ctx.fillRect(0, 0, LABEL_TEXTURE_SIZE, LABEL_TEXTURE_SIZE);
-    ctx.globalAlpha = 1;
-    if (label !== "") {
-      ctx.fillStyle = look.labelColor;
-      ctx.font = `${Math.floor(LABEL_TEXTURE_SIZE * 0.4)}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, LABEL_TEXTURE_SIZE / 2, LABEL_TEXTURE_SIZE / 2);
-    }
+  const { canvas, ctx } = paintedCanvas(look);
+  if (ctx && label !== "") {
+    drawGlyph(ctx, label, LABEL_TEXTURE_SIZE / 2, LABEL_TEXTURE_SIZE / 2, LABEL_TEXTURE_SIZE * 0.4, 0, underline);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   return texture;
 }
 
-/** Reads which physical face points most toward the viewer from a settled body's rotation:
- * transforms every face's local outward normal (`ShapeGeometry.faces[].normal`) by the
- * body's rotation quaternion and returns the index of the maximum dot product against the
- * direction to the camera. That is the face a person looking at the stage reads, which for a
- * die lying flat is its top face and for one leaning on a wall or another die is the face
- * tilted most toward the camera.
- * @param body The settled rigid body.
- * @param geom The shape's geometry, whose face-normal table to read.
- * @param toward Unit vector from the die to the camera.
- * @returns The physical face index most nearly facing the camera.
+/** One corner label of a d4 face. */
+interface CornerLabel {
+  /** The text at the corner. */
+  label: string;
+  /** Whether the text is underlined. */
+  underline: boolean;
+  /** The corner's texture coordinate u. */
+  u: number;
+  /** The corner's texture coordinate v. */
+  v: number;
+}
+
+/** How far along the line from a d4 face's centre to a corner its number is drawn (1 is the corner). */
+const CORNER_LABEL_REACH = 0.62;
+/** A d4 corner number's font size as a fraction of the label texture. */
+const CORNER_LABEL_SIZE = 0.22;
+
+/** Draws a d4 face: each of its three corners carries a number, standing upright toward that corner, so
+ * the number at the corner that points up reads the same on all three faces seen from above.
+ * @param THREE The lazily-imported `three` module.
+ * @param corners The face's three corner labels, with their texture coordinates.
+ * @param look The die's look.
+ * @returns A texture ready to assign to a `MeshStandardMaterial.map`.
  * @example
  * ```ts
- * declare const body: import("@dimforge/rapier3d-compat").RigidBody;
- * declare const geom: ShapeGeometry;
- * upFaceIndex(body, geom, [0, 0.89, 0.45]);
+ * declare const THREE: typeof import("three");
+ * buildCornerTexture(THREE, [{ label: "1", underline: false, u: 0.5, v: 0.95 }], { color: "#fff", labelColor: "#000", material: "plastic" });
  * ```
  */
-function upFaceIndex(
-  body: import("@dimforge/rapier3d-compat").RigidBody,
-  geom: ShapeGeometry,
-  toward: [number, number, number],
-): number {
-  const q = body.rotation();
-  const qv: [number, number, number] = [q.x, q.y, q.z];
-  const cross = (a: [number, number, number], b: [number, number, number]): [number, number, number] => [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-  // Standard quaternion-vector rotation: v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v).
-  const alongView = (v: [number, number, number]): number => {
-    const inner = cross(qv, v);
-    const t: [number, number, number] = [inner[0] + q.w * v[0], inner[1] + q.w * v[1], inner[2] + q.w * v[2]];
-    const outer = cross(qv, t);
-    return (
-      (v[0] + 2 * outer[0]) * toward[0] + (v[1] + 2 * outer[1]) * toward[1] + (v[2] + 2 * outer[2]) * toward[2]
-    );
-  };
-  let bestIndex = 0;
-  let bestDot = -Infinity;
-  geom.faces.forEach((face, i) => {
-    const facing = alongView(face.normal);
-    if (facing > bestDot) {
-      bestDot = facing;
-      bestIndex = i;
+function buildCornerTexture(
+  THREE: typeof import("three"),
+  corners: CornerLabel[],
+  look: DiceLook,
+): import("three").CanvasTexture {
+  const { canvas, ctx } = paintedCanvas(look);
+  if (ctx) {
+    for (const corner of corners) {
+      if (corner.label === "") continue;
+      // Texture v runs up the image, canvas y runs down.
+      const dx = (corner.u - 0.5) * LABEL_TEXTURE_SIZE;
+      const dy = -(corner.v - 0.5) * LABEL_TEXTURE_SIZE;
+      drawGlyph(
+        ctx,
+        corner.label,
+        LABEL_TEXTURE_SIZE / 2 + dx * CORNER_LABEL_REACH,
+        LABEL_TEXTURE_SIZE / 2 + dy * CORNER_LABEL_REACH,
+        LABEL_TEXTURE_SIZE * CORNER_LABEL_SIZE,
+        Math.atan2(dx, -dy),
+        corner.underline,
+      );
     }
-  });
-  return bestIndex;
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
 }

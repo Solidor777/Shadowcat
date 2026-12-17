@@ -2,8 +2,8 @@
 
 ## Purpose
 
-A roll tumbles across the stage in 3D and lands showing exactly the result the server
-rolled, on every recipient's screen. Contributes a transparent WebGL overlay canvas into
+A roll tumbles across the stage in 3D, seen from straight above through a very wide lens, and
+lands showing exactly the result the server rolled, on every recipient's screen. Contributes a transparent WebGL overlay canvas into
 the stage's `STAGE_OVERLAY_CONTRACT` surface; the physics/rendering runtime (`three` +
 `@dimforge/rapier3d-compat`) loads lazily on the first roll and never loads at all on a
 device with 3D dice turned off.
@@ -24,9 +24,11 @@ device with 3D dice turned off.
   colors) and a material (Plastic, Metal or Glass). The choice is stored on this device only
   (`readDice3DSettings`/`writeDice3DSettings`) and applies to every user of the device. A roll
   thrown after a change takes the new look; dice already on the table keep theirs.
-- `DiceEngine.ts` — the `three`/`rapier3d-compat` runtime: physics stepping, settle
-  detection, and the label-texture remap that makes the up-face always show the server's
-  result (`remapFaces.ts`).
+- `DiceEngine.ts` — the `three`/`rapier3d-compat` runtime: the out-of-sight physics run,
+  the replay of its recorded motion, and the label-texture remap that makes the top face
+  always show the server's result (`remapFaces.ts`). `restPose.ts` holds the rest-pose checks
+  (flat on a face, laid flat beside the others) and `underline.ts` the rule for which labels get
+  an underline.
 - `geometry.ts` — the per-shape convex geometry (vertex cloud + oriented physical faces)
   shared by the visual mesh, the physics collider, and the up-face normal table.
 
@@ -43,11 +45,18 @@ device with 3D dice turned off.
   edges, and each die of a roll starts near the edge and is thrown toward its own landing spot
   (`landingSpots`), so the dice tumble in from the edge and rest apart and in view. The camera
   pulls back (`fitDistanceScale`) when the dice on the table need more ground than the view
-  shows, and a resize rebuilds the walls and moves any die left outside back in. Every mesh takes
-  its body's position and rotation after each physics step. At rest the face that points most
-  toward the camera, not the one that points up, is relabelled to show the server's value.
-  The throw depends only on the roll id and the view size, so clients with the same view size see
-  the same throw.
+  shows, and a resize rebuilds the walls and moves any die left outside back in. The camera looks
+  straight down, so the top of every resting die faces the screen. A throw is worked out in full
+  before any die appears: the physics runs out of sight, every step of every die is recorded, the
+  face that ends on top is relabelled to show the server's value (a d4 is read at its top corner:
+  the rolled number stands at that corner on each of the three faces seen from above), and only
+  then do the dice appear and replay the recorded motion by elapsed time, so a number never
+  changes while it can be seen and several rolls in the air each move at normal speed. A die that
+  would end leaning on a wall or another die is laid flat beside the others. Dice at rest stay on
+  the table as fixed bodies, so a later roll lands around them. 6 and 9 are told apart by an
+  underline wherever they could be confused (on a d20, and 66, 68, 86, 89, 98 and 99 on a d100),
+  and nowhere else. A throw depends on the roll id, the view size and the dice already lying on the
+  table, so clients with the same view size and the same dice on the table see the same throw.
 - Subscribes directly to `AppContext.documents` for `message` documents carrying
   `roll_embed`/`table_draw` segments; no dependency on `chat-card`.
 - `AppContext.dice3d.roll(outcome, rollId)`/`.clear()` — a late-binding bridge

@@ -111,6 +111,15 @@ describe("DiceOverlay", () => {
       store.applyCommand({ seq, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc(`m${seq}`, rollId) }] });
     }
 
+    it("a roll with full motion is thrown animated", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r-full");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { throwDice: ReturnType<typeof vi.fn> };
+      expect(engine.throwDice.mock.calls[0][2]).toEqual({ animate: true });
+    });
+
     it("unmounts the dismiss layer and clears the dice after the settled hold", async () => {
       const store = new DocumentStore();
       const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
@@ -124,6 +133,25 @@ describe("DiceOverlay", () => {
       expect(container.querySelector(".dice3d-dismiss")).toBeNull();
       const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
       expect(engine.clearDice).toHaveBeenCalledTimes(1);
+    });
+
+    it("with reduced motion the dice are thrown already at rest and held for the normal time", async () => {
+      const store = new DocumentStore();
+      const performance = { current: { dice3d: true, reducedMotion: true, antialias: true, renderScale: 1 } };
+      const { container } = render(DiceOverlay, {
+        context: setAppContextForTest({ documents: store, performance: performance as never }),
+      });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r-reduced");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { throwDice: ReturnType<typeof vi.fn> };
+      expect(engine.throwDice).toHaveBeenCalledTimes(1);
+      expect(engine.throwDice.mock.calls[0][2]).toEqual({ animate: false });
+      expect(el.getAttribute("data-dice3d-state")).toBe("settled");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(el.getAttribute("data-dice3d-state")).toBe("settled");
+      await vi.advanceTimersByTimeAsync(600);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
     });
 
     it("a dismiss click clears the dice and a throw resolving afterwards stays idle", async () => {

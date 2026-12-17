@@ -65,9 +65,8 @@ whichever preset is resolved, without forcing you onto a custom preset.
   and one-shot playback. This knob is wired and persisted today and takes
   effect when the VFX layer lands; until then it changes nothing visible.
 - **3D dice** — the simulated dice overlay. Off leaves roll results as chat
-  cards only, and drops the second WebGL context entirely. Like Visual
-  effects, this knob is wired today and takes effect when the 3D-dice
-  overlay lands.
+  cards only, and drops the second WebGL context entirely. It is in effect
+  now: it applies to the next roll.
 - **Spatial audio** — positional mixing of audio emitters. Off mixes every
   emitter flat at its channel gain. Wired today; takes effect when the audio
   subsystem lands.
@@ -75,7 +74,7 @@ whichever preset is resolved, without forcing you onto a custom preset.
   changed (a move, a sweep, an animated token) instead of every frame. On a
   static scene this is the difference between a busy core and an idle one.
 - **Reduce motion** — token tweens and light/vision sweeps snap to their end
-  state in one step. Pings and emotes keep their timing (they are signals,
+  state in one step, and 3D dice appear already at rest showing the rolled values. Pings and emotes keep their timing (they are signals,
   not motion).
 
 ## Frame stats

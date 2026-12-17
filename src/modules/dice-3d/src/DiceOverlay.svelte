@@ -223,30 +223,26 @@
     const startedIn = generation;
     settledState = "tumbling";
     const specs = throwSpecsFor(q.outcome.records.slice(0, specsCap(q)));
-    if (reducedMotionPreferred(ctx)) {
-      // Dice appear already settled (one frame) and fade — no tumble animation.
-      settledState = "settled";
-      lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
-    } else {
-      try {
-        const e = await ensureEngine();
-        // A dismissal while the engine loaded: spawn nothing.
-        if (startedIn !== generation) {
-          releaseIfIdle();
-          return;
-        }
-        await e.throwDice(specs, q.rollId);
-      } catch (error) {
-        abandonRendering(error);
-        return;
-      }
+    // With reduced motion the dice appear already at rest, showing the rolled values, with no tumble.
+    const animate = !reducedMotionPreferred(ctx);
+    try {
+      const e = await ensureEngine();
+      // A dismissal while the engine loaded: spawn nothing.
       if (startedIn !== generation) {
         releaseIfIdle();
         return;
       }
-      settledState = "settled";
-      lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
+      await e.throwDice(specs, q.rollId, { animate });
+    } catch (error) {
+      abandonRendering(error);
+      return;
     }
+    if (startedIn !== generation) {
+      releaseIfIdle();
+      return;
+    }
+    settledState = "settled";
+    lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     setTimeout(() => {
       if (startedIn !== generation) return;
       const result = dequeueRoll(queue, q.rollId);
@@ -257,7 +253,7 @@
         settledState = "idle";
         scheduleIdleDisposal();
       }
-    }, reducedMotionPreferred(ctx) ? 0 : 2500);
+    }, 2500);
   }
 
   /** Clears the stage and schedules engine disposal when no roll is active; a roll still

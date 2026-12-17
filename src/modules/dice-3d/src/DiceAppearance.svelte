@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getContext } from "svelte";
   import { Select, SettingsRow, SETTINGS_SAVED_KEY, activeTheme, getAppContext, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { cssColorToHex } from "./cssColor";
   import { readDice3DSettings, writeDice3DSettings, type Dice3DDeviceSettings } from "./settings";
 
   const { t } = getAppContext();
@@ -36,7 +37,7 @@
     <input
       id="dice3d-color"
       type="color"
-      value={settings.color || activeTheme().tokens.accent}
+      value={settings.color || cssColorToHex(activeTheme().tokens.accent, "#000000")}
       onchange={(e) => update({ color: e.currentTarget.value })}
     />
     <button type="button" class="btn-ghost" disabled={settings.color === ""} onclick={() => update({ color: "" })}>
@@ -47,7 +48,7 @@
     <input
       id="dice3d-label-color"
       type="color"
-      value={settings.labelColor || activeTheme().tokens["text-primary"]}
+      value={settings.labelColor || cssColorToHex(activeTheme().tokens["text-primary"], "#000000")}
       onchange={(e) => update({ labelColor: e.currentTarget.value })}
     />
     <button type="button" class="btn-ghost" disabled={settings.labelColor === ""} onclick={() => update({ labelColor: "" })}>
