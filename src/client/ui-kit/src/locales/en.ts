@@ -1468,6 +1468,7 @@ export const en: Messages = {
   "dice3d.color": "Dice color",
   "dice3d.labelColor": "Number color",
   "dice3d.useTheme": "Use theme",
+  "dice3d.automatic": "Automatic",
   "dice3d.material": "Material",
   "dice3d.material.plastic": "Plastic",
   "dice3d.material.metal": "Metal",

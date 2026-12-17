@@ -16,6 +16,7 @@ vi.mock("./DiceEngine", () => ({
       init: vi.fn().mockResolvedValue(undefined),
       throwDice: vi.fn().mockResolvedValue([]),
       resize: vi.fn(),
+      setReservedTop: vi.fn(),
       setAppearance: vi.fn(),
       clearDice: vi.fn(),
       dispose: vi.fn(),
@@ -161,6 +162,7 @@ describe("DiceOverlay", () => {
           init: vi.fn().mockResolvedValue(undefined),
           throwDice: vi.fn().mockReturnValue(new Promise<unknown[]>((resolve) => { resolveThrow = () => resolve([]); })),
           resize: vi.fn(),
+          setReservedTop: vi.fn(),
           setAppearance: vi.fn(),
           clearDice: vi.fn(),
           dispose: vi.fn(),
@@ -387,6 +389,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockRejectedValue(new Error("no webgl")),
         throwDice: vi.fn(),
         resize: vi.fn(),
+        setReservedTop: vi.fn(),
         setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
@@ -413,6 +416,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockResolvedValue(undefined),
         throwDice: vi.fn().mockRejectedValue(new Error("context lost")),
         resize: vi.fn(),
+        setReservedTop: vi.fn(),
         setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
@@ -439,6 +443,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockReturnValue(new Promise<void>((resolve) => { finishInit = resolve; })),
         throwDice: vi.fn().mockResolvedValue([]),
         resize: vi.fn(),
+        setReservedTop: vi.fn(),
         setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
@@ -474,6 +479,45 @@ describe("DiceOverlay", () => {
       expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
       const engine = vi.mocked(DiceEngine).mock.results[0].value as { setAppearance: ReturnType<typeof vi.fn> };
       expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#112233", labelColor: "#ffffff", material: "metal" });
+    });
+
+    it("with no number colour chosen, each roll gets the number colour that reads on the body colour, and a chosen one is kept", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      writeDice3DSettings({ color: "#e8e8e8", labelColor: "", material: "plastic" });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { setAppearance: ReturnType<typeof vi.fn> };
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#e8e8e8", labelColor: "#000000", material: "plastic" });
+      writeDice3DSettings({ color: "#202830", labelColor: "", material: "plastic" });
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#202830", labelColor: "#ffffff", material: "plastic" });
+      writeDice3DSettings({ color: "#202830", labelColor: "#ff00ff", material: "plastic" });
+      deliver(store, 3, "r3");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#202830", labelColor: "#ff00ff", material: "plastic" });
+    });
+
+    it("tells the engine how tall the stage's control bar is before a roll, and 0 when the stage has none", async () => {
+      const store = new DocumentStore();
+      const stage = document.createElement("div");
+      stage.className = "stage-host";
+      const bar = document.createElement("div");
+      bar.className = "stage-controls";
+      bar.getBoundingClientRect = () => ({ bottom: 62 }) as DOMRect;
+      stage.appendChild(bar);
+      document.body.appendChild(stage);
+      render(DiceOverlay, { target: stage, context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { setReservedTop: ReturnType<typeof vi.fn> };
+      expect(engine.setReservedTop).toHaveBeenLastCalledWith(62);
+      bar.remove();
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(engine.setReservedTop).toHaveBeenLastCalledWith(0);
+      stage.remove();
     });
 
     it("leaving the world with rolls waiting starts nothing new", async () => {

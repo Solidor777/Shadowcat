@@ -4,6 +4,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const canvasText = new Map<unknown, string[]>();
 /** How many rectangles each label canvas had filled: the body colour, plus one per underline. */
 const canvasRects = new Map<unknown, number>();
+/** The colour each label canvas drew its text in, in drawing order, by canvas. */
+const canvasInk = new Map<unknown, string[]>();
+/** The fill colour and alpha of each label canvas's body rectangle (its first filled rectangle). */
+const canvasBody = new Map<unknown, { style: string; alpha: number }>();
+/** The fill colour of each disc drawn on a label canvas, by canvas. */
+const canvasDiscs = new Map<unknown, string[]>();
 /** Every scene the mocked renderer stack constructed, in construction order. */
 const scenes: Array<{ add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }> = [];
 /** One mocked material: its texture map and the parameters the engine gave it. */
@@ -24,6 +30,8 @@ interface MockMaterial {
   envMap?: unknown;
   /** Reflection strength parameter. */
   envMapIntensity?: number;
+  /** Glow map parameter; only the lit face of a die has one. */
+  emissiveMap?: unknown;
 }
 /** One mocked mesh the engine constructed. */
 interface MockMesh {
@@ -137,6 +145,8 @@ import {
   landingSpots,
 } from "./DiceEngine";
 import { shapeFor, realFaceCountOf } from "./shapes";
+import { highestFace, lowestFace } from "./restPose";
+import { highlightColorFor, readableNumberColor } from "./dieColors";
 import { shapeGeometry } from "./geometry";
 
 /** The look every test engine starts with. */
@@ -229,21 +239,29 @@ function recordCanvases(): ReturnType<typeof vi.spyOn> {
  */
 function recordingContext(canvas: HTMLCanvasElement): never {
   {
-    return {
+    const context = {
       globalAlpha: 1,
       fillStyle: "",
       save() {},
       restore() {},
       translate() {},
       rotate() {},
+      beginPath() {},
+      fill() {},
+      arc() {
+        canvasDiscs.set(canvas, [...(canvasDiscs.get(canvas) ?? []), context.fillStyle]);
+      },
       measureText: () => ({ width: 40 }),
       fillRect() {
+        if (!canvasBody.has(canvas)) canvasBody.set(canvas, { style: context.fillStyle, alpha: context.globalAlpha });
         canvasRects.set(canvas, (canvasRects.get(canvas) ?? 0) + 1);
       },
       fillText(text: string) {
         canvasText.set(canvas, [...(canvasText.get(canvas) ?? []), text]);
+        canvasInk.set(canvas, [...(canvasInk.get(canvas) ?? []), context.fillStyle]);
       },
-    } as never;
+    };
+    return context as never;
   }
 }
 
@@ -267,6 +285,9 @@ describe("DiceEngine", () => {
   beforeEach(() => {
     canvasText.clear();
     canvasRects.clear();
+    canvasInk.clear();
+    canvasBody.clear();
+    canvasDiscs.clear();
     scenes.length = 0;
     meshes.length = 0;
     renderers.length = 0;
@@ -374,9 +395,10 @@ describe("DiceEngine", () => {
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "glass" });
     await throwOneD6(engine, "roll-glass-fill");
     expect(fills.length).toBeGreaterThan(0);
-    expect(fills.every((f) => f.style === "#2d6ee8" && f.alpha === 0.3)).toBe(true);
-    expect(texts.length).toBeGreaterThan(0);
-    expect(texts.every((t) => t.style === "#ffffff" && t.alpha === 1)).toBe(true);
+    expect(fills.filter((f) => f.style === "#2d6ee8").length).toBe(6);
+    expect(fills.filter((f) => f.style === "#2d6ee8").every((f) => f.alpha === 0.3)).toBe(true);
+    expect(texts.filter((t) => t.style === "#ffffff").length).toBe(6);
+    expect(texts.every((t) => t.alpha === 1)).toBe(true);
     fills.length = 0;
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
     await throwOneD6(engine, "roll-metal-fill");
@@ -803,4 +825,167 @@ it.each([1, 3, 6, 30])("%i dice in flight stay under half the camera's height, f
       engine.dispose();
     }
   }, 120000);
+
+  /** A mesh's rotation as the tuple the rest-pose helpers take.
+   * @param mesh The die's mesh.
+   * @returns The quaternion as x, y, z, w.
+   */
+  function quatOf(mesh: MockMesh): [number, number, number, number] {
+    const q = mesh.quaternion;
+    return [q.x, q.y, q.z, q.w];
+  }
+
+  /** The faces of a mesh whose material glows: the lit ones.
+   * @param mesh The die's mesh.
+   * @returns The indices of the lit faces.
+   */
+  function litFaceIndices(mesh: MockMesh): number[] {
+    return mesh.material.flatMap((m, i) => (m.emissiveMap ? [i] : []));
+  }
+
+  it("nothing is lit while a die rolls, and only the face that holds the result is lit once it rests", async () => {
+    recordCanvases();
+    const clock = manualClock();
+    const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+    await engine.init();
+    engine.resize(1280, 720);
+    let done = false;
+    void engine.throwDice([spec(20, 6), spec(20, 11), spec(20, 0)], "roll-lit-flight").then(() => {
+      done = true;
+    });
+    await vi.waitFor(() => expect(meshes.length).toBe(3));
+    for (let t = 0; !done && t < 600; t++) {
+      if (!done) for (const mesh of meshes) expect(litFaceIndices(mesh), "lit while rolling").toEqual([]);
+      await clock.advance(16);
+    }
+    expect(done).toBe(true);
+    const geom = shapeGeometry("d20");
+    [6, 11, 0].forEach((target, i) => {
+      const mesh = meshes[i];
+      const up = highestFace(quatOf(mesh), geom);
+      expect(litFaceIndices(mesh)).toEqual([up]);
+      expect(faceTexts(mesh)[up]).toEqual([String(target + 1)]);
+    });
+    engine.dispose();
+  }, 60000);
+
+  it.each(["plastic", "metal", "glass"] as const)(
+    "a %s die lights its rolled face in a highlight that stands out from the body, with a number that reads on it, for any colour",
+    async (material) => {
+      recordCanvases();
+      for (const color of ["#2d6ee8", "#e8e8e8", "#202830", "#ffd23f", "#7df9ff"]) {
+        meshes.length = 0;
+        const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+        await engine.init();
+        engine.setAppearance({ color, labelColor: readableNumberColor(color), material });
+        await engine.throwDice([spec(12, 7)], "roll-lit-" + material + color, { animate: false });
+        const mesh = meshes[0];
+        const [face] = litFaceIndices(mesh);
+        expect(litFaceIndices(mesh)).toHaveLength(1);
+        const lit = mesh.material[face].map.canvas;
+        expect(canvasBody.get(lit)).toEqual({ style: highlightColorFor(color), alpha: 1 });
+        expect(highlightColorFor(color)).not.toBe(color);
+        expect(canvasInk.get(lit)).toEqual([readableNumberColor(highlightColorFor(color))]);
+        const neighbour = mesh.material.findIndex((_, i) => i !== face);
+        expect(canvasBody.get(mesh.material[neighbour].map.canvas)?.style).toBe(color);
+        engine.dispose();
+      }
+    },
+  );
+
+  it("a d4 lights no face; the rolled number stands on a highlight disc on each of the three faces that meet its corner", async () => {
+    recordCanvases();
+    const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+    await engine.init();
+    await engine.throwDice([spec(4, 2)], "roll-lit-d4", { animate: false });
+    const mesh = meshes[0];
+    expect(litFaceIndices(mesh)).toEqual([]);
+    const geom = shapeGeometry("d4");
+    const resting = lowestFace(quatOf(mesh), geom);
+    const discs = mesh.material.map((m) => canvasDiscs.get(m.map.canvas) ?? []);
+    mesh.material.forEach((_, i) => expect(discs[i], "face " + i).toEqual(i === resting ? [] : [highlightColorFor(LOOK.color)]));
+    const rolled = mesh.material.map((m) => canvasInk.get(m.map.canvas) ?? []).filter((ink) => ink.includes(readableNumberColor(highlightColorFor(LOOK.color))));
+    expect(rolled).toHaveLength(3);
+    engine.dispose();
+  });
+
+  it("clearing the dice while a throw is still playing releases the lit materials too", async () => {
+    const clock = manualClock();
+    const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+    await engine.init();
+    void engine.throwDice([spec(6, 3)], "roll-lit-clear");
+    await vi.waitFor(() => expect(meshes.length).toBe(1));
+    await clock.advance(16);
+    const attached = meshes[0].material.length;
+    engine.clearDice();
+    expect(attached).toBe(6);
+    expect(meshes[0].material.every((m) => m.dispose.mock.calls.length === 1)).toBe(true);
+    engine.dispose();
+  });
+
+
+  it.each([1, 3, 6, 30])("%i d20 in flight stay in view: none is cut by the edge of the stage for more than a few frames", async (count) => {
+    for (const [width, height] of [[1280, 720], [843, 648]]) {
+      meshes.length = 0;
+      const clock = manualClock();
+      const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+      await engine.init();
+      engine.resize(width, height);
+      let done = false;
+      void engine.throwDice(Array.from({ length: count }, (_, i) => spec(20, i % 20)), "roll-view-" + count).then(() => {
+        done = true;
+      });
+      await vi.waitFor(() => expect(meshes.length).toBe(count));
+      const cameraY = cameras[cameras.length - 1].position.y;
+      const cutRun = new Array<number>(count).fill(0);
+      const longest = new Array<number>(count).fill(0);
+      for (let t = 0; !done && t < 700; t++) {
+        meshes.forEach((mesh, i) => {
+          cutRun[i] = screenReach(20, mesh, cameraY, width / height) > 1.02 ? cutRun[i] + 1 : 0;
+          longest[i] = Math.max(longest[i], cutRun[i]);
+        });
+        await clock.advance(16);
+      }
+      expect(done).toBe(true);
+      expect(Math.max(...longest), width + "x" + height).toBeLessThanOrEqual(3);
+      engine.dispose();
+    }
+  }, 180000);
+
+  it("a die never rests in the strip at the top of the view that the stage's controls cover", async () => {
+    for (const [width, height, strip] of [[1280, 720, 70], [843, 648, 60], [400, 800, 90]]) {
+      meshes.length = 0;
+      const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+      await engine.init();
+      engine.setReservedTop(strip);
+      engine.resize(width, height);
+      await engine.throwDice(Array.from({ length: 20 }, (_, i) => spec(20, i % 20)), "roll-strip-" + width, { animate: false });
+      const cameraY = cameras[cameras.length - 1].position.y;
+      const half = Math.tan((CAMERA_FOV * Math.PI) / 360);
+      const geom = shapeGeometry("d20");
+      for (const mesh of meshes) {
+        // The highest point of the die, as the camera sees it, measured down from the view's top edge.
+        let top = Infinity;
+        for (let i = 0; i < geom.vertices.length; i += 3) {
+          const v = rotate(mesh.quaternion, [geom.vertices[i], geom.vertices[i + 1], geom.vertices[i + 2]]);
+          const ndc = (mesh.position.z + v[2]) / ((cameraY - (mesh.position.y + v[1])) * half);
+          top = Math.min(top, ((ndc + 1) / 2) * height);
+        }
+        expect(top, width + "x" + height).toBeGreaterThanOrEqual(strip);
+      }
+      engine.dispose();
+    }
+  }, 120000);
+
+  it("reserving the top of the view moves only the tray's top edge down, and a bigger strip leaves less room", () => {
+    const open = trayRect(1, 16 / 9);
+    const reserved = trayRect(1, 16 / 9, 0.1);
+    expect(reserved.minX).toBe(open.minX);
+    expect(reserved.maxX).toBe(open.maxX);
+    expect(reserved.maxZ).toBe(open.maxZ);
+    expect(reserved.minZ).toBeGreaterThan(open.minZ);
+    expect(trayRect(1, 16 / 9, 0.2).minZ).toBeGreaterThan(reserved.minZ);
+    expect(fitDistanceScale(1, 16 / 9, 6, 0.1)).toBeGreaterThan(fitDistanceScale(1, 16 / 9, 6, 0));
+  });
+
 });

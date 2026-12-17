@@ -19,9 +19,13 @@ device with 3D dice turned off.
 
 - `DiceOverlay.svelte` — the overlay canvas: mounts/resizes with the stage, subscribes to
   the document store directly for new rolls, and manages the tumble queue.
-- `DiceAppearance.svelte` — the "3D dice" section of the Appearance settings: a dice color and a
-  number color (each with a "Use theme" button that falls back to the theme's accent and text
-  colors) and a material (Plastic, Metal or Glass). The choice is stored on this device only
+- `DiceAppearance.svelte` — the "3D dice" section of the Appearance settings: a dice color (with a
+  "Use theme" button that falls back to the theme's accent), a number color and a material (Plastic,
+  Metal or Glass). The number color is automatic unless a person picks one: light numbers on dark
+  dice and dark numbers on light dice, whichever reads better (`readableNumberColor`), also when the
+  dice color comes from the theme, and it follows a later change of the dice color. While it is
+  automatic the swatch shows the color in use and the button reads "Automatic"; picking a color
+  sets one's own number color, and "Automatic" returns to the automatic one. The choice is stored on this device only
   (`readDice3DSettings`/`writeDice3DSettings`) and applies to every user of the device. A roll
   thrown after a change takes the new look; dice already on the table keep theirs.
 - `DiceEngine.ts` — the `three`/`rapier3d-compat` runtime: the out-of-sight physics run,
@@ -38,20 +42,27 @@ device with 3D dice turned off.
 - **Requires** `shadowcat.settings-section` for the appearance section.
 - `DiceEngine.setAppearance(look)` (also the `color`, `labelColor` and `material` constructor
   options) sets the look of the dice thrown next. Plastic is the default look. Metal is fully
-  metallic with roughness 0.4 and a dimmed reflection, so the overhead reflection never burns a
-  face white over its number, and glass has roughness 0.1 and a body filled at 0.3 opacity with
+  metallic with roughness 0.4 and a dimmed reflection, so the overhead reflection does not burn a
+  face white over its number, and the automatic number color keeps the number against the body, and glass has roughness 0.1 and a body filled at 0.3 opacity with
   an opaque number, so the die is see-through and the number keeps its contrast. Metal and glass dice
   reflect a small built-in room environment, built on the first throw of such a die.
-- The physics tray is the part of the ground the camera shows (`trayRect`): four walls stand on its
-  edges, and each die of a roll starts near the edge and is thrown toward its own landing spot
-  (`landingSpots`), so the dice tumble in from the edge and rest apart and in view. The camera
-  pulls back (`fitDistanceScale`) when the dice on the table need more ground than the view
-  shows, and a resize rebuilds the walls and moves any die left outside back in. The camera looks
-  straight down with a 40 degree field of view: the top of every resting die faces the screen,
-  and a die away from the centre shows part of its sides. Dice are drawn as large as the number
-  of dice on the table allows, and the tray walls are as tall as half the camera's height so a die
-  in the air never leaves the view; a resize while a roll is being worked out starts the working
-  out again for the new view. Each number is sized to lie whole inside its face on every shape
+- The physics tray is the part of the ground the camera shows (`trayRect`), without the strip at the
+  top that the stage's View bar covers (`setReservedTop`, measured from the bar before each roll),
+  so no die rests under the bar. Four walls stand on its edges: each is vertical up to the height of
+  the tallest resting die, then leans inward at the slope of the view's own edge, so a die in the
+  air stays inside the view as well. Each die of a roll starts inside the tray, toward its
+  own landing spot (`landingSpots`), and is thrown from there, so the dice tumble in and rest apart
+  and in view. The camera pulls back (`fitDistanceScale`) when the dice on the table need more
+  ground than the view shows, and a resize rebuilds the walls and moves any die left outside back in.
+  The camera looks straight down with a 50 degree field of view: the top of every resting die
+  faces the screen, and a die away from the centre shows part of its sides. On most d20 the
+  rolled face is the largest face on screen, on a very wide stage on fewer. Dice are drawn as large as the number
+  of dice on the table allows; a resize while a roll is being worked out starts the working
+  out again for the new view. When a die has come to rest, the face that holds its result is lit: it is
+  filled in a highlight colour (a warm or a cool one, whichever differs more from the die's color),
+  glows a little, and its number takes the colour that reads best on that fill, in every material
+  and colour. A d4 is read at its corners, so no face is lit; the rolled number stands on a highlight
+  disc at its corner on each of the three faces. While a die rolls, nothing is lit. Each number is sized to lie whole inside its face on every shape
   (`labelLayout.ts`). A throw is worked out in full
   before any die appears: the physics runs out of sight, every step of every die is recorded, the
   face that ends on top is relabelled to show the server's value (a d4 is read at its top corner:

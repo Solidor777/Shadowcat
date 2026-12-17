@@ -184,25 +184,6 @@ export function underlineBar(textWidthEm: number): {
   return { left: -width / 2, top: UNDERLINE_GAP_EM, width, thickness: UNDERLINE_THICKNESS_EM };
 }
 
-/** The four corners of a fitted label's box in texture pixels, after its rotation.
- * @param fit Where the label is drawn.
- * @param box The label's extent.
- * @returns The four corners.
- * @example
- * ```ts
- * labelCorners({ x: 128, y: 128, fontPx: 100, angle: 0 }, { textWidthEm: 1, widthEm: 1, topEm: -0.74, bottomEm: 0 }); // four points around 128, 128
- * ```
- */
-export function labelCorners(fit: LabelFit, box: LabelBox): TexPoint[] {
-  const halfW = (box.widthEm * fit.fontPx) / 2;
-  const halfH = ((box.bottomEm - box.topEm) * fit.fontPx) / 2;
-  const cos = Math.cos(fit.angle);
-  const sin = Math.sin(fit.angle);
-  return ([[-halfW, -halfH], [halfW, -halfH], [halfW, halfH], [-halfW, halfH]] as const).map(
-    ([x, y]): TexPoint => [fit.x + x * cos - y * sin, fit.y + x * sin + y * cos],
-  );
-}
-
 /** The inward half-planes of a convex polygon, one per edge.
  * @param polygon The polygon's corners, in order, either winding.
  * @returns One half-plane per edge, its normal pointing into the polygon.

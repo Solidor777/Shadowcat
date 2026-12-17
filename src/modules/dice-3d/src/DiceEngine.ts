@@ -5,6 +5,7 @@ import {
   LABEL_TEXTURE_SIZE, faceLabelFit, facePolygon, faceUvs, faceVertex, fitCornerLabels, labelBox, underlineBar,
   type LabelBox, type LabelFit, type TexPoint,
 } from "./labelLayout";
+import { highlightColorFor, readableNumberColor } from "./dieColors";
 import { shapeFor, realFaceCountOf, type DieShapeId } from "./shapes";
 import { shapeGeometry, type ShapeGeometry } from "./geometry";
 import { mulberry32, seedFromRollId } from "./rng";
@@ -52,6 +53,9 @@ const MAX_DIE_SCREEN_PX = 200;
  * overhead reflection a top-down camera sees spreads out instead of burning the face to white, so the
  * label glyph stays readable on every face. */
 const METAL_ROUGHNESS = 0.4;
+/** Strength of the glow a lit face adds from its own texture: enough to read as lit beside its neighbours,
+ * low enough that the dark number on it keeps its contrast. */
+const LIT_EMISSIVE_INTENSITY = 0.45;
 /** Roughness of a glass die; low, so the key light leaves a sharp highlight. */
 const GLASS_ROUGHNESS = 0.1;
 /** Opacity of a glass die's body fill. The label glyph is drawn opaque, so the numbers keep their
@@ -69,11 +73,11 @@ const GLASS_ENV_INTENSITY = 0.6;
 const ENV_BLUR_SIGMA = 0.04;
 /** The camera's height above the ground at the base distance, before {@link cameraDistanceScale}.
  * The camera looks straight down, so a resting die's top face is square to the screen. */
-export const BASE_CAMERA_HEIGHT = 10.4;
-/** The camera's vertical field of view in degrees. 40 is the widest at which, on a die at the edge of
- * the stage, the rolled top face is still the most prominent face (wider angles let a side face
- * appear as large as the top), while a die away from the centre still shows part of its sides. */
-export const CAMERA_FOV = 40;
+export const BASE_CAMERA_HEIGHT = 8.6;
+/** The camera's vertical field of view in degrees. A wide angle shows the sides of dice away from the centre
+ * clearly; a wider one also makes a side face of a die at the edge of the stage as large as its top. At 50
+ * the rolled face is the largest face of most d20 on the usual stage, and of fewer on a very wide one. */
+export const CAMERA_FOV = 50;
 /** The far clip distance. The camera is never farther than {@link BASE_CAMERA_HEIGHT} times
  * {@link MAX_DISTANCE_SCALE} from the ground, so doubling that keeps every die inside the frustum. */
 const CAMERA_FAR_DISTANCE = BASE_CAMERA_HEIGHT * 8 * 2;
@@ -101,21 +105,23 @@ const OCCUPIED_CLEARANCE = 3;
 const GROUND_HALF_THICKNESS = 1;
 /** Half-extent of the ground plane, in world units; far larger than any visible tray. */
 const GROUND_HALF_EXTENT = 300;
-/** Fraction of the tray's half-extents, per axis, on which a roll's dice spawn; they start
- * near the tray edge and are thrown inward. */
-const SPAWN_RING = 0.8;
+/** Fraction of the tray's half-extents, per axis, on which a roll's dice spawn. A die in the air looks larger
+ * and farther from the centre than on the ground, so dice start well inside the tray, where even a large die
+ * at its spawn height is wholly in view, and are thrown toward their landing spots. */
+const SPAWN_RING = 0.45;
 /** Height above the ground a die spawns at; successive dice of one roll stack in steps of
  * {@link SPAWN_STEP} so neighbours on the ring do not start overlapping. */
-const SPAWN_HEIGHT = 2.5;
+const SPAWN_HEIGHT = 2;
 /** Height added per spawn-slot (three slots) to the height of successive dice, at most; the step shrinks
  * so the highest slot stays under {@link FLIGHT_CEILING_FRACTION} of the camera's height. */
 const SPAWN_STEP = 2.2;
 /** How much of the camera's height the top of a flying die may reach. A die at half the camera's height
- * appears twice its size on the ground, so no die in flight can fill the screen or touch the camera. */
+ * appears twice its size on the ground, so no die in flight can fill the screen or touch the camera. The walls
+ * lean inward above the tallest resting die (see `#buildTray`), which keeps a die in the air inside the view. */
 const FLIGHT_CEILING_FRACTION = 0.5;
 /** How far above its centre a flying die's highest point may reach (the longest corner distance of the
  * largest shape, plus the rise from the launch speed). */
-const DIE_FLIGHT_REACH = 2.1;
+const DIE_FLIGHT_REACH = 2.25;
 /** The rate, in world units per second squared, at which a thrown die's sliding and rolling
  * slow down on the ground; the launch speed is `sqrt(2 * rate * distance)` so a die stops about
  * at its landing spot. Tuned against the physics world's default friction. */
@@ -124,8 +130,9 @@ const THROW_DECELERATION = 1.6;
 const MAX_THROW_REACH = 10;
 /** The slowest launch speed, so a die that spawns beside its landing spot still tumbles. */
 const MIN_THROW_SPEED = 2;
-/** Smallest half-height of a tray wall. Walls are as tall as the camera is high (half the camera's height
- * either side of the ground), above the highest point a flying die reaches, so no die can leave the tray. */
+/** Smallest half-length of the leaning part of a tray wall. The leaning part's half-length is the camera's height
+ * times {@link FLIGHT_CEILING_FRACTION}, so the part is as long as the camera is high and rises above the highest
+ * point a flying die reaches: no die can leave the tray. */
 const WALL_HALF_HEIGHT = 3;
 /** Half-thickness of a tray wall. */
 const WALL_HALF_THICKNESS = 0.5;
@@ -176,21 +183,26 @@ export interface TrayRect {
  * rectangle centred on the origin with half-height `height * tan(CAMERA_FOV / 2)`. A point at height
  * `DIE_TOP_HEIGHT` appears farther from the centre by `height / (height - DIE_TOP_HEIGHT)` (pinhole
  * projection), so the rectangle is shrunk by the inverse of that factor, then by {@link TRAY_INSET}.
+ * The strip at the top of the view that the stage's controls cover is left out: the rectangle's top edge
+ * stands just below it, so no die rests under the controls.
  * @param distanceScale The camera distance multiplier, as {@link cameraDistanceScale} gives.
  * @param aspect The overlay's width divided by its height.
+ * @param reservedTop The fraction of the view's height, from its top edge, that the controls cover (0 for none).
  * @returns The rectangle the walls enclose; `min` may exceed `max` when the view is too small.
  * @example
  * ```ts
- * trayRect(1, 16 / 9); // about { minX: -8, maxX: 8, minZ: -4.5, maxZ: 4.5 }
+ * trayRect(1, 16 / 9); // about { minX: -6.6, maxX: 6.6, minZ: -3.7, maxZ: 3.7 }
  * ```
  */
-export function trayRect(distanceScale: number, aspect: number): TrayRect {
+export function trayRect(distanceScale: number, aspect: number, reservedTop = 0): TrayRect {
   const height = BASE_CAMERA_HEIGHT * distanceScale;
   const halfView = Math.tan((CAMERA_FOV * Math.PI) / 360);
   const shrink = (height - DIE_TOP_HEIGHT) / height;
   const halfZ = height * halfView * shrink - TRAY_INSET;
   const halfX = height * halfView * aspect * shrink - TRAY_INSET;
-  return { minX: -halfX, maxX: halfX, minZ: -halfZ, maxZ: halfZ };
+  // The top of a die at rest stands on the plane DIE_TOP_HEIGHT up, whose visible half-depth is halfZ + TRAY_INSET.
+  const visibleZ = halfZ + TRAY_INSET;
+  return { minX: -halfX, maxX: halfX, minZ: -visibleZ + 2 * visibleZ * reservedTop + TRAY_INSET, maxZ: halfZ };
 }
 
 /** The smallest camera distance multiplier, at least `minScale`, at which the tray holds
@@ -199,16 +211,17 @@ export function trayRect(distanceScale: number, aspect: number): TrayRect {
  * @param minScale The multiplier the overlay's height asks for ({@link cameraDistanceScale}).
  * @param aspect The overlay's width divided by its height.
  * @param diceCount How many dice are on the table, counting the ones about to be thrown.
+ * @param reservedTop The fraction of the view's height the stage's controls cover from the top, as {@link trayRect} takes it.
  * @returns The camera distance multiplier to use.
  * @example
  * ```ts
  * fitDistanceScale(1, 16 / 9, 1); // 1
  * ```
  */
-export function fitDistanceScale(minScale: number, aspect: number, diceCount: number): number {
+export function fitDistanceScale(minScale: number, aspect: number, diceCount: number, reservedTop = 0): number {
   let scale = minScale;
   while (scale < MAX_DISTANCE_SCALE) {
-    const t = trayRect(scale, aspect);
+    const t = trayRect(scale, aspect, reservedTop);
     const width = t.maxX - t.minX;
     const depth = t.maxZ - t.minZ;
     if (width >= MIN_TRAY_SIDE && depth >= MIN_TRAY_SIDE && width * depth >= AREA_PER_DIE * diceCount) break;
@@ -316,15 +329,19 @@ export interface SettledDie {
   labelOrder: number[];
 }
 
-/** One live tumble: the physics body, its throw spec, its resolved shape/geometry, and
- * its visual mesh. */
+/** One face's lit replacement: shown in place of the face's normal material once the die is at rest. */
+interface LitFace {
+  /** The physical face the material replaces. */
+  face: number;
+  /** The lit material, not yet on the mesh while the die is rolling. */
+  material: import("three").MeshStandardMaterial;
+}
+
+/** One live tumble: the physics body, its resolved shape/geometry, its visual mesh and the materials
+ * that light the face holding its result. */
 interface LiveDie {
   /** The rapier rigid body. */
   body: import("@dimforge/rapier3d-compat").RigidBody;
-  /** The throw request this die was spawned from. */
-  spec: DieThrowSpec;
-  /** The look the die was spawned with; a later {@link DiceEngine.setAppearance} never changes it. */
-  look: DiceLook;
   /** The resolved physical shape (face counts, sameLabel flag). */
   shape: ReturnType<typeof shapeFor>;
   /** The shape's convex geometry (vertex cloud + oriented faces). */
@@ -334,6 +351,9 @@ interface LiveDie {
   /** `labelOrder[faceIndex]` — which label index each physical face shows (for a d4, each
    * vertex, the vertex opposite face `i` being vertex `i`). */
   labelOrder: number[];
+  /** The lit materials, still waiting for the die to come to rest; emptied once they are on the mesh. A d4 has
+   * one per face that meets the rolled corner, any other die has one, for the face that holds the result. */
+  lit: LitFace[];
 }
 
 /** One throw whose landing is worked out: the dice and their recorded motion. */
@@ -377,9 +397,9 @@ export interface DiceEngineOpts {
   antialias: boolean;
   /** The renderer pixel ratio (see `dicePixelRatio`); 1 when omitted. */
   pixelRatio?: number;
-  /** Resolved die-body color (device override or theme accent). */
+  /** Resolved die-body color (the device's choice, else the theme accent). */
   color: string;
-  /** Resolved label glyph color (device override or theme primary text). */
+  /** Resolved label glyph color (the device's choice, else the color that reads best on `color`). */
   labelColor: string;
   /** Surface material preset; `"plastic"` when omitted. */
   material?: DiceMaterial;
@@ -455,7 +475,11 @@ export class DiceEngine {
   #aspect = 1;
   /** The camera distance multiplier the overlay's height asks for; 1 until {@link resize} runs. */
   #heightScale = 1;
-  /** The four wall bodies of the current tray, rebuilt by {@link resize}. */
+  /** The overlay's height in CSS pixels; 1 until {@link resize} runs. */
+  #heightPx = 1;
+  /** The height, in CSS pixels, of the strip at the top of the view that the stage's controls cover. */
+  #reservedTopPx = 0;
+  /** The wall bodies of the current tray (a vertical and a leaning part on each of the four sides), rebuilt by {@link resize}. */
   #walls: import("@dimforge/rapier3d-compat").RigidBody[] = [];
   /** The ground rectangle the walls enclose. */
   #tray: TrayRect = trayRect(1, 1);
@@ -560,9 +584,10 @@ export class DiceEngine {
     this.#loop();
   }
 
-  /** A ground plane plus four invisible walls standing on the edges of the visible tray
-   * rectangle ({@link trayRect}), so a die can only rest where the camera shows it. Replaces
-   * the walls of an earlier call.
+  /** A ground plane plus invisible walls on the four edges of the tray rectangle ({@link trayRect}), so a die
+   * can only rest where the camera shows it. Each wall stands vertically up to the height of the tallest resting
+   * die, then leans inward at the slope of the view's own edge, so a die in the air stays inside the view too.
+   * Replaces the walls of an earlier call.
    * @param RAPIER The lazily-imported rapier module (the caller already holds it).
    * @param world The physics world to build the tray into.
    * @example
@@ -581,20 +606,46 @@ export class DiceEngine {
       world.createCollider(RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, GROUND_HALF_THICKNESS, GROUND_HALF_EXTENT), this.#ground);
     }
     const { minX, maxX, minZ, maxZ } = this.#tray;
-    const wallHalfHeight = Math.max(WALL_HALF_HEIGHT, (this.#camera?.position.y ?? 0) * FLIGHT_CEILING_FRACTION);
-    const wallAt = (x: number, z: number, hx: number, hz: number): void => {
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, wallHalfHeight, z));
-      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, wallHalfHeight, hz), body);
-      this.#walls.push(body);
-    };
     const midX = (minX + maxX) / 2;
     const midZ = (minZ + maxZ) / 2;
     const halfX = (maxX - minX) / 2 + WALL_HALF_THICKNESS * 2;
     const halfZ = (maxZ - minZ) / 2 + WALL_HALF_THICKNESS * 2;
-    wallAt(maxX + WALL_HALF_THICKNESS, midZ, WALL_HALF_THICKNESS, halfZ);
-    wallAt(minX - WALL_HALF_THICKNESS, midZ, WALL_HALF_THICKNESS, halfZ);
-    wallAt(midX, maxZ + WALL_HALF_THICKNESS, halfX, WALL_HALF_THICKNESS);
-    wallAt(midX, minZ - WALL_HALF_THICKNESS, halfX, WALL_HALF_THICKNESS);
+    const slopeZ = Math.tan((CAMERA_FOV * Math.PI) / 360);
+    const slopeX = slopeZ * this.#aspect;
+    // Half the length of a leaning wall; it reaches past the flight ceiling.
+    const halfLength = Math.max(WALL_HALF_HEIGHT, (this.#camera?.position.y ?? 0) * FLIGHT_CEILING_FRACTION);
+    const add = (desc: import("@dimforge/rapier3d-compat").RigidBodyDesc, hx: number, hy: number, hz: number): void => {
+      const body = world.createRigidBody(desc);
+      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz), body);
+      this.#walls.push(body);
+    };
+    const lowHalf = DIE_TOP_HEIGHT / 2;
+    // A die at rest touches the vertical part, which stands on the edge of the tray rectangle.
+    add(RAPIER.RigidBodyDesc.fixed().setTranslation(maxX + WALL_HALF_THICKNESS, lowHalf, midZ), WALL_HALF_THICKNESS, lowHalf, halfZ);
+    add(RAPIER.RigidBodyDesc.fixed().setTranslation(minX - WALL_HALF_THICKNESS, lowHalf, midZ), WALL_HALF_THICKNESS, lowHalf, halfZ);
+    add(RAPIER.RigidBodyDesc.fixed().setTranslation(midX, lowHalf, maxZ + WALL_HALF_THICKNESS), halfX, lowHalf, WALL_HALF_THICKNESS);
+    add(RAPIER.RigidBodyDesc.fixed().setTranslation(midX, lowHalf, minZ - WALL_HALF_THICKNESS), halfX, lowHalf, WALL_HALF_THICKNESS);
+    // Above the tallest resting die each wall leans inward at the slope of the view's own edge, so a die in the
+    // air stays inside what the camera shows: the visible ground narrows by `tan(FOV / 2)` per unit of height.
+    // Rotation of a cuboid whose long axis (local y) runs along the wall's rise and whose thin axis (local x
+    // or z) is its normal; the slab's inner face passes through the top of the vertical part.
+    const lean = (slope: number, wall: "x" | "z", side: 1 | -1, edge: number, mid: number, half: number): void => {
+      const norm = Math.hypot(1, slope);
+      const turn = Math.atan(slope) * side;
+      const along = [(-side * slope) / norm, 1 / norm];
+      const out = [side / norm, slope / norm];
+      const rise = halfLength * along[1] + WALL_HALF_THICKNESS * out[1];
+      const run = halfLength * along[0] + WALL_HALF_THICKNESS * out[0];
+      const rotation = wall === "x" ? { x: 0, y: 0, z: Math.sin(turn / 2), w: Math.cos(turn / 2) } : { x: -Math.sin(turn / 2), y: 0, z: 0, w: Math.cos(turn / 2) };
+      const centre = wall === "x" ? [edge + run, DIE_TOP_HEIGHT + rise, mid] : [mid, DIE_TOP_HEIGHT + rise, edge + run];
+      const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(centre[0], centre[1], centre[2]).setRotation(rotation);
+      if (wall === "x") add(desc, WALL_HALF_THICKNESS, halfLength, half);
+      else add(desc, half, halfLength, WALL_HALF_THICKNESS);
+    };
+    lean(slopeX, "x", 1, maxX, midZ, halfZ);
+    lean(slopeX, "x", -1, minX, midZ, halfZ);
+    lean(slopeZ, "z", 1, maxZ, midX, halfX);
+    lean(slopeZ, "z", -1, minZ, midX, halfX);
   }
 
   /** Resizes the renderer/camera to the overlay's current CSS size (`DiceOverlay`'s
@@ -614,8 +665,22 @@ export class DiceEngine {
     this.#camera.updateProjectionMatrix();
     this.#aspect = width / Math.max(1, height);
     this.#heightScale = cameraDistanceScale(height);
+    this.#heightPx = Math.max(1, height);
     this.#applyView(this.#live.length + this.#planning);
     if (this.#planning > 0) this.#restart = true;
+  }
+
+  /** Sets how much of the view's top edge the stage's controls cover, so dice come to rest below them. Takes
+   * effect with the next throw, or the next {@link resize}.
+   * @param px The height of the covered strip in CSS pixels, 0 for none.
+   * @example
+   * ```ts
+   * declare const engine: DiceEngine;
+   * engine.setReservedTop(56);
+   * ```
+   */
+  setReservedTop(px: number): void {
+    this.#reservedTopPx = Math.max(0, px);
   }
 
   /** Places the camera at the distance that fits `diceCount` dice (never nearer than the
@@ -631,10 +696,11 @@ export class DiceEngine {
   #applyView(diceCount: number): void {
     const camera = this.#camera;
     if (!camera) return;
-    const distance = fitDistanceScale(this.#heightScale, this.#aspect, diceCount);
+    const reservedTop = Math.min(0.5, this.#reservedTopPx / this.#heightPx);
+    const distance = fitDistanceScale(this.#heightScale, this.#aspect, diceCount, reservedTop);
     camera.position.set(0, BASE_CAMERA_HEIGHT * distance, 0);
     camera.lookAt(0, 0, 0);
-    this.#tray = trayRect(distance, this.#aspect);
+    this.#tray = trayRect(distance, this.#aspect, reservedTop);
     if (this.#world && this.#rapier) {
       this.#buildTray(this.#rapier, this.#world);
       this.#clampLiveDice();
@@ -808,7 +874,8 @@ export class DiceEngine {
       );
       this.#world!.createCollider(RAPIER.ColliderDesc.convexHull(geom.vertices) ?? RAPIER.ColliderDesc.ball(0.6), body);
       const mesh = new THREE.Mesh(meshGeometry(THREE, geom), faceMaterials(THREE, spec, shape, geom, labelOrder, look, envMap));
-      return { body, spec, look, shape, geom, mesh, labelOrder };
+      const lit = litFaces(THREE, spec, shape, geom, labelOrder, reading, look, envMap);
+      return { body, shape, geom, mesh, labelOrder, lit };
     });
     this.#live.push(...live);
     const played = new Promise<SettledDie[]>((resolve) => {
@@ -960,10 +1027,32 @@ export class DiceEngine {
       }
       if (frame === lastFrame) {
         // The bodies hold the final pose, which a resize may have moved back inside the tray.
-        for (const die of play.dice) this.#syncMesh(die);
+        for (const die of play.dice) {
+          this.#syncMesh(die);
+          this.#light(die);
+        }
         this.#plays.splice(this.#plays.indexOf(play), 1);
         play.resolve(play.dice.map((die, i) => ({ index: i, shape: die.shape.shape, labelOrder: die.labelOrder })));
       }
+    }
+  }
+
+  /** Lights the face that holds a die's result: the lit materials replace the face's own, and the replaced
+   * ones are released. Called once the die is at rest, so nothing is lit while a die rolls.
+   * @param die The die that came to rest.
+   * @example
+   * ```ts
+   * // private; invoked when a throw ends
+   * declare const die: LiveDie;
+   * this.#light(die);
+   * ```
+   */
+  #light(die: LiveDie): void {
+    const materials = die.mesh.material as import("three").MeshStandardMaterial[];
+    for (const { face, material } of die.lit.splice(0)) {
+      materials[face].map?.dispose();
+      materials[face].dispose();
+      materials[face] = material;
     }
   }
 
@@ -1002,7 +1091,7 @@ export class DiceEngine {
       this.#world?.removeRigidBody(die.body);
       die.mesh.geometry.dispose();
       const materials = Array.isArray(die.mesh.material) ? die.mesh.material : [die.mesh.material];
-      for (const material of materials) {
+      for (const material of [...materials, ...die.lit.map((l) => l.material)]) {
         (material as import("three").MeshStandardMaterial).map?.dispose();
         material.dispose();
       }
@@ -1165,6 +1254,52 @@ function meshGeometry(
   return geometry;
 }
 
+/** The label texture of one physical face. A d4 face carries its three corner numbers; every other face its
+ * one label.
+ * @param THREE The lazily-imported `three` module.
+ * @param spec The die's throw request.
+ * @param shape The die's resolved shape.
+ * @param geom The shape's geometry.
+ * @param labelOrder Which label each face (for a d4, each corner) shows, from `remapFaces`.
+ * @param faceIndex The physical face.
+ * @param look The look the face is painted in.
+ * @param rolledCorner For a d4, the corner whose number is drawn on a highlight disc, else `null`.
+ * @returns The face's texture.
+ * @example
+ * ```ts
+ * // private; invoked when a throw's dice are built
+ * declare const THREE: typeof import("three");
+ * declare const throwSpec: DieThrowSpec;
+ * declare const shape: ReturnType<typeof shapeFor>;
+ * declare const geom: ShapeGeometry;
+ * faceTexture(THREE, throwSpec, shape, geom, [0, 1, 2, 3], 0, { color: "#fff", labelColor: "#000", material: "plastic" }, null);
+ * ```
+ */
+function faceTexture(
+  THREE: typeof import("three"),
+  spec: DieThrowSpec,
+  shape: ReturnType<typeof shapeFor>,
+  geom: ShapeGeometry,
+  labelOrder: number[],
+  faceIndex: number,
+  look: DiceLook,
+  rolledCorner: number | null,
+): import("three").CanvasTexture {
+  const labelAt = (index: number): string => spec.labels[labelOrder[index]] ?? "";
+  const polygon = facePolygon(geom, faceIndex);
+  if (shape.shape === "d4") {
+    const vertices = geom.faces[faceIndex].indices;
+    const corners = vertices.map((vertex) => ({
+      label: labelAt(vertex),
+      underline: needsUnderline(labelAt(vertex), spec.kind, spec.labels),
+    }));
+    const lit = rolledCorner === null ? null : { corner: vertices.indexOf(rolledCorner), colors: litColors(look) };
+    return buildCornerTexture(THREE, corners, polygon, look, lit);
+  }
+  const label = labelAt(faceIndex);
+  return buildLabelTexture(THREE, label, look, needsUnderline(label, spec.kind, spec.labels), polygon);
+}
+
 /** One material per physical face, each mapping a runtime-drawn label texture. Every face's label is
  * decided here, from the die's final resting pose, so the die shows the rolled value from its first
  * frame. A d4 is read at its top corner, so each of its faces carries the three corner numbers, the
@@ -1196,22 +1331,81 @@ function faceMaterials(
   look: DiceLook,
   envMap: import("three").Texture | null,
 ): import("three").MeshStandardMaterial[] {
-  const labelAt = (index: number): string => spec.labels[labelOrder[index]] ?? "";
   return Array.from({ length: shape.physicalFaceCount }, (_, faceIndex) => {
-    const polygon = facePolygon(geom, faceIndex);
-    let map: import("three").CanvasTexture;
-    if (shape.shape === "d4") {
-      const corners = geom.faces[faceIndex].indices.map((vertex) => ({
-        label: labelAt(vertex),
-        underline: needsUnderline(labelAt(vertex), spec.kind, spec.labels),
-      }));
-      map = buildCornerTexture(THREE, corners, polygon, look);
-    } else {
-      const label = labelAt(faceIndex);
-      map = buildLabelTexture(THREE, label, look, needsUnderline(label, spec.kind, spec.labels), polygon);
-    }
+    const map = faceTexture(THREE, spec, shape, geom, labelOrder, faceIndex, look, null);
     return new THREE.MeshStandardMaterial({ map, ...materialParams(look.material), ...(envMap ? { envMap } : {}) });
   });
+}
+
+/** The colours the result is lit in: the highlight fill that stands out from the die's body, and the number
+ * colour that reads best on it, whatever number colour the die itself uses.
+ * @param look The die's look.
+ * @returns The highlight fill and the number colour on it.
+ * @example
+ * ```ts
+ * litColors({ color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" }); // { fill: "#ffd23f", number: "#000000" }
+ * ```
+ */
+function litColors(look: DiceLook): { /** The highlight fill. */ fill: string; /** The number colour on the fill. */ number: string } {
+  const fill = highlightColorFor(look.color);
+  return { fill, number: readableNumberColor(fill) };
+}
+
+/** The materials that light the face holding a die's result. A die other than a d4 gets one: its rolled face, filled
+ * in the highlight colour, opaque even on glass, glowing from its own texture, with the number in the colour that
+ * reads best on that fill. A d4 is read at its corners, so it gets one per face that meets the rolled corner, each
+ * with the rolled number on a highlight disc and the face itself left as it is.
+ * @param THREE The lazily-imported `three` module.
+ * @param spec The die's throw request.
+ * @param shape The die's resolved shape.
+ * @param geom The shape's geometry.
+ * @param labelOrder Which label each face (for a d4, each corner) shows, from `remapFaces`.
+ * @param reading The face the die rests on for a d4 (the rolled corner is the vertex of the same index), else
+ * the face that points up.
+ * @param look The die's look.
+ * @param envMap The reflection map of a metal or glass look, else `null`.
+ * @returns The lit replacements, each with the face it replaces.
+ * @example
+ * ```ts
+ * // private; invoked when a throw's dice are built
+ * declare const THREE: typeof import("three");
+ * declare const throwSpec: DieThrowSpec;
+ * declare const shape: ReturnType<typeof shapeFor>;
+ * declare const geom: ShapeGeometry;
+ * litFaces(THREE, throwSpec, shape, geom, [0, 1, 2, 3], 0, { color: "#fff", labelColor: "#000", material: "plastic" }, null);
+ * ```
+ */
+function litFaces(
+  THREE: typeof import("three"),
+  spec: DieThrowSpec,
+  shape: ReturnType<typeof shapeFor>,
+  geom: ShapeGeometry,
+  labelOrder: number[],
+  reading: number,
+  look: DiceLook,
+  envMap: import("three").Texture | null,
+): LitFace[] {
+  const environment = envMap ? { envMap } : {};
+  if (shape.shape === "d4") {
+    return geom.faces.flatMap((face, faceIndex) => {
+      if (!face.indices.includes(reading)) return [];
+      const map = faceTexture(THREE, spec, shape, geom, labelOrder, faceIndex, look, reading);
+      return [{ face: faceIndex, material: new THREE.MeshStandardMaterial({ map, ...materialParams(look.material), ...environment }) }];
+    });
+  }
+  const colors = litColors(look);
+  // The fill is opaque whatever the material, so a lit glass face is not see-through.
+  const litLook: DiceLook = { color: colors.fill, labelColor: colors.number, material: look.material === "glass" ? "plastic" : look.material };
+  const map = faceTexture(THREE, spec, shape, geom, labelOrder, reading, litLook, null);
+  const material = new THREE.MeshStandardMaterial({
+    map,
+    emissive: "#ffffff",
+    emissiveMap: map,
+    emissiveIntensity: LIT_EMISSIVE_INTENSITY,
+    ...materialParams(look.material),
+    ...environment,
+  });
+  return [{ face: reading, material }];
 }
 
 /** The width of a text as the canvas draws it, as a multiple of the font size.
@@ -1326,6 +1520,9 @@ function buildLabelTexture(
   return texture;
 }
 
+/** How much larger than the number's own box the highlight disc behind a d4's rolled number is drawn. */
+const ROLLED_DISC_MARGIN = 1.15;
+
 /** One corner label of a d4 face. */
 interface CornerLabel {
   /** The text at the corner. */
@@ -1341,6 +1538,8 @@ interface CornerLabel {
  * @param corners The face's three corner labels, in the order of `polygon`.
  * @param polygon The face's three corners on its texture.
  * @param look The die's look.
+ * @param rolled The corner whose number stands out (an index into `corners`) and the colours it is drawn in: a
+ * filled disc behind the number, and the number in the colour that reads on it. `null` draws every corner alike.
  * @returns A texture ready to assign to a `MeshStandardMaterial.map`.
  * @example
  * ```ts
@@ -1350,6 +1549,7 @@ interface CornerLabel {
  *   [{ label: "1", underline: false }, { label: "2", underline: false }, { label: "3", underline: false }],
  *   [[128, 14], [20, 200], [236, 200]],
  *   { color: "#fff", labelColor: "#000", material: "plastic" },
+ *   null,
  * );
  * ```
  */
@@ -1358,13 +1558,27 @@ function buildCornerTexture(
   corners: CornerLabel[],
   polygon: ReadonlyArray<TexPoint>,
   look: DiceLook,
+  rolled: { /** Index of the rolled corner. */ corner: number; /** Its colours. */ colors: { /** Disc fill. */ fill: string; /** Number colour. */ number: string } } | null,
 ): import("three").CanvasTexture {
   const { canvas, ctx } = paintedCanvas(look);
   if (ctx) {
     const boxes = corners.map((corner) => labelBox(corner.label, corner.label === "" ? 0 : measureEm(ctx, corner.label), corner.underline));
     const fits = fitCornerLabels(polygon, boxes);
     corners.forEach((corner, i) => {
-      if (corner.label !== "") drawLabel(ctx, corner.label, fits[i], boxes[i], corner.underline);
+      if (corner.label === "") return;
+      if (rolled?.corner === i) {
+        const font = Math.floor(fits[i].fontPx);
+        const radius = (Math.hypot(boxes[i].widthEm, boxes[i].bottomEm - boxes[i].topEm) / 2) * font * ROLLED_DISC_MARGIN;
+        ctx.fillStyle = rolled.colors.fill;
+        ctx.beginPath();
+        ctx.arc(fits[i].x, fits[i].y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rolled.colors.number;
+        drawLabel(ctx, corner.label, fits[i], boxes[i], corner.underline);
+        ctx.fillStyle = look.labelColor;
+        return;
+      }
+      drawLabel(ctx, corner.label, fits[i], boxes[i], corner.underline);
     });
   }
   const texture = new THREE.CanvasTexture(canvas);

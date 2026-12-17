@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { shapeGeometry } from "./geometry";
 import type { DieShapeId } from "./shapes";
-import { facePolygon, faceLabelFit, fitCornerLabels, labelBox, labelCorners, polygonHalfPlanes, underlineBar, type TexPoint } from "./labelLayout";
+import { facePolygon, faceLabelFit, fitCornerLabels, labelBox, polygonHalfPlanes, underlineBar, type LabelBox, type LabelFit, type TexPoint } from "./labelLayout";
 
 const SHAPES: DieShapeId[] = ["d4", "d6", "d8", "d10", "d12", "d20"];
 
 /** Signed distance of a point inside the polygon's tightest edge; negative when outside. */
 function depth(polygon: ReadonlyArray<TexPoint>, p: TexPoint): number {
   return Math.min(...polygonHalfPlanes(polygon).map((h) => (p[0] - h.x) * h.nx + (p[1] - h.y) * h.ny));
+}
+
+/** The four corners of a fitted label's box in texture pixels, after its rotation. */
+function labelCorners(fit: LabelFit, box: LabelBox): TexPoint[] {
+  const halfW = (box.widthEm * fit.fontPx) / 2;
+  const halfH = ((box.bottomEm - box.topEm) * fit.fontPx) / 2;
+  const cos = Math.cos(fit.angle);
+  const sin = Math.sin(fit.angle);
+  return ([[-halfW, -halfH], [halfW, -halfH], [halfW, halfH], [-halfW, halfH]] as const).map(
+    ([x, y]): TexPoint => [fit.x + x * cos - y * sin, fit.y + x * sin + y * cos],
+  );
 }
 
 describe("faceLabelFit", () => {

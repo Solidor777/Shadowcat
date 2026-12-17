@@ -11,6 +11,7 @@
   import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred, renderScalePreferred } from "./performanceSeam";
   import { playThrowSound } from "./audioSeam";
   import { cssColorToHex } from "./cssColor";
+  import { readableNumberColor } from "./dieColors";
   import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
   /** How long an idle (no roll tumbling, no roll queued) engine stays alive before
@@ -54,8 +55,9 @@
     symbols: string[];
   }
 
-  /** Resolves this device's die look: a per-device color override (`readDice3DSettings`) when
-   * set, else the active theme's accent/primary-text tokens, plus the device's material.
+  /** Resolves this device's die look: a per-device body color (`readDice3DSettings`) when set, else the
+   * active theme's accent, and a per-device number color when set, else the one that reads best on that body
+   * ({@link readableNumberColor}), plus the device's material.
    * @returns The resolved body color, label color and material.
    * @example
    * ```
@@ -65,11 +67,22 @@
    */
   function resolveDeviceColors(): DeviceColors {
     const device = readDice3DSettings();
-    return {
-      color: device.color || cssColorToHex("var(--accent)", "#2d6ee8"),
-      labelColor: device.labelColor || cssColorToHex("var(--text-primary)", "#ffffff"),
-      material: device.material,
-    };
+    const color = device.color || cssColorToHex("var(--accent)", "#2d6ee8");
+    return { color, labelColor: device.labelColor || readableNumberColor(color), material: device.material };
+  }
+
+  /** The height of the strip at the top of the overlay that the stage's GM controls (the "View" bar) cover,
+   * measured now, so dice come to rest below it. 0 when the stage shows no controls.
+   * @returns The strip's height in CSS pixels.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked before a roll and on every resize
+   * controlsHeightPx();
+   * ```
+   */
+  function controlsHeightPx(): number {
+    const controls = host.closest(".stage-host")?.querySelector(".stage-controls");
+    return controls ? Math.max(0, controls.getBoundingClientRect().bottom - host.getBoundingClientRect().top) : 0;
   }
 
   /** Lazily constructs (or reuses) the engine, cancelling any pending idle-disposal timer, and
@@ -95,8 +108,10 @@
       await engine.init();
       // The ResizeObserver fires before the engine exists and again only on a size change, so
       // a new engine is sized here to apply the camera distance for the current height.
+      engine.setReservedTop(controlsHeightPx());
       engine.resize(host.clientWidth, host.clientHeight);
     }
+    engine.setReservedTop(controlsHeightPx());
     engine.setAppearance(resolveDeviceColors());
     return engine;
   }
@@ -320,6 +335,7 @@
       },
     });
     const observer = new ResizeObserver(() => {
+      engine?.setReservedTop(controlsHeightPx());
       engine?.resize(host.clientWidth, host.clientHeight);
     });
     observer.observe(host);
