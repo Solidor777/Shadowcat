@@ -338,6 +338,7 @@ pub(crate) async fn stop_all(
     let state: AudioStateEngine = eng::engine_of(&doc);
     let mut next = state.clone();
     next.playing.clear();
+    next.finished.clear();
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
 }
 
@@ -441,17 +442,12 @@ pub(crate) async fn plan_advance(
             if lengths.get(&moved.asset) != Some(&AssetLength::Missing) {
                 break;
             }
-            // The track it landed on has no file either: try the next one, and stop the
-            // playlist once every track has been tried.
+            // The track it landed on has no file either: try the next one, and end the playlist
+            // once every track has been tried. A listener still hears out the tracks before it,
+            // so the entry is taken off rather than stopped.
             tries += 1;
             if tries >= budget {
-                next = crate::audio::state::apply(
-                    &next,
-                    &AudioOp::Stop { id: moved.id },
-                    now as f64,
-                    &lookup,
-                )
-                .map_err(TransportError::Op)?;
+                next.playing.remove(pos);
                 break;
             }
             current = moved.id;
@@ -490,8 +486,8 @@ pub(crate) fn playlist_track_writes(ops: &[Operation]) -> Vec<Uuid> {
         .collect()
 }
 
-/// Server rule: when a playlist's track list was written, copy each track's Loop setting to the
-/// entry that is playing it (`state::sync_loops`), so the setting applies to the track that is
+/// Server rule: when a playlist's track list was written, copy each track's Loop and Synced settings
+/// to the entry that is playing it (`state::sync_loops`), so the settings apply to the track that is
 /// playing for everyone listening and for the server's decision to move on. Called from
 /// `Room::publish` with `publish_guard` held, and best-effort like `on_session_pause`: the write
 /// itself has committed already. A document that is not a playlist of this world changes nothing.

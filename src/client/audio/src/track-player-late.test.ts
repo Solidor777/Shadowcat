@@ -118,19 +118,19 @@ describe("OneShotPlayer.play with a wait", () => {
   it("plays a sound decoded within the wait", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
-    await oneShot(ctx).play("a1", {}, { now: () => 0, waitSecs: () => 5 });
+    await oneShot(ctx).play("a1", {}, () => true);
     expect(ctx.sources).toHaveLength(1);
   });
 
   it("drops a sound decoded after the wait", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
-    let now = 0;
+    let late = false;
     ctx.decodeAudioData = async (...args) => {
-      now = 6_000;
+      late = true;
       return stubAudioContext().decodeAudioData(...args);
     };
-    await oneShot(ctx).play("a1", {}, { now: () => now, waitSecs: () => 5 });
+    await oneShot(ctx).play("a1", {}, () => !late);
     expect(ctx.sources).toHaveLength(0);
   });
 });

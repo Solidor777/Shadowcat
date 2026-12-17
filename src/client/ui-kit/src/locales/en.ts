@@ -1576,6 +1576,7 @@ export const en: Messages = {
   "gameSettings.audio.ambienceStart": "Ambience start",
   "gameSettings.audio.sfxStart": "Effects start",
   "gameSettings.audio.lateSoundWait": "Effect wait",
+  "gameSettings.audio.lateSoundWaitHint": "Effects that load later than this are skipped for that player.",
   "gameSettings.scene.backgroundAudioTitle": "Background audio",
   "gameSettings.scene.backgroundAudioSound": "Sound",
   "gameSettings.scene.backgroundAudioPlaylist": "Playlist",

@@ -40,15 +40,21 @@ playing sound, a recently played list with replay, and the playlists list with l
 - What a listener hears when they are late. Music and ambience play from the beginning for each listener
   however late their browser loads the sound; nothing pulls them to the shared position. When a playlist moves on by itself,
   each listener finishes the track they are hearing, then hears the next ones in order, each in full (a listener may
-  be behind by several tracks), with the playlist's crossfade between them. A playlist track with **Synced** ticked
+  be behind by any number of tracks), with the playlist's crossfade between them. To make that possible the shared audio state
+  also remembers the sounds that reached their end by the server's clock and the track that followed each (`AudioStateEngine.finished`,
+  at most 64, cleared by Stop all and when everybody has left). The sounds of a soundboard, and single sounds, never wait for
+  each other, and a sound whose file cannot be loaded holds nothing up. A playlist track with **Synced** ticked
   (off by default) keeps everyone at the same point: a late or entering listener hears it from the shared position,
   and when it starts it starts at once for everyone, a listener still behind included. Stop, Stop all, Pause, Next,
   Previous and a scene change reach every listener at once and drop what a listener still had to hear; Resume goes on
-  from where each listener was; Seek puts every listener at that point. Ticking Synced on a playing track brings
-  everyone to the shared position; clearing it leaves each listener where they are. Sound effects (the effects
+  from where each listener was, however long the pause; Seek puts every listener at that point. Stop all stays available to the GM
+  when nothing is listed as playing, because a late listener may still hear a sound the server has finished with. Ticking Synced on a playing track brings
+  everyone to the shared position; clearing it leaves each listener where they are. Ticking Loop on a playing track goes on
+  from where each listener is; clearing it lets each listener finish the pass they are hearing before the next track follows. Sound effects (the effects
   channel and the interface channel, and one-shot sounds other than a preview the GM plays for themself) play from their
-  start when the listener's browser has them ready within the **Effect wait** after the trigger, and are not heard by a
-  listener who is ready later; effects overlap and none waits for another. The wait is a world setting in seconds
+  start when the listener's browser has them ready within the **Effect wait** after the trigger (also when the server has already
+  finished with them), and are not heard by a listener who is ready later; effects overlap and none waits for another. A music or
+  ambience track replayed from Recently played has no wait. The wait is a world setting in seconds
   (Game settings, Audio, default 5) that reaches every listener without a reload. A looping effect has no wait limit.
   A scene background's single sounds follow the music rule; the tracks of a background playlist follow their own Synced setting.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list

@@ -281,6 +281,7 @@ fn shuffle_order_is_deterministic_from_the_seed() {
     let mut state = AudioStateEngine {
         playing: vec![],
         shuffle_seed: 42,
+        finished: vec![],
     };
     let op = AudioOp::Play {
         playlist: Some(pid),
@@ -405,6 +406,7 @@ fn fresh_shuffle_play_starts_at_the_seeded_first_and_advances_the_seed() {
     let state = AudioStateEngine {
         playing: vec![],
         shuffle_seed: 7,
+        finished: vec![],
     };
     let op = AudioOp::Play {
         playlist: Some(pid),
@@ -443,6 +445,7 @@ fn shuffle_next_walk_visits_every_track_exactly_once() {
         let mut state = AudioStateEngine {
             playing: vec![],
             shuffle_seed: seed,
+            finished: vec![],
         };
         // Fresh play lands on the seeded order's first element.
         let first = apply(&state, &op_with_playlist(pid), 0.0, &lookup).unwrap();
@@ -476,6 +479,7 @@ fn sequential_fresh_play_does_not_reseed() {
     let state = AudioStateEngine {
         playing: vec![],
         shuffle_seed: 99,
+        finished: vec![],
     };
     let next = apply(&state, &op_with_playlist(pid), 0.0, &|q| {
         (q == pid).then(|| pl.clone())
@@ -640,6 +644,7 @@ fn stopping_a_looping_entry_starts_no_other_track() {
     let state = AudioStateEngine {
         playing: vec![entry],
         shuffle_seed: 0,
+        finished: vec![],
     };
     let next = apply(&state, &AudioOp::Stop { id }, 5.0, &|q| {
         (q == pid).then(|| pl.clone())
@@ -662,6 +667,7 @@ fn next_and_prev_move_a_looping_entry_and_a_paused_entry_on() {
     let state = AudioStateEngine {
         playing: vec![looping, paused],
         shuffle_seed: 0,
+        finished: vec![],
     };
     let next = apply(&state, &AudioOp::Next { id: looping_id }, 9.0, &lookup).unwrap();
     assert_eq!(next.playing[0].track_index, 1);
@@ -681,6 +687,7 @@ fn timed_state(loop_: bool, paused: bool) -> (AudioStateEngine, uuid::Uuid) {
         AudioStateEngine {
             playing: vec![entry],
             shuffle_seed: 0,
+            finished: vec![],
         },
         id,
     )
@@ -807,6 +814,7 @@ fn pause_added_holds_an_entry_that_plays_now_but_was_paused_before() {
     let previous = AudioStateEngine {
         playing: vec![track.clone()],
         shuffle_seed: 0,
+        finished: vec![],
     };
     let mut resumed = previous.clone();
     resumed.playing[0].paused_at = None;
@@ -867,4 +875,133 @@ fn sync_loops_mirrors_an_edited_synced_flag_onto_the_playing_entry() {
     assert!(on.playing[0].synced);
     pl.tracks[0].synced = false;
     assert!(!sync_loops(&on, pid, &pl, 6.0, &|_| None).playing[0].synced);
+}
+
+/// A state where the five-second playlist of `pid` moved on by itself twice (entry 0 to 1 to 2) while
+/// a soundboard sound ended beside it, with the ids of the three playlist entries and of the sound.
+fn moved_on_twice(pid: uuid::Uuid) -> (AudioStateEngine, [uuid::Uuid; 4]) {
+    let pl = playlist(PlaylistMode::Sequential, 3);
+    let lookup = |q: uuid::Uuid| (q == pid).then(|| pl.clone());
+    let mut state = AudioStateEngine::default();
+    let first = playlist_entry(pid, 0, 0.0);
+    let sound = PlayingTrack {
+        playlist: None,
+        ..filler_entry(9)
+    };
+    let (a, s) = (first.id, sound.id);
+    state.playing = vec![first, sound];
+    let end = |state: &AudioStateEngine, id, now| {
+        apply(state, &AudioOp::TrackEnded { id }, now, &lookup).unwrap()
+    };
+    let state = end(&state, s, 1_000.0);
+    let state = end(&state, a, 5_000.0);
+    let b = state.playing[0].id;
+    let state = end(&state, b, 10_000.0);
+    let c = state.playing[0].id;
+    (state, [a, b, c, s])
+}
+
+/// The ids `state` remembers as finished, with the entry that followed each.
+fn finished_ids(state: &AudioStateEngine) -> Vec<(uuid::Uuid, Option<uuid::Uuid>)> {
+    state
+        .finished
+        .iter()
+        .map(|f| (f.track.id, f.next))
+        .collect()
+}
+
+#[test]
+fn a_sound_that_ends_by_itself_is_remembered_with_the_entry_that_followed_it() {
+    let (state, [a, b, c, s]) = moved_on_twice(uuid::Uuid::new_v4());
+    assert_eq!(
+        finished_ids(&state),
+        vec![(s, None), (a, Some(b)), (b, Some(c))]
+    );
+}
+
+#[test]
+fn a_press_forgets_what_came_before_its_entry_and_no_other_sound() {
+    let pid = uuid::Uuid::new_v4();
+    let pl = playlist(PlaylistMode::Sequential, 3);
+    let (state, [_, _, c, s]) = moved_on_twice(pid);
+    for op in [
+        AudioOp::Stop { id: c },
+        AudioOp::Next { id: c },
+        AudioOp::Prev { id: c },
+        AudioOp::Seek {
+            id: c,
+            position_ms: 1_000,
+        },
+    ] {
+        let next = apply(&state, &op, 11_000.0, &|_| Some(pl.clone())).unwrap();
+        assert_eq!(finished_ids(&next), vec![(s, None)], "{op:?}");
+    }
+}
+
+#[test]
+fn stop_all_forgets_every_finished_sound_when_nothing_is_playing() {
+    let (mut state, _) = moved_on_twice(uuid::Uuid::new_v4());
+    state.playing.clear();
+    let next = apply(&state, &AudioOp::StopAll, 0.0, &|_| None).unwrap();
+    assert_ne!(next, state);
+    assert!(next.finished.is_empty());
+}
+
+#[test]
+fn pause_and_resume_cover_what_came_before_the_entry() {
+    let (state, [a, b, c, s]) = moved_on_twice(uuid::Uuid::new_v4());
+    let paused = apply(&state, &AudioOp::Pause { id: c }, 11_000.0, &|_| None).unwrap();
+    let held = |state: &AudioStateEngine, id| {
+        let f = state.finished.iter().find(|f| f.track.id == id).unwrap();
+        (f.track.paused_at, f.track.started_at)
+    };
+    assert_eq!(held(&paused, a), (Some(11_000.0), 0.0));
+    assert_eq!(held(&paused, b), (Some(11_000.0), 5_000.0));
+    assert_eq!(held(&paused, s).0, None, "another sound plays on");
+    let resumed = apply(&paused, &AudioOp::Resume { id: c }, 911_000.0, &|_| None).unwrap();
+    assert_eq!(held(&resumed, a), (None, 900_000.0));
+}
+
+#[test]
+fn the_session_pause_covers_every_finished_sound() {
+    let (state, _) = moved_on_twice(uuid::Uuid::new_v4());
+    let paused = pause_all(&state, 11_000.0);
+    assert!(paused
+        .finished
+        .iter()
+        .all(|f| f.track.session_paused && f.track.paused_at == Some(11_000.0)));
+    let resumed = resume_all(&paused, 12_000.0);
+    assert!(resumed.finished.iter().all(|f| f.track.paused_at.is_none()));
+}
+
+#[test]
+fn a_synced_track_forgets_what_came_before_it() {
+    let pid = uuid::Uuid::new_v4();
+    let (state, [_, _, c, s]) = moved_on_twice(pid);
+    let mut pl = playlist(PlaylistMode::Sequential, 3);
+    for track in &mut pl.tracks {
+        track.synced = true;
+    }
+    let ticked = sync_loops(&state, pid, &pl, 11_000.0, &|_| None);
+    assert_eq!(finished_ids(&ticked), vec![(s, None)]);
+    let ended = AudioOp::TrackEnded { id: c };
+    let moved = apply(&state, &ended, 15_000.0, &|_| Some(pl.clone())).unwrap();
+    assert_eq!(finished_ids(&moved), vec![(s, None)]);
+}
+
+#[test]
+fn past_the_cap_the_oldest_effect_is_forgotten_before_a_track() {
+    let mut finished = Vec::new();
+    let track = PlayingTrack {
+        channel: AudioChannel::Music,
+        ..filler_entry(0)
+    };
+    remember(&mut finished, track.clone(), None);
+    let effects: Vec<_> = (1..=MAX_FINISHED_TRACKS).map(filler_entry).collect();
+    for effect in &effects {
+        remember(&mut finished, effect.clone(), None);
+    }
+    assert_eq!(finished.len(), MAX_FINISHED_TRACKS);
+    assert_eq!(finished[0].track.id, track.id);
+    assert_eq!(finished[1].track.id, effects[1].id);
 }

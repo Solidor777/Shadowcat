@@ -93,6 +93,7 @@ fn audio_state_engine_rejects_over_cap_playing() {
     let state = AudioStateEngine {
         playing,
         shuffle_seed: 0,
+        finished: vec![],
     };
     assert!(state.validate().is_err());
 }

@@ -10,8 +10,8 @@ use std::fmt;
 use uuid::Uuid;
 
 use crate::data::engine::{
-    AudioChannel, AudioStateEngine, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack,
-    MAX_PLAYING_TRACKS,
+    AudioChannel, AudioStateEngine, FinishedTrack, PlayingTrack, PlaylistEngine, PlaylistMode,
+    PlaylistTrack, MAX_FINISHED_TRACKS, MAX_PLAYING_TRACKS,
 };
 use crate::ws::protocol::AudioOp;
 
@@ -314,6 +314,9 @@ pub fn apply(
             if track.paused_at.is_none() {
                 track.paused_at = Some(now);
             }
+            each_before(&mut next.finished, *id, |t| {
+                t.paused_at.get_or_insert(now);
+            });
         }
         AudioOp::Resume { id } => {
             let track = next
@@ -321,12 +324,8 @@ pub fn apply(
                 .iter_mut()
                 .find(|t| t.id == *id)
                 .ok_or(AudioError::UnknownId)?;
-            track.session_paused = false;
-            if let Some(paused_at) = track.paused_at.take() {
-                // Shift started_at forward by the paused duration, so the resumed position
-                // continues exactly where it paused rather than jumping.
-                track.started_at += now - paused_at;
-            }
+            resume(track, now);
+            each_before(&mut next.finished, *id, |t| resume(t, now));
         }
         AudioOp::Stop { id } => {
             let before = next.playing.len();
@@ -334,9 +333,11 @@ pub fn apply(
             if next.playing.len() == before {
                 return Err(AudioError::UnknownId);
             }
+            forget_before(&mut next.finished, *id);
         }
         AudioOp::StopAll => {
             next.playing.clear();
+            next.finished.clear();
         }
         AudioOp::Seek { id, position_ms } => {
             let track = next
@@ -348,6 +349,7 @@ pub fn apply(
             if track.paused_at.is_some() {
                 track.paused_at = Some(now);
             }
+            forget_before(&mut next.finished, *id);
         }
         AudioOp::Next { id } | AudioOp::TrackEnded { id } | AudioOp::Prev { id } => {
             // `TrackEnded` IS a forward advance here: whether an end counts (the server's own
@@ -361,54 +363,56 @@ pub fn apply(
                 .position(|t| t.id == *id)
                 .ok_or(AudioError::UnknownId)?;
             let current = next.playing[pos].clone();
-            let Some(pid) = current.playlist else {
-                // A direct (playlist-less) entry has nothing to advance to: stop it.
-                next.playing.remove(pos);
-                return Ok(next);
+            let ended = matches!(op, AudioOp::TrackEnded { .. });
+            let pl = match current.playlist {
+                // A direct (playlist-less) entry has nothing to advance to: it stops.
+                None => None,
+                Some(pid) => match playlist_lookup(pid) {
+                    // A track that ends after its playlist is gone has nothing to advance to. An
+                    // explicit skip is refused instead, so the GM learns why nothing happened.
+                    None if !ended => return Err(AudioError::UnknownPlaylist),
+                    found => found,
+                },
             };
-            let Some(pl) = playlist_lookup(pid) else {
-                // A track that ends after its playlist is gone has nothing to advance to. An
-                // explicit skip is refused instead, so the GM learns why nothing happened.
-                if matches!(op, AudioOp::TrackEnded { .. }) {
-                    next.playing.remove(pos);
-                    return Ok(next);
-                }
-                return Err(AudioError::UnknownPlaylist);
-            };
-            match resolve_track_index(
-                &pl,
-                pl.mode,
-                next.shuffle_seed,
-                Some(current.track_index),
-                forward,
-            ) {
+            // A soundboard sound, or a playlist with no tracks, has no next track: it stops.
+            let follower = pl.and_then(|pl| {
+                let seed = next.shuffle_seed;
+                let idx =
+                    resolve_track_index(&pl, pl.mode, seed, Some(current.track_index), forward)?;
+                let track = &pl.tracks[idx as usize];
+                // A track of the scene's background audio stays on its channel and keeps the
+                // list item's volume on top of the new track's own.
+                let scale = current.background_gain;
+                Some(PlayingTrack {
+                    id: Uuid::new_v4(),
+                    playlist: current.playlist,
+                    track_index: idx,
+                    asset: track.asset.clone(),
+                    channel: if scale.is_some() {
+                        current.channel
+                    } else {
+                        pl.channel
+                    },
+                    gain: track.gain * scale.unwrap_or(1.0),
+                    loop_: track.loop_,
+                    synced: track.synced,
+                    started_at: now,
+                    paused_at: None,
+                    session_paused: false,
+                    background_gain: scale,
+                })
+            });
+            // A skip, and a Synced follower, which starts at once for everyone, end what a late
+            // listener still had to hear.
+            if ended && !follower.as_ref().is_some_and(|f| f.synced) {
+                remember(&mut next.finished, current, follower.as_ref().map(|f| f.id));
+            } else {
+                forget_before(&mut next.finished, *id);
+            }
+            match follower {
+                Some(entry) => next.playing[pos] = entry,
                 None => {
-                    // A soundboard sound, or a playlist with no tracks, has no next track: stop.
                     next.playing.remove(pos);
-                }
-                Some(idx) => {
-                    let track = &pl.tracks[idx as usize];
-                    // A track of the scene's background audio stays on its channel and keeps the
-                    // list item's volume on top of the new track's own.
-                    let scale = current.background_gain;
-                    next.playing[pos] = PlayingTrack {
-                        id: Uuid::new_v4(),
-                        playlist: Some(pid),
-                        track_index: idx,
-                        asset: track.asset.clone(),
-                        channel: if scale.is_some() {
-                            current.channel
-                        } else {
-                            pl.channel
-                        },
-                        gain: track.gain * scale.unwrap_or(1.0),
-                        loop_: track.loop_,
-                        synced: track.synced,
-                        started_at: now,
-                        paused_at: None,
-                        session_paused: false,
-                        background_gain: scale,
-                    };
                 }
             }
         }
@@ -425,6 +429,77 @@ pub fn apply(
         }
     }
     Ok(next)
+}
+
+/// Record in `finished` that `entry` reached its end and `next` took its place. Past
+/// `MAX_FINISHED_TRACKS` one record is forgotten, the oldest sound effect first: nobody hears an
+/// effect long after its end, while a track outlasts it by as much as a listener came late.
+fn remember(finished: &mut Vec<FinishedTrack>, entry: PlayingTrack, next: Option<Uuid>) {
+    if finished.len() >= MAX_FINISHED_TRACKS {
+        let effect = finished
+            .iter()
+            .position(|f| f.track.channel == AudioChannel::Sfx);
+        finished.remove(effect.unwrap_or(0));
+    }
+    finished.push(FinishedTrack {
+        track: PlayingTrack {
+            loop_: false,
+            synced: false,
+            ..entry
+        },
+        next,
+    });
+}
+
+/// Run `act` on every finished track a late listener hears before the entry `id`: the one it
+/// followed, the one before that, and so on. No other sound is touched, so a soundboard's sounds,
+/// which follow nothing, stay independent of each other.
+fn each_before(finished: &mut [FinishedTrack], id: Uuid, mut act: impl FnMut(&mut PlayingTrack)) {
+    let mut follower = id;
+    while let Some(f) = finished.iter_mut().find(|f| f.next == Some(follower)) {
+        act(&mut f.track);
+        follower = f.track.id;
+    }
+}
+
+/// Forget every finished track a late listener hears before the entry `id` (see `each_before`),
+/// so nobody hears them any longer.
+fn forget_before(finished: &mut Vec<FinishedTrack>, id: Uuid) {
+    let mut before = Vec::new();
+    each_before(finished, id, |t| before.push(t.id));
+    finished.retain(|f| !before.contains(&f.track.id));
+}
+
+/// Resume `track` at `now`: `started_at` moves forward by the time it was paused, so its position
+/// continues where it stopped.
+fn resume(track: &mut PlayingTrack, now: f64) {
+    track.session_paused = false;
+    if let Some(paused_at) = track.paused_at.take() {
+        track.started_at += now - paused_at;
+    }
+}
+
+/// Resume the playing entries `wanted` picks, with what late listeners hear before each.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::resume_where;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let mut state = AudioStateEngine::default();
+/// resume_where(&mut state, 10.0, |_| true);
+/// assert!(state.playing.is_empty());
+/// ```
+pub fn resume_where(
+    state: &mut AudioStateEngine,
+    now: f64,
+    wanted: impl Fn(&PlayingTrack) -> bool,
+) {
+    for t in state.playing.iter_mut().filter(|t| wanted(t)) {
+        resume(t, now);
+        each_before(&mut state.finished, t.id, |f| resume(f, now));
+    }
 }
 
 /// The track of `pl` that `entry` plays: the one holding the entry's asset, the nearest to the
@@ -477,7 +552,8 @@ pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<
 /// it (the audio panel's `sourceTrack` rule). An entry whose asset no track holds is left alone. An entry whose loop is
 /// cleared is moved to the start of the pass it is in (`duration_ms` gives its asset's length), so
 /// it plays that pass to its end and then moves on instead of being due at once; with no known
-/// length its start time is kept.
+/// length its start time is kept. An entry that becomes Synced starts at once for everyone, so what
+/// late listeners still had to hear before it is forgotten.
 ///
 /// # Examples
 ///
@@ -510,6 +586,9 @@ pub fn sync_loops(
         let Some(track) = source_track(pl, t) else {
             continue;
         };
+        if track.synced && !t.synced {
+            forget_before(&mut next.finished, t.id);
+        }
         t.synced = track.synced;
         if track.loop_ == t.loop_ {
             continue;
@@ -564,7 +643,8 @@ pub fn due_ids(
         .collect()
 }
 
-/// `state` with every playing track paused at `now`, the session pause's audio half, each newly
+/// `state` with every playing track, and every finished one a late listener may still hear, paused
+/// at `now`, the session pause's audio half, each newly
 /// paused track marked `session_paused`. A track that is already paused (by hand) keeps its
 /// original `paused_at` and stays unmarked, so `resume_all` leaves it paused.
 ///
@@ -579,7 +659,7 @@ pub fn due_ids(
 /// ```
 pub fn pause_all(state: &AudioStateEngine, now: f64) -> AudioStateEngine {
     let mut next = state.clone();
-    for t in &mut next.playing {
+    for t in heard_mut(&mut next) {
         hold(t, now);
     }
     next
@@ -617,6 +697,12 @@ pub fn pause_added(
     next
 }
 
+/// Every sound somebody may be hearing: the playing ones and the finished ones.
+fn heard_mut(state: &mut AudioStateEngine) -> impl Iterator<Item = &mut PlayingTrack> {
+    let finished = state.finished.iter_mut().map(|f| &mut f.track);
+    state.playing.iter_mut().chain(finished)
+}
+
 /// Pause `track` at `now` for the session pause and mark it `session_paused`; a track already
 /// paused (by hand) is left as it is.
 fn hold(track: &mut PlayingTrack, now: f64) {
@@ -641,13 +727,8 @@ fn hold(track: &mut PlayingTrack, now: f64) {
 /// ```
 pub fn resume_all(state: &AudioStateEngine, now: f64) -> AudioStateEngine {
     let mut next = state.clone();
-    for t in &mut next.playing {
-        if t.session_paused {
-            t.session_paused = false;
-            if let Some(paused_at) = t.paused_at.take() {
-                t.started_at += now - paused_at;
-            }
-        }
+    for t in heard_mut(&mut next).filter(|t| t.session_paused) {
+        resume(t, now);
     }
     next
 }

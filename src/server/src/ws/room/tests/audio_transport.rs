@@ -1228,7 +1228,14 @@ async fn a_lone_and_a_soundboard_sound_are_removed_when_they_end() {
     room.sweep_audio(&repo, 5_999).await.unwrap();
     assert_eq!(audio_state(&repo, world).await.playing.len(), 2);
     room.sweep_audio(&repo, 6_000).await.unwrap();
-    assert!(audio_state(&repo, world).await.playing.is_empty());
+    let ended = audio_state(&repo, world).await;
+    assert!(ended.playing.is_empty());
+    assert_eq!(ended.finished.len(), 2, "a late listener still hears both");
+
+    handle_transport(&repo, &ctx, &room, AudioOp::StopAll, 6_500)
+        .await
+        .unwrap();
+    assert!(audio_state(&repo, world).await.finished.is_empty());
 }
 
 #[tokio::test]
@@ -1565,8 +1572,15 @@ async fn a_playlist_whose_files_are_all_gone_stops_instead_of_moving_on_again_an
     gm_play(&repo, &ctx, &room, list, 1_000).await;
     occupy(&room, &ctx, 1_000);
 
+    let first = audio_state(&repo, world).await.playing[0].id;
+
     room.sweep_audio(&repo, 1_000).await.unwrap();
-    assert!(audio_state(&repo, world).await.playing.is_empty());
+    let state = audio_state(&repo, world).await;
+    assert!(state.playing.is_empty());
+    assert_eq!(
+        state.finished[0].track.id, first,
+        "a listener who has the first track loaded hears it out"
+    );
 }
 
 #[tokio::test]

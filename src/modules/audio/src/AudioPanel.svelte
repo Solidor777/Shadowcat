@@ -433,7 +433,8 @@
   {#if (audioState?.playing.length ?? 0) === 0}
     <p class="empty-line" data-testid="playing-empty">{t("audio.nothingPlaying")}</p>
   {/if}
-  {#if isGm && (audioState?.playing.length ?? 0) > 0}
+  {#if isGm}
+    <!-- Offered with an empty list too: a late listener may still hear a sound the server has finished with. -->
     <button type="button" data-testid="stop-all" onclick={() => playOp({ type: "stop_all" })}>{t("audio.stopAll")}</button>
   {/if}
 

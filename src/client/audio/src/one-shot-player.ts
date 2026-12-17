@@ -1,7 +1,6 @@
 import type { AssetResolver, AudioChannelId, OneShotOptions } from "@shadowcat/core";
-import type { AudioBufferLike, AudioContextLike, GainNodeLike, WasmOpusDecoderLike } from "./context";
+import type { AudioBufferLike, AudioContextLike, BufferSourceNodeLike, GainNodeLike, WasmOpusDecoderLike } from "./context";
 import { decodeAudioCandidate, type DecodePreference } from "./decode";
-import type { EffectWait } from "./track-player";
 
 /** Decoded-buffer cache budget, bytes (32 MiB). Tracked as the SUM of each cached buffer's
  * `byteLength` estimate (channels × frames × 4 bytes for f32 PCM), evicted least-recently-used
@@ -37,6 +36,10 @@ export class OneShotPlayer {
   #inFlight = new Map<string, Promise<AudioBufferLike>>();
   /** Sum of cached byte estimates. */
   #totalBytes = 0;
+  /** The one-shots that are sounding now. */
+  #sounding = new Set<BufferSourceNodeLike>();
+  /** Set on `dispose()`: a decode that lands afterwards is neither kept nor played. */
+  #disposed = false;
 
   /** Construct the player over an injected graph and decoder factory.
    * @param context The mixer graph's `AudioContextLike`.
@@ -65,18 +68,17 @@ export class OneShotPlayer {
    * first play; a cache hit replays instantly.
    * @param asset Asset id to play.
    * @param opts Channel override and gain multiplier.
-   * @param wait When given, the sound is dropped if it is decoded later than `waitSecs()` after this call.
+   * @param inTime Asked once the sound is decoded; `false` drops it as ready too late.
    * @example
    * ```
    * // exercised through `one-shot-player.test.ts`'s play/cache cases
    * ```
    */
-  async play(asset: string, opts: OneShotOptions = {}, wait?: EffectWait): Promise<void> {
+  async play(asset: string, opts: OneShotOptions = {}, inTime?: () => boolean): Promise<void> {
     const channel = opts.channel ?? "sfx";
     const gain = opts.gain ?? 1;
-    const triggered = wait?.now() ?? 0;
     const buffer = await this.getBuffer(asset, "oneshot");
-    if (wait && (wait.now() - triggered) / 1000 > wait.waitSecs()) return;
+    if (this.#disposed || (inTime && !inTime())) return;
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
     const perCallGain = this.#context.createGain();
@@ -86,10 +88,26 @@ export class OneShotPlayer {
     // Disconnect both per-call nodes once playback completes — otherwise each `play()` call
     // accumulates one permanently-connected `GainNode` in the mixer graph over a session.
     source.onended = () => {
+      this.#sounding.delete(source);
       source.disconnect();
       perCallGain.disconnect();
     };
     source.start();
+    this.#sounding.add(source);
+  }
+
+  /** Stop every sounding one-shot and drop the decoded buffers.
+   * @example
+   * ```
+   * // exercised through `engine-late.test.ts`'s leaving-a-world case
+   * ```
+   */
+  dispose(): void {
+    this.#disposed = true;
+    for (const source of this.#sounding) source.stop();
+    this.#sounding.clear();
+    this.#cache.clear();
+    this.#totalBytes = 0;
   }
 
   /** Get (decoding + caching on miss) the buffer for `asset` — shared by `play`, by
@@ -145,6 +163,7 @@ export class OneShotPlayer {
   async #decode(asset: string, preference: DecodePreference): Promise<AudioBufferLike> {
     const urls = this.#resolver.audioUrl(asset);
     const buffer = await decodeAudioCandidate(this.#context, urls, preference, this.#createWasmDecoder);
+    if (this.#disposed) return buffer;
     // channels × frames × 4 bytes (f32 PCM) — the budget doc's own accounting unit.
     const estimatedBytes = Math.round(buffer.duration * buffer.sampleRate) * buffer.numberOfChannels * 4;
     this.#evictUntilFits(estimatedBytes);

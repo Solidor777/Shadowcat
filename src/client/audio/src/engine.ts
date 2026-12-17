@@ -15,13 +15,13 @@ import type {
   WireAudioOp,
 } from "@shadowcat/core";
 import { DEFAULT_RECENT_SIZE, MAX_RECENT_SIZE } from "@shadowcat/core";
-import type { AudioContextLike, GainNodeLike, MediaElementLike, WasmOpusDecoderLike } from "./context";
+import type { AudioBufferLike, AudioContextLike, GainNodeLike, MediaElementLike, WasmOpusDecoderLike } from "./context";
 import { DEFAULT_DUCK_DEPTH, DuckControllerImpl } from "./duck-controller";
 import { EmitterPlayer } from "./emitter-player";
 import { FallbackTrackPlayer } from "./fallback-player";
 import { OneShotPlayer } from "./one-shot-player";
 import { PlaybackGate } from "./playback-gate";
-import { createMediaElement, NATURAL_END_SLACK_SECS, pickStreamSrc, seekedTo, TrackPlayer } from "./track-player";
+import { createMediaElement, pickStreamSrc, seekedTo, TrackPlayer, type TrackPlayerOptions } from "./track-player";
 import { createOggOpusDecoder } from "./wasm";
 
 /** A degraded-mode carried emitter's playback state (`AudioEngine.#fallbackEmitters`): the bare
@@ -162,34 +162,23 @@ export interface AudioEngineOpts {
   visibility: VisibilitySource;
 }
 
-/** A removed entry and the player that was playing it, if any. */
-interface Gone {
-  /** The `PlayingTrack.id`. */
-  id: string;
-  /** The entry as last known. */
-  entry: PlayingTrack;
-  /** Its player, or `null` when it had not started. */
-  player: TrackPlayer | null;
-}
-
-/** An entry waiting for its loudness correction or for earlier tracks of its playlist to be heard. */
+/** An entry that has not started on this device: its loudness correction is still loading, or the
+ * listener still hears a track that came before it on its playlist. */
 interface Waiting {
   /** The entry as the state holds it now. */
   entry: PlayingTrack;
   /** Where a Seek put the entry while it waited, seconds, or `null`. */
   seekTo: number | null;
+  /** The player of the track this entry follows, which plays on until this entry starts. */
+  replaces: TrackPlayer | null;
+  /** Whether the listener heard an earlier track of the playlist first. The effect wait counts from
+   * the trigger the server set, which such a listener has not reached yet. */
+  behind: boolean;
 }
 
-/** What a listener still has to hear on one playlist. */
-interface Lane {
-  /** The players that play out their track after the entry left the state. */
-  finishing: Set<TrackPlayer>;
-  /** The timer that starts the next track while the current one has its crossfade left, or `null`. */
-  timer: number | null;
-}
-
-/** How early, ms, past the crossfade length the overlap timer may fire and still count as due. */
-const OVERLAP_SLACK_MS = 50;
+/** How much early, ms, the crossfade timer may fire and still count as due: timers and the audio
+ * clock are not the same clock. */
+const FADE_DUE_SLACK_MS = 50;
 
 /** How long after its trigger a sound effect may become ready and still play, seconds, when the
  * world sets none. */
@@ -232,17 +221,15 @@ export class AudioEngine implements AudioApi {
   #oneShot: OneShotPlayer | null = null;
   /** Live track players, by `PlayingTrack.id`. */
   #trackPlayers = new Map<string, TrackPlayer>();
-  /** Entries that have not started: waiting for their loudness correction or for the tracks
-   * before them on their playlist, by `PlayingTrack.id`, in arrival order. */
+  /** Entries that have not started, by `PlayingTrack.id`, in arrival order. */
   #pending = new Map<string, Waiting>();
-  /** What each playlist's listener still has to hear, by playlist id. */
-  #lanes = new Map<string, Lane>();
-  /** Players whose entry was removed as their sound ended by itself: they play out the rest of
-   * the sound and leave this set when done; `dispose()` stops them. */
-  #finishing = new Set<TrackPlayer>();
-  /** Loop players being prepared, by `PlayingTrack.id`, for an entry whose Loop was ticked: the
-   * streaming player keeps playing until its replacement is decoded and playing. */
-  #loopReplacements = new Map<string, TrackPlayer>();
+  /** Players fading out, each with the timer that disposes it. */
+  #fading = new Map<TrackPlayer, number>();
+  /** The timer that starts the next track whose crossfade comes due, or `null`. */
+  #fadeTimer: number | null = null;
+  /** The entries whose Loop was ticked while they stream and whose file is being decoded for the
+   * gapless loop; a file that cannot be decoded keeps its id here, so it is not asked for again. */
+  #loopLoads = new Set<string>();
   /** Live carried-emitter players, by emitter token id (`applyAudibility`'s diff key). */
   #emitterPlayers = new Map<string, EmitterPlayer>();
   /** Pending audibility slice to apply once `unlock()` completes — same rationale as
@@ -821,18 +808,30 @@ export class AudioEngine implements AudioApi {
    */
   playOneShot(asset: string, opts?: OneShotOptions): void {
     const channel = opts?.channel ?? "sfx";
-    const arrived = opts?.gain ?? 1;
-    if (opts?.recent) this.#remember({ asset, channel, gain: arrived });
-    // A one-shot cannot be corrected after it started, so it waits for the asset's metadata.
+    if (opts?.recent) this.#remember({ asset, channel, gain: opts.gain ?? 1 });
+    this.#sound(asset, opts ?? {}, this.#opts.serverNow());
+  }
+
+  /** Play a one-shot once its loudness correction is known: it cannot be corrected after it started.
+   * @param asset Asset id of the sound to play.
+   * @param opts The one-shot's options.
+   * @param triggeredAt When it was triggered, calibrated server-clock ms.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-loudness.test.ts`'s one-shot cases
+   * ```
+   */
+  #sound(asset: string, opts: OneShotOptions, triggeredAt: number): void {
     if (this.#correction(asset) === null) {
       const disposals = this.#disposals;
       void this.#loadCorrection(asset).then(() => {
-        // A world left while the effect waited must not start it.
-        if (disposals === this.#disposals) this.playOneShot(asset, { ...opts, recent: false });
+        // A world left while the sound waited must not start it.
+        if (disposals === this.#disposals) this.#sound(asset, opts, triggeredAt);
       });
       return;
     }
-    const played = { ...opts, gain: this.#soundGain(asset, arrived, opts?.preview) };
+    const channel = opts.channel ?? "sfx";
+    const played = { ...opts, gain: this.#soundGain(asset, opts.gain ?? 1, opts.preview) };
     if (this.#noWebAudio) {
       // Degraded mode: a detached fire-and-forget element plays the cue straight to the
       // device (no graph, no LRU — nothing tracks the element after `play()`).
@@ -843,22 +842,39 @@ export class AudioEngine implements AudioApi {
       return;
     }
     if (!this.#oneShot) return; // not yet unlocked: one-shots are never queued
-    // A preview is the previewing GM's own and always plays; any other effect plays only if it is
-    // decoded within the wait, counted from this trigger.
-    const wait = opts?.preview ? undefined : { now: this.#opts.serverNow, waitSecs: () => this.#lateSoundWaitSecs() };
-    void this.#oneShot.play(asset, played, wait);
+    // Only an effect has the wait: a preview is the previewing GM's own, and music or ambience
+    // replayed on its own is worth hearing whenever it is ready.
+    const effect = !opts.preview && (channel === "sfx" || channel === "ui");
+    void this.#oneShot.play(asset, played, effect ? () => this.#inTime(triggeredAt) : undefined);
   }
 
-  /** Reconcile the live `TrackPlayer` set with `state.playing`.
+  /** Whether a sound effect is still worth starting: at most the world's effect wait has passed since
+   * its trigger.
+   * @param triggeredAt When it was triggered, calibrated server-clock ms.
+   * @returns `false` when it is ready too late.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-late.test.ts`'s effect-wait cases
+   * ```
+   */
+  #inTime(triggeredAt: number): boolean {
+    const waitSecs = this.#opts.lateSoundWaitSecs?.() ?? DEFAULT_LATE_SOUND_WAIT_SECS;
+    return (this.#opts.serverNow() - triggeredAt) / 1000 <= waitSecs;
+  }
+
+  /** Reconcile the live `TrackPlayer` set with the state.
    *
-   * A track that is no Synced track plays from its own beginning for each listener, however late it
-   * loads, and moves only on a Seek, a Pause or a Resume; a Synced track is held at the shared
-   * position. When the server moves a playlist on by itself (the entry's length has run out), a
-   * listener who is behind keeps the track they hear and then hears the next ones in order, each
-   * in full, the playlist's crossfade closing each change; a listener who is not behind changes at
-   * once. Every other removal (Stop, Stop all, Next, Previous, a scene change) and every Synced
-   * start cuts what the listener still had to hear on that playlist. A sound effect is heard whole,
-   * from its start, when it is ready within the world's effect wait, and is not heard otherwise.
+   * Every sound this device plays is in `playing` or in `finished`. `playing` holds what the server
+   * plays now; `finished` holds what reached its end by the server's clock and what came after it,
+   * so a listener who began late hears it out and then the next one, in order and in full, with the
+   * playlist's crossfade at their own change. A sound in neither list was stopped, skipped or moved
+   * and is cut at once. Sounds that follow nothing (a soundboard's, a lone one) never wait for each
+   * other, and a finished sound this device never began is not started, except one still waiting for
+   * its loudness correction.
+   *
+   * A track that is not Synced plays from its own beginning for each listener and moves only on a
+   * Seek, a Pause or a Resume; a Synced track is held at the shared position. A sound effect is heard
+   * whole when it is ready within the world's effect wait, and is not heard otherwise.
    * Called from the shell's `audio-state` document-store subscription on every change, from the
    * engine's own synchronisation tick (`SYNC_TICK_MS`, over the latest state) and when the page
    * becomes visible. No-ops (tracks the state for replay) until `unlock()` has run.
@@ -877,338 +893,213 @@ export class AudioEngine implements AudioApi {
     }
     if (!this.#context) return;
     const serverNow = this.#opts.serverNow();
-    const seen = new Set(state.playing.map((e) => e.id));
-    const added = state.playing.filter((e) => !this.#trackPlayers.has(e.id) && !this.#pending.has(e.id));
-    const removed: Gone[] = [];
-    for (const [id, player] of this.#trackPlayers) if (!seen.has(id)) removed.push({ id, entry: player.entry, player });
-    for (const [id, waiting] of this.#pending) if (!seen.has(id)) removed.push({ id, entry: waiting.entry, player: null });
-    // An entry that replaces a removed one of the same playlist is that playlist's advance.
-    const successors = new Map<string, PlayingTrack>();
-    // An entry still waiting to start pairs too: a removal seen again on a later call finds it.
-    const unpaired = state.playing.filter((e) => !this.#trackPlayers.has(e.id));
-    for (const gone of removed) {
-      if (gone.entry.playlist === null) continue;
-      const at = unpaired.findIndex((e) => e.playlist === gone.entry.playlist);
-      const [successor] = at >= 0 ? unpaired.splice(at, 1) : [];
-      if (successor) successors.set(gone.id, successor);
-    }
-    const fades = new Map<string, number>();
-    const deferred = new Set<string>();
-    for (const gone of removed) {
-      const successor = successors.get(gone.id);
-      if (this.#endedByItself(gone.entry, serverNow) && !successor?.synced) {
-        // The entry ran out its length: this listener still hears it, and the next one after it.
-        if (successor) this.#queue(successor);
-        if (gone.player) this.#letPlayOut(gone);
-        continue;
-      }
-      const fadeMs = successor ? (this.#opts.fadeMsFor?.(successor.playlist) ?? 0) : 0;
-      // A replacement still waiting for its correction has not started; the old track keeps
-      // playing until it does, so the crossfade pairs the two as it would with the correction
-      // known and no gap opens between them. A paused replacement is not waited for: the
-      // pause silences the old track at once.
-      const waiting = successor !== undefined && this.#correction(successor.asset) === null;
-      if (gone.player && waiting && successor.pausedAt === null) {
-        deferred.add(successor.id);
-        continue;
-      }
-      if (gone.player) {
-        this.#trackPlayers.delete(gone.id);
-        this.#dropLoopReplacement(gone.id);
-        if (successor && fadeMs > 0 && !waiting) {
-          gone.player.fadeOut(fadeMs);
-          fades.set(successor.id, fadeMs);
-        } else {
-          gone.player.dispose();
-        }
-      }
-      this.#pending.delete(gone.id);
-      if (gone.entry.playlist !== null) this.#cutLane(gone.entry.playlist);
-    }
-    for (const entry of added) {
-      if (this.#pending.has(entry.id) || deferred.has(entry.id)) continue;
-      // A Synced track starts at once for everyone, a listener still behind included.
-      if (entry.synced && entry.playlist !== null) this.#cutLane(entry.playlist);
-      this.#pending.set(entry.id, { entry, seekTo: null });
-    }
-    for (const entry of state.playing) {
-      const waiting = this.#pending.get(entry.id);
-      if (waiting) this.#refreshPending(waiting, entry, serverNow);
-      const existing = this.#trackPlayers.get(entry.id);
-      if (!existing || this.#correction(entry.asset) === null) continue;
-      const heard = this.#heard(entry);
-      if (heard.loop && !existing.loops) this.#swapToLoop(existing, heard, serverNow).sync(heard, serverNow);
-      else {
-        this.#dropLoopReplacement(entry.id);
-        existing.sync(heard, serverNow);
-      }
-    }
-    for (const [playlist, lane] of this.#lanes) {
-      // Pause and Resume reach a track a listener is still playing out.
-      const current = state.playing.find((e) => e.playlist === playlist);
-      if (current) for (const player of lane.finishing) player.hold(current.pausedAt !== null);
-    }
-    this.#start(fades, serverNow);
-  }
-
-  /** Whether an entry that left the state did so because its track ran out by the server's clock.
-   * The playlist's crossfade lead counts: the server moves a track on that much before its end.
-   * @param entry The entry as last known.
-   * @param serverNow The calibrated server-clock ms.
-   * @returns `true` for a track that ended by itself; `false` for a loop, a paused entry, a track of
-   * unknown length and anything removed before its end.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
-   * ```
-   */
-  #endedByItself(entry: PlayingTrack, serverNow: number): boolean {
-    const length = this.#knownLengthSecs(entry.asset);
-    if (entry.loop || entry.pausedAt !== null || length === null) return false;
-    const lead = Math.min((this.#opts.fadeMsFor?.(entry.playlist) ?? 0) / 1000, length / 2);
-    return (serverNow - entry.startedAt) / 1000 >= length - lead - NATURAL_END_SLACK_SECS;
-  }
-
-  /** Queue an entry that replaced one a listener is still hearing: it starts once that one is done.
-   * @param entry The entry to hear next.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
-   * ```
-   */
-  #queue(entry: PlayingTrack): void {
-    this.#pending.set(entry.id, { entry, seekTo: null });
-  }
-
-  /** Let a removed entry's player play out what is left, then start what follows it.
-   * @param gone The removed entry and its player.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
-   * ```
-   */
-  #letPlayOut(gone: Gone): void {
-    const player = gone.player!;
-    this.#trackPlayers.delete(gone.id);
-    this.#dropLoopReplacement(gone.id);
-    const playlist = gone.entry.playlist;
-    const done = (): void => {
-      this.#finishing.delete(player);
-      if (playlist !== null) {
-        const lane = this.#lanes.get(playlist);
-        lane?.finishing.delete(player);
-        if (lane && lane.finishing.size === 0) this.#clearOverlap(lane);
-      }
-      this.#start(new Map(), this.#opts.serverNow());
-    };
-    if (!player.finish(done)) {
-      player.dispose();
-      return;
-    }
-    this.#finishing.add(player);
-    if (playlist !== null) this.#laneOf(playlist).finishing.add(player);
-  }
-
-  /** The lane of a playlist: the players of it that are playing out their track, with the timer that
-   * overlaps the next track for the crossfade.
-   * @param playlist The playlist id.
-   * @returns The lane, created on first use.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
-   * ```
-   */
-  #laneOf(playlist: string): Lane {
-    let lane = this.#lanes.get(playlist);
-    if (!lane) {
-      lane = { finishing: new Set(), timer: null };
-      this.#lanes.set(playlist, lane);
-    }
-    return lane;
-  }
-
-  /** Cancel a lane's crossfade timer.
-   * @param lane The lane.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
-   * ```
-   */
-  #clearOverlap(lane: Lane): void {
-    if (lane.timer !== null) this.#opts.timer.clearTimeout(lane.timer);
-    lane.timer = null;
-  }
-
-  /** Drop what a listener still had to hear on a playlist: the tracks playing out and the queued ones.
-   * @param playlist The playlist id.
-   * @param keep The id of a queued entry that stays.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s Stop and Next cases
-   * ```
-   */
-  #cutLane(playlist: string, keep?: string): void {
-    const lane = this.#lanes.get(playlist);
-    if (lane) {
-      for (const player of lane.finishing) {
-        player.dispose();
-        this.#finishing.delete(player);
-      }
-      lane.finishing.clear();
-      this.#clearOverlap(lane);
+    const listed = [...(state.finished ?? []).map((f) => f.track), ...state.playing];
+    const ids = new Set(listed.map((e) => e.id));
+    const cut: TrackPlayer[] = [];
+    for (const [id, player] of this.#trackPlayers) {
+      if (ids.has(id)) continue;
+      this.#trackPlayers.delete(id);
+      this.#loopLoads.delete(id);
+      cut.push(player);
     }
     for (const [id, waiting] of this.#pending) {
-      if (waiting.entry.playlist === playlist && id !== keep) this.#pending.delete(id);
+      if (ids.has(id)) continue;
+      this.#pending.delete(id);
+      if (waiting.replaces) cut.push(waiting.replaces);
     }
+    const added: Waiting[] = [];
+    for (const entry of state.playing) {
+      if (this.#trackPlayers.has(entry.id) || this.#pending.has(entry.id)) continue;
+      const waiting: Waiting = { entry, seekTo: null, replaces: null, behind: false };
+      this.#pending.set(entry.id, waiting);
+      added.push(waiting);
+    }
+    for (const player of cut) this.#replace(player, added);
+    for (const entry of listed) this.#refresh(entry, serverNow);
+    this.#start();
   }
 
-  /** Take the latest state of a queued entry: its volume and pause follow the state, and a Seek or a
-   * newly set Synced puts the listener on the entry at once.
-   * @param waiting The queued entry.
+  /** Hand a cut player to the new entry of its playlist, which takes over from it when it starts (a
+   * skip, with the playlist's crossfade), or stop it when there is none. A paused entry is not waited
+   * for: the pause silences the old track at once.
+   * @param player The cut player.
+   * @param added The entries new in this state.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s crossfade-replace case
+   * ```
+   */
+  #replace(player: TrackPlayer, added: Waiting[]): void {
+    const playlist = player.entry.playlist;
+    const next = added.find(
+      (w) => playlist !== null && w.entry.playlist === playlist && w.entry.pausedAt === null && !w.replaces,
+    );
+    if (next) {
+      next.replaces = player;
+      return;
+    }
+    player.dispose();
+    this.#stopFading(playlist);
+  }
+
+  /** Bring what this device holds for an entry up to the state: its player, or its place in the queue.
    * @param entry The entry as the state holds it now.
    * @param serverNow The calibrated server-clock ms.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s Seek and Synced cases
+   * // private helper; exercised through `engine-late.test.ts`'s Seek and Pause cases
    * ```
    */
-  #refreshPending(waiting: Waiting, entry: PlayingTrack, serverNow: number): void {
-    const position = Math.max(0, ((entry.pausedAt ?? serverNow) - entry.startedAt) / 1000);
-    const seek = seekedTo(waiting.entry, entry, position);
-    const newlySynced = entry.synced && !waiting.entry.synced;
-    waiting.entry = entry;
-    if (seek !== null) waiting.seekTo = seek;
-    if ((seek !== null || newlySynced) && entry.playlist !== null) this.#cutLane(entry.playlist, entry.id);
+  #refresh(entry: PlayingTrack, serverNow: number): void {
+    const paused = entry.pausedAt !== null;
+    if (paused) this.#stopFading(entry.playlist);
+    const waiting = this.#pending.get(entry.id);
+    if (waiting) {
+      const position = Math.max(0, ((entry.pausedAt ?? serverNow) - entry.startedAt) / 1000);
+      waiting.seekTo = seekedTo(waiting.entry, entry, position) ?? waiting.seekTo;
+      waiting.entry = entry;
+      if (paused) {
+        waiting.replaces?.dispose();
+        waiting.replaces = null;
+      }
+      return;
+    }
+    const player = this.#trackPlayers.get(entry.id);
+    if (!player || this.#correction(entry.asset) === null) return;
+    player.sync(this.#heard(entry), serverNow);
+    if (entry.loop && !player.buffered) this.#loadLoop(entry);
   }
 
-  /** Start the queued entries that may start: their loudness correction is known and nothing earlier
-   * on their playlist is still playing out. Then arm the crossfade overlap of each lane.
-   * @param fades The crossfade-in duration, ms, by entry id, for entries that replace a faded-out one.
-   * @param serverNow The calibrated server-clock ms.
+  /** Start every entry that may start, then arm the timer for the next crossfade that comes due. An
+   * entry waits for its loudness correction, and for the track before it on its playlist while this
+   * device still plays or awaits that one, up to the crossfade.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s applyState diff cases
+   * // private helper; exercised through `engine-late.test.ts`'s cases
    * ```
    */
-  #start(fades: Map<string, number>, serverNow: number): void {
-    const blocked = new Set<string>();
+  #start(): void {
+    const state = this.#latestState;
+    if (!state || !this.#context) return;
+    // A finished sound that this listener has heard out makes room for the one after it.
+    for (const { track } of state.finished ?? []) {
+      const player = this.#trackPlayers.get(track.id);
+      if (!player?.done) continue;
+      player.dispose();
+      this.#trackPlayers.delete(track.id);
+    }
+    const before = new Map((state.finished ?? []).map((f) => [f.next, f.track.id]));
+    let dueMs = Infinity;
     for (const [id, waiting] of [...this.#pending]) {
-      const playlist = waiting.entry.playlist;
-      if (playlist !== null && blocked.has(playlist)) continue;
-      // A track that left the state but still plays occupies its playlist's lane like a finishing one.
-      const occupied =
-        playlist !== null &&
-        [...this.#trackPlayers.entries()].some(
-          ([pid, p]) => p.playlistId === playlist && !this.#latestState?.playing.some((e) => e.id === pid),
-        );
-      const behind = playlist !== null && ((this.#lanes.get(playlist)?.finishing.size ?? 0) > 0 || occupied);
-      // The correction is asked for even while the entry waits behind a track: the stored length
-      // it brings tells a natural advance from a cut when the entry leaves the state.
-      const unknown = this.#correction(waiting.entry.asset) === null;
-      if (behind || unknown) {
-        if (playlist !== null) blocked.add(playlist);
-        continue;
+      // Starting an entry can end it at once, which runs this method again inside the loop.
+      if (!this.#pending.has(id) || this.#correction(waiting.entry.asset) === null) continue;
+      let prior = before.get(id);
+      while (prior !== undefined && !this.#trackPlayers.has(prior) && !this.#pending.has(prior)) {
+        prior = before.get(prior);
+      }
+      if (prior !== undefined) {
+        waiting.behind = true;
+        const earlier = this.#trackPlayers.get(prior);
+        const fadeMs = waiting.entry.pausedAt === null ? this.#fadeMs(waiting.entry) : 0;
+        const due = earlier && fadeMs > 0 ? earlier.fadeDueInMs(fadeMs) : null;
+        if (!earlier || due === null || due > FADE_DUE_SLACK_MS) {
+          dueMs = Math.min(dueMs, due ?? Infinity);
+          continue;
+        }
+        this.#trackPlayers.delete(prior);
+        waiting.replaces = earlier;
       }
       this.#pending.delete(id);
-      this.#startEntry(waiting, fades.get(id) ?? 0, serverNow);
-      if (playlist !== null) blocked.add(playlist);
-      // An entry the server already moved on from plays out, then lets the next queued one start.
-      const player = this.#trackPlayers.get(id);
-      if (player && !this.#latestState?.playing.some((e) => e.id === id)) {
-        this.#letPlayOut({ id, entry: waiting.entry, player });
-      }
+      this.#startEntry(waiting);
     }
-    for (const playlist of this.#lanes.keys()) this.#armOverlap(playlist);
+    if (this.#fadeTimer !== null) this.#opts.timer.clearTimeout(this.#fadeTimer);
+    this.#fadeTimer = null;
+    if (dueMs < Infinity) this.#fadeTimer = this.#opts.timer.setTimeout(() => this.#start(), dueMs);
   }
 
-  /** Create the player of an entry and start it.
-   * @param waiting The entry and the position a Seek put it at, if any.
-   * @param fadeInMs The crossfade-in duration, ms; `0` starts at full volume.
-   * @param serverNow The calibrated server-clock ms.
+  /** Create the player of an entry and start it, crossfading from the track it takes over from.
+   * @param waiting The entry with where it starts and what it takes over from.
    * @example
    * ```
    * // private helper; exercised through `engine.test.ts`'s applyState diff cases
    * ```
    */
-  #startEntry(waiting: Waiting, fadeInMs: number, serverNow: number): void {
-    const entry = waiting.entry;
-    const heard = this.#heard(entry);
+  #startEntry(waiting: Waiting): void {
+    const { entry, replaces } = waiting;
     this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
-    const dest = this.#channelNodes.get(channelIdOf(entry))!;
-    // Only a sound effect plays under the wait: a looping or Synced entry keeps its own rule.
-    const effect =
-      entry.channel === "sfx" && !entry.loop && !entry.synced
-        ? { now: this.#opts.serverNow, waitSecs: () => this.#lateSoundWaitSecs() }
-        : null;
+    // A looping or Synced effect has no wait: it is worth hearing whenever it is ready.
+    const effect = entry.channel === "sfx" && !entry.loop && !entry.synced;
+    const late = waiting.behind;
+    const player = this.#createPlayer(entry, {
+      inTime: effect ? (startedAt) => late || this.#inTime(startedAt) : null,
+    });
+    if (waiting.seekTo !== null) player.startAt(waiting.seekTo);
+    player.sync(this.#heard(entry), this.#opts.serverNow());
+    const fadeMs = this.#fadeMs(entry);
+    if (!replaces) return;
+    if (fadeMs <= 0) {
+      replaces.dispose();
+      return;
+    }
+    player.fadeIn(fadeMs);
+    replaces.fadeOut(fadeMs);
+    const stop = (): void => {
+      this.#fading.delete(replaces);
+      replaces.dispose();
+    };
+    this.#fading.set(replaces, this.#opts.timer.setTimeout(stop, fadeMs));
+  }
+
+  /** Create the player of an entry and make it the one this device plays the entry with.
+   * @param entry The entry.
+   * @param opts The player options that depend on how it starts.
+   * @returns The player, not yet started.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s applyState diff cases
+   * ```
+   */
+  #createPlayer(entry: PlayingTrack, opts: Pick<TrackPlayerOptions, "inTime" | "buffer">): TrackPlayer {
     const player = new TrackPlayer(
       this.#context!,
       this.#opts.resolver,
       this.#oneShot!,
-      heard,
-      dest,
+      this.#heard(entry),
+      this.#channelNodes.get(channelIdOf(entry))!,
       this.#endReport(entry.asset),
       this.#playGate,
-      this.#knownLengthSecs(entry.asset),
-      effect,
+      { ...opts, lengthSecs: this.#knownLengthSecs(entry.asset), onDone: () => this.#start() },
     );
-    if (waiting.seekTo !== null) player.startAt(waiting.seekTo);
-    player.sync(heard, serverNow);
-    if (fadeInMs > 0) player.fadeIn(fadeInMs);
     this.#trackPlayers.set(entry.id, player);
+    return player;
   }
 
-  /** Arm the timer that starts a lane's next track while the one before it still has its crossfade
-   * left to play, so a listener who is behind gets the playlist's crossfade on their own change.
-   * @param playlist The playlist id.
+  /** Stop the players of a playlist that are fading out.
+   * @param playlist The playlist id, or `null` for none.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
+   * // private helper; exercised through `engine-loudness.test.ts`'s pause case
    * ```
    */
-  #armOverlap(playlist: string): void {
-    const lane = this.#lanes.get(playlist);
-    if (!lane) return;
-    this.#clearOverlap(lane);
-    const fadeMs = this.#opts.fadeMsFor?.(playlist) ?? 0;
-    const next = [...this.#pending.values()].find((w) => w.entry.playlist === playlist);
-    if (fadeMs <= 0 || lane.finishing.size === 0 || !next) return;
-    let leftSecs = Infinity;
-    for (const player of lane.finishing) {
-      const left = player.remainingSecs();
-      if (left === null) return;
-      leftSecs = Math.min(leftSecs, left);
+  #stopFading(playlist: string | null): void {
+    for (const [player, timer] of this.#fading) {
+      if (player.entry.playlist !== playlist) continue;
+      this.#opts.timer.clearTimeout(timer);
+      this.#fading.delete(player);
+      player.dispose();
     }
-    lane.timer = this.#opts.timer.setTimeout(() => {
-      lane.timer = null;
-      this.#overlap(playlist, lane);
-    }, Math.max(0, leftSecs * 1000 - fadeMs));
   }
 
-  /** The crossfade timer fired: fade out what plays out and start the next queued track, unless the
-   * track still has more than the fade left (it was paused meanwhile), when the timer is armed again.
-   * @param playlist The playlist id.
-   * @param lane The playlist's lane.
+  /** The crossfade of an entry's playlist.
+   * @param entry The entry.
+   * @returns The crossfade, ms; `0` for a hard cut.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s late-listener cases
+   * // private helper; exercised through `engine.test.ts`'s crossfade-replace case
    * ```
    */
-  #overlap(playlist: string, lane: Lane): void {
-    const fadeMs = this.#opts.fadeMsFor?.(playlist) ?? 0;
-    for (const player of lane.finishing) {
-      if ((player.remainingSecs() ?? 0) * 1000 > fadeMs + OVERLAP_SLACK_MS) {
-        this.#armOverlap(playlist);
-        return;
-      }
-    }
-    const entry = [...this.#pending.entries()].find(([, w]) => w.entry.playlist === playlist);
-    if (!entry || this.#correction(entry[1].entry.asset) === null) return;
-    for (const player of lane.finishing) {
-      player.fadeOut(fadeMs);
-      this.#finishing.delete(player);
-    }
-    lane.finishing.clear();
-    this.#start(new Map([[entry[0], fadeMs]]), this.#opts.serverNow());
+  #fadeMs(entry: PlayingTrack): number {
+    return this.#opts.fadeMsFor?.(entry.playlist) ?? 0;
   }
 
   /** The length the server stored for an asset, seconds.
@@ -1222,17 +1113,6 @@ export class AudioEngine implements AudioApi {
   #knownLengthSecs(asset: string): number | null {
     const ms = this.#opts.loudness?.get(asset)?.duration_ms;
     return ms == null ? null : Number(ms) / 1000;
-  }
-
-  /** The effect wait in force, seconds.
-   * @returns The world's setting, or `DEFAULT_LATE_SOUND_WAIT_SECS`.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s effect-wait cases
-   * ```
-   */
-  #lateSoundWaitSecs(): number {
-    return this.#opts.lateSoundWaitSecs?.() ?? DEFAULT_LATE_SOUND_WAIT_SECS;
   }
 
   /** The end reporter of an entry's player: a track's end is reported only for a sound whose
@@ -1251,52 +1131,28 @@ export class AudioEngine implements AudioApi {
     };
   }
 
-  /** Prepare the buffered loop player of an entry whose Loop was ticked while a streaming player
-   * plays it. The streaming player keeps playing, so the music never drops out while the whole
-   * file decodes; the loop player runs muted until it plays and then takes over.
-   * @param old The entry's streaming player.
-   * @param heard The entry as heard (its loop flag set).
-   * @param serverNow The calibrated server-clock ms.
-   * @returns The player that now plays the entry: the loop player once it plays, else `old`.
+  /** Decode the file of a streaming entry whose Loop was ticked, then let a buffered loop take over
+   * where the listener is. The streaming player keeps playing meanwhile, so the music never drops
+   * out while the whole file decodes.
+   * @param entry The entry.
    * @example
    * ```
    * // private helper; exercised through `engine.test.ts`'s loop-flag change cases
    * ```
    */
-  #swapToLoop(old: TrackPlayer, heard: PlayingTrack, serverNow: number): TrackPlayer {
-    const muted = { ...heard, gain: 0 };
-    let next = this.#loopReplacements.get(heard.id);
-    if (!next) {
-      const dest = this.#channelNodes.get(channelIdOf(heard))!;
-      next = new TrackPlayer(
-        this.#context!,
-        this.#opts.resolver,
-        this.#oneShot!,
-        muted,
-        dest,
-        this.#endReport(heard.asset),
-        this.#playGate,
-      );
-      this.#loopReplacements.set(heard.id, next);
-    }
-    next.sync(muted, serverNow);
-    if (!next.ready) return old;
-    old.dispose();
-    this.#loopReplacements.delete(heard.id);
-    this.#trackPlayers.set(heard.id, next);
-    return next;
-  }
-
-  /** Discard the loop player being prepared for an entry, when the entry no longer wants one.
-   * @param id The `PlayingTrack.id`.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s loop-flag change cases
-   * ```
-   */
-  #dropLoopReplacement(id: string): void {
-    this.#loopReplacements.get(id)?.dispose();
-    this.#loopReplacements.delete(id);
+  #loadLoop(entry: PlayingTrack): void {
+    if (this.#loopLoads.has(entry.id)) return;
+    this.#loopLoads.add(entry.id);
+    const takeOver = (buffer: AudioBufferLike): void => {
+      this.#loopLoads.delete(entry.id);
+      const old = this.#trackPlayers.get(entry.id);
+      if (!old?.entry.loop) return;
+      const next = this.#createPlayer(old.entry, { buffer });
+      next.startAt(old.positionSecs);
+      next.sync(old.entry, this.#opts.serverNow());
+      old.dispose();
+    };
+    void this.#oneShot!.getBuffer(entry.asset, "loop").then(takeOver, () => {});
   }
 
   /** The degraded-mode `applyState` arm: the same create/sync/dispose id-diff the graph mode
@@ -1499,9 +1355,8 @@ export class AudioEngine implements AudioApi {
     }
   }
 
-  /** Release every node, player, and the duck-loop `raf` handle; the `AudioContext` itself is
-   * left to the shell (one `AudioEngine` per world session — the context's own lifecycle is the
-   * shell's, not this class's, since `unlock()` may be called again on rejoin).
+  /** Leave the world: stop every sound and timer, drop everything loaded for it and close the
+   * `AudioContext`. A later `unlock()` builds a new graph.
    * @example
    * ```
    * // exercised through `engine.test.ts`'s dispose cases
@@ -1509,21 +1364,31 @@ export class AudioEngine implements AudioApi {
    */
   dispose(): void {
     this.#disposals++;
+    this.#latestState = null;
+    this.#latestAudibility = null;
+    this.#pendingAudibility = null;
     for (const player of this.#trackPlayers.values()) player.dispose();
     this.#trackPlayers.clear();
+    for (const waiting of this.#pending.values()) waiting.replaces?.dispose();
     this.#pending.clear();
-    for (const lane of this.#lanes.values()) this.#clearOverlap(lane);
-    this.#lanes.clear();
-    for (const player of this.#finishing) player.dispose();
-    this.#finishing.clear();
-    for (const player of this.#loopReplacements.values()) player.dispose();
-    this.#loopReplacements.clear();
+    for (const [player, timer] of this.#fading) {
+      this.#opts.timer.clearTimeout(timer);
+      player.dispose();
+    }
+    this.#fading.clear();
+    if (this.#fadeTimer !== null) this.#opts.timer.clearTimeout(this.#fadeTimer);
+    this.#fadeTimer = null;
+    this.#loopLoads.clear();
     for (const player of this.#emitterPlayers.values()) player.dispose();
     this.#emitterPlayers.clear();
     for (const player of this.#fallbackPlayers.values()) player.dispose();
     this.#fallbackPlayers.clear();
     for (const entry of this.#fallbackEmitters.values()) entry.el.pause();
     this.#fallbackEmitters.clear();
+    this.#oneShot?.dispose();
+    this.#oneShot = null;
+    this.#loudnessLoads.clear();
+    this.#loudnessSettled.clear();
     this.#releasePreload();
     if (this.#tickHandle !== null) {
       this.#opts.timer.clearInterval(this.#tickHandle);
@@ -1531,11 +1396,19 @@ export class AudioEngine implements AudioApi {
     }
     this.#visibilityOff?.();
     this.#visibilityOff = null;
-    if (this.#context) this.#context.onstatechange = null;
     if (this.#duckLoopHandle !== null) {
       this.#opts.caf(this.#duckLoopHandle);
       this.#duckLoopHandle = null;
     }
+    const context = this.#context;
+    if (!context) return;
+    context.onstatechange = null;
+    this.#context = null;
+    this.#master = null;
+    this.#duckNode = null;
+    this.#lastAppliedDuckGain = null;
+    this.#channelNodes.clear();
+    void context.close();
   }
 }
 

@@ -163,6 +163,9 @@ export interface MediaElementLike {
    * stub closure assign).
    * @param ev The DOM `Event` (unused by every current handler). */
   onended: ((ev: Event) => void) | null;
+  /** Load-failure callback: the file cannot be fetched or played, so `onended` never follows.
+   * @param ev The DOM `Event` (unused by every current handler). */
+  onerror: ((ev: Event) => void) | null;
   /** Metadata-loaded callback (the resource's `duration` is known from then on).
    * @param ev The DOM `Event` (unused by every current handler). */
   onloadedmetadata: ((ev: Event) => void) | null;
@@ -247,4 +250,7 @@ export interface AudioContextLike {
   /** Resume a suspended context (inside a user gesture).
    * @returns Resolves when running. */
   resume(): Promise<void>;
+  /** Release the device and every node for good.
+   * @returns Resolves when closed. */
+  close(): Promise<void>;
 }

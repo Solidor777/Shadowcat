@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use crate::audio::state::{apply, source_track};
+use crate::audio::state::{apply, resume_where, source_track};
 use crate::audio::transport::{commit_audio_state, read_playlist};
 use crate::data::document::Scope;
 use crate::data::engine::{
@@ -70,7 +70,7 @@ pub struct Synced {
 /// The audio state for a background list that goes from `before` to `after`.
 ///
 /// Entries the list started (`PlayingTrack.background_gain` set) whose item is not on `after` are
-/// removed. `scene_changed` says `after` is another scene's list. An item on `after` that has
+/// removed, the finished ones a late listener still hears included. `scene_changed` says `after` is another scene's list. An item on `after` that has
 /// entries keeps them and takes the new volume (the item's volume times the track's own gain, for
 /// a playlist the track found by `source_track`) when `scene_changed` or when its volume differs
 /// from the one on `before`; when `scene_changed` its paused entries resume. An item on `after` that has no entries starts, in list order, when
@@ -102,8 +102,9 @@ pub fn sync(
 ) -> Synced {
     let mut next = state.clone();
     let keep: HashSet<ItemKey> = after.iter().map(item_key).collect();
-    next.playing
-        .retain(|t| entry_key(t).is_none_or(|k| keep.contains(&k)));
+    let stays = |t: &eng::PlayingTrack| entry_key(t).is_none_or(|k| keep.contains(&k));
+    next.playing.retain(&stays);
+    next.finished.retain(|f| stays(&f.track));
     let mut was: HashMap<ItemKey, f64> = HashMap::new();
     for item in before {
         was.entry(item_key(item)).or_insert(item.gain());
@@ -120,7 +121,7 @@ pub fn sync(
                 set_volume(&mut next, key, item.gain(), playlists);
             }
             if scene_changed {
-                resume_item(&mut next, key, now);
+                resume_where(&mut next, now, |t| entry_key(t) == Some(key));
             }
         } else if scene_changed || !was.contains_key(&key) {
             skipped += start_item(&mut next, item, playlists, now);
@@ -129,21 +130,6 @@ pub fn sync(
     Synced {
         state: next,
         skipped,
-    }
-}
-
-/// Resume every paused entry of the item `key` at `now`, shifting `started_at` forward by the time it
-/// was paused so it continues where it stopped (the `AudioOp::Resume` rule).
-fn resume_item(state: &mut AudioStateEngine, key: ItemKey, now: f64) {
-    for entry in state
-        .playing
-        .iter_mut()
-        .filter(|t| entry_key(t) == Some(key))
-    {
-        if let Some(paused_at) = entry.paused_at.take() {
-            entry.started_at += now - paused_at;
-            entry.session_paused = false;
-        }
     }
 }
 
@@ -367,6 +353,7 @@ pub(crate) async fn on_world_entered(
     let state: AudioStateEngine = eng::engine_of(&doc);
     let mut stopped = state.clone();
     stopped.playing.clear();
+    stopped.finished.clear();
     let list = match active_scene {
         Some(scene) => scene_background(repo, world_id, scene).await,
         None => Vec::new(),

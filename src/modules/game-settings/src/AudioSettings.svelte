@@ -111,6 +111,7 @@
 
 <SettingsRow
   label={ctx.t("gameSettings.audio.lateSoundWait")}
+  description={ctx.t("gameSettings.audio.lateSoundWaitHint")}
   changed={wsys.audio?.lateSoundWaitSecs != null}
   onreset={() => setAudio({ lateSoundWaitSecs: null })}
 >

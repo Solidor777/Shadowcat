@@ -29,6 +29,9 @@ pub const MAX_PLAYLIST_TRACKS: usize = 512;
 pub const MAX_PLAYLIST_FADE_MS: u32 = 10_000;
 /// `AudioStateEngine::validate`'s concurrently-playing-entries cap.
 pub const MAX_PLAYING_TRACKS: usize = 16;
+/// How many ended sounds `AudioStateEngine.finished` remembers; past it the oldest is forgotten, a
+/// sound effect before a track.
+pub const MAX_FINISHED_TRACKS: usize = 64;
 
 /// How a playlist plays its tracks. A track's own `loop` flag repeats that one track in every mode.
 ///
@@ -255,6 +258,48 @@ pub struct PlayingTrack {
     pub background_gain: Option<f64>,
 }
 
+/// A sound that reached its end by the server's clock and that a listener who began it late may still
+/// be hearing. Only an end of its own is recorded: a sound the GM stopped, skipped or moved is in
+/// neither list, so a listener tells the two apart without guessing from a clock.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::audio::{AudioChannel, FinishedTrack, PlayingTrack};
+/// use uuid::Uuid;
+///
+/// let finished = FinishedTrack {
+///     track: PlayingTrack {
+///         id: Uuid::new_v4(),
+///         playlist: None,
+///         track_index: 0,
+///         asset: "22222222-2222-2222-2222-222222222222".into(),
+///         channel: AudioChannel::Sfx,
+///         gain: 1.0,
+///         loop_: false,
+///         synced: false,
+///         started_at: 0.0,
+///         paused_at: None,
+///         session_paused: false,
+///         background_gain: None,
+///     },
+///     next: None,
+/// };
+/// assert!(finished.next.is_none());
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/engine/")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FinishedTrack {
+    /// The entry as it played, with Loop and Synced off: it is heard to its end once, from where
+    /// each listener is. A pause that covers it sets its `paused_at` as it does a playing entry's.
+    pub track: PlayingTrack,
+    /// The id of the entry that took its place when the playlist moved on, which a listener hears
+    /// after it; `None` for a soundboard sound and a lone sound.
+    #[serde(default)]
+    pub next: Option<Uuid>,
+}
+
 /// The engine body of the world's singleton "audio-state" document: the server's own transport
 /// writes only. Every recipient's copy is authoritative (broadcast, standard) — a joiner or
 /// reconnect hears exactly what the table hears with no replay protocol, since position is
@@ -275,6 +320,11 @@ pub struct PlayingTrack {
 pub struct AudioStateEngine {
     /// Currently playing/paused entries, at most `MAX_PLAYING_TRACKS`.
     pub playing: Vec<PlayingTrack>,
+    /// Sounds that ended by themselves, oldest first, at most `MAX_FINISHED_TRACKS`. A Stop all, and
+    /// a Stop, a skip, a Seek or a newly set Synced on the entry that follows one, removes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FinishedTrack>>", optional)]
+    pub finished: Vec<FinishedTrack>,
     /// Deterministic shuffle order seed — every client reproduces the same "up next" order for
     /// `PlaylistMode::Shuffle` from this seed, never a client-local `Math.random()`. `u32`, not
     /// `u64`: same bigint-drift rationale as `PlayingTrack.started_at` — a 4-billion-state seed
@@ -285,7 +335,7 @@ pub struct AudioStateEngine {
 
 impl AudioStateEngine {
     /// Ingress validation beyond serde shape: at most `MAX_PLAYING_TRACKS` concurrently
-    /// playing entries, each carrying a valid asset ref.
+    /// playing entries and `MAX_FINISHED_TRACKS` finished ones, each carrying a valid asset ref.
     ///
     /// # Examples
     ///
@@ -301,7 +351,14 @@ impl AudioStateEngine {
                 self.playing.len()
             ));
         }
-        for entry in &self.playing {
+        if self.finished.len() > MAX_FINISHED_TRACKS {
+            return Err(format!(
+                "at most {MAX_FINISHED_TRACKS} finished tracks are kept, got {}",
+                self.finished.len()
+            ));
+        }
+        let finished = self.finished.iter().map(|f| &f.track);
+        for entry in self.playing.iter().chain(finished) {
             crate::data::engine::geometry::validate_asset_ref(&entry.asset)
                 .map_err(|m| format!("playing entry asset: {m}"))?;
         }

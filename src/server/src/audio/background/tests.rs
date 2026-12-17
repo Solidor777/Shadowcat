@@ -137,6 +137,7 @@ fn only_entries_the_list_started_stop_when_their_item_leaves() {
     let state = AudioStateEngine {
         playing: vec![by_hand.clone()],
         shuffle_seed: 0,
+        finished: vec![],
     };
     let list = [pl_item(pid, 0.6)];
     let started = sync(&state, &[], &list, &lists, 0.0, false).state;
@@ -235,4 +236,30 @@ fn a_scene_switch_resumes_a_shared_item_the_gm_paused_and_an_edit_does_not() {
         switched.playing[0].started_at, 3.0,
         "it continues from where it stopped"
     );
+}
+
+#[test]
+fn leaving_a_scene_forgets_its_finished_sounds_and_keeps_the_gms() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Soundboard, 1))]);
+    let list = [pl_item(pid, 0.6)];
+    let mut state = sync(&AudioStateEngine::default(), &[], &list, &lists, 0.0, false).state;
+    let lookup = |id: Uuid| lists.get(&id).cloned();
+    let by_hand = AudioOp::Play {
+        playlist: Some(pid),
+        asset: None,
+        track_index: None,
+        channel: None,
+        gain: None,
+        loop_: None,
+    };
+    state = apply(&state, &by_hand, 0.0, &lookup).unwrap();
+    let kept = state.playing[1].id;
+    for id in [state.playing[0].id, kept] {
+        state = apply(&state, &AudioOp::TrackEnded { id }, 5.0, &lookup).unwrap();
+    }
+    assert_eq!(state.finished.len(), 2);
+    let left = sync(&state, &list, &[], &lists, 6.0, true).state;
+    assert_eq!(left.finished.len(), 1);
+    assert_eq!(left.finished[0].track.id, kept);
 }

@@ -10,6 +10,7 @@ import type { WireDocument } from "./wire";
 export type {
   AudioChannel,
   AudioStateEngine,
+  FinishedTrack,
   PlayingTrack,
   PlaylistEngine,
   PlaylistMode,

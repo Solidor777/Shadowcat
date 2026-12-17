@@ -281,7 +281,8 @@ describe("AudioEngine", () => {
   });
 
   it("crossfades a replaced entry over the playlist's fadeMs instead of a hard cut", async () => {
-    const opts = makeOpts({ fadeMsFor: (pid) => (pid === "pl1" ? 5 : 0) });
+    const timer = timerHarness();
+    const opts = makeOpts({ timer, fadeMsFor: (pid) => (pid === "pl1" ? 5 : 0) });
     const ctx = stubAudioContext();
     opts.createContext = () => ctx;
     const engine = new AudioEngine(opts);
@@ -297,7 +298,7 @@ describe("AudioEngine", () => {
     // ...and the incoming player exists (second element created).
     expect(ctx.mediaSources.length).toBe(2);
     // The deferred dispose lands after fadeMs.
-    await new Promise((r) => setTimeout(r, 30));
+    timer.fireTimeouts();
     expect(oldSource.disconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -538,7 +539,7 @@ describe("AudioEngine", () => {
     expect(elements).toBe(0);
   });
 
-  it("lets a sound removed at its end finish and cuts one removed earlier", async () => {
+  it("lets a sound the server has finished with play out and cuts one that was stopped", async () => {
     const els: ReturnType<typeof stubMediaElement>[] = [];
     setMediaElementFactory(() => {
       const el = stubMediaElement();
@@ -550,12 +551,12 @@ describe("AudioEngine", () => {
     const loudness = { get: () => ({ loudness_gain_db: 0, duration_ms: 2_000 }), warm: async () => {} };
     const engine = new AudioEngine(makeOpts({ serverNow: () => now, loudness }));
     await engine.unlock();
-    engine.applyState(state(entry("a"), entry("b")));
-    now = 500;
-    engine.applyState(state(entry("a")));
+    const a = entry("a", { channel: "music", synced: false });
+    engine.applyState(state(a, entry("b", { channel: "music" })));
+    engine.applyState(state(a));
     expect(els[1].paused).toBe(true);
-    now = 1_950;
-    engine.applyState(state());
+    now = 2_000;
+    engine.applyState({ ...state(), finished: [{ track: a, next: null }] });
     expect(els[0].paused).toBe(false);
     engine.dispose();
     expect(els[0].paused).toBe(true);

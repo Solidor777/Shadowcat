@@ -243,4 +243,5 @@ export type { PlaylistTrack } from "./generated/engine/PlaylistTrack";
 export type { PlaylistEngine } from "./generated/engine/PlaylistEngine";
 export type { PlaylistMode } from "./generated/engine/PlaylistMode";
 export type { PlayingTrack } from "./generated/engine/PlayingTrack";
+export type { FinishedTrack } from "./generated/engine/FinishedTrack";
 export type { AudioStateEngine } from "./generated/engine/AudioStateEngine";

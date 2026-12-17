@@ -226,6 +226,7 @@ export function stubAudioContext(): StubAudioContext {
       }
       stub.setState("running");
     },
+    close: async () => stub.setState("closed"),
   };
   return stub;
 }
@@ -266,6 +267,7 @@ export function stubMediaElement(): StubMediaElement {
     },
     load: () => {},
     onended: null,
+    onerror: null,
     onloadedmetadata: null,
     canPlayType: () => "probably",
   };

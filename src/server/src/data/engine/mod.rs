@@ -22,9 +22,9 @@ pub mod table_folder;
 pub mod token;
 
 pub use audio::{
-    AudioChannel, AudioStateEngine, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack,
-    AUDIO_STATE_DOC_TYPE, MAX_PLAYING_TRACKS, MAX_PLAYLIST_FADE_MS, MAX_PLAYLIST_TRACKS,
-    PLAYLIST_DOC_TYPE,
+    AudioChannel, AudioStateEngine, FinishedTrack, PlayingTrack, PlaylistEngine, PlaylistMode,
+    PlaylistTrack, AUDIO_STATE_DOC_TYPE, MAX_FINISHED_TRACKS, MAX_PLAYING_TRACKS,
+    MAX_PLAYLIST_FADE_MS, MAX_PLAYLIST_TRACKS, PLAYLIST_DOC_TYPE,
 };
 pub use bars::{
     validate_bars, BarAttribute, BarDisplayMode, MAX_BAR_ATTRIBUTES, MAX_BAR_LABEL_CHARS,

@@ -722,6 +722,7 @@ describe("AudioPanel playlist list and token labels", () => {
     expect(screen.queryByTestId("playlist-row")).toBeNull();
     expect(screen.getByTestId("playlists-empty").textContent).toBe("audio.noPlaylists");
     expect(screen.getByTestId("playing-empty").textContent).toBe("audio.nothingPlaying");
+    expect(screen.getByTestId("stop-all")).toBeTruthy();
   });
 
   it("labels a token without a name by its actor's name, never its id", async () => {

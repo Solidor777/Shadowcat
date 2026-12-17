@@ -177,6 +177,16 @@ export class TrackEndReporter {
     this.#report();
   }
 
+  /** Forget the end: the GM moved the track, so it plays again.
+   * @example
+   * ```
+   * // exercised through `track-player.test.ts`'s unaccepted-end cases
+   * ```
+   */
+  release(): void {
+    this.#endedAt = null;
+  }
+
   /** Whether the element has ended and must be left alone, repeating the report when one is due.
    * Starting an ended element would play the track's opening again and fire a second end, so the
    * hold lasts until the entry is replaced. A position before the end (the GM seeked back) or an end
@@ -222,11 +232,6 @@ export function pickStreamSrc(el: MediaElementLike, urls: AudioUrls): string {
   return urls.fallback;
 }
 
-/** How far before an entry's computed end (its length less the playlist's crossfade lead) its
- * removal may fall, by the server clock, and still count as the track ending by itself, seconds. A
- * removal earlier than that is a Stop, Stop all, Next, Previous or scene change, which cut at once. */
-export const NATURAL_END_SLACK_SECS = 1;
-
 /** Smallest change of an entry's `startedAt` or paused offset, ms, that `seekedTo` reads as a Seek.
  * The server writes these fields only on a Seek, so this bound only rejects float noise. */
 const SEEK_DETECT_MS = 1;
@@ -254,22 +259,19 @@ export function seekedTo(prev: PlayingTrack | null, next: PlayingTrack, position
   return moved ? position : null;
 }
 
-/** How a sound effect decides whether it is still worth playing. */
-export interface EffectWait {
-  /** The calibrated server clock, ms. */
-  now: () => number;
-  /** How long after its trigger an effect may become ready and still play, seconds. */
-  waitSecs: () => number;
+/** What `AudioEngine` tells a `TrackPlayer` beyond its entry. */
+export interface TrackPlayerOptions {
+  /** The track's length the server stored, seconds; `null` or absent when unknown. */
+  lengthSecs?: number | null;
+  /** Whether a sound effect triggered at `startedAt` (server clock, ms) is still worth starting.
+   * Given for a sound effect only, which then plays from a decoded buffer. */
+  inTime?: ((startedAt: number) => boolean) | null;
+  /** The decoded file, when the caller already has it; the player then plays from it. */
+  buffer?: AudioBufferLike;
+  /** Called when the player has nothing left to play: its sound ended, cannot be loaded, or was
+   * ready too late. */
+  onDone?: () => void;
 }
-
-/** How close to a track's length, seconds, the element's `currentTime` must be to count as played out. */
-const RELEASE_END_EPSILON_SECS = 0.05;
-
-/** How often, ms, a released element is checked for having played out. */
-const RELEASE_POLL_MS = 50;
-
-/** How long past a released track's length, seconds, a file that never loads is waited for. */
-const RELEASE_GIVE_UP_SECS = 10;
 
 /** Position anchor for the buffered mode: the unwrapped buffer position at the moment the
  * context clock read `ctxTime`, plus the rate it is advancing at. `#positionAt` is arithmetic
@@ -286,17 +288,16 @@ interface PositionAnchor {
   rate: number;
 }
 
-/** Streams one playlist track, or — when the entry loops, or is a sound effect — plays it from a
- * decoded buffer (a loop with a sample-accurate full-buffer loop: `loop` is a playback-time
- * flag, so a looping track never streams; it decodes through `OneShotPlayer`'s shared LRU,
- * preferring the Ogg derivative; an effect starts only if it is ready within its wait). The streaming path routes an `<audio>` element through a
- * `MediaElementAudioSourceNode` (never decoded to RAM — appropriate for long music). Both
- * modes follow the server-authoritative `PlayingTrack.startedAt`/`pausedAt` via
- * `sync`: a synced entry is held at the shared position, any other plays from its own beginning
- * and moves only on a Seek, a Pause or a Resume, which `AudioEngine.applyState` calls on every `audio-state` change and on every
- * `SYNC_TICK_MS` tick over the latest state. A buffered source's position is measured on the
- * audio context clock (`PositionAnchor`); a streaming element's on its own `currentTime`; both
- * decide seek versus rate nudge through `SYNC_SEEK_THRESHOLD_SECS` and `rateForDrift`. */
+/** Streams one playlist track, or, when the entry loops or is a sound effect, plays it from a
+ * decoded buffer. A buffered loop repeats sample-accurately (the whole buffer, decoded through
+ * `OneShotPlayer`'s shared LRU, preferring the Ogg derivative); an effect starts only if it is ready
+ * in time. The streaming path routes an `<audio>` element through a `MediaElementAudioSourceNode`
+ * (never decoded to RAM, appropriate for long music). `AudioEngine.applyState` calls `sync` on every
+ * `audio-state` change and on every `SYNC_TICK_MS` tick over the latest state. A Synced entry is
+ * held at the server's shared position; any other plays from its own beginning and moves only on a
+ * Seek, a Pause or a Resume. A buffered source's position is measured on the audio context clock
+ * (`PositionAnchor`), a streaming element's on its own `currentTime`; a Synced entry decides seek
+ * versus rate nudge through `SYNC_SEEK_THRESHOLD_SECS` and `rateForDrift`. */
 export class TrackPlayer {
   /** The mixer graph's `AudioContextLike`. */
   #context: AudioContextLike;
@@ -304,37 +305,20 @@ export class TrackPlayer {
   #oneShot: OneShotPlayer;
   /** The asset being played. */
   #asset: string;
-  /** Whether this entry loops (selects buffered mode). */
-  #loop: boolean;
-  /** Whether the buffered source repeats: the latest entry's loop flag, so clearing Loop on a
-   * playing track lets it end instead of playing its opening again. */
-  #repeat: boolean;
-  /** Whether this player plays a sound effect: a decoded buffer, played once from its start only
-   * if it is ready within `#wait`. */
-  #effect: boolean;
   /** Whether this player runs on a decoded buffer (a loop or an effect) rather than streaming. */
   #buffered: boolean;
-  /** The effect's wait rule; `null` for any other entry. */
-  #wait: EffectWait | null;
-  /** Whether the effect was ready too late and stays silent. */
-  #skipped = false;
+  /** Whether a sound effect is still worth starting; `null` for any other entry. */
+  #inTime: ((startedAt: number) => boolean) | null;
   /** Whether the buffered source has been started once. */
   #started = false;
+  /** Whether the sound has ended, or was ready too late: it stays silent until a Seek or Loop. */
+  #over = false;
+  /** Whether the file cannot be loaded or played. */
+  #failed = false;
   /** The entry as last applied: `seekedTo` compares the next one with it. */
   #entry: PlayingTrack;
-  /** Start the entry at a position a Seek chose while it waited to start: the next `sync` moves there.
-   * @param secs The position, seconds.
-   * @example
-   * ```
-   * // exercised through `engine.test.ts`'s Seek-while-behind case
-   * ```
-   */
-  startAt(secs: number): void {
-    this.#carriedSeek = secs;
-  }
-
-  /** Called once the player has played out and disposed itself, after `finish` took the entry. */
-  #onDone: (() => void) | null = null;
+  /** Called when the player has nothing left to play. */
+  #onDone: () => void;
   /** The per-track gain node (routes into the channel bus). */
   #gain: GainNodeLike;
   /** The current target gain (the entry's own gain; `fadeIn` ramps from 0 toward it). */
@@ -347,8 +331,6 @@ export class TrackPlayer {
   #el: MediaElementLike | null = null;
   /** Streaming-mode graph source (null in buffered mode). */
   #source: MediaElementSourceNodeLike | null = null;
-  /** The source playlist id, for `AudioEngine.applyState`'s replace-pairing (crossfade). */
-  #playlist: string | null;
   /** Reports this entry's natural end until the server advances it (streaming mode). The entry id
    * is stable: an advance assigns a fresh id, which creates a NEW player. */
   #endReporter: TrackEndReporter;
@@ -362,16 +344,14 @@ export class TrackPlayer {
   #decodeStarted = false;
   /** The live buffered source, when started (null in streaming mode and while paused). */
   #bufferSource: BufferSourceNodeLike | null = null;
-  /** Whether the live buffered source has played to its end (Loop was cleared, so it did not
-   * repeat); a source that has ended cannot be restarted by setting its loop flag. */
-  #sourceEnded = false;
-  /** The decoded loop buffer (buffered mode, once decoded). */
+  /** The decoded file (buffered mode, once decoded). */
   #buffer: AudioBufferLike | null = null;
   /** The buffered position anchor (buffered mode, while playing). */
   #anchor: PositionAnchor | null = null;
   /** The frozen unwrapped position while paused (buffered mode). */
   #frozen: number | null = null;
-  /** A Seek seen while the buffer was still decoding, applied once it starts. */
+  /** A position chosen before the sound could take it (`startAt`, or a Seek while the buffer was
+   * still decoding), applied by the next `sync` that can. */
   #carriedSeek: number | null = null;
   /** The latest `sync` arguments, applied once the buffer finishes decoding. */
   #pending: {
@@ -381,8 +361,8 @@ export class TrackPlayer {
     serverNow: number;
   } | null = null;
 
-  /** Construct a player for `entry`, choosing the mode from `entry.loop` (buffered gapless
-   * loop vs streaming element).
+  /** Construct a player for `entry`: buffered for a loop, a sound effect or a file already decoded,
+   * streaming otherwise.
    * @param context The mixer graph's `AudioContextLike`.
    * @param resolver Resolves asset ids to playback URL sets (streaming mode).
    * @param oneShot The shared decode/LRU (buffered mode).
@@ -392,8 +372,7 @@ export class TrackPlayer {
    * element end; the server decides the advance).
    * @param gate The engine's playback gate: starts the streaming element and reports an
    * autoplay refusal.
-   * @param lengthSecs The track's length the server stored, seconds, or `null` when unknown.
-   * @param wait The wait rule when the entry is a sound effect, else `null`.
+   * @param opts What the engine knows beyond the entry.
    * @example
    * ```
    * // constructed by `AudioEngine.applyState` — exercised through this package's tests
@@ -407,21 +386,18 @@ export class TrackPlayer {
     dest: GainNodeLike,
     onTrackEnded: (id: string) => void,
     gate: PlaybackGate,
-    lengthSecs: number | null = null,
-    wait: EffectWait | null = null,
+    opts: TrackPlayerOptions = {},
   ) {
     this.#gate = gate;
-    this.#lengthSecs = lengthSecs;
-    this.#wait = wait;
-    this.#effect = wait !== null;
-    this.#buffered = entry.loop || this.#effect;
+    this.#lengthSecs = opts.lengthSecs ?? null;
+    this.#inTime = opts.inTime ?? null;
+    this.#buffer = opts.buffer ?? null;
+    this.#onDone = opts.onDone ?? (() => {});
+    this.#buffered = entry.loop || this.#inTime !== null || this.#buffer !== null;
     this.#entry = entry;
-    this.#repeat = entry.loop;
     this.#context = context;
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
-    this.#loop = entry.loop;
-    this.#playlist = entry.playlist;
     this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
     this.#gain = context.createGain();
     // Held at 0 or above; the engine has already held the volume to 0..1 and applied the loudness
@@ -432,20 +408,44 @@ export class TrackPlayer {
     this.#gain.connect(dest);
     if (!this.#buffered) {
       this.#el = createMediaElement();
-      const urls = resolver.audioUrl(entry.asset);
-      this.#el.src = pickStreamSrc(this.#el, urls);
+      const el = this.#el;
+      el.src = pickStreamSrc(el, resolver.audioUrl(entry.asset));
       // Track END is client-observed but server-decided: a natural element end reports this
       // entry's id (the server acts on it only for a track of unknown length).
-      // A looping entry or an effect never reaches here — buffered mode reports its own end.
-      this.#el.onended = () => {
-        if (!this.#disposed) this.#endReporter.ended();
+      el.onended = () => {
+        this.#endReporter.ended();
+        // An end far from the file's own length is a stream that broke off, not the track's end.
+        if (!(el.duration - el.currentTime > TRACK_END_WINDOW_SECS)) this.#finish();
       };
+      el.onerror = () => this.#fail();
       this.#source = context.createMediaElementSource(this.#el);
       this.#source.connect(this.#gain);
     }
   }
 
-  /** The buffered loop's current unwrapped audible position, seconds, measured on the
+  /** Mark the sound as played out and tell the engine.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-late.test.ts`'s cases
+   * ```
+   */
+  #finish(): void {
+    this.#over = true;
+    this.#onDone();
+  }
+
+  /** Mark the file as unplayable and tell the engine.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-late.test.ts`'s cannot-be-loaded cases
+   * ```
+   */
+  #fail(): void {
+    this.#failed = true;
+    this.#onDone();
+  }
+
+  /** The buffered source's current unwrapped audible position, seconds, measured on the
    * context's audio clock.
    * @returns The unwrapped position, seconds.
    * @example
@@ -473,27 +473,28 @@ export class TrackPlayer {
     this.#bufferSource?.stop();
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
-    source.loop = this.#repeat;
+    source.loop = this.#entry.loop;
     source.loopStart = 0;
     source.loopEnd = buffer.duration;
     source.playbackRate.value = rate;
     source.connect(this.#gain);
     source.onended = () => {
       if (this.#bufferSource !== source) return;
-      this.#sourceEnded = true;
-      if (!this.#effect) return;
+      this.#bufferSource = null;
+      this.#anchor = null;
       this.#endReporter.ended();
-      this.#finishNow();
+      this.#finish();
     };
     source.start(0, target % buffer.duration);
     this.#bufferSource = source;
-    this.#sourceEnded = false;
+    this.#started = true;
     this.#anchor = { offset: target, ctxTime: this.#context.currentTime, rate };
   }
 
-  /** Decode the loop buffer on first use, then apply any stashed sync — latched
+  /** Decode the file on first use, then apply any stashed sync — latched
    * (`#decodeStarted`: concurrent syncs never double-decode) and liveness-guarded
-   * (`#disposed`: a player disposed mid-decode never starts a source on a detached gain).
+   * (`#disposed`: a player disposed mid-decode never starts a source on a detached gain). A file
+   * that cannot be fetched or decoded ends the player.
    * @example
    * ```
    * // private helper; exercised through the buffered-loop sync tests
@@ -502,7 +503,13 @@ export class TrackPlayer {
   async #ensureBuffer(): Promise<void> {
     if (this.#buffer || this.#decodeStarted) return;
     this.#decodeStarted = true;
-    const buffer = await this.#oneShot.getBuffer(this.#asset, "loop");
+    let buffer: AudioBufferLike;
+    try {
+      buffer = await this.#oneShot.getBuffer(this.#asset, "loop");
+    } catch {
+      if (!this.#disposed) this.#fail();
+      return;
+    }
     if (this.#disposed) return;
     this.#buffer = buffer;
     const pending = this.#pending;
@@ -546,13 +553,15 @@ export class TrackPlayer {
     const seek = seekedTo(this.#entry, entry, targetSecs) ?? this.#carriedSeek;
     this.#carriedSeek = null;
     this.#entry = entry;
+    if (this.#failed) return;
     if (this.#buffered) this.#syncBuffered(entry, targetSecs, seek, serverNow);
     else this.#syncStreaming(entry, targetSecs, seek);
   }
 
-  /** The buffered arm of `sync`. A synced loop follows the shared position as every loop does; any
-   * other buffer starts at its own beginning once it is decoded and moves only on a Seek, a Pause or a
-   * Resume. A sound effect starts only if it became ready within its wait, counted from its trigger.
+  /** The buffered arm of `sync`. A Synced entry follows the shared position; any other starts at its
+   * own beginning once it is decoded and moves only on a Seek, a Pause or a Resume. A sound effect
+   * starts only if it is ready in time, counted from its trigger. Clearing Loop lets the source run
+   * to the end of the pass it is in.
    * @param entry The current entry.
    * @param targetSecs The server position of `entry`, seconds.
    * @param seek Where a Seek put the entry, or `null`.
@@ -563,71 +572,65 @@ export class TrackPlayer {
    * ```
    */
   #syncBuffered(entry: PlayingTrack, targetSecs: number, seek: number | null, serverNow: number): void {
-    this.#repeat = entry.loop;
     if (this.#bufferSource) this.#bufferSource.loop = entry.loop;
-    if (this.#skipped) return;
     if (!this.#buffer) {
       this.#pending = { entry, serverNow };
       this.#carriedSeek = seek;
       void this.#ensureBuffer();
       return;
     }
-    const synced = entry.synced;
-    const playing = this.#bufferSource !== null;
+    if (this.#over) {
+      // Only a Seek, or Loop ticked again while the server still plays the entry, starts it anew.
+      if (seek === null && !entry.loop) {
+        this.#endReporter.holds(targetSecs, this.#buffer.duration);
+        return;
+      }
+      this.#over = false;
+      this.#endReporter.release();
+      this.#frozen = 0;
+    }
     if (entry.pausedAt != null) {
-      if (playing) {
+      if (this.#bufferSource) {
         // A buffer source cannot pause, so it stops and resumes from the position it reached.
-        this.#frozen = synced ? targetSecs : this.#positionAt();
-        this.#bufferSource?.stop();
+        this.#frozen = this.#positionAt();
+        this.#bufferSource.stop();
         this.#bufferSource = null;
         this.#anchor = null;
-      } else if (synced) {
-        // Every paused sync of a synced entry refreshes the frozen position from the authoritative
-        // entry: the resume path starts the source at `#frozen`, so a Seek while paused would
-        // otherwise resume at the pre-seek position.
-        this.#frozen = targetSecs;
       }
       if (seek !== null) this.#frozen = seek;
       return;
     }
-    if (!this.#started && this.#wait && (this.#wait.now() - entry.startedAt) / 1000 > this.#wait.waitSecs()) {
-      this.#skipped = true;
-      this.#finishNow();
-      return;
-    }
-    if (!playing) {
-      this.#startBufferedAt(seek ?? this.#frozen ?? (synced ? targetSecs : 0), 1);
+    if (!this.#bufferSource) {
+      const fresh = !this.#started && seek === null && !entry.loop;
+      if (fresh && this.#inTime && !this.#inTime(entry.startedAt)) {
+        this.#finish();
+        return;
+      }
+      this.#startBufferedAt(entry.synced ? targetSecs : (seek ?? this.#frozen ?? 0), 1);
       this.#frozen = null;
-      this.#started = true;
       return;
     }
-    if (this.#sourceEnded) {
-      // Loop was cleared and ticked again after the source ended: the server still holds the
-      // entry as a loop, so a new source starts again.
-      if (entry.loop) this.#startBufferedAt(synced ? targetSecs : 0, 1);
-      return;
-    }
-    if (seek !== null) {
+    if (!entry.synced && seek !== null) {
       this.#startBufferedAt(seek, 1);
       return;
     }
-    if (!synced) return;
     const position = this.#positionAt();
-    const drift = targetSecs - position;
+    const drift = entry.synced ? targetSecs - position : 0;
     if (Math.abs(drift) > SYNC_SEEK_THRESHOLD_SECS) {
       this.#startBufferedAt(targetSecs, 1);
-    } else {
-      const current = this.#anchor?.rate ?? 1;
-      const rate = rateForDrift(drift, current);
-      if (rate !== current) {
-        if (this.#bufferSource) this.#bufferSource.playbackRate.value = rate;
-        this.#anchor = { offset: position, ctxTime: this.#context.currentTime, rate };
-      }
+      return;
+    }
+    const current = this.#anchor?.rate ?? 1;
+    const rate = rateForDrift(drift, current);
+    if (rate !== current) {
+      this.#bufferSource.playbackRate.value = rate;
+      this.#anchor = { offset: position, ctxTime: this.#context.currentTime, rate };
     }
   }
 
-  /** The streaming arm of `sync`. A synced entry is held at the shared position; any other plays from
-   * the beginning of its file and moves only on a Seek, a Pause or a Resume.
+  /** The streaming arm of `sync`. A Synced entry is held at the shared position; any other plays from
+   * the beginning of its file, moves only on a Seek, a Pause or a Resume, and once it has ended is
+   * not started again, whatever length the server stored.
    * @param entry The current entry.
    * @param targetSecs The server position of `entry`, seconds.
    * @param seek Where a Seek put the entry, or `null`.
@@ -639,98 +642,79 @@ export class TrackPlayer {
   #syncStreaming(entry: PlayingTrack, targetSecs: number, seek: number | null): void {
     const el = this.#el;
     if (!el) return;
-    if (!entry.synced && seek !== null) el.currentTime = seek;
-    if (entry.pausedAt != null) {
-      el.pause();
-    } else if (this.#endReporter.holds(entry.synced ? targetSecs : el.currentTime, el.duration)) {
-      return;
-    }
+    const playing = entry.pausedAt == null;
+    if (!playing) el.pause();
     if (entry.synced) {
+      if (playing) {
+        if (this.#endReporter.holds(targetSecs, el.duration)) return;
+        this.#over = false;
+      }
       syncElementPosition(el, targetSecs);
-    } else if (el.playbackRate !== 1) {
-      el.playbackRate = 1;
+    } else {
+      if (seek !== null) {
+        this.#over = false;
+        this.#endReporter.release();
+        el.currentTime = seek;
+      }
+      if (this.#over) {
+        if (playing) this.#endReporter.holds(targetSecs, el.duration);
+        return;
+      }
+      if (el.playbackRate !== 1) el.playbackRate = 1;
     }
-    if (entry.pausedAt == null) this.#gate.play(el);
+    if (playing) this.#gate.play(el);
   }
 
-  /** Let the streaming element, or the effect's buffer, play out after the entry left the state by
-   * its own end, then dispose the player and call `done`. A paused element stays paused until
-   * `hold` releases it. The player also ends after `RELEASE_GIVE_UP_SECS` more than the length
-   * should the file never load.
-   * @param done Called once the player has disposed itself.
-   * @returns `true` when the player keeps itself and disposes itself later; `false` when the
-   * caller must dispose it (nothing is left to play, or the length is unknown).
+  /** Put the entry at a position before its first `sync`, which then starts it there; a Synced
+   * entry ignores it.
+   * @param secs The position, seconds.
    * @example
    * ```
-   * // exercised through `track-player.test.ts`'s natural-end cases
+   * // exercised through `engine-late.test.ts`'s Seek and Loop cases
    * ```
    */
-  finish(done: () => void): boolean {
-    if (this.#disposed) return false;
-    if (this.#effect) {
-      if (this.#skipped || this.#sourceEnded) return false;
-      this.#onDone = done;
-      return true;
-    }
-    const el = this.#el;
-    const length = this.#lengthSecs;
-    if (!el || length === null || el.currentTime >= length - RELEASE_END_EPSILON_SECS) return false;
-    const finish = (): void => {
-      if (this.#disposed) return;
-      clearInterval(poll);
-      clearTimeout(giveUp);
-      this.dispose();
-      done();
-    };
-    el.onended = finish;
-    const poll = setInterval(() => {
-      if (el.currentTime >= length - RELEASE_END_EPSILON_SECS) finish();
-    }, RELEASE_POLL_MS);
-    const giveUp = setTimeout(finish, (length + RELEASE_GIVE_UP_SECS) * 1000);
-    this.#onDone = done;
-    if (this.#entry.pausedAt === null) this.#gate.play(el);
-    return true;
+  startAt(secs: number): void {
+    this.#carriedSeek = secs;
   }
 
-  /** Dispose the player and call the `finish` callback, when one is pending.
+  /** Where this listener is in the track, seconds (unwrapped for a loop).
+   * @returns The position.
    * @example
    * ```
-   * // private helper; exercised through the effect natural-end cases
+   * // exercised through `engine-late.test.ts`'s Loop cases
    * ```
    */
-  #finishNow(): void {
-    const done = this.#onDone;
-    if (!done) return;
-    this.#onDone = null;
-    this.dispose();
-    done();
+  get positionSecs(): number {
+    if (this.#el) return this.#el.currentTime;
+    return this.#anchor ? this.#positionAt() : (this.#frozen ?? 0);
   }
 
-  /** Hold or release a streaming player that is playing out (`finish` took it): the lane's current
-   * entry was paused or resumed, and a track still to be heard follows it.
-   * @param held `true` pauses the element, `false` lets it play on.
+  /** How long until this listener has only the crossfade left of the pass they hear: half the track
+   * when the track is shorter than two crossfades, the lead the server takes too.
+   * @param fadeMs The playlist's crossfade, ms.
+   * @returns The time, ms, `0` once the crossfade is due, or `null` while the length is unknown.
    * @example
    * ```
-   * // exercised through `engine.test.ts`'s pause-while-behind case
+   * // exercised through `engine-late.test.ts`'s crossfade case
    * ```
    */
-  hold(held: boolean): void {
-    const el = this.#el;
-    if (!el || this.#onDone === null || this.#disposed) return;
-    if (held) el.pause();
-    else this.#gate.play(el);
+  fadeDueInMs(fadeMs: number): number | null {
+    const length = this.#buffered ? (this.#buffer?.duration ?? null) : this.#lengthSecs;
+    if (length === null) return null;
+    const left = length - (this.#buffered ? this.positionSecs % length : this.positionSecs);
+    return Math.max(0, (left - Math.min(fadeMs / 1000, length / 2)) * 1000);
   }
 
-  /** Seconds of the track left to play, from the stored length and the element's position.
-   * @returns The seconds left, or `null` when the length is unknown or this is no streaming player.
+  /** Whether the player has nothing left to play: its sound ended, cannot be loaded, or was ready
+   * too late.
+   * @returns `true` when the player is silent for good unless the GM seeks or ticks Loop.
    * @example
    * ```
-   * // exercised through `engine.test.ts`'s crossfade-while-behind case
+   * // exercised through `engine-late.test.ts`'s cases
    * ```
    */
-  remainingSecs(): number | null {
-    const el = this.#el;
-    return el && this.#lengthSecs !== null ? Math.max(0, this.#lengthSecs - el.currentTime) : null;
+  get done(): boolean {
+    return this.#over || this.#failed;
   }
 
   /** The entry as last applied.
@@ -744,38 +728,15 @@ export class TrackPlayer {
     return this.#entry;
   }
 
-  /** Whether the buffered loop is decoded and playing.
-   * @returns `true` once a looping player has started its source.
+  /** Whether this player plays from a decoded buffer, which repeats on its own when Loop is ticked.
+   * @returns `false` for a streaming player.
    * @example
    * ```
    * // exercised through `engine.test.ts`'s loop-flag change case
    * ```
    */
-  get ready(): boolean {
-    return this.#bufferSource !== null;
-  }
-
-  /** Whether this player plays its entry as a buffered gapless loop.
-   * @returns `true` for a looping player.
-   * @example
-   * ```
-   * // exercised through `engine.test.ts`'s loop-flag change case
-   * ```
-   */
-  get loops(): boolean {
-    return this.#loop;
-  }
-
-  /** The source playlist id this entry plays from (drives replace-pairing in
-   * `AudioEngine.applyState`'s crossfade).
-   * @returns The playlist id, or `null` for a direct (playlist-less) entry.
-   * @example
-   * ```
-   * // exercised through `engine.test.ts`'s crossfade-replace case
-   * ```
-   */
-  get playlistId(): string | null {
-    return this.#playlist;
+  get buffered(): boolean {
+    return this.#buffered;
   }
 
   /** Ramp this player's gain to its entry gain from 0 over `fadeMs` (the incoming half of a
@@ -793,9 +754,8 @@ export class TrackPlayer {
     this.#fadeUntil = now + fadeMs / 1000;
   }
 
-  /** Ramp this player's gain to 0 over `fadeMs`, then dispose (the outgoing half of a
-   * crossfade — the superseded entry on an advance). The gain RAMP is immediate from the
-   * caller's perspective; disposal lands on a timer so the fade is actually audible.
+  /** Ramp this player's gain to 0 over `fadeMs` (the outgoing half of a crossfade — the superseded
+   * entry on an advance). The caller disposes the player once the fade is over.
    * @param fadeMs The crossfade duration, ms (the source playlist's own `fadeMs`).
    * @example
    * ```
@@ -806,7 +766,6 @@ export class TrackPlayer {
     const now = this.#context.currentTime;
     this.#gain.gain.setTargetAtTime(0, now, fadeMs / 3000);
     this.#fadeUntil = now + fadeMs / 1000;
-    setTimeout(() => this.dispose(), fadeMs);
   }
 
   /** Stop and detach from the graph. Idempotent-ish: marks the player dead first, so an
@@ -822,9 +781,11 @@ export class TrackPlayer {
     this.#el?.pause();
     if (this.#el) {
       this.#el.onended = null;
+      this.#el.onerror = null;
       this.#el.onloadedmetadata = null;
     }
     this.#source?.disconnect();
+    if (this.#bufferSource) this.#bufferSource.onended = null;
     this.#bufferSource?.stop();
     this.#gain.disconnect();
   }
