@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::document::{Scope, WorldRole};
 use crate::data::engine::{
-    self as eng, AudioChannel, AudioStateEngine, PlaylistEngine, SessionState, WorldSettingsEngine,
+    self as eng, AudioStateEngine, PlaylistEngine, SessionState, WorldSettingsEngine,
     AUDIO_STATE_DOC_TYPE, DEFAULT_LATE_SOUND_WAIT_SECS, PLAYLIST_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
@@ -259,7 +259,7 @@ pub(crate) async fn handle_transport_locked(
     Ok(())
 }
 
-/// `next` without the finished effects nobody can still hear (`state::forget_unheard`). A failed read
+/// `next` without the finished sounds nobody can still hear (`state::forget_unheard`). A failed read
 /// keeps what it concerns.
 async fn without_unheard(
     repo: &dyn Repository,
@@ -270,7 +270,7 @@ async fn without_unheard(
     let mut next = next.clone();
     let mut lengths: HashMap<String, i64> = HashMap::new();
     for f in &next.finished {
-        if f.track.channel != AudioChannel::Sfx || lengths.contains_key(&f.track.asset) {
+        if !crate::audio::state::kept_for_a_time(f) || lengths.contains_key(&f.track.asset) {
             continue;
         }
         if let Ok(AssetLength::Known(ms)) = asset_length(repo, &f.track.asset).await {
@@ -296,7 +296,7 @@ async fn without_unheard(
     next
 }
 
-/// Shared commit tail: writes `next`, without the effects nobody can still hear, over `current` at
+/// Shared commit tail: writes `next`, without the sounds nobody can still hear, over `current` at
 /// `/engine` on `doc`, under `WriteOrigin::AudioTransport`, IFF the two differ (an unchanged state —
 /// e.g. `on_session_pause` finding nothing to swap — commits nothing). Each commit sends and stores
 /// the whole state twice (before and after), so its size is the size of every change.

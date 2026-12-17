@@ -230,7 +230,7 @@ describe("PlaylistSheet", () => {
       context,
     });
     await fireEvent.click(getByTestId("track-preview"));
-    expect(playOneShot).toHaveBeenCalledWith("b2", { preview: true, gain: 0.5, source: { asset: "b2", playlist: doc.id, trackIndex: 0 } });
+    expect(playOneShot).toHaveBeenCalledWith("b2", { preview: true, channel: "music", gain: 0.5, source: { asset: "b2", playlist: doc.id, trackIndex: 0 } });
   });
 
   it.each(["sequential", "shuffle", "soundboard"] as const)("a GM starts a track for everyone in a %s playlist, through the server and not on this device only", async (mode) => {

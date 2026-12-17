@@ -305,7 +305,7 @@ interface PositionAnchor {
  * The sound fades in over its entry's `fadeInMs` from the moment this device really begins it, which
  * may be long after the server did, and out over `fadeOutMs` before its natural end (`endFade`) or
  * when the engine lets it go (`fadeOut`). A Synced entry joined in the middle begins at the level of
- * that point. A track shorter than both fades gives each its share of the length. A loop fades once at
+ * that point. The fade out takes at most half of a short track and the fade in at most the rest. A loop fades once at
  * its start and once when it is let go, never at a repeat. */
 export class TrackPlayer {
   /** The mixer graph's `AudioContextLike`. */
@@ -463,7 +463,8 @@ export class TrackPlayer {
     this.#onBegin();
   }
 
-  /** The entry's fades, seconds, each cut to its share of a track shorter than both together.
+  /** The entry's fades, seconds. The fade out takes at most half the track, as in the server's
+   * `PlayingTrack::end_fade_ms`, and the fade in at most the rest.
    * @returns The fade in and the fade out. */
   get #fadeSecs(): {
     /** The fade in. */
@@ -472,16 +473,16 @@ export class TrackPlayer {
     out: number;
   } {
     const { fadeInMs, fadeOutMs, loop } = this.#entry;
-    const both = (fadeInMs + fadeOutMs) / 1000;
-    const length = loop ? null : this.#length;
-    const share = length !== null && both > length ? length / both : 1;
-    return { in: (fadeInMs / 1000) * share, out: (fadeOutMs / 1000) * share };
+    const length = (loop ? null : this.#length) ?? Infinity;
+    const out = Math.min(fadeOutMs / 1000, length / 2);
+    return { in: Math.min(fadeInMs / 1000, length - out), out };
   }
 
-  /** The track's length, seconds.
+  /** The sound's length, seconds: the stored one, because a converted file can end in up to a second of
+   * silence, or the decoded file's when none is stored.
    * @returns The length, or `null` while it is unknown. */
   get #length(): number | null {
-    return this.#buffered ? (this.#buffer?.duration ?? null) : this.#lengthSecs;
+    return this.#lengthSecs ?? this.#buffer?.duration ?? null;
   }
 
   /** What this listener still has to hear of the pass they are in, seconds.
@@ -489,7 +490,7 @@ export class TrackPlayer {
   get #leftSecs(): number | null {
     const length = this.#length;
     if (length === null) return null;
-    return Math.max(0, length - (this.#buffered ? this.positionSecs % length : this.positionSecs));
+    return Math.max(0, length - (this.#buffer ? this.positionSecs % this.#buffer.duration : this.positionSecs));
   }
 
   /** Mark the sound as played out and tell the engine.
@@ -782,10 +783,22 @@ export class TrackPlayer {
    * ```
    */
   get endFadeDueInMs(): number | null {
-    const fadeOut = this.#fadeSecs.out;
-    const left = this.#leftSecs;
-    if (!this.#sounding || this.#ending || this.#entry.loop || fadeOut <= 0 || left === null) return null;
-    return Math.max(0, (left - fadeOut) * 1000);
+    const due = this.untilEndFadeSecs;
+    if (!this.#sounding || this.#ending || this.#fadeSecs.out <= 0 || due === Infinity) return null;
+    return due * 1000;
+  }
+
+  /** How much of the track this listener has before the fade out at its natural end, or before the end
+   * itself when it has no fade out.
+   * @returns The time, seconds; `Infinity` when the entry repeats or its length is unknown.
+   * @example
+   * ```
+   * // exercised through `engine-fade.test.ts`'s short-track case
+   * ```
+   */
+  get untilEndFadeSecs(): number {
+    const left = this.#entry.loop ? null : this.#leftSecs;
+    return left === null ? Infinity : Math.max(0, left - this.#fadeSecs.out);
   }
 
   /** Fade out over what is left of the track.
@@ -817,7 +830,7 @@ export class TrackPlayer {
     return this.#begun && this.#entry.pausedAt === null && !this.done;
   }
 
-  /** Whether the player has nothing left to play  /** Whether the player has nothing left to play: its sound ended, cannot be loaded, or was ready
+  /** Whether the player has nothing left to play: its sound ended, cannot be loaded, or was ready
    * too late.
    * @returns `true` when the player is silent for good unless the GM seeks or ticks Loop.
    * @example
@@ -852,18 +865,19 @@ export class TrackPlayer {
   }
 
   /** Fade out because the entry was stopped or replaced. The caller disposes the player afterwards.
-   * @returns How long the fade takes, seconds: the entry's fade out, or what is left of the track when
-   * that is less; `0` when nothing sounds, so there is nothing to fade.
+   * @param within The longest the fade may take, seconds.
+   * @returns How long the fade takes, seconds: the entry's fade out, or what is left of the track or of a
+   * running fade out when that is less; `0` when nothing sounds, so there is nothing to fade.
    * @example
    * ```
    * // exercised through `engine-fade.test.ts`'s Stop cases
    * ```
    */
-  fadeOut(): number {
+  fadeOut(within = Infinity): number {
     if (!this.#sounding) return 0;
-    if (this.#ending) return this.#fader.leftSecs;
     const left = this.#entry.loop ? null : this.#leftSecs;
-    const secs = Math.min(this.#fadeSecs.out, left ?? Infinity);
+    const own = this.#ending ? this.#fader.leftSecs : Math.min(this.#fadeSecs.out, left ?? Infinity);
+    const secs = Math.min(own, within);
     this.#fader.fade(0, secs);
     return secs;
   }
@@ -882,7 +896,7 @@ export class TrackPlayer {
     this.#fader.follow(old.#fader);
   }
 
-  /** Stop and detach from the graph.  /** Stop and detach from the graph. Idempotent-ish: marks the player dead first, so an
+  /** Stop and detach from the graph. Idempotent-ish: marks the player dead first, so an
    * in-flight decode continuation becomes a no-op (never starts a source on a detached gain).
    * @example
    * ```

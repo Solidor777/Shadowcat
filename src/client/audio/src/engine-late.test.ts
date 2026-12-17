@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { vi } from "vitest";
 import type { AudioStateEngine, PlayingTrack } from "@shadowcat/core";
 import { entry, rig, settle, state } from "./__fixtures__/engineHarness";
+import { stubBuffer } from "./__fixtures__/stubContext";
 
 /** Loudness metadata that gives every asset a ten-second length. */
 const loudness = { get: () => ({ loudness_gain_db: 0, duration_ms: 10_000 }), warm: async () => {} };
@@ -300,20 +301,21 @@ describe("AudioEngine - Loop", () => {
 
   it("cleared lets the listener finish the pass, then the next track follows as it fades out", async () => {
     const { engine, elements, ctx, clock, timer } = await unlocked();
+    ctx.decodeAudioData = async () => stubBuffer(10);
     engine.applyState(state(track("e1", { ...faded, loop: true })));
     await settle();
     const source = ctx.sources[0];
-    // The listener is 40 s into the second pass of the 100-second file.
-    ctx.currentTime = 140;
-    clock.ms = 200_000;
-    const cleared = track("e1", { ...faded, startedAt: 100_000 });
+    // The listener is 4 s into the second pass of the ten-second file.
+    ctx.currentTime = 14;
+    clock.ms = 20_000;
+    const cleared = track("e1", { ...faded, startedAt: 10_000 });
     engine.applyState(state(cleared));
-    engine.applyState(behind([cleared], track("e2", { startedAt: 198_000 })));
+    engine.applyState(behind([cleared], track("e2", { startedAt: 18_000 })));
     expect(source.loop).toBe(false);
     expect(source.stop).not.toHaveBeenCalled();
     expect(elements).toHaveLength(0);
-    expect(timer.pendingTimeoutMs()).toEqual([58_000]);
-    ctx.currentTime = 198;
+    expect(timer.pendingTimeoutMs()).toEqual([4_000]);
+    ctx.currentTime = 18;
     timer.fireTimeouts();
     expect(elements).toHaveLength(1);
     expect(source.stop).not.toHaveBeenCalled();

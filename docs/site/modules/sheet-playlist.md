@@ -29,7 +29,9 @@ same point of that track instead of letting each hear it from the beginning; see
 
 - **Provides** `shadowcat.sheet:playlist` (multi; via `sheetContract(PLAYLIST_DOC_TYPE)`).
 - The track asset picker calls `ctx.pickAsset({ kind: "audio" })`.
-- Each track has two play buttons. **Me** plays it only on this device, via `ctx.audio.playOneShot`. **Everyone**, shown to
+- Each track has two play buttons. **Me** plays it only on this device, via `ctx.audio.playOneShot`, on the
+  playlist's channel, so at the volume the person would hear it at when it plays for everyone; a muted channel silences it, the
+  person's own mute of that one sound does not. **Everyone**, shown to
   a GM in all three modes, plays it for everyone with a `play` op for that track: a sequential or shuffle playlist takes over at once
   with its fades and goes on from that track, a soundboard plays it beside its other sounds.
 

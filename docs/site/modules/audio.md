@@ -43,8 +43,10 @@ playing sound, a recently played list with replay, and the playlists list with l
   each listener finishes the track they are hearing, then hears the next ones in order, each in full (a listener may
   be behind by any number of tracks), with the fades of those tracks between them. To make that possible the shared audio state
   also remembers the sounds that reached their end by the server's clock and the track that followed each (`AudioStateEngine.finished`,
-  at most 64, the oldest forgotten first; a sound effect is forgotten once nobody can still hear it, so a world that
-  plays many effects keeps its changes small; Stop all and the world standing empty clear them). The sounds of a soundboard, and single sounds, never wait for
+  at most 64, the oldest forgotten first; a sound effect, and a soundboard's sound on any channel, is
+  forgotten once twice its length and the Effect wait have passed, so a world that plays many short sounds keeps its
+  changes small, and only a listener whose files load very slowly can lose the end of one, or a later effect of a sequential
+  effects playlist; Stop all and the world standing empty clear them). The sounds of a soundboard, and single sounds, never wait for
   each other, and a sound whose file cannot be loaded holds nothing up. A playlist track with **Synced** ticked
   (off by default) keeps everyone at the same point: a late or entering listener hears it from the shared position,
   and when it starts it starts at once for everyone, a listener still behind included. Stop, Stop all, Pause, Next,
@@ -71,7 +73,9 @@ playing sound, a recently played list with replay, and the playlists list with l
   on after Resume. Each sound of a soundboard fades in at its start and out at its stop and its natural end. A
   looping track fades in once and out when it is stopped or replaced, never at a repeat. A late listener hears the fade in from
   the moment the sound starts for them, and someone who joins a Synced track in the middle starts at the level of
-  that point. A track shorter than its two fades together shares its length between them. Both times also reach a
+  that point. A fade out takes at most half of a short track and the fade in at most the rest, so
+  short tracks still play one after another; when the next track is that short, the fade before it ends by the time that
+  track's own fade out begins, so at most two tracks of a playlist sound at once when it moves on by itself. Both times also reach a
   track that is playing when the GM changes them. Background playlists fade the same way; single background sounds, placed sounds and one-shot
   effects never fade. Without Web Audio nothing fades.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list

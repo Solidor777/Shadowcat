@@ -413,11 +413,25 @@ fn remember(finished: &mut Vec<FinishedTrack>, entry: PlayingTrack, next: Option
     });
 }
 
-/// Forget the finished sound effects nobody can still hear at `now`, so the state stays small in a
-/// world that plays effects all the time. A listener starts an effect at most `wait_ms` (the world's
-/// effect wait) after its trigger, and one whose Loop was cleared may be up to a pass behind the
-/// server. A track of another channel has no such bound and stays, and so do a paused effect and one
-/// of unknown length (`duration_ms`).
+/// Whether a finished sound is kept for a limited time only (`forget_unheard`): a sound effect, and a
+/// sound nothing follows, such as a soundboard's on any channel. Music another track follows is kept
+/// without a limit, because a listener hears it out however late they are.
+pub(super) fn kept_for_a_time(finished: &FinishedTrack) -> bool {
+    finished.track.channel == AudioChannel::Sfx || finished.next.is_none()
+}
+
+/// Forget the finished sounds that `kept_for_a_time` names once twice their length and `wait_ms` (the
+/// world's effect wait) have passed at `now`, so the state stays small in a world that plays short
+/// sounds all the time. A listener starts an effect at most `wait_ms` after its trigger, and one whose
+/// Loop was cleared may be up to a pass behind the server, so they hear it whole. A paused sound and one
+/// of unknown length (`duration_ms`) stay.
+///
+/// What a slow listener can lose: in a sequential or shuffle playlist of effects each effect waits for
+/// the one before it, without the effect wait, and loads only then, so a listener whose files load
+/// slowly falls further behind with each. Once they are behind by more than an effect's length and the
+/// wait, its end is cut off, and an effect not yet begun by the time it is forgotten is not played. A
+/// soundboard's music loses its end in the same way for a listener who begins it later than its length
+/// and the wait after its trigger.
 ///
 /// # Examples
 ///
@@ -435,8 +449,9 @@ pub fn forget_unheard(
     duration_ms: &dyn Fn(&str) -> Option<i64>,
     wait_ms: f64,
 ) {
-    state.finished.retain(|FinishedTrack { track, .. }| {
-        track.channel != AudioChannel::Sfx
+    state.finished.retain(|f| {
+        let FinishedTrack { track, .. } = f;
+        !kept_for_a_time(f)
             || track.paused_at.is_some()
             || duration_ms(&track.asset)
                 .is_none_or(|ms| now - track.started_at <= 2.0 * ms as f64 + wait_ms)
@@ -515,8 +530,8 @@ pub fn without_playlist(state: &AudioStateEngine, playlist: Uuid) -> AudioStateE
 }
 
 /// The track of `pl` that `entry` plays: the one holding the entry's asset, the nearest to the
-/// index the entry remembers when several tracks share the asset (the audio panel's `sourceTrack`
-/// rule), so a track moved, added or removed since the entry started is still found. `None` when
+/// index the entry remembers when several tracks share the asset (the client's `soundDefault`
+/// finds the track the same way), so a track moved, added or removed since the entry started is still found. `None` when
 /// no track holds the asset.
 ///
 /// # Examples

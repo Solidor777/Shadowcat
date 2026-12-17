@@ -327,8 +327,9 @@ pub struct PlayingTrack {
 }
 
 impl PlayingTrack {
-    /// How long before its end a track of `duration_ms` begins to fade out, ms: its fade out, or, when
-    /// both fades together are longer than the track, the fade out's share of the track.
+    /// How long before its end a track of `duration_ms` begins to fade out, ms: its fade out, but at
+    /// most half the track. The next track of a playlist starts at that moment, so the half keeps a
+    /// track that is shorter than its fade from being followed as soon as it begins.
     /// `TrackPlayer` in the client computes the same time for each listener.
     ///
     /// # Examples
@@ -341,16 +342,10 @@ impl PlayingTrack {
     ///     "loop": false, "startedAt": 0.0, "fadeInMs": 1000, "fadeOutMs": 3000,
     /// })).unwrap();
     /// assert_eq!(entry.end_fade_ms(60_000.0), 3_000.0);
-    /// assert_eq!(entry.end_fade_ms(2_000.0), 1_500.0);
+    /// assert_eq!(entry.end_fade_ms(2_000.0), 1_000.0);
     /// ```
     pub fn end_fade_ms(&self, duration_ms: f64) -> f64 {
-        let fade_out = f64::from(self.fade_out_ms);
-        let both = f64::from(self.fade_in_ms) + fade_out;
-        if both > duration_ms {
-            fade_out * duration_ms / both
-        } else {
-            fade_out
-        }
+        f64::from(self.fade_out_ms).min(duration_ms / 2.0)
     }
 }
 

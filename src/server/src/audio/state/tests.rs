@@ -689,10 +689,13 @@ fn due_ids_starts_the_next_track_when_the_old_ones_own_fade_out_begins() {
         due_ids(&state, now, &|_| Some(length), &|_| followed) == vec![id]
     };
     assert!(!due(2_999.0, 5_000, true) && due(3_000.0, 5_000, true));
-    // Both fades share a track shorter than them: 1 s of fade in and 2 s of fade out of 1.5 s.
-    assert!(!due(499.0, 1_500, true) && due(500.0, 1_500, true));
+    // The fade out takes at most half of a short track, so a track never follows at once.
+    assert!(!due(749.0, 1_500, true) && due(750.0, 1_500, true));
     // Nothing follows a soundboard's sound, so it plays to its end.
     assert!(!due(4_999.0, 5_000, false) && due(5_000.0, 5_000, false));
+    state.playing[0].fade_in_ms = 0;
+    let at = |now: f64| due_ids(&state, now, &|_| Some(1_000), &|_| true);
+    assert!(at(499.0).is_empty() && at(500.0) == vec![id]);
 }
 
 #[test]
@@ -1023,26 +1026,29 @@ fn past_the_cap_the_oldest_record_is_forgotten() {
 }
 
 #[test]
-fn an_effect_nobody_can_still_hear_is_forgotten_and_a_track_or_a_held_effect_is_not() {
-    let music = PlayingTrack {
+fn a_sound_nobody_can_still_hear_is_forgotten_and_a_followed_track_or_a_held_effect_is_not() {
+    let music = |i| PlayingTrack {
         channel: AudioChannel::Music,
-        ..filler_entry(0)
+        ..filler_entry(i)
     };
+    let track = music(0);
     let held = PlayingTrack {
         paused_at: Some(500.0),
         ..filler_entry(1)
     };
     let mut state = AudioStateEngine::default();
-    for sound in [music.clone(), held.clone(), filler_entry(2)] {
+    remember(&mut state.finished, track.clone(), Some(Uuid::new_v4()));
+    // The last one is a music soundboard's: nothing follows it.
+    for sound in [held.clone(), filler_entry(2), music(3)] {
         remember(&mut state.finished, sound, None);
     }
     // A listener can start the 1 s effect 5 s after its trigger; one that looped may be up to one
     // more pass behind.
     forget_unheard(&mut state, 7_000.0, &|_| Some(1_000), 5_000.0);
-    assert_eq!(state.finished.len(), 3);
+    assert_eq!(state.finished.len(), 4);
     forget_unheard(&mut state, 7_001.0, &|_| Some(1_000), 5_000.0);
     let left: Vec<_> = state.finished.iter().map(|f| f.track.id).collect();
-    assert_eq!(left, vec![music.id, held.id]);
+    assert_eq!(left, vec![track.id, held.id]);
 }
 
 #[test]

@@ -2,11 +2,14 @@
 import { describe, expect, it } from "vitest";
 import type { AudioStateEngine, PlayingTrack } from "@shadowcat/core";
 import { entry, rig, settle, state } from "./__fixtures__/engineHarness";
-import type { StubParam } from "./__fixtures__/stubContext";
+import { stubBuffer, type StubParam } from "./__fixtures__/stubContext";
 
-/** Loudness metadata that gives every asset a ten-second length, but `short` one second. */
+/** Stored lengths other than ten seconds, ms. */
+const LENGTHS: Record<string, number> = { short: 1_000, effect: 1_500 };
+
+/** Loudness metadata that gives every asset its stored length. */
 const loudness = {
-  get: (id: string) => ({ loudness_gain_db: 0, duration_ms: id === "short" ? 1_000 : 10_000 }),
+  get: (id: string) => ({ loudness_gain_db: 0, duration_ms: LENGTHS[id] ?? 10_000 }),
   warm: async () => {},
 };
 
@@ -178,13 +181,49 @@ describe("AudioEngine - fades", () => {
     expect(levels(0, 1)).toEqual([expected]);
   });
 
-  it("shares the length of a track shorter than both its fades between them", async () => {
+  it("gives the fade out at most half of a short track and the fade in the rest", async () => {
     const { engine, timer, at, levels } = await unlocked();
     engine.applyState(state(track("e1", { asset: "short", fadeInMs: 3_000, fadeOutMs: 1_000 })));
-    expect(levels(0, 0.75)).toEqual([[0, 1]]);
-    at(0.75);
+    expect(levels(0, 0.5)).toEqual([[0, 1]]);
+    at(0.5);
     timer.fireTimeouts();
-    expect(levels(0.75, 1)).toEqual([[1, 0]]);
+    expect(levels(0.5, 1)).toEqual([[1, 0]]);
+  });
+
+  it("plays tracks shorter than their fade out one after another, two at once at most", async () => {
+    const { engine, elements, timer, at, levels } = await unlocked();
+    const over = { fadeInMs: 0, fadeOutMs: 5_000 };
+    const [long, b, c] = [track("e1", over), track("e2", { ...over, asset: "short" }), track("e3", { ...over, asset: "short" })];
+    engine.applyState(state(long));
+    at(5);
+    timer.fireTimeouts();
+    engine.applyState(moved(long, b));
+    // The server already plays the third track; this listener waits for half of the second.
+    const ahead = { ...state(c), finished: [{ track: long, next: "e2" }, { track: b, next: "e3" }] };
+    engine.applyState(ahead);
+    expect(elements).toHaveLength(2);
+    expect(levels(5, 5.25, 5.5)).toEqual([
+      [1, 0.5, 0],
+      [1, 1, 1],
+    ]);
+    at(5.5);
+    timer.fireTimeouts();
+    expect(levels(5.5, 6)).toEqual([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ]);
+    expect(elements.map((el) => el.paused)).toEqual([true, false, false]);
+  });
+
+  it("fades an effect out on the sound itself when its decoded file is longer than the sound", async () => {
+    const { engine, ctx, timer, at, levels } = await unlocked();
+    ctx.decodeAudioData = async () => stubBuffer(2);
+    engine.applyState(state(track("e1", { asset: "effect", channel: "sfx", fadeInMs: 0, fadeOutMs: 500 })));
+    await settle();
+    at(1);
+    timer.fireTimeouts();
+    expect(levels(1, 1.25, 1.5)).toEqual([[1, 0.5, 0]]);
   });
 
   it("comes back to full level when a Seek leaves the fade out", async () => {

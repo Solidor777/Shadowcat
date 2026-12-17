@@ -970,15 +970,16 @@ export class AudioEngine implements AudioApi {
   /** Let a player that no entry plays any longer fade out, then dispose it.
    * @param player The player.
    * @param under The entry that takes over from it, or `null`.
+   * @param within The longest the fade may take, seconds.
    * @example
    * ```
    * // private helper; exercised through `engine-fade.test.ts`'s Next and Stop cases
    * ```
    */
-  #letGo(player: TrackPlayer, under: string | null): void {
+  #letGo(player: TrackPlayer, under: string | null, within = Infinity): void {
     // What was fading under the player now fades under the entry that takes over from it.
     for (const tail of this.#fading.values()) if (tail.under === player.entry.id) tail.under = under;
-    const secs = player.fadeOut();
+    const secs = player.fadeOut(within);
     if (secs <= 0) {
       player.dispose();
       return;
@@ -1104,7 +1105,8 @@ export class AudioEngine implements AudioApi {
     });
     if (waiting.seekTo !== null) player.startAt(waiting.seekTo);
     player.sync(this.#heard(entry), this.#opts.serverNow());
-    if (replaces) this.#letGo(replaces, entry.id);
+    // Silent by the time the track after this one starts, so never more than two of them sound at once.
+    if (replaces) this.#letGo(replaces, entry.id, player.untilEndFadeSecs);
   }
 
   /** Create the player of an entry and make it the one this device plays the entry with.

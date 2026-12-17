@@ -1282,27 +1282,35 @@ async fn a_lone_and_a_soundboard_sound_are_removed_when_they_end() {
 }
 
 #[tokio::test]
-async fn a_change_stays_small_after_an_evening_of_effects() {
-    let (repo, world, ctx) = repo_with_world().await;
-    let room = seeded_room(&repo, world, &ctx).await;
-    let asset = Uuid::new_v4();
-    insert_audio_asset(&repo, world, asset, 1_000).await;
-    occupy(&room, &ctx, 0);
-    for now in (1..=100).map(|i| i * 2_000) {
-        let op = AudioOp::Play {
-            playlist: None,
-            asset: Some(asset.to_string()),
-            track_index: None,
-            channel: None,
-            gain: None,
-            loop_: None,
-        };
-        handle_transport(&repo, &ctx, &room, op, now).await.unwrap();
-        room.sweep_audio(&repo, now + 1_000).await.unwrap();
+async fn a_change_stays_small_after_an_evening_of_short_sounds() {
+    for on_board in [false, true] {
+        let (repo, world, ctx) = repo_with_world().await;
+        let room = seeded_room(&repo, world, &ctx).await;
+        let asset = Uuid::new_v4();
+        insert_audio_asset(&repo, world, asset, 1_000).await;
+        // The soundboard plays on the Music channel.
+        let board = playlist_of(world, vec![track_of(asset)], PlaylistMode::Soundboard, 0);
+        let board = create_playlist(&repo, world, &ctx, board).await;
+        occupy(&room, &ctx, 0);
+        for now in (1..=100).map(|i| i * 2_000) {
+            let op = AudioOp::Play {
+                playlist: on_board.then_some(board),
+                asset: (!on_board).then(|| asset.to_string()),
+                track_index: on_board.then_some(0),
+                channel: None,
+                gain: None,
+                loop_: None,
+            };
+            handle_transport(&repo, &ctx, &room, op, now).await.unwrap();
+            room.sweep_audio(&repo, now + 1_000).await.unwrap();
+        }
+        let events = repo.events_since(world, 0).await.unwrap();
+        let size = serde_json::to_string(events.last().unwrap()).unwrap().len();
+        assert!(
+            size < 5_000,
+            "on_board {on_board}: one change takes {size} bytes"
+        );
     }
-    let events = repo.events_since(world, 0).await.unwrap();
-    let size = serde_json::to_string(events.last().unwrap()).unwrap().len();
-    assert!(size < 5_000, "one change takes {size} bytes");
 }
 
 /// Creates a playlist of three 5 s tracks in `mode` and plays it at 1000.
@@ -1403,7 +1411,7 @@ async fn ticking_loop_reaches_a_track_that_moved_in_the_playlist() {
 }
 
 #[tokio::test]
-async fn a_crossfading_playlist_moves_on_its_fade_before_the_end() {
+async fn a_playlist_with_a_fade_out_moves_on_its_fade_before_the_end() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let asset = Uuid::new_v4();
