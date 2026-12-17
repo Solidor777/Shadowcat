@@ -794,6 +794,11 @@ pub enum Occlusion {
     None,
 }
 
+/// `AudioOverlay.late_sound_wait_secs` when the world sets none, seconds. Equals the client's
+/// constant of the same name: a longer wait there would let the server forget an effect a listener
+/// still hears.
+pub const DEFAULT_LATE_SOUND_WAIT_SECS: f64 = 5.0;
+
 /// World-level audio overlay (mirrors the client's `AudioOverlay`). Every leaf is optional;
 /// absent means the engine-literal default listed on each field.
 ///

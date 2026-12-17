@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use crate::audio::state::{apply, resume_where, source_track};
+use crate::audio::state::{apply, resume_where, source_track, AudioError};
 use crate::audio::transport::{commit_audio_state, read_playlist};
 use crate::data::document::Scope;
 use crate::data::engine::{
@@ -58,7 +58,26 @@ fn entry_key(entry: &eng::PlayingTrack) -> Option<ItemKey> {
     }
 }
 
+/// Whether `entry` plays the list item `key`: the list started it for the item, or it is of the
+/// item's playlist, whoever started that.
+fn plays(entry: &eng::PlayingTrack, key: ItemKey) -> bool {
+    entry_key(entry) == Some(key)
+        || matches!(key, ItemKey::Playlist(pid) if entry.playlist == Some(pid))
+}
+
 /// The outcome of `sync`.
+///
+/// # Examples
+///
+/// ```
+/// use std::collections::HashMap;
+/// use shadowcat::audio::background::sync;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let synced = sync(&AudioStateEngine::default(), &[], &[], &HashMap::new(), 0.0, true);
+/// assert_eq!(synced.skipped, 0);
+/// assert!(synced.state.playing.is_empty());
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Synced {
     /// The audio state with the list's starts, stops and volume changes applied.
@@ -70,13 +89,16 @@ pub struct Synced {
 /// The audio state for a background list that goes from `before` to `after`.
 ///
 /// Entries the list started (`PlayingTrack.background_gain` set) whose item is not on `after` are
-/// removed, the finished ones a late listener still hears included. `scene_changed` says `after` is another scene's list. An item on `after` that has
-/// entries keeps them and takes the new volume (the item's volume times the track's own gain, for
-/// a playlist the track found by `source_track`) when `scene_changed` or when its volume differs
-/// from the one on `before`; when `scene_changed` its paused entries resume. An item on `after` that has no entries starts, in list order, when
-/// `scene_changed` or when it was not on `before`: a single sound loops; a playlist starts as
-/// `AudioOp::Play` starts it, so a soundboard plays all its sounds, the ones that fit; every entry
-/// is on the ambience channel. `playlists` holds the playlists of
+/// removed, the finished ones a late listener still hears included. `scene_changed` says `after` is
+/// another scene's list. An item on `after` that has entries keeps them and takes the new volume (the
+/// item's volume times the track's own gain, for a playlist the track found by `source_track`) when
+/// `scene_changed` or when its volume differs from the one on `before`; when `scene_changed` its
+/// paused entries resume, those of its playlist the GM started by hand too. An item on `after` that has
+/// no entries starts, in list order, when `scene_changed` or when it was not on `before`: a single
+/// sound loops; a playlist starts as `AudioOp::Play` starts it, so a soundboard plays all its sounds,
+/// the ones that fit; every entry is on the ambience channel. A playlist the GM plays by hand stays the
+/// GM's and does not start a second time; of a soundboard, only the sounds the GM does not play start.
+/// `playlists` holds the playlists of
 /// `after`'s playlist items; an item whose playlist is missing or empty does not start. Pure: no I/O.
 ///
 /// # Examples
@@ -116,12 +138,12 @@ pub fn sync(
         if !handled.insert(key) {
             continue;
         }
+        if scene_changed {
+            resume_where(&mut next, now, |t| plays(t, key));
+        }
         if next.playing.iter().any(|t| entry_key(t) == Some(key)) {
             if scene_changed || was.get(&key) != Some(&item.gain()) {
                 set_volume(&mut next, key, item.gain(), playlists);
-            }
-            if scene_changed {
-                resume_where(&mut next, now, |t| entry_key(t) == Some(key));
             }
         } else if scene_changed || !was.contains_key(&key) {
             skipped += start_item(&mut next, item, playlists, now);
@@ -160,66 +182,67 @@ fn set_volume(
     }
 }
 
-/// Start `item` in `state`, marking the entries it adds. Returns how many sounds did not start
-/// because the cap was reached.
+/// Start `item` in `state`, marking the entries it adds. A sequential or shuffle playlist the GM
+/// plays by hand already is not started again, nor is a sound of a soundboard the GM plays. Returns
+/// how many sounds did not start because the cap was reached.
 fn start_item(
     state: &mut AudioStateEngine,
     item: &BackgroundAudioItem,
     playlists: &HashMap<Uuid, PlaylistEngine>,
     now: f64,
 ) -> usize {
-    let gain = item.gain();
-    let (op, wanted, scale) = match item {
-        BackgroundAudioItem::Sound { asset, .. } => (
-            AudioOp::Play {
-                playlist: None,
-                asset: Some(asset.to_string()),
-                track_index: None,
-                channel: Some(AudioChannel::Ambience),
-                gain: Some(gain),
-                loop_: Some(true),
-            },
-            1,
-            1.0,
-        ),
+    let play = |playlist, asset, track_index, loop_| AudioOp::Play {
+        playlist,
+        asset,
+        track_index,
+        channel: Some(AudioChannel::Ambience),
+        gain: None,
+        loop_,
+    };
+    let ops = match item {
+        BackgroundAudioItem::Sound { asset, .. } => {
+            vec![play(None, Some(asset.to_string()), None, Some(true))]
+        }
         BackgroundAudioItem::Playlist { playlist, .. } => {
             let Some(pl) = playlists.get(playlist) else {
                 return 0;
             };
-            let wanted = if pl.mode == PlaylistMode::Soundboard {
-                pl.tracks.len()
+            let by_hand: Vec<_> = state
+                .playing
+                .iter()
+                .filter(|t| t.playlist == Some(*playlist))
+                .collect();
+            let start = |index| play(Some(*playlist), None, index, None);
+            if pl.mode == PlaylistMode::Soundboard {
+                let playing: Vec<_> = by_hand.iter().filter_map(|t| source_track(pl, t)).collect();
+                (0..)
+                    .zip(&pl.tracks)
+                    .filter(|(_, track)| !playing.iter().any(|p| std::ptr::eq(*p, *track)))
+                    .map(|(index, _)| start(Some(index)))
+                    .collect()
+            } else if by_hand.is_empty() {
+                vec![start(None)]
             } else {
-                1
-            };
-            (
-                AudioOp::Play {
-                    playlist: Some(*playlist),
-                    asset: None,
-                    track_index: None,
-                    channel: Some(AudioChannel::Ambience),
-                    gain: None,
-                    loop_: None,
-                },
-                wanted,
-                gain,
-            )
+                vec![]
+            }
         }
     };
     let lookup = |id: Uuid| playlists.get(&id).cloned();
-    let existing = state.playing.len();
-    match apply(state, &op, now, &lookup) {
-        Ok(mut applied) => {
-            for entry in &mut applied.playing[existing..] {
-                entry.background_gain = Some(gain);
-                entry.gain *= scale;
+    let mut skipped = 0;
+    for op in ops {
+        match apply(state, &op, now, &lookup) {
+            Ok(applied) => {
+                *state = applied;
+                if let Some(entry) = state.playing.last_mut() {
+                    entry.background_gain = Some(item.gain());
+                    entry.gain *= item.gain();
+                }
             }
-            let started = applied.playing.len() - existing;
-            *state = applied;
-            wanted.saturating_sub(started)
+            Err(AudioError::Cap) => skipped += 1,
+            Err(_) => return 0,
         }
-        Err(crate::audio::state::AudioError::Cap) => wanted,
-        Err(_) => 0,
     }
+    skipped
 }
 
 /// The text that tells the GM `skipped` background sounds did not start.

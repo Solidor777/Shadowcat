@@ -432,14 +432,10 @@ pub fn apply(
 }
 
 /// Record in `finished` that `entry` reached its end and `next` took its place. Past
-/// `MAX_FINISHED_TRACKS` one record is forgotten, the oldest sound effect first: nobody hears an
-/// effect long after its end, while a track outlasts it by as much as a listener came late.
+/// `MAX_FINISHED_TRACKS` the oldest record is forgotten.
 fn remember(finished: &mut Vec<FinishedTrack>, entry: PlayingTrack, next: Option<Uuid>) {
     if finished.len() >= MAX_FINISHED_TRACKS {
-        let effect = finished
-            .iter()
-            .position(|f| f.track.channel == AudioChannel::Sfx);
-        finished.remove(effect.unwrap_or(0));
+        finished.remove(0);
     }
     finished.push(FinishedTrack {
         track: PlayingTrack {
@@ -448,6 +444,36 @@ fn remember(finished: &mut Vec<FinishedTrack>, entry: PlayingTrack, next: Option
             ..entry
         },
         next,
+    });
+}
+
+/// Forget the finished sound effects nobody can still hear at `now`, so the state stays small in a
+/// world that plays effects all the time. A listener starts an effect at most `wait_ms` (the world's
+/// effect wait) after its trigger, and one whose Loop was cleared may be up to a pass behind the
+/// server. A track of another channel has no such bound and stays, and so do a paused effect and one
+/// of unknown length (`duration_ms`).
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::forget_unheard;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let mut state = AudioStateEngine::default();
+/// forget_unheard(&mut state, 60_000.0, &|_| Some(1_000), 5_000.0);
+/// assert!(state.finished.is_empty());
+/// ```
+pub fn forget_unheard(
+    state: &mut AudioStateEngine,
+    now: f64,
+    duration_ms: &dyn Fn(&str) -> Option<i64>,
+    wait_ms: f64,
+) {
+    state.finished.retain(|FinishedTrack { track, .. }| {
+        track.channel != AudioChannel::Sfx
+            || track.paused_at.is_some()
+            || duration_ms(&track.asset)
+                .is_none_or(|ms| now - track.started_at <= 2.0 * ms as f64 + wait_ms)
     });
 }
 
@@ -685,10 +711,11 @@ pub fn pause_all(state: &AudioStateEngine, now: f64) -> AudioStateEngine {
     next
 }
 
-/// `state` with every playing track that `previous` does not play (by entry id) paused at `now`
-/// and marked `session_paused`, as `pause_all` does. Entries `previous` already plays are left as
-/// they are, so a sound the GM started or resumed by hand during the pause keeps playing; an entry
-/// `previous` holds paused but `state` plays is paused again.
+/// `state` with every sound somebody may be hearing that does not sound in `previous` (by entry id)
+/// paused at `now` and marked `session_paused`, as `pause_all` does. A sound that `previous` already
+/// plays is left as it is, so one the GM started or resumed by hand during the pause keeps playing;
+/// one `previous` holds paused but `state` plays is paused again, with what late listeners hear
+/// before it.
 ///
 /// # Examples
 ///
@@ -705,14 +732,16 @@ pub fn pause_added(
     now: f64,
 ) -> AudioStateEngine {
     let mut next = state.clone();
-    for t in &mut next.playing {
-        if !previous
-            .playing
-            .iter()
-            .any(|p| p.id == t.id && p.paused_at.is_none())
-        {
-            hold(t, now);
-        }
+    let finished = previous.finished.iter().map(|f| &f.track);
+    let sounding: Vec<Uuid> = previous
+        .playing
+        .iter()
+        .chain(finished)
+        .filter(|p| p.paused_at.is_none())
+        .map(|p| p.id)
+        .collect();
+    for t in heard_mut(&mut next).filter(|t| !sounding.contains(&t.id)) {
+        hold(t, now);
     }
     next
 }

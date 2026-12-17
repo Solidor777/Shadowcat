@@ -990,18 +990,47 @@ fn a_synced_track_forgets_what_came_before_it() {
 }
 
 #[test]
-fn past_the_cap_the_oldest_effect_is_forgotten_before_a_track() {
+fn past_the_cap_the_oldest_record_is_forgotten() {
     let mut finished = Vec::new();
-    let track = PlayingTrack {
+    let sounds: Vec<_> = (0..=MAX_FINISHED_TRACKS).map(filler_entry).collect();
+    for sound in &sounds {
+        remember(&mut finished, sound.clone(), None);
+    }
+    assert_eq!(finished.len(), MAX_FINISHED_TRACKS);
+    assert_eq!(finished[0].track.id, sounds[1].id);
+}
+
+#[test]
+fn an_effect_nobody_can_still_hear_is_forgotten_and_a_track_or_a_held_effect_is_not() {
+    let music = PlayingTrack {
         channel: AudioChannel::Music,
         ..filler_entry(0)
     };
-    remember(&mut finished, track.clone(), None);
-    let effects: Vec<_> = (1..=MAX_FINISHED_TRACKS).map(filler_entry).collect();
-    for effect in &effects {
-        remember(&mut finished, effect.clone(), None);
+    let held = PlayingTrack {
+        paused_at: Some(500.0),
+        ..filler_entry(1)
+    };
+    let mut state = AudioStateEngine::default();
+    for sound in [music.clone(), held.clone(), filler_entry(2)] {
+        remember(&mut state.finished, sound, None);
     }
-    assert_eq!(finished.len(), MAX_FINISHED_TRACKS);
-    assert_eq!(finished[0].track.id, track.id);
-    assert_eq!(finished[1].track.id, effects[1].id);
+    // A listener can start the 1 s effect 5 s after its trigger; one that looped may be up to one
+    // more pass behind.
+    forget_unheard(&mut state, 7_000.0, &|_| Some(1_000), 5_000.0);
+    assert_eq!(state.finished.len(), 3);
+    forget_unheard(&mut state, 7_001.0, &|_| Some(1_000), 5_000.0);
+    let left: Vec<_> = state.finished.iter().map(|f| f.track.id).collect();
+    assert_eq!(left, vec![music.id, held.id]);
+}
+
+#[test]
+fn pause_added_holds_a_finished_track_that_was_held_before() {
+    let (state, [a, ..]) = moved_on_twice(uuid::Uuid::new_v4());
+    let previous = pause_all(&state, 11_000.0);
+    let mut resumed = previous.clone();
+    resume_where(&mut resumed, 12_000.0, |_| true);
+    let held = pause_added(&resumed, &previous, 12_000.0);
+    let first = held.finished.iter().find(|f| f.track.id == a).unwrap();
+    assert_eq!(first.track.paused_at, Some(12_000.0));
+    assert!(first.track.session_paused);
 }

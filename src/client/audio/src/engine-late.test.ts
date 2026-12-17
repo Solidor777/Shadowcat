@@ -318,6 +318,21 @@ describe("AudioEngine - Loop", () => {
     expect(source.stop).toHaveBeenCalled();
   });
 
+  it.each([
+    ["ticked while it plays", [track("e1"), track("e1", { loop: true })]],
+    ["set from its start", [track("e1", { loop: true })]],
+  ])("%s keeps repeating when the gapless copy cannot be loaded", async (_, states) => {
+    const { engine, elements, ctx } = await unlocked();
+    ctx.decodeAudioData = vi.fn().mockRejectedValue(new Error("unreadable"));
+    for (const each of states) {
+      engine.applyState(state(each));
+      await settle();
+    }
+    expect(elements).toHaveLength(1);
+    expect(elements[0].paused).toBe(false);
+    expect(elements[0].loop).toBe(true);
+  });
+
   it("plays at normal speed once Synced is off", async () => {
     const { engine, ctx, clock } = await unlocked();
     const loop = { loop: true, synced: true };

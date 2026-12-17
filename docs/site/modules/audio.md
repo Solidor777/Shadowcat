@@ -29,7 +29,9 @@ playing sound, a recently played list with replay, and the playlists list with l
 - A scene's background audio is a list (`SceneEngine.backgroundAudio`) of single sounds and playlists, each with
   its own volume, set in the world settings under Scene. The whole list plays on the ambience channel while
   the scene is the active scene and stops when the scene is left; sounds and playlists the GM started by hand
-  keep playing. A single sound always loops; a playlist follows its own mode, and its volume applies on top of
+  keep playing. A sequential or shuffle playlist on the list that the GM is already playing by hand is not started a second
+  time: it goes on (and resumes if it was paused), stays the GM's and keeps playing after the scene. Of a soundboard, the sounds the GM is
+  not already playing start. A single sound always loops; a playlist follows its own mode, and its volume applies on top of
   each track's own volume for every track it plays. When another scene becomes active, every item on its list that is not
   playing starts, and an item that is playing keeps playing without starting over and takes the next scene's
   volume; one the GM paused resumes from where it stopped. A change to the active scene's list is heard right away (an added item starts, a removed one
@@ -42,7 +44,8 @@ playing sound, a recently played list with replay, and the playlists list with l
   each listener finishes the track they are hearing, then hears the next ones in order, each in full (a listener may
   be behind by any number of tracks), with the playlist's crossfade between them. To make that possible the shared audio state
   also remembers the sounds that reached their end by the server's clock and the track that followed each (`AudioStateEngine.finished`,
-  at most 64, cleared by Stop all and when everybody has left). The sounds of a soundboard, and single sounds, never wait for
+  at most 64, the oldest forgotten first; a sound effect is forgotten once nobody can still hear it, so a world that
+  plays many effects keeps its changes small; Stop all and the world standing empty clear them). The sounds of a soundboard, and single sounds, never wait for
   each other, and a sound whose file cannot be loaded holds nothing up. A playlist track with **Synced** ticked
   (off by default) keeps everyone at the same point: a late or entering listener hears it from the shared position,
   and when it starts it starts at once for everyone, a listener still behind included. Stop, Stop all, Pause, Next,
@@ -52,7 +55,8 @@ playing sound, a recently played list with replay, and the playlists list with l
   playlist's crossfade (a hard cut at 0). Stop all stays available to the GM
   when nothing is listed as playing, because a late listener may still hear a sound the server has finished with. Ticking Synced on a playing track brings
   everyone to the shared position; clearing it leaves each listener where they are. Ticking Loop on a playing track goes on
-  from where each listener is; clearing it lets each listener finish the pass they are hearing before the next track follows. Sound effects (the effects
+  from where each listener is; it repeats without a gap once the browser has loaded the whole file, and with a short gap when
+  that cannot be loaded; clearing it lets each listener finish the pass they are hearing before the next track follows. Sound effects (the effects
   channel and the interface channel, and one-shot sounds other than a preview the GM plays for themself) play from their
   start when the listener's browser has them ready within the **Effect wait** after the trigger (also when the server has already
   finished with them), and are not heard by a listener who is ready later; effects overlap and none waits for another. A music or

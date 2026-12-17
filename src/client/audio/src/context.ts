@@ -143,9 +143,9 @@ export interface MediaElementLike {
   /** Output volume, 0..=1 — only meaningful to `FallbackTrackPlayer`, whose bare element has
    * no mixer graph to route through (the channel/master buses land on this one knob). */
   volume: number;
-  /** Whether the element loops. Graph-routed playback never sets this (looping is the
-   * buffered mode's job — `TrackPlayer`'s sample-accurate full-buffer loop); the no-Web-Audio
-   * `FallbackTrackPlayer` sets it for a looping entry, accepting the element's seam hiccup. */
+  /** Whether the element loops, with a short gap at each end. `TrackPlayer` sets it while a looping
+   * entry streams (until, or instead of, its sample-accurate full-buffer loop); the no-Web-Audio
+   * `FallbackTrackPlayer` sets it for every looping entry. */
   loop: boolean;
   /** Begin playback.
    * @returns Resolves when playback has started. */

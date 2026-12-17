@@ -1,5 +1,5 @@
 use super::*;
-use crate::data::engine::{PlayingTrack, PlaylistTrack};
+use crate::data::engine::PlaylistTrack;
 
 /// A playlist of `n` tracks in `mode` whose track `i` plays the asset `Uuid::from_u128(i + 1)`
 /// at gain 0.5.
@@ -116,38 +116,48 @@ fn an_item_that_ended_or_was_stopped_by_hand_does_not_restart_while_it_stays() {
     assert!(out.state.playing.is_empty());
 }
 
-#[test]
-fn only_entries_the_list_started_stop_when_their_item_leaves() {
-    let pid = Uuid::new_v4();
-    let lists = HashMap::from([(pid, playlist(PlaylistMode::Sequential, 1))]);
-    let by_hand = PlayingTrack {
-        id: Uuid::new_v4(),
+/// The state after the GM starts track `track_index` (`None` = as the mode says) of the playlist
+/// `pid` by hand at 0.
+fn started_by_hand(
+    lists: &HashMap<Uuid, PlaylistEngine>,
+    pid: Uuid,
+    track_index: Option<u32>,
+) -> AudioStateEngine {
+    let op = AudioOp::Play {
         playlist: Some(pid),
-        track_index: 0,
-        asset: Uuid::from_u128(1).to_string(),
-        channel: AudioChannel::Music,
-        gain: 0.5,
-        loop_: false,
-        synced: false,
-        started_at: 0.0,
-        paused_at: None,
-        session_paused: false,
-        background_gain: None,
+        asset: None,
+        track_index,
+        channel: None,
+        gain: None,
+        loop_: None,
     };
-    let state = AudioStateEngine {
-        playing: vec![by_hand.clone()],
-        shuffle_seed: 0,
-        finished: vec![],
-    };
-    let list = [pl_item(pid, 0.6)];
-    let started = sync(&state, &[], &list, &lists, 0.0, false).state;
-    assert_eq!(
-        started.playing.len(),
-        2,
-        "the hand-started entry does not count as the item's"
-    );
-    let left = sync(&started, &list, &[], &lists, 1.0, true).state;
-    assert_eq!(left.playing, vec![by_hand]);
+    let lookup = |id: Uuid| lists.get(&id).cloned();
+    apply(&AudioStateEngine::default(), &op, 0.0, &lookup).unwrap()
+}
+
+#[test]
+fn a_scene_does_not_start_a_playlist_the_gm_plays_by_hand_and_leaving_it_keeps_the_gms() {
+    let pid = Uuid::new_v4();
+    for mode in [PlaylistMode::Sequential, PlaylistMode::Shuffle] {
+        let lists = HashMap::from([(pid, playlist(mode, 2))]);
+        let state = started_by_hand(&lists, pid, None);
+        let list = [pl_item(pid, 0.6), snd_item(9, 0.5)];
+        let entered = sync(&state, &[], &list, &lists, 1.0, true).state;
+        assert_eq!(entered.playing.len(), 2, "the GM's entry and the sound");
+        assert_eq!(entered.playing[0], state.playing[0]);
+        let left = sync(&entered, &list, &[], &lists, 2.0, true).state;
+        assert_eq!(left.playing, state.playing);
+    }
+}
+
+#[test]
+fn a_scene_starts_the_soundboard_sounds_the_gm_does_not_play_by_hand() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Soundboard, 3))]);
+    let state = started_by_hand(&lists, pid, Some(1));
+    let entered = sync(&state, &[], &[pl_item(pid, 0.6)], &lists, 1.0, true).state;
+    let tracks: Vec<u32> = entered.playing.iter().map(|t| t.track_index).collect();
+    assert_eq!(tracks, vec![1, 0, 2]);
 }
 
 #[test]

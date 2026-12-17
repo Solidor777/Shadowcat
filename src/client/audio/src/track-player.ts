@@ -327,6 +327,8 @@ export class TrackPlayer {
    * `sync` must never write the gain directly while one is in flight (a direct write cancels
    * the scheduled ramp and snaps to full volume). */
   #fadeUntil: number | null = null;
+  /** Resolves asset ids to playback URL sets (streaming mode). */
+  #resolver: AssetResolver;
   /** Streaming-mode element (null in buffered mode). */
   #el: MediaElementLike | null = null;
   /** Streaming-mode graph source (null in buffered mode). */
@@ -396,6 +398,7 @@ export class TrackPlayer {
     this.#buffered = entry.loop || this.#inTime !== null || this.#buffer !== null;
     this.#entry = entry;
     this.#context = context;
+    this.#resolver = resolver;
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
     this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
@@ -406,21 +409,29 @@ export class TrackPlayer {
     this.#targetGain = gain;
     this.#gain.gain.value = gain;
     this.#gain.connect(dest);
-    if (!this.#buffered) {
-      this.#el = createMediaElement();
-      const el = this.#el;
-      el.src = pickStreamSrc(el, resolver.audioUrl(entry.asset));
-      // Track END is client-observed but server-decided: a natural element end reports this
-      // entry's id (the server acts on it only for a track of unknown length).
-      el.onended = () => {
-        this.#endReporter.ended();
-        // An end far from the file's own length is a stream that broke off, not the track's end.
-        if (!(el.duration - el.currentTime > TRACK_END_WINDOW_SECS)) this.#finish();
-      };
-      el.onerror = () => this.#fail();
-      this.#source = context.createMediaElementSource(this.#el);
-      this.#source.connect(this.#gain);
-    }
+    if (!this.#buffered) this.#openStream();
+  }
+
+  /** Create the streaming element and route it through the gain node.
+   * @example
+   * ```
+   * // private helper; exercised through `track-player.test.ts`'s streaming cases
+   * ```
+   */
+  #openStream(): void {
+    const el = createMediaElement();
+    el.src = pickStreamSrc(el, this.#resolver.audioUrl(this.#asset));
+    // Track END is client-observed but server-decided: a natural element end reports this
+    // entry's id (the server acts on it only for a track of unknown length).
+    el.onended = () => {
+      this.#endReporter.ended();
+      // An end far from the file's own length is a stream that broke off, not the track's end.
+      if (!(el.duration - el.currentTime > TRACK_END_WINDOW_SECS)) this.#finish();
+    };
+    el.onerror = () => this.#fail();
+    this.#el = el;
+    this.#source = this.#context.createMediaElementSource(el);
+    this.#source.connect(this.#gain);
   }
 
   /** Mark the sound as played out and tell the engine.
@@ -494,7 +505,8 @@ export class TrackPlayer {
   /** Decode the file on first use, then apply any stashed sync — latched
    * (`#decodeStarted`: concurrent syncs never double-decode) and liveness-guarded
    * (`#disposed`: a player disposed mid-decode never starts a source on a detached gain). A file
-   * that cannot be fetched or decoded ends the player.
+   * that cannot be fetched or decoded ends an effect; any other entry streams instead, and repeats
+   * with a short gap at each end.
    * @example
    * ```
    * // private helper; exercised through the buffered-loop sync tests
@@ -507,11 +519,28 @@ export class TrackPlayer {
     try {
       buffer = await this.#oneShot.getBuffer(this.#asset, "loop");
     } catch {
-      if (!this.#disposed) this.#fail();
+      if (this.#disposed) return;
+      if (this.#inTime !== null) {
+        this.#fail();
+        return;
+      }
+      this.#buffered = false;
+      this.#openStream();
+      this.#applyPending();
       return;
     }
     if (this.#disposed) return;
     this.#buffer = buffer;
+    this.#applyPending();
+  }
+
+  /** Apply the sync that waited for the file.
+   * @example
+   * ```
+   * // private helper; exercised through the buffered-loop sync tests
+   * ```
+   */
+  #applyPending(): void {
     const pending = this.#pending;
     this.#pending = null;
     if (pending) this.sync(pending.entry, pending.serverNow);
@@ -630,7 +659,7 @@ export class TrackPlayer {
 
   /** The streaming arm of `sync`. A Synced entry is held at the shared position; any other plays from
    * the beginning of its file, moves only on a Seek, a Pause or a Resume, and once it has ended is
-   * not started again, whatever length the server stored.
+   * not started again unless it loops, whatever length the server stored.
    * @param entry The current entry.
    * @param targetSecs The server position of `entry`, seconds.
    * @param seek Where a Seek put the entry, or `null`.
@@ -642,6 +671,7 @@ export class TrackPlayer {
   #syncStreaming(entry: PlayingTrack, targetSecs: number, seek: number | null): void {
     const el = this.#el;
     if (!el) return;
+    el.loop = entry.loop;
     const playing = entry.pausedAt == null;
     if (!playing) el.pause();
     if (entry.synced) {
@@ -649,13 +679,14 @@ export class TrackPlayer {
         if (this.#endReporter.holds(targetSecs, el.duration)) return;
         this.#over = false;
       }
-      syncElementPosition(el, targetSecs);
+      syncElementPosition(el, entry.loop && el.duration > 0 ? targetSecs % el.duration : targetSecs);
     } else {
       if (seek !== null) {
         this.#over = false;
         this.#endReporter.release();
         el.currentTime = seek;
       }
+      if (entry.loop) this.#over = false;
       if (this.#over) {
         if (playing) this.#endReporter.holds(targetSecs, el.duration);
         return;

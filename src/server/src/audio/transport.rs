@@ -18,8 +18,8 @@ use uuid::Uuid;
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::document::{Scope, WorldRole};
 use crate::data::engine::{
-    self as eng, AudioStateEngine, PlaylistEngine, SessionState, AUDIO_STATE_DOC_TYPE,
-    PLAYLIST_DOC_TYPE,
+    self as eng, AudioChannel, AudioStateEngine, PlaylistEngine, SessionState, WorldSettingsEngine,
+    AUDIO_STATE_DOC_TYPE, DEFAULT_LATE_SOUND_WAIT_SECS, PLAYLIST_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
@@ -259,9 +259,47 @@ pub(crate) async fn handle_transport_locked(
     Ok(())
 }
 
-/// Shared commit tail: writes `next` over `current` at `/engine` on `doc`, under
-/// `WriteOrigin::AudioTransport`, IFF the two differ (an unchanged state — e.g. `on_session_pause`
-/// finding nothing to swap — commits nothing).
+/// `next` without the finished effects nobody can still hear (`state::forget_unheard`). A failed read
+/// keeps what it concerns.
+async fn without_unheard(
+    repo: &dyn Repository,
+    world_id: Uuid,
+    next: &AudioStateEngine,
+    now: i64,
+) -> AudioStateEngine {
+    let mut next = next.clone();
+    let mut lengths: HashMap<String, i64> = HashMap::new();
+    for f in &next.finished {
+        if f.track.channel != AudioChannel::Sfx || lengths.contains_key(&f.track.asset) {
+            continue;
+        }
+        if let Ok(AssetLength::Known(ms)) = asset_length(repo, &f.track.asset).await {
+            lengths.insert(f.track.asset.clone(), ms);
+        }
+    }
+    if lengths.is_empty() {
+        return next;
+    }
+    let Ok(docs) = repo
+        .query_documents(world_id, WORLD_SETTINGS_DOC_TYPE)
+        .await
+    else {
+        return next;
+    };
+    let wait_secs = docs
+        .first()
+        .and_then(|doc| eng::engine_of::<WorldSettingsEngine>(doc).audio)
+        .and_then(|audio| audio.late_sound_wait_secs)
+        .unwrap_or(DEFAULT_LATE_SOUND_WAIT_SECS);
+    let length = |asset: &str| lengths.get(asset).copied();
+    crate::audio::state::forget_unheard(&mut next, now as f64, &length, wait_secs * 1000.0);
+    next
+}
+
+/// Shared commit tail: writes `next`, without the effects nobody can still hear, over `current` at
+/// `/engine` on `doc`, under `WriteOrigin::AudioTransport`, IFF the two differ (an unchanged state —
+/// e.g. `on_session_pause` finding nothing to swap — commits nothing). Each commit sends and stores
+/// the whole state twice (before and after), so its size is the size of every change.
 pub(super) async fn commit_audio_state(
     repo: &dyn Repository,
     ctx: &PermissionContext,
@@ -274,10 +312,11 @@ pub(super) async fn commit_audio_state(
     if next == current {
         return Ok(());
     }
+    let next = without_unheard(repo, room.world_id, next, now).await;
     let change = FieldChange {
         path: "/engine".into(),
         old: doc.engine.clone().unwrap_or(serde_json::Value::Null),
-        new: serde_json::to_value(next).map_err(|_| TransportError::Internal)?,
+        new: serde_json::to_value(&next).map_err(|_| TransportError::Internal)?,
         remove: false,
     };
     room.commit_ops_locked(
