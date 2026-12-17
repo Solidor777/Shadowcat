@@ -39,6 +39,15 @@ device with 3D dice turned off.
   metallic with roughness 0.2, and glass has roughness 0.1 and a body filled at 0.3 opacity with
   an opaque number, so the die is see-through and the number keeps its contrast. Metal and glass dice
   reflect a small built-in room environment, built on the first throw of such a die.
+- The physics tray is the part of the ground the camera shows (`trayRect`): four walls stand on its
+  edges, and each die of a roll starts near the edge and is thrown toward its own landing spot
+  (`landingSpots`), so the dice tumble in from the edge and rest apart and in view. The camera
+  pulls back (`fitDistanceScale`) when the dice on the table need more ground than the view
+  shows, and a resize rebuilds the walls and moves any die left outside back in. Every mesh takes
+  its body's position and rotation after each physics step. At rest the face that points most
+  toward the camera, not the one that points up, is relabelled to show the server's value.
+  The throw depends only on the roll id and the view size, so clients with the same view size see
+  the same throw.
 - Subscribes directly to `AppContext.documents` for `message` documents carrying
   `roll_embed`/`table_draw` segments; no dependency on `chat-card`.
 - `AppContext.dice3d.roll(outcome, rollId)`/`.clear()` — a late-binding bridge

@@ -54,6 +54,46 @@ const GLASS_ENV_INTENSITY = 0.6;
 const ENV_BLUR_SIGMA = 0.04;
 /** The camera position at the base distance, before {@link cameraDistanceScale}. */
 const BASE_CAMERA_POSITION: readonly [number, number, number] = [0, 12, 6];
+/** The camera's vertical field of view in degrees. */
+const CAMERA_FOV = 35;
+/** How far inside the visible ground the tray walls stand, in world units. A die's top is
+ * about 2 units above the ground, and the perspective projection pushes it outward on screen, so
+ * a die against a wall would otherwise poke past the view edge. */
+const TRAY_INSET = 0.7;
+/** How far inside the visible ground the far wall stands: a die's top is projected farther up the
+ * screen than its foot, so the far edge needs the most room. */
+const FAR_INSET = 3.4;
+/** Ground area, in world units squared, a die of a roll needs to land without piling onto
+ * another: a d6 tumbling occupies a footprint about 3 units across (9), and three times that
+ * leaves room to come to rest apart. */
+const AREA_PER_DIE = 28;
+/** Smallest width or depth, in world units, the tray may have: room for one die to land and stop. */
+const MIN_TRAY_SIDE = 4.5;
+/** The camera distance multiplier is searched in steps of this size. */
+const FIT_STEP = 0.05;
+/** The farthest the camera is pulled back (a multiple of the base distance) to fit the dice. */
+const MAX_DISTANCE_SCALE = 8;
+/** Half-extent of the ground plane, in world units; far larger than any visible tray. */
+const GROUND_HALF_EXTENT = 20;
+/** Fraction of the tray's half-extents, per axis, on which a roll's dice spawn; they start
+ * near the tray edge and are thrown inward. */
+const SPAWN_RING = 0.8;
+/** Height above the ground a die spawns at; successive dice of one roll stack in steps of
+ * {@link SPAWN_STEP} so neighbours on the ring do not start overlapping. */
+const SPAWN_HEIGHT = 2.5;
+/** Height added per spawn-slot (three slots) to the height of successive dice. */
+const SPAWN_STEP = 1.5;
+/** The rate, in world units per second squared, at which a thrown die's sliding and rolling
+ * slow down on the ground; the launch speed is `sqrt(2 * rate * distance)` so a die stops about
+ * at its landing spot. Tuned by eye against the physics world's default friction. */
+const THROW_DECELERATION = 1.6;
+/** The slowest launch speed, so a die that spawns beside its landing spot still tumbles. */
+const MIN_THROW_SPEED = 2;
+/** Half-height of a tray wall; tall enough that a die thrown with the speeds above cannot
+ * clear it. */
+const WALL_HALF_HEIGHT = 3;
+/** Half-thickness of a tray wall. */
+const WALL_HALF_THICKNESS = 0.5;
 
 /** The renderer pixel ratio: the device ratio capped at {@link MAX_PIXEL_RATIO}, times the
  * device's render scale.
@@ -80,6 +120,112 @@ export function dicePixelRatio(devicePixelRatio: number, renderScale: number): n
  */
 export function cameraDistanceScale(heightPx: number): number {
   return Math.max(1, (heightPx * DIE_HEIGHT_FRACTION) / MAX_DIE_SCREEN_PX);
+}
+
+/** The ground rectangle a die may rest on, in world units, centred wherever the view is. */
+export interface TrayRect {
+  /** Smallest x. */
+  minX: number;
+  /** Largest x. */
+  maxX: number;
+  /** Smallest z (the far edge as seen from the camera). */
+  minZ: number;
+  /** Largest z (the near edge as seen from the camera). */
+  maxZ: number;
+}
+
+/** The part of the ground plane a die can rest on and stay wholly in view: the camera frustum
+ * cut by the plane y = 0, narrowed to the near edge's width (the frustum's ground footprint is a
+ * trapezoid, narrowest at the near edge), then shrunk by {@link TRAY_INSET} on every side.
+ * Algorithm: ray-plane intersection of the four frustum corner rays (standard pinhole camera
+ * model, vertical field of view {@link CAMERA_FOV}); the camera sits at
+ * {@link BASE_CAMERA_POSITION} times `distanceScale` and looks at the origin.
+ * @param distanceScale The camera distance multiplier, as {@link cameraDistanceScale} gives.
+ * @param aspect The overlay's width divided by its height.
+ * @returns The rectangle the walls enclose; `min` may exceed `max` when the view is too small.
+ * @example
+ * ```ts
+ * trayRect(1, 16 / 9); // about { minX: -5.8, maxX: 5.8, minZ: -2.2, maxZ: 3.4 }
+ * ```
+ */
+export function trayRect(distanceScale: number, aspect: number): TrayRect {
+  const cam = BASE_CAMERA_POSITION.map((c) => c * distanceScale);
+  const length = Math.hypot(cam[0], cam[1], cam[2]);
+  const forward = cam.map((c) => -c / length);
+  // right = forward x worldUp (normalised, here +x); up = right x forward.
+  const right = [1, 0, 0];
+  const up = [0, -forward[2], forward[1]];
+  const v = Math.tan((CAMERA_FOV * Math.PI) / 360);
+  const h = v * aspect;
+  const hit = (nx: number, ny: number): [number, number] => {
+    const d = forward.map((f, i) => f + nx * h * right[i] + ny * v * up[i]);
+    const t = -cam[1] / d[1];
+    return [cam[0] + t * d[0], cam[2] + t * d[2]];
+  };
+  const [nearX, nearZ] = hit(1, -1);
+  const [, farZ] = hit(0, 1);
+  return {
+    minX: -Math.abs(nearX) + TRAY_INSET,
+    maxX: Math.abs(nearX) - TRAY_INSET,
+    minZ: farZ + FAR_INSET,
+    maxZ: nearZ - TRAY_INSET,
+  };
+}
+
+/** The smallest camera distance multiplier, at least `minScale`, at which the tray holds
+ * `diceCount` dice apart: its area is {@link AREA_PER_DIE} per die and neither side is shorter
+ * than {@link MIN_TRAY_SIDE}. Capped at {@link MAX_DISTANCE_SCALE}.
+ * @param minScale The multiplier the overlay's height asks for ({@link cameraDistanceScale}).
+ * @param aspect The overlay's width divided by its height.
+ * @param diceCount How many dice are on the table, counting the ones about to be thrown.
+ * @returns The camera distance multiplier to use.
+ * @example
+ * ```ts
+ * fitDistanceScale(1, 16 / 9, 1); // 1
+ * ```
+ */
+export function fitDistanceScale(minScale: number, aspect: number, diceCount: number): number {
+  let scale = minScale;
+  while (scale < MAX_DISTANCE_SCALE) {
+    const t = trayRect(scale, aspect);
+    const width = t.maxX - t.minX;
+    const depth = t.maxZ - t.minZ;
+    if (width >= MIN_TRAY_SIDE && depth >= MIN_TRAY_SIDE && width * depth >= AREA_PER_DIE * diceCount) break;
+    scale += FIT_STEP;
+  }
+  return Math.min(scale, MAX_DISTANCE_SCALE);
+}
+
+/** Spreads `count` landing spots over the tray: one jittered cell of a grid for each die, the cells
+ * shuffled so neighbouring spawn positions do not land neighbouring. Deterministic for a given
+ * random stream, so every client throws the same roll the same way.
+ * @param tray The ground rectangle to fill.
+ * @param count How many dice are thrown.
+ * @param next The roll's seeded random stream, values in [0, 1).
+ * @returns One `[x, z]` per die.
+ * @example
+ * ```ts
+ * landingSpots({ minX: -4, maxX: 4, minZ: -3, maxZ: 3 }, 1, () => 0.5); // [[0, 0]]
+ * ```
+ */
+export function landingSpots(tray: TrayRect, count: number, next: () => number): Array<[number, number]> {
+  const width = tray.maxX - tray.minX;
+  const depth = tray.maxZ - tray.minZ;
+  const cols = Math.max(1, Math.round(Math.sqrt((count * width) / Math.max(depth, 1e-6))));
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const cells = Array.from({ length: cols * rows }, (_, k) => k);
+  for (let k = cells.length - 1; k > 0; k--) {
+    const swap = Math.floor(next() * (k + 1));
+    [cells[k], cells[swap]] = [cells[swap], cells[k]];
+  }
+  return Array.from({ length: count }, (_, i) => {
+    const col = cells[i] % cols;
+    const row = Math.floor(cells[i] / cols);
+    return [
+      tray.minX + ((col + 0.5 + (next() - 0.5) * 0.5) * width) / cols,
+      tray.minZ + ((row + 0.5 + (next() - 0.5) * 0.5) * depth) / rows,
+    ];
+  });
 }
 
 /** One die's request to `DiceEngine.throwDice`. */
@@ -184,6 +330,16 @@ export class DiceEngine {
   #envMap: import("three").Texture | null = null;
   /** The one in-flight or finished construction of {@link #envMap}. */
   #envPromise: Promise<import("three").Texture> | null = null;
+  /** The overlay's width over height; 1 until {@link resize} runs. */
+  #aspect = 1;
+  /** The camera distance multiplier the overlay's height asks for; 1 until {@link resize} runs. */
+  #heightScale = 1;
+  /** The four wall bodies of the current tray, rebuilt by {@link resize}. */
+  #walls: import("@dimforge/rapier3d-compat").RigidBody[] = [];
+  /** The ground rectangle the walls enclose. */
+  #tray: TrayRect = trayRect(1, 1);
+  /** The fixed ground body, `null` until the first {@link #buildTray}. */
+  #ground: import("@dimforge/rapier3d-compat").RigidBody | null = null;
 
   /** Creates an engine bound to one overlay canvas; the WebGL context and physics
    * world are not constructed until {@link init} (or the first {@link throwDice}).
@@ -275,28 +431,39 @@ export class DiceEngine {
     this.#loop();
   }
 
-  /** Four invisible walls plus a ground plane, sized to the visible tray rect: the
-   * visible stage rect projected onto a ground plane with four invisible walls.
+  /** A ground plane plus four invisible walls standing on the edges of the visible tray
+   * rectangle ({@link trayRect}), so a die can only rest where the camera shows it. Replaces
+   * the walls of an earlier call.
    * @param RAPIER The lazily-imported rapier module (the caller already holds it).
    * @param world The physics world to build the tray into.
    * @example
    * ```ts
-   * // private; invoked from `init` once the physics world exists
+   * // private; invoked from `init` once the physics world exists and from `resize`
    * declare const RAPIER: typeof import("@dimforge/rapier3d-compat");
    * this.#buildTray(RAPIER, new RAPIER.World({ x: 0, y: -9.81, z: 0 }));
    * ```
    */
   #buildTray(RAPIER: typeof import("@dimforge/rapier3d-compat"), world: import("@dimforge/rapier3d-compat").World): void {
-    const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    world.createCollider(RAPIER.ColliderDesc.cuboid(20, 0.1, 20), groundBody);
+    for (const wall of this.#walls) world.removeRigidBody(wall);
+    this.#walls = [];
+    if (!this.#ground) {
+      this.#ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      world.createCollider(RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT), this.#ground);
+    }
+    const { minX, maxX, minZ, maxZ } = this.#tray;
     const wallAt = (x: number, z: number, hx: number, hz: number): void => {
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, 1, z));
-      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 1, hz), body);
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, WALL_HALF_HEIGHT, z));
+      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, WALL_HALF_HEIGHT, hz), body);
+      this.#walls.push(body);
     };
-    wallAt(20, 0, 0.5, 20);
-    wallAt(-20, 0, 0.5, 20);
-    wallAt(0, 20, 20, 0.5);
-    wallAt(0, -20, 20, 0.5);
+    const midX = (minX + maxX) / 2;
+    const midZ = (minZ + maxZ) / 2;
+    const halfX = (maxX - minX) / 2 + WALL_HALF_THICKNESS * 2;
+    const halfZ = (maxZ - minZ) / 2 + WALL_HALF_THICKNESS * 2;
+    wallAt(maxX + WALL_HALF_THICKNESS, midZ, WALL_HALF_THICKNESS, halfZ);
+    wallAt(minX - WALL_HALF_THICKNESS, midZ, WALL_HALF_THICKNESS, halfZ);
+    wallAt(midX, maxZ + WALL_HALF_THICKNESS, halfX, WALL_HALF_THICKNESS);
+    wallAt(midX, minZ - WALL_HALF_THICKNESS, halfX, WALL_HALF_THICKNESS);
   }
 
   /** Resizes the renderer/camera to the overlay's current CSS size (`DiceOverlay`'s
@@ -312,15 +479,58 @@ export class DiceEngine {
   resize(width: number, height: number): void {
     if (!this.#renderer || !this.#camera) return;
     this.#renderer.setSize(width, height, false);
-    const distance = cameraDistanceScale(height);
-    this.#camera.position.set(
+    this.#camera.aspect = width / Math.max(1, height);
+    this.#camera.updateProjectionMatrix();
+    this.#aspect = width / Math.max(1, height);
+    this.#heightScale = cameraDistanceScale(height);
+    this.#applyView(this.#live.length);
+  }
+
+  /** Places the camera at the distance that fits `diceCount` dice (never nearer than the
+   * overlay's height asks for), then rebuilds the tray walls to the visible ground and moves
+   * back inside any die the new tray leaves outside.
+   * @param diceCount How many dice are, or are about to be, on the table.
+   * @example
+   * ```ts
+   * // private; invoked from `resize` and before every throw
+   * this.#applyView(10);
+   * ```
+   */
+  #applyView(diceCount: number): void {
+    const camera = this.#camera;
+    if (!camera) return;
+    const distance = fitDistanceScale(this.#heightScale, this.#aspect, diceCount);
+    camera.position.set(
       BASE_CAMERA_POSITION[0] * distance,
       BASE_CAMERA_POSITION[1] * distance,
       BASE_CAMERA_POSITION[2] * distance,
     );
-    this.#camera.lookAt(0, 0, 0);
-    this.#camera.aspect = width / Math.max(1, height);
-    this.#camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    this.#tray = trayRect(distance, this.#aspect);
+    if (this.#world && this.#rapier) {
+      this.#buildTray(this.#rapier, this.#world);
+      this.#clampLiveDice();
+    }
+  }
+
+  /** Moves every die that lies outside the current tray rectangle back inside it, body and mesh,
+   * so a resize never leaves a die out of view. A die already inside stays where it is.
+   * @example
+   * ```ts
+   * // private; invoked from `resize` after the walls are rebuilt
+   * this.#clampLiveDice();
+   * ```
+   */
+  #clampLiveDice(): void {
+    const { minX, maxX, minZ, maxZ } = this.#tray;
+    for (const die of this.#live) {
+      const p = die.body.translation();
+      const x = Math.min(Math.max(p.x, minX), maxX);
+      const z = Math.min(Math.max(p.z, minZ), maxZ);
+      if (x === p.x && z === p.z) continue;
+      die.body.setTranslation({ x, y: p.y, z }, true);
+      die.mesh.position.set(x, p.y, z);
+    }
   }
 
   /**
@@ -347,17 +557,29 @@ export class DiceEngine {
     const scene = this.#scene!;
     const next = mulberry32(seedFromRollId(rollId));
     const look = this.#look;
+    this.#applyView(this.#live.length + dice.length);
     const envMap = look.material === "plastic" ? null : await this.#environment();
 
     const bodies: LiveDie[] = [];
+    const targets = landingSpots(this.#tray, dice.length, next);
     dice.forEach((spec, i) => {
       const shape = shapeFor(realFaceCountOf(spec.kind));
       const geom = shapeGeometry(shape.shape);
+      // Dice start on a ring inside the tray, near its edge, and are thrown toward the middle.
       const angle = (i / Math.max(1, dice.length)) * Math.PI * 2;
+      const tray = this.#tray;
+      const centreX = (tray.minX + tray.maxX) / 2;
+      const centreZ = (tray.minZ + tray.maxZ) / 2;
+      const spawnX = centreX + Math.cos(angle) * SPAWN_RING * ((tray.maxX - tray.minX) / 2);
+      const spawnZ = centreZ + Math.sin(angle) * SPAWN_RING * ((tray.maxZ - tray.minZ) / 2);
+      // Launch speed that carries the die about as far as its landing spot before friction stops it.
+      const [goalX, goalZ] = targets[i];
+      const reach = Math.hypot(goalX - spawnX, goalZ - spawnZ) || 1;
+      const speed = Math.max(MIN_THROW_SPEED, Math.sqrt(2 * THROW_DECELERATION * reach));
       const body = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
-          .setTranslation(Math.cos(angle) * 15, 3, Math.sin(angle) * 15)
-          .setLinvel((next() - 0.5) * 6, 2, (next() - 0.5) * 6)
+          .setTranslation(spawnX, SPAWN_HEIGHT + (i % 3) * SPAWN_STEP, spawnZ)
+          .setLinvel(((goalX - spawnX) / reach) * speed, 2, ((goalZ - spawnZ) / reach) * speed)
           .setAngvel({ x: (next() - 0.5) * 10, y: (next() - 0.5) * 10, z: (next() - 0.5) * 10 }),
       );
       world.createCollider(RAPIER.ColliderDesc.convexHull(geom.vertices) ?? RAPIER.ColliderDesc.ball(0.6), body);
@@ -378,6 +600,7 @@ export class DiceEngine {
       bodies.push({ body, spec, look, shape, geom, mesh, cleared: false });
     });
     this.#live.push(...bodies);
+    for (const die of bodies) this.#syncMesh(die);
 
     return this.#stepUntilSettled(THREE, world, bodies);
   }
@@ -413,6 +636,7 @@ export class DiceEngine {
           return;
         }
         world.step();
+        for (const b of bodies) this.#syncMesh(b);
         const now = performance.now();
         const elapsed = now - start;
         let allSettled = true;
@@ -431,8 +655,8 @@ export class DiceEngine {
         if (allSettled) {
           resolve(bodies.map((b, i) => {
             b.body.setEnabled(false); // freeze — no motion after the last frame moves
-            const upIndex = upFaceIndex(b.body, b.geom);
-            const labelOrder = remapFaces(upIndex, b.shape.physicalFaceCount, b.spec.targetIndex);
+            const facingIndex = upFaceIndex(b.body, b.geom, this.#cameraDirection(b.body));
+            const labelOrder = remapFaces(facingIndex, b.shape.physicalFaceCount, b.spec.targetIndex);
             // Swap each physical face's material to the label its remapped index now shows —
             // the ONLY visual change settle makes; the mesh's transform is frozen above.
             const materials = Array.isArray(b.mesh.material) ? b.mesh.material : [b.mesh.material];
@@ -451,6 +675,41 @@ export class DiceEngine {
       };
       tick();
     });
+  }
+
+  /** Copies a die's physics pose onto its mesh; the mesh shows what the body did.
+   * @param die The die whose mesh to move.
+   * @example
+   * ```ts
+   * // private; invoked after every physics step and when a die spawns
+   * declare const die: LiveDie;
+   * this.#syncMesh(die);
+   * ```
+   */
+  #syncMesh(die: LiveDie): void {
+    const p = die.body.translation();
+    const q = die.body.rotation();
+    die.mesh.position.set(p.x, p.y, p.z);
+    die.mesh.quaternion.set(q.x, q.y, q.z, q.w);
+  }
+
+  /** The unit vector from a body to the camera: the direction in which a face is read.
+   * @param body The die's body.
+   * @returns A unit vector in world space (+Y when there is no camera yet).
+   * @example
+   * ```ts
+   * // private; invoked when a die settles
+   * declare const body: import("@dimforge/rapier3d-compat").RigidBody;
+   * this.#cameraDirection(body);
+   * ```
+   */
+  #cameraDirection(body: import("@dimforge/rapier3d-compat").RigidBody): [number, number, number] {
+    const cam = this.#camera?.position;
+    if (!cam) return [0, 1, 0];
+    const p = body.translation();
+    const d: [number, number, number] = [cam.x - p.x, cam.y - p.y, cam.z - p.z];
+    const len = Math.hypot(...d) || 1;
+    return [d[0] / len, d[1] / len, d[2] / len];
   }
 
   /** Removes every die from the scene and the physics world, releases their geometry,
@@ -713,22 +972,28 @@ function buildLabelTexture(
   return texture;
 }
 
-/** Reads which physical face is currently pointing most toward world +Y (this engine's up
- * axis — three's Y-up convention, rather than +Z) from a settled body's rotation:
+/** Reads which physical face points most toward the viewer from a settled body's rotation:
  * transforms every face's local outward normal (`ShapeGeometry.faces[].normal`) by the
- * body's rotation quaternion and returns the index of the maximum dot product against
- * +Y — the max-dot-of-face-normals-with-the-up-axis test.
+ * body's rotation quaternion and returns the index of the maximum dot product against the
+ * direction to the camera. That is the face a person looking at the stage reads, which for a
+ * die lying flat is its top face and for one leaning on a wall or another die is the face
+ * tilted most toward the camera.
  * @param body The settled rigid body.
  * @param geom The shape's geometry, whose face-normal table to read.
- * @returns The physical face index most nearly pointing up.
+ * @param toward Unit vector from the die to the camera.
+ * @returns The physical face index most nearly facing the camera.
  * @example
  * ```ts
  * declare const body: import("@dimforge/rapier3d-compat").RigidBody;
  * declare const geom: ShapeGeometry;
- * upFaceIndex(body, geom);
+ * upFaceIndex(body, geom, [0, 0.89, 0.45]);
  * ```
  */
-function upFaceIndex(body: import("@dimforge/rapier3d-compat").RigidBody, geom: ShapeGeometry): number {
+function upFaceIndex(
+  body: import("@dimforge/rapier3d-compat").RigidBody,
+  geom: ShapeGeometry,
+  toward: [number, number, number],
+): number {
   const q = body.rotation();
   const qv: [number, number, number] = [q.x, q.y, q.z];
   const cross = (a: [number, number, number], b: [number, number, number]): [number, number, number] => [
@@ -737,18 +1002,20 @@ function upFaceIndex(body: import("@dimforge/rapier3d-compat").RigidBody, geom: 
     a[0] * b[1] - a[1] * b[0],
   ];
   // Standard quaternion-vector rotation: v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v).
-  const rotateY = (v: [number, number, number]): number => {
+  const alongView = (v: [number, number, number]): number => {
     const inner = cross(qv, v);
     const t: [number, number, number] = [inner[0] + q.w * v[0], inner[1] + q.w * v[1], inner[2] + q.w * v[2]];
     const outer = cross(qv, t);
-    return v[1] + 2 * outer[1];
+    return (
+      (v[0] + 2 * outer[0]) * toward[0] + (v[1] + 2 * outer[1]) * toward[1] + (v[2] + 2 * outer[2]) * toward[2]
+    );
   };
   let bestIndex = 0;
   let bestDot = -Infinity;
   geom.faces.forEach((face, i) => {
-    const y = rotateY(face.normal);
-    if (y > bestDot) {
-      bestDot = y;
+    const facing = alongView(face.normal);
+    if (facing > bestDot) {
+      bestDot = facing;
       bestIndex = i;
     }
   });
