@@ -24,6 +24,7 @@ import {
   resolveCaps,
   ownerFloorApplies,
   canWritePath,
+  soundDefault,
   canCreateDoc,
   parseFootprints,
   EMPTY_FOOTPRINTS,
@@ -990,6 +991,10 @@ export class WorldSession {
           };
         } | undefined;
         return engine?.audio?.lateSoundWaitSecs ?? DEFAULT_LATE_SOUND_WAIT_SECS;
+      },
+      editsDefault: (source) => {
+        const sound = soundDefault(source, this.documents);
+        return !!sound && this.canEdit(sound.doc, sound.path);
       },
       loudness: this.#assetMeta,
       duckDepth: mirror?.duckDepth ?? DEFAULT_DUCK_DEPTH,

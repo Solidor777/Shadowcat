@@ -3,7 +3,7 @@
 ## Purpose
 
 The Audio panel: channel gain/mute sliders (kept with the user's account), the GM-only "now playing" transport
-(pause/resume/stop/next/prev/seek and two volume sliders, plus stop-all), every user's own volume and mute for each
+(pause/resume/stop/next/prev/seek, plus stop-all), one volume slider with a reset and a personal mute for each
 playing sound, a recently played list with replay, and the playlists list with live search, per-row Play
 (Play all for a soundboard), Create/Delete, and open-sheet.
 
@@ -35,8 +35,7 @@ playing sound, a recently played list with replay, and the playlists list with l
   each track's own volume for every track it plays. When another scene becomes active, every item on its list that is not
   playing starts, and an item that is playing keeps playing without starting over and takes the next scene's
   volume; one the GM paused resumes from where it stopped. A change to the active scene's list is heard right away (an added item starts, a removed one
-  stops, a changed volume applies to that item only, so a live volume set with the Now slider on another item
-  stays), also after an undo, an import or a module's write. While the session is paused together with its audio, a background that starts
+  stops, a changed volume applies to that item only), also after an undo, an import or a module's write. While the session is paused together with its audio, a background that starts
   waits for the resume, and sounds the GM started or resumed by hand keep playing. A world plays at most 16 sounds at once and background sounds count: the ones that do
   not fit do not start and the GM sees a notice, and a soundboard's Play all starts as many as fit and says so.
 - What a listener hears when they are late. Music and ambience play from the beginning for each listener
@@ -78,16 +77,22 @@ playing sound, a recently played list with replay, and the playlists list with l
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.
-- The GM's "Now" slider sends `set_gain` when released, like seek, and follows the stored
-  `PlayingTrack.gain` when another GM changes it; it changes this playback only. The "Default" slider
-  (shown only for a sound that came from a playlist track) writes the volume to that
-  `PlaylistTrack.gain` and sends `set_gain` so the playing sound follows at once, keeping the volume of its
-  list item when it is a scene background. A player has neither.
-- Every user's own volume and mute for a sound (`ctx.audio.setSound`, keyed by asset id) are device-local,
-  persist in the `shadowcat.audio` mirror and apply whenever the sound plays again. An own volume replaces
-  the GM's volume for that user; reset returns to it. Mute silences the sound and keeps its volume.
+- Every sound has one volume slider with one reset button (`SoundVolume`, the same one here and in the playlist
+  sheet). What it does depends on who moves it. For a person who may edit the playlist, as a GM may, it reads
+  **Default** and writes the track's volume (`PlaylistTrack.gain`): everybody without a volume of their own hears the
+  change at once wherever that track sounds, also a late listener still on it, and no other track changes. Its reset sets the
+  track to the volume it would have if it were added now, the playlist's starting volume. For anybody else it reads
+  **Mine** and changes only what they hear; a later change of the default does not move it, and its reset goes back
+  to the default. A person whose slider is the default hears the default, whatever own volume they saved before.
+- The default of a single sound in a scene's background list is its volume in that list, with the same two roles;
+  its reset gives 100%, the volume of a sound added to the list. A sound without a default anybody can edit (a token's sound,
+  a short effect), also in Recently played, has the personal slider for everyone.
+- Own volumes and mutes (`ctx.audio.setSound`, keyed by asset id) are device-local, persist in the
+  `shadowcat.audio` mirror and apply whenever the sound plays again. A background playlist's volume applies on top of an
+  own volume too. A mute is always personal, a GM's included: it silences the sound and keeps its volume.
 - Channel volumes and mutes (master, music, ambience, effects, interface) are stored with the user's account in
-  `ui_state.global.audioChannels` and apply on every device. A user who never set them starts at 50% on each
+  `ui_state.global.audioChannels` and apply on every device. They are personal for everyone: a GM who changes one
+  changes nothing for anybody else. A user who never set them starts at 50% on each
   channel. A volume already saved on the device is taken into the account once, then dropped from the mirror.
 - Every sound plays at an even loudness. Import measures its integrated loudness (ITU-R BS.1770-4 / EBU R128)
   and stores a correction in `AssetMeta.loudness_gain_db` (target -16 LUFS, a boost stops 1 dB below full scale);
@@ -102,12 +107,14 @@ playing sound, a recently played list with replay, and the playlists list with l
   StereoPannerNode), so it plays as loud as a stereo file of the same measured loudness. When the upgrade pass
   stores a correction, connected clients forget their cached correction for that sound (`asset_changed` with op
   `measured`) and read it from the next play; listings and the stage do not reload.
-- The GM sets, per channel (music, ambience, effects), the volume a newly added playlist track starts at, in
-  percent (default 100%), under Game settings, Audio. Changing it later does not change existing tracks.
+- Each playlist has a **Starting volume**, the volume a track gets when it is added. Until the GM sets one in the
+  playlist sheet it is the world's for the playlist's channel (music, ambience, effects), set in percent under Game
+  settings, Audio (default 100%). Changing either later does not change existing tracks.
   All volumes are shown in percent.
 - The recently played list (`ctx.audio.recent`, newest first, no duplicates) holds playlist tracks and
   short effects that asked to be listed (`OneShotOptions.recent`, set by VFX and dice sounds); previews and
-  token or place sounds are not listed. Replay plays the sound on this device only. At size 0 the list is
+  token or place sounds are not listed. Replay plays the sound on this device only, at the
+  volume this user hears it at. At size 0 the list is
   hidden.
 - Delete is gated by `ctx.canDelete(doc)`, Create by `ctx.canCreate(PLAYLIST_DOC_TYPE)` — never
   `doc.owner === ctx.selfId`.

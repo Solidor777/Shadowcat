@@ -11,7 +11,7 @@
  * @returns The gain in 0..1.
  * @example
  * ```ts
- * import { sliderPositionToGain } from "@shadowcat/audio";
+ * import { sliderPositionToGain } from "@shadowcat/core";
  *
  * sliderPositionToGain(0.5); // 0.125
  * ```
@@ -28,7 +28,7 @@ export function sliderPositionToGain(position: number): number {
  * @returns The fader's travel position in 0..1.
  * @example
  * ```ts
- * import { gainToSliderPosition } from "@shadowcat/audio";
+ * import { gainToSliderPosition } from "@shadowcat/core";
  *
  * gainToSliderPosition(0.125); // 0.5
  * ```

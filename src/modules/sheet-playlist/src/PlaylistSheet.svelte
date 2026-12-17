@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { createAssetMeta, getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, setField, Icon, ICONS, Select, SoundVolume } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
-  import { getPointer, consoleLogger, defaultPlaylistFadeMs } from "@shadowcat/core";
-  import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel, WorldSettingsEngine } from "@shadowcat/core";
+  import { getPointer, consoleLogger, defaultPlaylistFadeMs, playlistStartGain, worldStartGain } from "@shadowcat/core";
+  import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel, SoundSource } from "@shadowcat/core";
   import { addTrack, removeTrack, moveTrack, setTrack } from "./trackOps";
 
   const log = consoleLogger();
@@ -42,6 +42,13 @@
     doc ? (getPointer(doc, enginePrefix) as PlaylistEngine | undefined) : undefined,
   );
   const readOnly = $derived(!doc || !ctx.canEdit(doc, enginePrefix));
+  /** Who may start a playlist may start one of its tracks. */
+  const canStart = $derived(ctx.role === "gm");
+  /** The volume a track added now gets; a world setting it falls back to is tracked too. */
+  const startGain = $derived.by(() => {
+    subscribe();
+    return engine ? playlistStartGain(engine, ctx.documents) : 1;
+  });
 
   // Each track's asset file name, read from the asset's metadata; the asset button and the name field's
   // placeholder show it, and "Untitled track" while it loads or when the asset is gone.
@@ -153,33 +160,56 @@
     patchTrack(i, { asset: picked });
   }
 
-  /** Start one track of a Soundboard playlist through the server transport, so every client
-   * hears it and it leaves the now-playing list when it ends. Unlike the preview button, this
-   * is shared playback, not a local one-shot; it is a performance action, not a document edit,
-   * so it carries no edit gate.
+  /** The sound a track is, as its volume slider and its preview name it.
+   * @param i The track index.
+   * @returns The source.
+   * @example
+   * ```
+   * // private helper; exercised through `PlaylistSheet.test.ts`'s volume cases
+   * ```
+   */
+  function sourceOf(i: number): SoundSource {
+    return { asset: engine?.tracks[i].asset ?? "", playlist: docId, trackIndex: i };
+  }
+
+  /** Start one track for everyone through the server transport: a sequential or shuffle playlist goes
+   * on from it, a soundboard plays it beside its other sounds. Unlike the preview button, this is
+   * shared playback, not a local one-shot; it is a performance action, not a document edit, so it
+   * carries no edit gate.
    * @param i The track index.
    * @example
    * ```
-   * // private handler; exercised through `PlaylistSheet.test.ts`'s trigger case
+   * // private handler; exercised through `PlaylistSheet.test.ts`'s play-for-everyone case
    * ```
    */
-  function triggerTrack(i: number): void {
+  function playForEveryone(i: number): void {
     ctx.audio.transport({ type: "play", playlist: docId, asset: null, track_index: i, channel: null, gain: null, loop: null });
   }
 
-  /** The world's starting gain (0 to 1) for a track added to this playlist's channel; 1 when the
-   * world sets none. Read when a track is added, so changing it never touches existing tracks.
-   * @returns The starting gain.
+  /** Save the playlist's starting volume; an emptied field follows the world's again and shows it.
+   * @param field The number field, in percent.
    * @example
    * ```
-   * // private helper; exercised through `PlaylistSheet.test.ts`'s starting-volume case
+   * // private handler; exercised through `PlaylistSheet.test.ts`'s starting-volume cases
    * ```
    */
-  function startGain(): number {
-    if (!engine) return 1;
-    const audio = (ctx.documents.query("world-settings")[0]?.engine as WorldSettingsEngine | undefined)?.audio;
-    const leaf = { music: audio?.musicStartGain, ambience: audio?.ambienceStartGain, sfx: audio?.sfxStartGain }[engine.channel];
-    return leaf ?? 1;
+  function setStartGain(field: HTMLInputElement): void {
+    if (!engine) return;
+    const gain = field.value === "" ? null : Math.min(1, Math.max(0, Number(field.value) / 100));
+    field.value = percent(gain ?? worldStartGain(engine.channel, ctx.documents));
+    setField(ctx, docId, `${enginePrefix}/startGain`, engine.startGain ?? null, gain);
+  }
+
+  /** A volume as the starting-volume field shows it.
+   * @param gain The volume, `0..=1`.
+   * @returns The whole percent.
+   * @example
+   * ```
+   * // private helper; exercised through `PlaylistSheet.test.ts`'s starting-volume cases
+   * ```
+   */
+  function percent(gain: number): string {
+    return String(Math.round(gain * 100));
   }
 
   /** Open the asset picker and append a track for the pick. Pick-first because
@@ -193,7 +223,7 @@
   async function addTrackPicked(): Promise<void> {
     const picked = await ctx.pickAsset({ kind: "audio" });
     if (typeof picked !== "string" || !engine) return;
-    setField(ctx, docId, tracksPath, engine.tracks, addTrack(engine.tracks, picked, startGain()));
+    setField(ctx, docId, tracksPath, engine.tracks, addTrack(engine.tracks, picked, startGain));
   }
 </script>
 
@@ -234,9 +264,24 @@
       />
     </label>
 
+    <label class="unit-field">
+      {t("sheetPlaylist.startGain")}
+      <input
+        type="number"
+        min="0"
+        max="100"
+        step="5"
+        data-testid="playlist-start-gain"
+        disabled={readOnly}
+        value={percent(startGain)}
+        onchange={(e) => setStartGain(e.currentTarget)}
+      />
+      %
+    </label>
+
     {#each FADES as fade (fade.field)}
       {@const shown = fadeText(engine[fade.field] ?? defaultPlaylistFadeMs(engine.channel))}
-      <label class="fade">
+      <label class="unit-field">
         {t(fade.label)}
         <input
           type="number"
@@ -275,15 +320,15 @@
           type="button"
           data-testid="track-preview"
           aria-label={t("sheetPlaylist.trackPreview", { n: i + 1 })}
-          onclick={() => ctx.audio.playOneShot(track.asset, { preview: true })}
-        ><Icon svg={ICONS.play} /></button>
-        {#if engine.mode === "soundboard"}
+          onclick={() => ctx.audio.playOneShot(track.asset, { preview: true, gain: track.gain, source: sourceOf(i) })}
+        ><Icon svg={ICONS.play} /> {t("sheetPlaylist.preview")}</button>
+        {#if canStart}
           <button
             type="button"
             data-testid="track-trigger"
             aria-label={t("sheetPlaylist.trackTrigger", { n: i + 1 })}
-            onclick={() => triggerTrack(i)}
-          >{t("sheetPlaylist.trigger")}</button>
+            onclick={() => playForEveryone(i)}
+          ><Icon svg={ICONS.play} /> {t("sheetPlaylist.trigger")}</button>
         {/if}
         <input
           type="text"
@@ -294,21 +339,10 @@
           placeholder={assetLabel(track.asset)}
           onchange={(e) => patchTrack(i, { name: (e.currentTarget as HTMLInputElement).value || null })}
         />
-        <input
-          type="number"
-          min="0"
-          max="100"
-          step="5"
-          data-testid="track-gain"
-          aria-label={t("sheetPlaylist.trackGain", { n: i + 1 })}
-          disabled={readOnly}
-          value={Math.round(track.gain * 100)}
-          onchange={(e) => patchTrack(i, { gain: Math.min(1, Math.max(0, Number((e.currentTarget as HTMLInputElement).value) / 100)) })}
-        />
-        <output data-testid="track-gain-unit">%</output>
+        <SoundVolume source={sourceOf(i)} name={t("sheetPlaylist.trackN", { n: i + 1 })} arrived={track.gain} testid="track" />
         <span class="fields">
           {#each FADES as fade (fade.field)}
-            <label class="fade">
+            <label class="unit-field">
               {t(fade.label)}
               <input
                 type="number"
@@ -404,12 +438,12 @@
     margin-block-start: var(--gap-section);
   }
   .track-check,
-  .fade {
+  .unit-field {
     display: inline-flex;
     align-items: center;
     gap: var(--gap-group);
   }
-  .fade input {
+  .unit-field input {
     inline-size: 5em;
   }
   @media (pointer: coarse) {

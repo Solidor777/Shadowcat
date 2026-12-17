@@ -26,6 +26,7 @@ fn playlist_engine_rejects_over_cap_tracks() {
         channel: AudioChannel::Music,
         fade_in_ms: Some(0),
         fade_out_ms: Some(0),
+        start_gain: None,
     };
     assert!(playlist.validate().is_err());
 }
@@ -46,6 +47,7 @@ fn playlist_engine_rejects_empty_asset_id() {
         channel: AudioChannel::Music,
         fade_in_ms: Some(0),
         fade_out_ms: Some(0),
+        start_gain: None,
     };
     assert!(playlist.validate().is_err());
 }
@@ -66,6 +68,7 @@ fn playlist_engine_rejects_nonfinite_gain() {
         channel: AudioChannel::Music,
         fade_in_ms: Some(0),
         fade_out_ms: Some(0),
+        start_gain: None,
     };
     assert!(playlist.validate().is_err());
 }
@@ -78,6 +81,7 @@ fn playlist_engine_rejects_over_cap_fade() {
         channel: AudioChannel::Music,
         fade_in_ms: Some(MAX_PLAYLIST_FADE_MS + 1),
         fade_out_ms: Some(MAX_PLAYLIST_FADE_MS + 1),
+        start_gain: None,
     };
     assert!(playlist.validate().is_err());
 }
@@ -88,6 +92,15 @@ fn playlist_engine_rejects_a_tracks_over_cap_fade() {
     assert!(playlist.validate().is_ok());
     playlist.tracks[0].fade_out_ms = Some(MAX_PLAYLIST_FADE_MS + 1);
     assert!(playlist.validate().is_err());
+}
+
+#[test]
+fn playlist_engine_rejects_a_starting_volume_outside_zero_to_one() {
+    let mut playlist = fading(AudioChannel::Music, None);
+    for (gain, ok) in [(0.0, true), (1.0, true), (1.1, false), (f64::NAN, false)] {
+        playlist.start_gain = Some(gain);
+        assert_eq!(playlist.validate().is_ok(), ok, "{gain}");
+    }
 }
 
 /// A one-track playlist on `channel` whose fade in is `fade_in_ms` and whose fade out is not set.
@@ -106,6 +119,7 @@ fn fading(channel: AudioChannel, fade_in_ms: Option<u32>) -> PlaylistEngine {
         channel,
         fade_in_ms,
         fade_out_ms: None,
+        start_gain: None,
     }
 }
 

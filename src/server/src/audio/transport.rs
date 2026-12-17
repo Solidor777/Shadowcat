@@ -524,7 +524,8 @@ pub(crate) async fn advance_ended(
     Ok(())
 }
 
-/// Where a playlist keeps what its playing tracks follow: the tracks themselves, and the fades (with the
+/// Where a playlist keeps what its playing tracks follow: the tracks themselves (their volumes with
+/// them), and the fades (with the
 /// channel their default depends on) of a track that sets none of its own.
 const PLAYED_PATHS: [&str; 4] = [
     "/engine/tracks",
@@ -550,8 +551,8 @@ pub(crate) fn playlist_track_writes(ops: &[Operation]) -> Vec<Uuid> {
         .collect()
 }
 
-/// Server rule: when a playlist's tracks or fades were written, copy each track's Loop, Synced and fades
-/// to the entry that is playing it (`state::sync_tracks`), so the settings apply to the track that is
+/// Server rule: when a playlist's tracks or fades were written, copy each track's volume, Loop, Synced and
+/// fades to the entry that is playing it (`state::sync_tracks`), so the settings apply to the track that is
 /// playing for everyone listening and for the server's decision to move on. Called from
 /// `Room::publish` with `publish_guard` held, and best-effort like `on_session_pause`: the write
 /// itself has committed already. A document that is not a playlist of this world changes nothing.

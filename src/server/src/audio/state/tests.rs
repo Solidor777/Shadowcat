@@ -18,6 +18,7 @@ fn playlist(mode: PlaylistMode, n: usize) -> PlaylistEngine {
         channel: AudioChannel::Music,
         fade_in_ms: Some(0),
         fade_out_ms: Some(0),
+        start_gain: None,
     }
 }
 
@@ -311,65 +312,6 @@ fn shuffle_order_is_deterministic_from_the_seed() {
     let b = apply(&state, &op, 0.0, &|q| (q == pid).then(|| pl.clone())).unwrap();
     // Same seed, same playlist, same call shape ⇒ same resolved starting index every time.
     assert_eq!(a.playing[0].track_index, b.playing[0].track_index);
-}
-
-#[test]
-fn set_gain_updates_in_place() {
-    let mut state = AudioStateEngine::default();
-    let id = uuid::Uuid::new_v4();
-    state.playing.push(PlayingTrack {
-        id,
-        playlist: None,
-        track_index: 0,
-        asset: "a".into(),
-        channel: AudioChannel::Sfx,
-        gain: 1.0,
-        loop_: false,
-        synced: false,
-        fade_in_ms: 0,
-        fade_out_ms: 0,
-        started_at: 0.0,
-        paused_at: None,
-        session_paused: false,
-        background_gain: None,
-    });
-    let next = apply(&state, &AudioOp::SetGain { id, gain: 0.3 }, 0.0, &|_| None).unwrap();
-    assert_eq!(next.playing[0].gain, 0.3);
-}
-
-#[test]
-fn set_gain_nonfinite_is_rejected() {
-    let mut state = AudioStateEngine::default();
-    let id = uuid::Uuid::new_v4();
-    state.playing.push(PlayingTrack {
-        id,
-        playlist: None,
-        track_index: 0,
-        asset: "a".into(),
-        channel: AudioChannel::Sfx,
-        gain: 1.0,
-        loop_: false,
-        synced: false,
-        fade_in_ms: 0,
-        fade_out_ms: 0,
-        started_at: 0.0,
-        paused_at: None,
-        session_paused: false,
-        background_gain: None,
-    });
-    assert_eq!(
-        apply(
-            &state,
-            &AudioOp::SetGain {
-                id,
-                gain: f64::INFINITY
-            },
-            0.0,
-            &|_| None
-        )
-        .unwrap_err(),
-        AudioError::InvalidGain
-    );
 }
 
 #[test]
@@ -930,6 +872,31 @@ fn sync_tracks_mirrors_an_edited_synced_flag_onto_the_playing_entry() {
     assert!(on.playing[0].synced);
     pl.tracks[0].synced = false;
     assert!(!sync_tracks(&on, pid, &pl, 6.0, &|_| None).playing[0].synced);
+}
+
+#[test]
+fn a_new_track_volume_reaches_everyone_who_hears_that_track_and_no_other_track() {
+    let pid = uuid::Uuid::new_v4();
+    let (mut state, _) = moved_on_twice(pid);
+    state.playing.push(PlayingTrack {
+        background_gain: Some(0.5),
+        ..playlist_entry(pid, 0, 12_000.0)
+    });
+    let mut pl = playlist(PlaylistMode::Sequential, 3);
+    pl.tracks[0].gain = 0.4;
+    let next = sync_tracks(&state, pid, &pl, 13_000.0, &|_| None);
+    let finished: Vec<_> = next.finished.iter().map(|f| f.track.gain).collect();
+    assert_eq!(
+        finished,
+        [1.0, 0.4, 1.0],
+        "the late listeners of track 0 too"
+    );
+    let playing: Vec<_> = next.playing.iter().map(|t| t.gain).collect();
+    assert_eq!(
+        playing,
+        [1.0, 0.2],
+        "a scene's item keeps its volume on top"
+    );
 }
 
 /// A state where the five-second playlist of `pid` moved on by itself twice (entry 0 to 1 to 2) while

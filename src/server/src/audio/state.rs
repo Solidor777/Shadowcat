@@ -393,17 +393,6 @@ pub fn apply(
                 }
             }
         }
-        AudioOp::SetGain { id, gain } => {
-            if !gain.is_finite() {
-                return Err(AudioError::InvalidGain);
-            }
-            let track = next
-                .playing
-                .iter_mut()
-                .find(|t| t.id == *id)
-                .ok_or(AudioError::UnknownId)?;
-            track.gain = *gain;
-        }
     }
     Ok(next)
 }
@@ -543,6 +532,7 @@ pub fn without_playlist(state: &AudioStateEngine, playlist: Uuid) -> AudioStateE
 ///     channel: AudioChannel::Music,
 ///     fade_in_ms: None,
 ///     fade_out_ms: None,
+///     start_gain: None,
 /// };
 /// let entry = PlayingTrack {
 ///     id: Uuid::nil(),
@@ -571,15 +561,16 @@ pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<
         .map(|(_, track)| track)
 }
 
-/// `state` after copying the loop and synced flags and the fades of each playing entry of `playlist`
+/// `state` after copying the volume, the loop and synced flags and the fades of each playing entry of `playlist`
 /// from the playlist's track it plays, so an edit reaches the track that is playing. The entry
 /// remembers the index its track had when it started; a track moved, added or removed since is found
 /// again by its asset (`source_track`). An entry whose asset no track holds is left alone. An entry
 /// whose loop is cleared is moved to the start of the pass it is in (`duration_ms` gives its asset's
 /// length), so it plays that pass to its end and then moves on instead of being due at once; with no
-/// known length its start time is kept. An entry that becomes Synced starts at once for everyone, so
+/// known length its start time is kept. The volume of an entry a scene's background list plays stays
+/// multiplied by the item's volume. An entry that becomes Synced starts at once for everyone, so
 /// what late listeners still had to hear before it is forgotten. The finished entries late listeners
-/// still hear get the fades too.
+/// still hear get the volume and the fades too.
 ///
 /// # Examples
 ///
@@ -595,6 +586,7 @@ pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<
 ///     channel: AudioChannel::Music,
 ///     fade_in_ms: None,
 ///     fade_out_ms: None,
+///     start_gain: None,
 /// };
 /// assert!(sync_tracks(&state, Uuid::nil(), &pl, 0.0, &|_| None).playing.is_empty());
 /// ```
@@ -609,6 +601,7 @@ pub fn sync_tracks(
     for t in heard_mut(&mut next).filter(|t| t.playlist == Some(playlist)) {
         if let Some(track) = source_track(pl, t) {
             (t.fade_in_ms, t.fade_out_ms) = pl.fades(track);
+            t.gain = track.gain * t.background_gain.unwrap_or(1.0);
         }
     }
     for t in &mut next.playing {
@@ -737,7 +730,7 @@ pub fn pause_added(
 }
 
 /// Every sound somebody may be hearing: the playing ones and the finished ones.
-fn heard_mut(state: &mut AudioStateEngine) -> impl Iterator<Item = &mut PlayingTrack> {
+pub(super) fn heard_mut(state: &mut AudioStateEngine) -> impl Iterator<Item = &mut PlayingTrack> {
     let finished = state.finished.iter_mut().map(|f| &mut f.track);
     state.playing.iter_mut().chain(finished)
 }

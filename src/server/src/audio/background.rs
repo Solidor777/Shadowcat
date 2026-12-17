@@ -6,10 +6,10 @@
 //! playlist's advance keeps the volume and the ambience channel and leaving the scene stops only
 //! those entries: sounds and playlists the GM started by hand never carry it and keep playing.
 //! `sync` is the pure rule that turns the list before a change into the list after it: items
-//! that left the list stop; when the scene changed, every item with no entry starts and every item on
-//! both lists takes the new volume and resumes if the GM paused it; when only the active scene's list was edited, items that joined
-//! it start, items whose volume changed take it, and every other item is left as it is, so a live
-//! volume the GM set stays and an item that ended or was stopped by hand does not restart.
+//! that left the list stop, and every item on both lists takes the new volume; when the scene changed,
+//! every item with no entry starts and every item the GM paused resumes; when only the active scene's
+//! list was edited, only items that joined it start, so an item that ended or was stopped by hand does
+//! not restart.
 //! `on_background_change` runs it when the active scene or the active scene's
 //! list changes, and `on_world_entered` when somebody enters a world whose sounds were stopped.
 //! Sounds that do not fit under `MAX_PLAYING_TRACKS` do not start, and every GM is told.
@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use crate::audio::state::{apply, resume_where, source_track, AudioError};
+use crate::audio::state::{apply, heard_mut, resume_where, source_track, AudioError};
 use crate::audio::transport::{commit_audio_state, read_playlist};
 use crate::data::document::Scope;
 use crate::data::engine::{
@@ -90,10 +90,10 @@ pub struct Synced {
 ///
 /// Entries the list started (`PlayingTrack.background_gain` set) whose item is not on `after` are
 /// removed, the finished ones a late listener still hears included. `scene_changed` says `after` is
-/// another scene's list. An item on `after` that has entries keeps them and takes the new volume (the
-/// item's volume times the track's own gain, for a playlist the track found by `source_track`) when
-/// `scene_changed` or when its volume differs from the one on `before`; when `scene_changed` its
-/// paused entries resume, those of its playlist the GM started by hand too. An item on `after` that has
+/// another scene's list. An item on `after` that has entries keeps them, and they take its volume (the
+/// item's volume times the track's own gain, for a playlist the track found by `source_track`), the
+/// finished ones included; when `scene_changed` its paused entries resume, those of its playlist the GM
+/// started by hand too. An item on `after` that has
 /// no entries starts, in list order, when `scene_changed` or when it was not on `before`: a single
 /// sound loops; a playlist starts as `AudioOp::Play` starts it, so a soundboard plays all its sounds,
 /// the ones that fit; every entry is on the ambience channel. A playlist the GM plays by hand stays the
@@ -127,10 +127,7 @@ pub fn sync(
     let stays = |t: &eng::PlayingTrack| entry_key(t).is_none_or(|k| keep.contains(&k));
     next.playing.retain(&stays);
     next.finished.retain(|f| stays(&f.track));
-    let mut was: HashMap<ItemKey, f64> = HashMap::new();
-    for item in before {
-        was.entry(item_key(item)).or_insert(item.gain());
-    }
+    let was: HashSet<ItemKey> = before.iter().map(item_key).collect();
     let mut handled = HashSet::new();
     let mut skipped = 0;
     for item in after {
@@ -141,11 +138,9 @@ pub fn sync(
         if scene_changed {
             resume_where(&mut next, now, |t| plays(t, key));
         }
-        if next.playing.iter().any(|t| entry_key(t) == Some(key)) {
-            if scene_changed || was.get(&key) != Some(&item.gain()) {
-                set_volume(&mut next, key, item.gain(), playlists);
-            }
-        } else if scene_changed || !was.contains_key(&key) {
+        set_volume(&mut next, key, item.gain(), playlists);
+        let has_entries = next.playing.iter().any(|t| entry_key(t) == Some(key));
+        if !has_entries && (scene_changed || !was.contains(&key)) {
             skipped += start_item(&mut next, item, playlists, now);
         }
     }
@@ -155,7 +150,8 @@ pub fn sync(
     }
 }
 
-/// Give every entry of the item `key` the volume `gain`: the entry's gain becomes the item's
+/// Give every entry of the item `key`, the finished ones a late listener still hears included, the
+/// volume `gain`: the entry's gain becomes the item's
 /// volume times the track's own gain (a single sound has none).
 fn set_volume(
     state: &mut AudioStateEngine,
@@ -163,11 +159,7 @@ fn set_volume(
     gain: f64,
     playlists: &HashMap<Uuid, PlaylistEngine>,
 ) {
-    for entry in state
-        .playing
-        .iter_mut()
-        .filter(|t| entry_key(t) == Some(key))
-    {
+    for entry in heard_mut(state).filter(|t| entry_key(t) == Some(key)) {
         let own = match key {
             ItemKey::Sound(_) => 1.0,
             ItemKey::Playlist(pid) => {

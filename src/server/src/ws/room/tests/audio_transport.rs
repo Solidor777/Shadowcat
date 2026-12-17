@@ -43,6 +43,7 @@ pub(super) fn playlist_doc(world: Uuid) -> crate::data::document::Document {
         channel: AudioChannel::Music,
         fade_in_ms: Some(0),
         fade_out_ms: Some(0),
+        start_gain: None,
     };
     crate::data::document::Document {
         id: Uuid::new_v4(),
@@ -306,6 +307,7 @@ fn playlist_doc_with_asset(world: Uuid, asset: Uuid) -> crate::data::document::D
             channel: AudioChannel::Music,
             fade_in_ms: Some(0),
             fade_out_ms: Some(0),
+            start_gain: None,
         })
         .unwrap(),
     );
@@ -1108,6 +1110,7 @@ pub(super) fn playlist_of(
             channel: AudioChannel::Music,
             fade_in_ms: Some(fade_ms),
             fade_out_ms: Some(fade_ms),
+            start_gain: None,
         })
         .unwrap(),
     );

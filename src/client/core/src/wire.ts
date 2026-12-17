@@ -1807,14 +1807,6 @@ export type WireAudioOp =
       type: "prev";
       /** The entry to step back. */
       id: string;
-    }
-  | {
-      /** Adjust a playing entry's gain without restarting it. */
-      type: "set_gain";
-      /** The entry to adjust. */
-      id: string;
-      /** The new gain, `0..=1` (presentation range; ingress validates finiteness). */
-      gain: number;
     };
 
 // Unannotated impl const — see the module-level note above the `z` import.
@@ -1836,7 +1828,6 @@ export const audioOpSchemaImpl = z.discriminatedUnion("type", [
   z.object({ type: z.literal("next"), id: z.string() }),
   z.object({ type: z.literal("track_ended"), id: z.string() }),
   z.object({ type: z.literal("prev"), id: z.string() }),
-  z.object({ type: z.literal("set_gain"), id: z.string(), gain: z.number() }),
 ]);
 /** Validator for a `WireAudioOp`, for a caller wanting to validate a constructed op before it
  * is `JSON.stringify`'d onto the wire (mirrors `PathfindSchema`'s purpose). */

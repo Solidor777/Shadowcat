@@ -27,6 +27,7 @@ fn playlist_engine() -> PlaylistEngine {
         channel: AudioChannel::Music,
         fade_in_ms: Some(1500),
         fade_out_ms: Some(1500),
+        start_gain: None,
     }
 }
 

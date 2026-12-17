@@ -103,7 +103,7 @@ pub struct PlaylistTrack {
     /// filename client-side.
     #[serde(default)]
     pub name: Option<String>,
-    /// Per-track gain multiplier, `0..=1` (presentation range; ingress validates finiteness).
+    /// The track's volume for everyone who sets none of their own, `0..=1` (presentation range; ingress validates finiteness).
     pub gain: f64,
     /// Repeat this track until it is skipped or stopped, in every mode. A looping track never
     /// moves on by itself; the playlist's `mode` governs the move after a track that ends.
@@ -139,6 +139,7 @@ pub struct PlaylistTrack {
 ///     channel: AudioChannel::Music,
 ///     fade_in_ms: Some(500),
 ///     fade_out_ms: None,
+///     start_gain: None,
 /// };
 /// assert!(playlist.validate().is_ok());
 /// ```
@@ -163,6 +164,12 @@ pub struct PlaylistEngine {
     #[serde(default, rename = "fadeOutMs")]
     #[ts(optional = nullable)]
     pub fade_out_ms: Option<u32>,
+    /// The starting volume, `0..=1`: the gain a track gets when it is added. Changing it leaves the
+    /// tracks already there as they are. `None` = the world's starting volume for the channel
+    /// (`AudioOverlay`'s `*_start_gain`).
+    #[serde(default, rename = "startGain")]
+    #[ts(optional = nullable)]
+    pub start_gain: Option<f64>,
 }
 
 impl PlaylistEngine {
@@ -175,7 +182,7 @@ impl PlaylistEngine {
     /// use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode, PlaylistTrack};
     ///
     /// let track = PlaylistTrack { asset: "a".into(), name: None, gain: 1.0, loop_: false, synced: false, fade_in_ms: Some(0), fade_out_ms: None };
-    /// let playlist = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_in_ms: Some(500), fade_out_ms: None };
+    /// let playlist = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_in_ms: Some(500), fade_out_ms: None, start_gain: None };
     /// assert_eq!(playlist.fades(&track), (0, 2_000));
     /// ```
     pub fn fades(&self, track: &PlaylistTrack) -> (u32, u32) {
@@ -191,14 +198,14 @@ impl PlaylistEngine {
     }
 
     /// Ingress validation beyond serde shape: track count and per-field caps (`MAX_PLAYLIST_TRACKS`,
-    /// valid asset ids, finite gains, `MAX_PLAYLIST_FADE_MS`).
+    /// valid asset ids, finite gains, `MAX_PLAYLIST_FADE_MS`, a starting volume within 0 to 1).
     ///
     /// # Examples
     ///
     /// ```
     /// use shadowcat::data::engine::audio::{AudioChannel, PlaylistEngine, PlaylistMode};
     ///
-    /// let empty = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_in_ms: None, fade_out_ms: None };
+    /// let empty = PlaylistEngine { tracks: vec![], mode: PlaylistMode::Sequential, channel: AudioChannel::Music, fade_in_ms: None, fade_out_ms: None, start_gain: None };
     /// assert!(empty.validate().is_ok()); // an empty playlist is legal (nothing to play yet)
     /// ```
     pub fn validate(&self) -> Result<(), String> {
@@ -222,6 +229,9 @@ impl PlaylistEngine {
         let fades = of_tracks.chain([self.fade_in_ms, self.fade_out_ms]);
         if fades.flatten().any(|ms| ms > MAX_PLAYLIST_FADE_MS) {
             return Err(format!("a fade may take at most {MAX_PLAYLIST_FADE_MS} ms"));
+        }
+        if self.start_gain.is_some_and(|g| !(0.0..=1.0).contains(&g)) {
+            return Err("startGain must be within 0 to 1".into());
         }
         Ok(())
     }

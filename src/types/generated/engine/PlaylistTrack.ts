@@ -23,7 +23,7 @@ asset: string,
  */
 name: string | null, 
 /**
- * Per-track gain multiplier, `0..=1` (presentation range; ingress validates finiteness).
+ * The track's volume for everyone who sets none of their own, `0..=1` (presentation range; ingress validates finiteness).
  */
 gain: number, 
 /**

@@ -9,6 +9,7 @@ import type {
   OneShotOptions,
   PlayingTrack,
   RecentSound,
+  SoundSource,
   SceneAudibility,
   SoundPatch,
   SoundPreference,
@@ -134,6 +135,9 @@ export interface AudioEngineOpts {
   /** How long after its trigger a sound effect may become ready and still play, seconds: the
    * world's audio setting, read at each use so a change needs no reload. Absent = `DEFAULT_LATE_SOUND_WAIT_SECS`. */
   lateSoundWaitSecs?: () => number;
+  /** Whether this user may edit the sound's default volume, read at each use. They hear the default,
+   * which their slider changes for everyone, and not a volume of their own. Absent = nobody may. */
+  editsDefault?: (source: SoundSource) => boolean;
   /** Sets (or clears) the connection's spatial-audio listening override — connection state the
    * shell forwards to `WsClient.audioListenAs`, injected for the same reason `transport` is
    * (this framework-neutral package never references `WsClient` directly). Optional: a host
@@ -464,10 +468,13 @@ export class AudioEngine implements AudioApi {
   }
 
   /** The volume a sound plays at on this device: silence when the user muted it, else the
-   * user's own volume when set, else the volume it arrived with (held to 0..1), times the loudness
-   * correction. The correction comes after the 0..1 hold, so a boosted sound can play above 1
-   * and sounds of different source loudness play equally loud at the same slider position.
-   * @param asset The asset id of the sound.
+   * user's own volume when it applies, else the volume it arrived with (held to 0..1), times the
+   * loudness correction. An own volume does not apply to a sound whose default this user edits
+   * (`AudioEngineOpts.editsDefault`); it takes the place of a playlist track's volume, so the volume of
+   * a background item that plays the playlist stays on top. The correction comes after the 0..1 hold,
+   * so a boosted sound can play above 1 and sounds of different source loudness play equally loud at
+   * the same slider position.
+   * @param source What plays.
    * @param arrived The volume the sound arrived with.
    * @param ignoreMute Whether the user's own mute is skipped (a preview).
    * @returns The volume to play at.
@@ -476,10 +483,12 @@ export class AudioEngine implements AudioApi {
    * // private helper; exercised through `engine-sounds.test.ts`
    * ```
    */
-  #soundGain(asset: string, arrived: number, ignoreMute = false): number {
-    const own = this.#sounds[asset];
+  #soundGain(source: SoundSource, arrived: number, ignoreMute = false): number {
+    const own = this.#sounds[source.asset];
     if (own?.muted && !ignoreMute) return 0;
-    return this.#corrected(asset, own?.gain ?? arrived);
+    if (own?.gain === undefined || this.#opts.editsDefault?.(source)) return this.#corrected(source.asset, arrived);
+    const itemGain = source.playlist == null ? 1 : (source.backgroundGain ?? 1);
+    return this.#corrected(source.asset, own.gain * itemGain);
   }
 
   /** A volume held to 0..1 and then multiplied by the asset's loudness correction.
@@ -504,7 +513,7 @@ export class AudioEngine implements AudioApi {
    * ```
    */
   #heard(entry: PlayingTrack): PlayingTrack {
-    const gain = this.#soundGain(entry.asset, entry.gain);
+    const gain = this.#soundGain(entry, entry.gain);
     return gain === entry.gain ? entry : { ...entry, gain };
   }
 
@@ -520,6 +529,18 @@ export class AudioEngine implements AudioApi {
     if (this.#recentSize === 0) return;
     this.#recent = [sound, ...this.#recent.filter((r) => r.asset !== sound.asset)].slice(0, this.#recentSize);
     this.notifyAudioChanged();
+  }
+
+  /** Put a sound the server plays at the front of `recent`.
+   * @param entry The entry that starts on this device.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-sounds.test.ts`
+   * ```
+   */
+  #rememberEntry(entry: PlayingTrack): void {
+    const { asset, channel, gain, playlist, trackIndex, backgroundGain } = entry;
+    this.#remember({ asset, channel, gain, source: { asset, playlist, trackIndex, backgroundGain } });
   }
 
   /** The shared ducking bus.
@@ -836,7 +857,7 @@ export class AudioEngine implements AudioApi {
       return;
     }
     const channel = opts.channel ?? "sfx";
-    const played = { ...opts, gain: this.#soundGain(asset, opts.gain ?? 1, opts.preview) };
+    const played = { ...opts, gain: this.#soundGain(opts.source ?? { asset, playlist: null, trackIndex: 0 }, opts.gain ?? 1, opts.preview) };
     if (this.#noWebAudio) {
       // Degraded mode: a detached fire-and-forget element plays the cue straight to the
       // device (no graph, no LRU — nothing tracks the element after `play()`).
@@ -1074,7 +1095,7 @@ export class AudioEngine implements AudioApi {
    */
   #startEntry(waiting: Waiting): void {
     const { entry, replaces } = waiting;
-    this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
+    this.#rememberEntry(entry);
     // A looping or Synced effect has no wait: it is worth hearing whenever it is ready.
     const effect = entry.channel === "sfx" && !entry.loop && !entry.synced;
     const late = waiting.behind;
@@ -1199,7 +1220,7 @@ export class AudioEngine implements AudioApi {
       if (existing) {
         existing.sync(heard, serverNow);
       } else {
-        this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
+        this.#rememberEntry(entry);
         const player = new FallbackTrackPlayer(
           this.#opts.resolver,
           (id) => this.#channelState[id],

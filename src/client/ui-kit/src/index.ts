@@ -47,6 +47,7 @@ export { longPressLabel } from "./longPressLabel";
 export type { LongPressLabelParams } from "./longPressLabel";
 export { default as Popover } from "./Popover.svelte";
 export { default as Select } from "./Select.svelte";
+export { default as SoundVolume } from "./SoundVolume.svelte";
 export { SELECT_MENU_MAX_OPTIONS } from "./selectOptions";
 export type { SelectOption } from "./selectOptions";
 export { default as OverflowBar } from "./OverflowBar.svelte";

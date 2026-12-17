@@ -17,6 +17,7 @@ import type { PlaylistTrack } from "./PlaylistTrack";
  *     channel: AudioChannel::Music,
  *     fade_in_ms: Some(500),
  *     fade_out_ms: None,
+ *     start_gain: None,
  * };
  * assert!(playlist.validate().is_ok());
  * ```
@@ -44,4 +45,10 @@ fadeInMs?: number | null,
  * The fade out of every track that sets none of its own, ms. `None` = the channel's default, as
  * for `fade_in_ms`.
  */
-fadeOutMs?: number | null, };
+fadeOutMs?: number | null, 
+/**
+ * The starting volume, `0..=1`: the gain a track gets when it is added. Changing it leaves the
+ * tracks already there as they are. `None` = the world's starting volume for the channel
+ * (`AudioOverlay`'s `*_start_gain`).
+ */
+startGain?: number | null, };

@@ -824,12 +824,13 @@ pub struct AudioOverlay {
     /// (`RegionEngine::occludes`) is stricter: an emitter across its edge has gain `0`.
     #[serde(rename = "throughWallGain")]
     pub through_wall_gain: Option<f64>,
-    /// Gain, 0..=1, a track added to a music playlist starts at; absent = `1` (100 %). Read once
-    /// when the track is added: later changes leave existing tracks as they are.
+    /// Gain, 0..=1, a track added to a music playlist that sets no starting volume of its own starts
+    /// at; absent = `1` (100 %). Read when a track is added: later changes leave existing tracks as
+    /// they are.
     pub music_start_gain: Option<f64>,
-    /// Gain, 0..=1, a track added to an ambience playlist starts at; absent = `1` (100 %).
+    /// The same for an ambience playlist.
     pub ambience_start_gain: Option<f64>,
-    /// Gain, 0..=1, a track added to an effects playlist starts at; absent = `1` (100 %).
+    /// The same for an effects playlist.
     pub sfx_start_gain: Option<f64>,
     /// Seconds a sound effect may take to become ready, counted from when it was triggered: a
     /// listener whose browser has it ready within the wait hears all of it from its start, any

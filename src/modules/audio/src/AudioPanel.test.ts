@@ -3,13 +3,14 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/sve
 import {
   DocumentStore,
   buildPlaylistDoc,
+  gainToSliderPosition,
+  sliderPositionToGain,
   type AudioApi,
   type AudioStateEngine,
   type PlayingTrack,
   type WireDocument,
 } from "@shadowcat/core";
 import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
 import AudioPanel from "./AudioPanel.svelte";
 
 /** The asset id the playing-track naming test plays. */
@@ -281,139 +282,54 @@ describe("AudioPanel", () => {
     expect(audio.transport).toHaveBeenCalledWith({ type: "prev", id: "pause1" });
   });
 
-  it("the volume slider of a playing track sends set_gain on release, for a GM only, and follows another GM's change", async () => {
-    const audio = audioFixture();
-    const documents = storeWith(audioStateDoc([track("t1", { gain: 0.5 })]));
-    const { unmount } = render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio }) });
-    const slider = screen.getByTestId("playing-gain") as HTMLInputElement;
-    expect(slider.closest("label")?.textContent).toContain("audio.nowGain");
-    expect(Number(slider.value)).toBeCloseTo(gainToSliderPosition(0.5));
-    await fireEvent.change(slider, { target: { value: "0.5" } });
-    expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
-    documents.applyCommand({
-      seq: 2,
-      world_id: "w1",
-      author: "u",
-      ts: 0,
-      ops: [{ op: "update", doc_id: "as1", changes: [{ path: "/engine/playing/0/gain", old: 0.5, new: 1 }] }],
-    });
-    await waitFor(() => expect(Number((screen.getByTestId("playing-gain") as HTMLInputElement).value)).toBeCloseTo(1));
-    unmount();
-    render(AudioPanel, { context: setAppContextForTest({ role: "player", documents, audio }) });
-    expect(screen.queryByTestId("playing-gain")).toBeNull();
-  });
-
-  it("a GM's Default slider saves the track's volume to its playlist and moves the playing sound, and a direct play has none", async () => {
+  it("a playing track has one volume slider: the default for a GM, the own one for a player", async () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
       { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "music" },
       { id: "pl1" },
     );
+    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6 })]));
     const audio = audioFixture();
     const ops: unknown[] = [];
-    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6 }), track("t2", { playlist: null, asset: "asset-2" })]));
-    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio, dispatchIntent: (o: unknown[]) => ops.push(...o) }) });
-    const defaults = screen.getAllByTestId("playing-default-gain") as HTMLInputElement[];
-    expect(defaults).toHaveLength(1);
-    expect(Number(defaults[0].value)).toBeCloseTo(gainToSliderPosition(0.6));
-    await fireEvent.change(defaults[0], { target: { value: "0.5" } });
+    const { unmount } = render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents, audio, canEdit: () => true, dispatchIntent: (o: unknown[]) => ops.push(...o) }),
+    });
+    const volumes = within(screen.getByTestId("playing-row")).getAllByRole("slider").filter((el) => el.getAttribute("data-testid") !== "playing-seek");
+    expect(volumes.map((el) => el.getAttribute("data-testid"))).toEqual(["playing-gain"]);
+    await fireEvent.change(volumes[0], { target: { value: "0.5" } });
     expect(ops).toEqual([
       expect.objectContaining({ op: "update", doc_id: "pl1", changes: [{ path: "/engine/tracks/0/gain", old: 0.6, new: sliderPositionToGain(0.5) }] }),
     ]);
-    expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
-  });
-
-  it("the Default slider keeps a background item's volume: the playing sound moves to the track's volume times the item's", async () => {
-    const playlist = buildPlaylistDoc(
-      "w1",
-      "Weather",
-      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "ambience" },
-      { id: "pl1" },
-    );
-    const audio = audioFixture();
-    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.3, backgroundGain: 0.5, channel: "ambience" })]));
-    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio, dispatchIntent: () => undefined }) });
-    await fireEvent.change(screen.getByTestId("playing-default-gain"), { target: { value: "0.5" } });
-    expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) * 0.5 });
-  });
-
-  it("the Default slider stays on the playing sound when its track moved within the playlist, and acts on it at its new place", async () => {
-    const playlist = buildPlaylistDoc(
-      "w1",
-      "Weather",
-      {
-        tracks: [
-          { asset: "asset-2", name: "Wind", gain: 0.4, loop: false, synced: false },
-          { asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false },
-        ],
-        mode: "sequential",
-        channel: "music",
-      },
-      { id: "pl1" },
-    );
-    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6, trackIndex: 0, asset: "asset-1" })]));
-    const ops: unknown[] = [];
-    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio: audioFixture(), dispatchIntent: (o: unknown[]) => ops.push(...o) }) });
-    const slider = screen.getByTestId("playing-default-gain") as HTMLInputElement;
-    expect(Number(slider.value)).toBeCloseTo(gainToSliderPosition(0.6));
-    await fireEvent.change(slider, { target: { value: "0.5" } });
-    expect(ops).toEqual([
-      expect.objectContaining({ op: "update", doc_id: "pl1", changes: [{ path: "/engine/tracks/1/gain", old: 0.6, new: sliderPositionToGain(0.5) }] }),
-    ]);
-  });
-
-  it("the Default slider is gone when the playing sound is no longer in its playlist", () => {
-    const playlist = buildPlaylistDoc(
-      "w1",
-      "Weather",
-      { tracks: [{ asset: "asset-2", name: "Wind", gain: 0.4, loop: false, synced: false }], mode: "sequential", channel: "music" },
-      { id: "pl1" },
-    );
-    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6, trackIndex: 0, asset: "asset-1" })]));
-    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio: audioFixture() }) });
-    expect(screen.queryByTestId("playing-default-gain")).toBeNull();
-  });
-
-  it("the Now slider changes only the playback: it sends set_gain and never edits the playlist", async () => {
-    const playlist = buildPlaylistDoc(
-      "w1",
-      "Weather",
-      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "music" },
-      { id: "pl1" },
-    );
-    const audio = audioFixture();
-    const ops: unknown[] = [];
-    render(AudioPanel, {
-      context: setAppContextForTest({ role: "gm", documents: storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6 })])), audio, dispatchIntent: (o: unknown[]) => ops.push(...o) }),
-    });
+    expect(audio.setSound).not.toHaveBeenCalled();
+    expect(audio.transport).not.toHaveBeenCalled();
+    unmount();
+    render(AudioPanel, { context: setAppContextForTest({ role: "player", documents, audio, canEdit: () => false }) });
     await fireEvent.change(screen.getByTestId("playing-gain"), { target: { value: "0.5" } });
-    expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
-    expect(ops).toEqual([]);
+    expect(audio.setSound).toHaveBeenCalledWith("asset-1", { gain: sliderPositionToGain(0.5) });
+    expect(ops).toHaveLength(1);
   });
 
   it("every user gets an own volume slider, a mute and a reset per playing sound", async () => {
     const audio = audioFixture({ sounds: { "asset-1": { gain: 0.3 } } });
     render(AudioPanel, { context: setAppContextForTest({ role: "player", documents: storeWith(audioStateDoc([track("t1", { gain: 0.8 })])), audio }) });
-    const own = screen.getByTestId("playing-own-gain") as HTMLInputElement;
+    const own = screen.getByTestId("playing-gain") as HTMLInputElement;
     expect(Number(own.value)).toBeCloseTo(gainToSliderPosition(0.3));
-    expect(screen.getByTestId("playing-own-gain-value").textContent).toBe("30%");
+    expect(screen.getByTestId("playing-gain-value").textContent).toBe("30%");
     await fireEvent.change(own, { target: { value: "0.5" } });
     expect(audio.setSound).toHaveBeenCalledWith("asset-1", { gain: sliderPositionToGain(0.5) });
     await fireEvent.click(screen.getByTestId("playing-own-mute"));
     expect(audio.setSound).toHaveBeenCalledWith("asset-1", { muted: true });
-    await fireEvent.click(screen.getByTestId("playing-own-reset"));
+    await fireEvent.click(screen.getByTestId("playing-gain-reset"));
     expect(audio.setSound).toHaveBeenCalledWith("asset-1", { gain: null });
-    expect(screen.queryByTestId("playing-gain")).toBeNull();
-    expect(screen.queryByTestId("playing-default-gain")).toBeNull();
   });
 
   it("without an own volume the slider shows the GM's volume, the reset is off, and a muted sound offers unmute", async () => {
     const audio = audioFixture({ sounds: { "asset-1": { muted: true } } });
     render(AudioPanel, { context: setAppContextForTest({ role: "player", documents: storeWith(audioStateDoc([track("t1", { gain: 0.8 })])), audio }) });
-    expect(Number((screen.getByTestId("playing-own-gain") as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(0.8));
-    expect(screen.getByTestId("playing-own-gain-value").textContent).toBe("80%");
-    expect((screen.getByTestId("playing-own-reset") as HTMLButtonElement).disabled).toBe(true);
+    expect(Number((screen.getByTestId("playing-gain") as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(0.8));
+    expect(screen.getByTestId("playing-gain-value").textContent).toBe("80%");
+    expect((screen.getByTestId("playing-gain-reset") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("playing-own-mute").getAttribute("aria-label")).toBe("audio.unmuteSound");
     await fireEvent.click(screen.getByTestId("playing-own-mute"));
     expect(audio.setSound).toHaveBeenCalledWith("asset-1", { muted: false });
@@ -430,8 +346,8 @@ describe("AudioPanel", () => {
       const { unmount } = render(AudioPanel, { context: setAppContextForTest({ role: "player", documents: storeWith(), audio }) });
       const rows = screen.getAllByTestId("recent-row");
       expect(rows.map((r) => r.getAttribute("data-recent-asset"))).toEqual(["fx-1", "t-2"]);
-      expect(Number((screen.getAllByTestId("recent-own-gain")[0] as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(0.2));
-      expect(Number((screen.getAllByTestId("recent-own-gain")[1] as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(1));
+      expect(Number((screen.getAllByTestId("recent-gain")[0] as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(0.2));
+      expect(Number((screen.getAllByTestId("recent-gain")[1] as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(1));
       await fireEvent.click(screen.getAllByTestId("recent-replay")[0]);
       expect(audio.playOneShot).toHaveBeenCalledWith("fx-1", { channel: "sfx", gain: 0.7 });
       expect(audio.transport).not.toHaveBeenCalled();
@@ -442,6 +358,20 @@ describe("AudioPanel", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("replays a playlist track at its default volume times the background item's, under the track it came from", async () => {
+    const playlist = buildPlaylistDoc(
+      "w1",
+      "Weather",
+      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false, synced: false }], mode: "sequential", channel: "music" },
+      { id: "pl1" },
+    );
+    const source = { asset: "asset-1", playlist: "pl1", trackIndex: 0, backgroundGain: 0.5 };
+    const audio = audioFixture({ recent: [{ asset: "asset-1", channel: "music", gain: 1, source }] });
+    render(AudioPanel, { context: setAppContextForTest({ role: "player", documents: storeWith(playlist), audio }) });
+    await fireEvent.click(screen.getByTestId("recent-replay"));
+    expect(audio.playOneShot).toHaveBeenCalledWith("asset-1", { channel: "music", gain: 0.3, source });
   });
 
   it("live search sends docTypes: [playlist] and create dispatches a playlist document then opens its sheet", async () => {

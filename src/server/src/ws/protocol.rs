@@ -741,13 +741,6 @@ pub enum AudioOp {
         /// The entry that ended.
         id: Uuid,
     },
-    /// Adjust a playing entry's gain without restarting it.
-    SetGain {
-        /// The entry to adjust.
-        id: Uuid,
-        /// The new gain, `0..=1` (presentation range; ingress validates finiteness).
-        gain: f64,
-    },
 }
 
 /// One initiative roll within a `ClientMsg::CombatRoll` request.

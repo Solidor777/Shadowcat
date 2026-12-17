@@ -20,6 +20,7 @@ fn playlist(mode: PlaylistMode, n: u128) -> PlaylistEngine {
         channel: AudioChannel::Music,
         fade_in_ms: Some(0),
         fade_out_ms: Some(0),
+        start_gain: None,
     }
 }
 
@@ -201,27 +202,19 @@ fn a_scene_switch_starts_an_item_on_both_lists_that_is_not_playing() {
 }
 
 #[test]
-fn an_edit_keeps_the_live_volume_of_an_item_whose_volume_did_not_change() {
-    let list = [snd_item(9, 0.5)];
-    let mut state = sync(
-        &AudioStateEngine::default(),
-        &[],
-        &list,
-        &HashMap::new(),
-        0.0,
-        false,
-    )
-    .state;
-    state.playing[0].gain = 0.1;
-    let after = [snd_item(9, 0.5), snd_item(8, 0.4)];
-    let edited = sync(&state, &list, &after, &HashMap::new(), 1.0, false).state;
-    assert_eq!(edited.playing[0].gain, 0.1, "the Now slider's volume stays");
-    assert_eq!(edited.playing.len(), 2, "the added item starts");
-    let switched = sync(&state, &list, &after, &HashMap::new(), 1.0, true).state;
-    assert_eq!(
-        switched.playing[0].gain, 0.5,
-        "a scene switch takes the list volume"
-    );
+fn a_new_item_volume_reaches_a_listener_still_hearing_the_finished_track() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Sequential, 2))]);
+    let list = [pl_item(pid, 1.0)];
+    let empty = AudioStateEngine::default();
+    let mut state = sync(&empty, &[], &list, &lists, 0.0, false).state;
+    let id = state.playing[0].id;
+    let lookup = |id: Uuid| lists.get(&id).cloned();
+    state = apply(&state, &AudioOp::TrackEnded { id }, 9.0, &lookup).unwrap();
+    let out = sync(&state, &list, &[pl_item(pid, 0.2)], &lists, 10.0, false).state;
+    let late = &out.finished[0].track;
+    assert!((late.gain - 0.1).abs() < 1e-9);
+    assert_eq!(late.background_gain, Some(0.2));
 }
 
 #[test]

@@ -273,7 +273,9 @@ export type { NoteEngine, NotePageKind, BuildNoteDocOptions } from "./note-docs"
 export { PLAYLIST_DOC_TYPE, AUDIO_STATE_DOC_TYPE, buildPlaylistDoc, defaultPlaylistFadeMs, resolveNextTrackAsset } from "./playlist-docs";
 export type { AudioChannel, AudioStateEngine, FinishedTrack, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack, BuildPlaylistDocOptions } from "./playlist-docs";
 export { DEFAULT_DUCK_DEPTH, DEFAULT_RECENT_SIZE, MAX_RECENT_SIZE } from "./audio";
-export type { AudioChannelId, AudioChannelPatch, AudioChannelState, AudioApi, OneShotOptions, DuckController, DuckSource, RecentSound, SoundPatch, SoundPreference } from "./audio";
+export { BACKGROUND_SOUND_START_GAIN, playlistStartGain, soundDefault, worldStartGain, type SoundDefault } from "./sound-default";
+export { gainToSliderPosition, sliderPositionToGain } from "./perceptual-volume";
+export type { AudioChannelId, AudioChannelPatch, AudioChannelState, AudioApi, OneShotOptions, DuckController, DuckSource, RecentSound, SoundPatch, SoundPreference, SoundSource } from "./audio";
 export { structuralDiff, deepEqual, isPlacementExcluded, restampSubtree, placementExclusions, isMergeableBandPointer, normalizeBase } from "./merge";
 export type { Diff, MergeBase, EmbeddedBaseChild } from "./merge";
 export { snapshotBase, stampInstance, findInstances, syncState } from "./templates";
