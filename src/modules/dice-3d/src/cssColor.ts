@@ -1,6 +1,7 @@
-/** Converts any CSS color the browser understands (hex, `rgb()`, `hsl()`, a named color) to the
- * `#rrggbb` form an `<input type="color">` accepts, by reading the colour the browser computes for it.
- * This is the same resolution {@link DiceOverlay} uses for the die colours, so the swatch and the dice agree.
+/** Converts any CSS color the browser understands (hex, `rgb()`, `hsl()`, a named color, or a
+ * `var(--token)` reference) to the `#rrggbb` form an `<input type="color">` accepts, by reading the colour
+ * the browser computes for it. The overlay resolves the die colours through this same function, so the
+ * swatch and the dice agree.
  * @param value A CSS color value, such as a theme token's value.
  * @param fallback The value returned when the browser cannot resolve `value` (not a colour, or no DOM).
  * @returns The colour as lower-case `#rrggbb`, or `fallback`.

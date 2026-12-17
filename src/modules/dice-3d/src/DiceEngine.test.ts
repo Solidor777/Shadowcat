@@ -127,6 +127,8 @@ vi.mock("three/examples/jsm/environments/RoomEnvironment.js", () => ({
 import {
   DiceEngine,
   CAMERA_FOV,
+  BASE_CAMERA_HEIGHT,
+  AREA_PER_DIE,
   type DieThrowSpec,
   dicePixelRatio,
   cameraDistanceScale,
@@ -171,6 +173,47 @@ function rotate(q: { x: number; y: number; z: number; w: number }, v: number[]):
   const t = cross(qv, v).map((c, i) => c + q.w * v[i]);
   const o = cross(qv, t);
   return v.map((c, i) => c + 2 * o[i]);
+}
+
+/** The largest normalised screen coordinate (1 is the edge of the view) any corner of a die reaches, seen from a
+ * camera straight above the table.
+ * @param sides The die's face count.
+ * @param mesh The die's mesh, at its pose.
+ * @param cameraY The camera's height.
+ * @param aspect The view's width over its height.
+ * @returns The largest absolute normalised x or y over the die's corners.
+ */
+function screenReach(sides: number, mesh: MockMesh, cameraY: number, aspect: number): number {
+  const geom = shapeGeometry(shapeFor(realFaceCountOf({ Numeric: { min: 1, max: sides } })).shape);
+  const half = Math.tan((CAMERA_FOV * Math.PI) / 360);
+  let reach = 0;
+  for (let i = 0; i < geom.vertices.length; i += 3) {
+    const v = rotate(mesh.quaternion, [geom.vertices[i], geom.vertices[i + 1], geom.vertices[i + 2]]);
+    const depth = cameraY - (mesh.position.y + v[1]);
+    reach = Math.max(reach, Math.abs(mesh.position.x + v[0]) / (depth * half * aspect), Math.abs(mesh.position.z + v[2]) / (depth * half));
+  }
+  return reach;
+}
+
+/** Installs a clock the test steps by hand and an animation-frame hook it fires by hand.
+ * @returns `advance(ms)`, which moves the clock and fires one frame.
+ */
+function manualClock(): { advance: (ms: number) => Promise<void> } {
+  let clock = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  let frame: (() => void) | null = null;
+  vi.stubGlobal("requestAnimationFrame", (cb: () => void) => {
+    frame = cb;
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  return {
+    advance: async (ms: number): Promise<void> => {
+      clock += ms;
+      frame?.();
+      await new Promise((r) => setTimeout(r, 0));
+    },
+  };
 }
 
 /** Installs a canvas context that records the text and rectangles drawn on each canvas. */
@@ -241,7 +284,7 @@ describe("DiceEngine", () => {
     await engine.init();
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
     await throwOneD6(engine, "roll-metal");
-    expect(meshes[0].material.every((m) => m.metalness === 1 && m.roughness === 0.2 && m.envMap === envTexture && m.envMapIntensity === 1.2)).toBe(true);
+    expect(meshes[0].material.every((m) => m.metalness === 1 && m.roughness === 0.4 && m.envMap === envTexture && m.envMapIntensity === 0.6)).toBe(true);
     engine.dispose();
   });
 
@@ -373,8 +416,7 @@ describe("DiceEngine", () => {
           if (sides === 4) {
             // A d4 is read at the corner opposite the face it rests on: the corner number on each of the
             // three faces meeting at that corner is the rolled value.
-            const top = geom.faces[lowest].indices.length === 3 ? lowest : lowest;
-            const corner = top; // vertex i is opposite face i in the d4 construction
+            const corner = lowest; // vertex i is opposite face i in the d4 construction
             const faces = geom.faces.map((f, k) => ({ f, k })).filter(({ f }) => f.indices.includes(corner));
             expect(faces).toHaveLength(3);
             for (const { f, k } of faces) {
@@ -382,7 +424,7 @@ describe("DiceEngine", () => {
             }
           } else {
             const top = normals.reduce((best, n, k) => (n[1] > normals[best][1] ? k : best), 0);
-            expect(normals[top][1]).toBeGreaterThan(Math.cos((3 * Math.PI) / 180) - 0.2 * (sides === 20 || sides === 8 || sides === 12 || sides === 10 ? 1 : 0));
+            expect(normals[top][1]).toBeGreaterThan(Math.cos((3 * Math.PI) / 180));
             expect(faceTexts(mesh)[top]).toEqual([expected]);
           }
         });
@@ -587,7 +629,7 @@ describe("DiceEngine", () => {
     const many = fitDistanceScale(1, 16 / 9, 30);
     expect(many).toBeGreaterThan(1);
     const t = trayRect(many, 16 / 9);
-    expect((t.maxX - t.minX) * (t.maxZ - t.minZ)).toBeGreaterThanOrEqual(30 * 28);
+    expect((t.maxX - t.minX) * (t.maxZ - t.minZ)).toBeGreaterThanOrEqual(30 * AREA_PER_DIE);
   });
 
   it("trayRect is centred on x and its far edge lies beyond its near edge", () => {
@@ -635,7 +677,7 @@ describe("DiceEngine", () => {
   });
 
   it("cameraDistanceScale keeps one die at most 200px tall", () => {
-    const perPx = 1 / (7 * Math.tan((CAMERA_FOV * Math.PI) / 360) * 200);
+    const perPx = 1 / (BASE_CAMERA_HEIGHT * Math.tan((CAMERA_FOV * Math.PI) / 360) * 200);
     expect(cameraDistanceScale(400)).toBe(1);
     expect(cameraDistanceScale(4000)).toBeCloseTo(4000 * perPx);
     expect(cameraDistanceScale(0)).toBe(1);
@@ -654,7 +696,7 @@ describe("DiceEngine", () => {
     engine.resize(800, 4000);
     expect(cameras[0].position.x).toBe(0);
     expect(cameras[0].position.z).toBe(0);
-    expect(cameras[0].position.y).toBeCloseTo(7 * cameraDistanceScale(4000));
+    expect(cameras[0].position.y).toBeCloseTo(BASE_CAMERA_HEIGHT * cameraDistanceScale(4000));
     engine.dispose();
   });
 
@@ -712,4 +754,53 @@ describe("DiceEngine", () => {
     engine.dispose();
     expect(() => engine.dispose()).not.toThrow();
   });
+
+it.each([1, 3, 6, 30])("%i dice in flight stay under half the camera's height, from the first frame to rest", async (count) => {
+    const clock = manualClock();
+    const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+    await engine.init();
+    engine.resize(1280, 720);
+    let done = false;
+    void engine.throwDice(Array.from({ length: count }, (_, i) => spec(20, i % 20)), "roll-flight-" + count).then(() => {
+      done = true;
+    });
+    await vi.waitFor(() => expect(meshes.length).toBe(count));
+    const cameraY = cameras[cameras.length - 1].position.y;
+    const outer = Math.max(...Array.from(shapeGeometry("d20").vertices.reduce<number[]>((acc, _, i, all) => (i % 3 === 0 ? [...acc, Math.hypot(all[i], all[i + 1], all[i + 2])] : acc), [])));
+    let highest = 0;
+    for (let t = 0; !done && t < 600; t++) {
+      for (const mesh of meshes) highest = Math.max(highest, mesh.position.y + outer);
+      await clock.advance(16);
+    }
+    expect(done).toBe(true);
+    expect(highest).toBeLessThanOrEqual(cameraY * 0.5 + 0.05);
+    engine.dispose();
+  }, 120000);
+
+  it("a resize while a roll is being worked out lands the whole roll in the new view", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+    await engine.init();
+    engine.resize(1280, 720);
+    const throwing = engine.throwDice(Array.from({ length: 30 }, (_, i) => spec(20, i % 20)), "roll-midresize", { animate: false });
+    await new Promise((r) => setTimeout(r, 0));
+    engine.resize(400, 800);
+    await throwing;
+    expect(meshes).toHaveLength(30);
+    const cameraY = cameras[cameras.length - 1].position.y;
+    for (const mesh of meshes) expect(screenReach(20, mesh, cameraY, 400 / 800)).toBeLessThanOrEqual(1);
+    engine.dispose();
+  }, 60000);
+
+  it.each([6, 12, 20])("no resting d%i is cut by the edge of the view, wide or narrow", async (sides) => {
+    for (const [width, height] of [[1280, 720], [900, 600], [400, 800]]) {
+      meshes.length = 0;
+      const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+      await engine.init();
+      engine.resize(width, height);
+      await engine.throwDice(Array.from({ length: 30 }, (_, i) => spec(sides, i % sides)), "roll-edge-" + sides + "-" + width, { animate: false });
+      const cameraY = cameras[cameras.length - 1].position.y;
+      meshes.forEach((mesh, i) => expect(screenReach(sides, mesh, cameraY, width / height), `d${sides} ${width}x${height} die ${i} at ${mesh.position.x.toFixed(1)},${mesh.position.y.toFixed(1)},${mesh.position.z.toFixed(1)} camera ${cameraY.toFixed(1)}`).toBeLessThanOrEqual(1));
+      engine.dispose();
+    }
+  }, 120000);
 });

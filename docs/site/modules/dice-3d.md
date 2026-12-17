@@ -28,7 +28,7 @@ device with 3D dice turned off.
   the replay of its recorded motion, and the label-texture remap that makes the top face
   always show the server's result (`remapFaces.ts`). `restPose.ts` holds the rest-pose checks
   (flat on a face, laid flat beside the others) and `underline.ts` the rule for which labels get
-  an underline.
+  an underline. `labelLayout.ts` fits each number, and its underline, inside its face.
 - `geometry.ts` — the per-shape convex geometry (vertex cloud + oriented physical faces)
   shared by the visual mesh, the physics collider, and the up-face normal table.
 
@@ -38,7 +38,8 @@ device with 3D dice turned off.
 - **Requires** `shadowcat.settings-section` for the appearance section.
 - `DiceEngine.setAppearance(look)` (also the `color`, `labelColor` and `material` constructor
   options) sets the look of the dice thrown next. Plastic is the default look. Metal is fully
-  metallic with roughness 0.2, and glass has roughness 0.1 and a body filled at 0.3 opacity with
+  metallic with roughness 0.4 and a dimmed reflection, so the overhead reflection never burns a
+  face white over its number, and glass has roughness 0.1 and a body filled at 0.3 opacity with
   an opaque number, so the die is see-through and the number keeps its contrast. Metal and glass dice
   reflect a small built-in room environment, built on the first throw of such a die.
 - The physics tray is the part of the ground the camera shows (`trayRect`): four walls stand on its
@@ -46,7 +47,12 @@ device with 3D dice turned off.
   (`landingSpots`), so the dice tumble in from the edge and rest apart and in view. The camera
   pulls back (`fitDistanceScale`) when the dice on the table need more ground than the view
   shows, and a resize rebuilds the walls and moves any die left outside back in. The camera looks
-  straight down, so the top of every resting die faces the screen. A throw is worked out in full
+  straight down with a 40 degree field of view: the top of every resting die faces the screen,
+  and a die away from the centre shows part of its sides. Dice are drawn as large as the number
+  of dice on the table allows, and the tray walls are as tall as half the camera's height so a die
+  in the air never leaves the view; a resize while a roll is being worked out starts the working
+  out again for the new view. Each number is sized to lie whole inside its face on every shape
+  (`labelLayout.ts`). A throw is worked out in full
   before any die appears: the physics runs out of sight, every step of every die is recorded, the
   face that ends on top is relabelled to show the server's value (a d4 is read at its top corner:
   the rolled number stands at that corner on each of the three faces seen from above), and only

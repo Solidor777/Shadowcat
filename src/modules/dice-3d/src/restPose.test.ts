@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { shapeGeometry } from "./geometry";
-import { rotate, lowestFace, highestFace, faceDistance, footprintReach, restsFlat, snapFlat, layFlat, blendPose, type Quat } from "./restPose";
+import { rotate, lowestFace, highestFace, faceDistance, footprintReach, groundExtent, restsFlat, snapFlat, layFlat, blendPose, type Quat } from "./restPose";
 
 const IDENTITY: Quat = [0, 0, 0, 1];
 
@@ -50,6 +50,33 @@ describe("restPose", () => {
     expect(restsFlat(q, dice[1].pose[1], d6, 0.1)).toBe(true);
     expect(Math.hypot(dice[1].pose[0] - dice[0].pose[0], dice[1].pose[2] - dice[0].pose[2])).toBeGreaterThanOrEqual(2 * reach - 1e-6);
     expect(Math.hypot(dice[1].pose[0] - 9, dice[1].pose[2])).toBeGreaterThanOrEqual(2 * reach - 1e-6);
+  });
+
+  it("groundExtent is the half-width of the die's shadow on each ground axis", () => {
+    const side = faceDistance(d6, 0);
+    const [x, z] = groundExtent(d6, [0, 1, 0, ...IDENTITY]);
+    expect(x).toBeCloseTo(side);
+    expect(z).toBeCloseTo(side);
+    const [tx, tz] = groundExtent(d6, [0, 1, 0, ...aboutX(Math.PI / 4)]);
+    expect(tx).toBeCloseTo(side);
+    expect(tz).toBeCloseTo(side * Math.SQRT2);
+  });
+
+  it("layFlat keeps a laid die's whole shadow inside the bounds", () => {
+    const dice = [{ geom: d6, pose: [9.9, 0.1 + faceDistance(d6, 0), 0, ...aboutX(0.4)] }];
+    layFlat(dice, [], [0], { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }, 0.1);
+    const [halfX] = groundExtent(d6, dice[0].pose);
+    expect(dice[0].pose[0] + halfX).toBeLessThanOrEqual(10 + 1e-6);
+  });
+
+  it("layFlat moves a die squeezed between two neighbours to a free spot", () => {
+    const reach = footprintReach(d6);
+    const flatY = 0.1 + faceDistance(d6, 0);
+    const dice = [{ geom: d6, pose: [0, flatY, 0, ...aboutX(0.4)] }];
+    layFlat(dice, [[-reach, 0, reach], [reach, 0, reach]], [0], { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }, 0.1);
+    for (const x of [-reach, reach]) {
+      expect(Math.hypot(dice[0].pose[0] - x, dice[0].pose[2])).toBeGreaterThanOrEqual(2 * reach - 1e-6);
+    }
   });
 
   it("footprintReach lies between a face distance and the corner distance", () => {

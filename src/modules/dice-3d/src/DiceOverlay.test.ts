@@ -476,6 +476,20 @@ describe("DiceOverlay", () => {
       expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#112233", labelColor: "#ffffff", material: "metal" });
     });
 
+    it("leaving the world with rolls waiting starts nothing new", async () => {
+      const store = new DocumentStore();
+      const { unmount } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      for (let seq = 1; seq <= 5; seq++) deliver(store, seq, "r" + seq);
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { throwDice: ReturnType<typeof vi.fn> };
+      const thrown = engine.throwDice.mock.calls.length;
+      expect(thrown).toBeLessThan(5);
+      unmount();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(engine.throwDice).toHaveBeenCalledTimes(thrown);
+      expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps the dice while another roll is still active when the first hold ends", async () => {
       const store = new DocumentStore();
       render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });

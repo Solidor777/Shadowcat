@@ -10,6 +10,7 @@
   } from "./trigger";
   import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred, renderScalePreferred } from "./performanceSeam";
   import { playThrowSound } from "./audioSeam";
+  import { cssColorToHex } from "./cssColor";
   import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
   /** How long an idle (no roll tumbling, no roll queued) engine stays alive before
@@ -53,31 +54,6 @@
     symbols: string[];
   }
 
-  /** Resolves a CSS custom property NAME (a design token — e.g. `--accent`, `--text-primary`)
-   * to a css color string, by reading the computed `color` off a throwaway probe span — the
-   * `Stage.svelte` `readColor` precedent, returning a string here (three's `CanvasTexture`
-   * material takes a css color directly) rather than that helper's packed 0xRRGGBB number.
-   * @param token The CSS custom property name to resolve.
-   * @param fallback The css color returned when resolution fails (no `getComputedStyle`, or
-   * `host` not yet mounted).
-   * @returns The resolved css color, or `fallback`.
-   * @example
-   * ```
-   * // private helper; not part of the public API — invoked from `resolveDeviceColors`
-   * readCssColor("--accent", "#2d6ee8");
-   * ```
-   */
-  function readCssColor(token: string, fallback: string): string {
-    if (typeof getComputedStyle !== "function" || !host) return fallback;
-    const probe = document.createElement("span");
-    probe.style.color = `var(${token})`;
-    probe.style.display = "none";
-    host.appendChild(probe);
-    const rgb = getComputedStyle(probe).color;
-    host.removeChild(probe);
-    return rgb || fallback;
-  }
-
   /** Resolves this device's die look: a per-device color override (`readDice3DSettings`) when
    * set, else the active theme's accent/primary-text tokens, plus the device's material.
    * @returns The resolved body color, label color and material.
@@ -90,8 +66,8 @@
   function resolveDeviceColors(): DeviceColors {
     const device = readDice3DSettings();
     return {
-      color: device.color || readCssColor("--accent", "#2d6ee8"),
-      labelColor: device.labelColor || readCssColor("--text-primary", "#ffffff"),
+      color: device.color || cssColorToHex("var(--accent)", "#2d6ee8"),
+      labelColor: device.labelColor || cssColorToHex("var(--text-primary)", "#ffffff"),
       material: device.material,
     };
   }
@@ -352,6 +328,9 @@
       detach();
       observer.disconnect();
       if (idleTimer !== null) clearTimeout(idleTimer);
+      // Rolls still waiting, or about to be promoted, must start nothing once the overlay is gone.
+      generation += 1;
+      queue = createRollQueue();
       engine?.dispose();
       engine = null;
     };

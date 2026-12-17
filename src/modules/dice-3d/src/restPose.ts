@@ -178,7 +178,7 @@ export interface RestBounds {
  * rest leaning on a neighbour or a wall is turned onto the face it leans toward, set down on the ground, and moved
  * along the line from each die it now overlaps until the two flat footprints (each die's {@link footprintReach}) no longer overlap, staying inside the bounds.
  * Algorithm: iterative position-based separation (relaxation): for a fixed number of passes, each laid-flat die
- * is moved away from every closer-than-allowed die by the overlap, along the line between their centres.
+ * is moved away from every closer-than-allowed die by the overlap, along the line between their centres; a die still overlapping another afterwards moves to the nearest free spot in the bounds.
  * @param dice Every die of the throw, with its resting pose.
  * @param fixed The `[x, z, reach]` of every die already resting on the table, where `reach` is its {@link footprintReach}.
  * @param lay The indices into `dice` of the dice to lay flat.
@@ -223,10 +223,73 @@ export function layFlat(
         if (j !== i) push(other.pose[0], other.pose[2], reach[i] + reach[j]);
       });
       for (const [x, z, r] of fixed) push(x, z, reach[i] + r);
-      pose[0] = Math.min(Math.max(pose[0], bounds.minX), bounds.maxX);
-      pose[2] = Math.min(Math.max(pose[2], bounds.minZ), bounds.maxZ);
+      const [halfX, halfZ] = groundExtent(dice[i].geom, pose);
+      pose[0] = clampBetween(pose[0], bounds.minX + halfX, bounds.maxX - halfX);
+      pose[2] = clampBetween(pose[2], bounds.minZ + halfZ, bounds.maxZ - halfZ);
     }
   }
+  // A die squeezed between neighbours the pairwise pushes cannot part (they push along one line) moves to the nearest free spot.
+  for (const i of lay) {
+    const pose = dice[i].pose;
+    const clearAt = (x: number, z: number): boolean =>
+      dice.every((other, j) => j === i || Math.hypot(x - other.pose[0], z - other.pose[2]) >= reach[i] + reach[j] - OVERLAP_TOLERANCE) &&
+      fixed.every(([fx, fz, r]) => Math.hypot(x - fx, z - fz) >= reach[i] + r - OVERLAP_TOLERANCE);
+    if (clearAt(pose[0], pose[2])) continue;
+    const [halfX, halfZ] = groundExtent(dice[i].geom, pose);
+    let best: [number, number] | null = null;
+    let bestDistance = Infinity;
+    for (let x = bounds.minX + halfX; x <= bounds.maxX - halfX; x += FREE_SPOT_STEP) {
+      for (let z = bounds.minZ + halfZ; z <= bounds.maxZ - halfZ; z += FREE_SPOT_STEP) {
+        const distance = Math.hypot(x - pose[0], z - pose[2]);
+        if (distance < bestDistance && clearAt(x, z)) {
+          best = [x, z];
+          bestDistance = distance;
+        }
+      }
+    }
+    if (best) {
+      pose[0] = best[0];
+      pose[2] = best[1];
+    }
+  }
+}
+
+/** How far a die in a given pose reaches from its centre along x and along z: the largest offset of any of its
+ * corners. The die's whole body lies inside the bounds when its centre is that far inside them.
+ * @param geom The die's shape.
+ * @param pose The pose `[x, y, z, qx, qy, qz, qw]`.
+ * @returns `[halfX, halfZ]` in world units.
+ * @example
+ * ```ts
+ * import { shapeGeometry } from "./geometry";
+ * groundExtent(shapeGeometry("d6"), [0, 1, 0, 0, 0, 0, 1]); // [1, 1] for a cube of half-side 1
+ * ```
+ */
+export function groundExtent(geom: ShapeGeometry, pose: readonly number[]): [number, number] {
+  const q: Quat = [pose[3], pose[4], pose[5], pose[6]];
+  let halfX = 0;
+  let halfZ = 0;
+  for (let i = 0; i < geom.vertices.length; i += 3) {
+    const v = rotate(q, [geom.vertices[i], geom.vertices[i + 1], geom.vertices[i + 2]]);
+    halfX = Math.max(halfX, Math.abs(v[0]));
+    halfZ = Math.max(halfZ, Math.abs(v[2]));
+  }
+  return [halfX, halfZ];
+}
+
+/** Limits a value to a range; where the range is empty (`min` above `max`) the middle of the two is returned.
+ * @param value The value.
+ * @param min The lower end.
+ * @param max The upper end.
+ * @returns The limited value.
+ * @example
+ * ```ts
+ * clampBetween(5, 0, 3); // 3
+ * ```
+ */
+function clampBetween(value: number, min: number, max: number): number {
+  if (min > max) return (min + max) / 2;
+  return Math.min(Math.max(value, min), max);
 }
 
 /** How far from its centre a die lying flat is taken to reach along the ground: halfway between its
@@ -250,6 +313,10 @@ export function footprintReach(geom: ShapeGeometry): number {
 
 /** How many relaxation passes {@link layFlat} makes. */
 const RELAX_PASSES = 40;
+/** How far apart, in world units, the candidate spots {@link layFlat} tries for a squeezed die are. */
+const FREE_SPOT_STEP = 0.4;
+/** How much closer than the sum of their reaches two dice may be, in world units, and still count as apart. */
+const OVERLAP_TOLERANCE = 0.01;
 /** Extra clearance, in world units, a pushed die is given so it does not end exactly touching. */
 const RELAX_MARGIN = 0.02;
 
