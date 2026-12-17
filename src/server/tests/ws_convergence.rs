@@ -49,32 +49,7 @@ async fn spawn_with_ws(ws: shadowcat::ws::WsState) -> Harness {
         .unwrap();
     let world = repo.create_world_owned("test", uid, 0).await.unwrap();
 
-    let state = AppState {
-        repo: repo.clone(),
-        config: Arc::new(Config::default()),
-        setup_token: None,
-        initialized: Arc::new(AtomicBool::new(true)),
-        ws,
-        upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
-        uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
-        auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
-        write_barrier: Arc::new(tokio::sync::RwLock::new(())),
-        preview_fetch_locks: Arc::new(dashmap::DashMap::new()),
-        file_permits: Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
-        tls: shadowcat::tls::TlsRuntime::disabled(),
-        portmap: shadowcat::portmap::PortMapRuntime::disabled(),
-        trash: Arc::new(shadowcat::trash::Trash::new(
-            std::env::temp_dir(),
-            shadowcat::trash::TrashRetention::Disabled,
-        )),
-    };
-    let app = http::router(state).await;
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
-    });
+    let addr = serve(repo.clone(), ws).await;
 
     // Log in over HTTP to obtain the signed session cookie, then reuse it on WS.
     let client = reqwest::Client::builder()
@@ -106,10 +81,55 @@ async fn spawn_with_ws(ws: shadowcat::ws::WsState) -> Harness {
     }
 }
 
+/// Serve the application over `repo` on an ephemeral loopback port with `ws` as its room state,
+/// and return the address. A second call over the same `repo` with a fresh `WsState` is a
+/// server restart: the stored world, accounts and sessions carry over; the rooms do not.
+async fn serve(repo: Arc<SqliteRepository>, ws: shadowcat::ws::WsState) -> String {
+    let state = AppState {
+        repo,
+        config: Arc::new(Config::default()),
+        setup_token: None,
+        initialized: Arc::new(AtomicBool::new(true)),
+        ws,
+        upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+        uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+        auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+        write_barrier: Arc::new(tokio::sync::RwLock::new(())),
+        preview_fetch_locks: Arc::new(dashmap::DashMap::new()),
+        file_permits: Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+        tls: shadowcat::tls::TlsRuntime::disabled(),
+        portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+        trash: Arc::new(shadowcat::trash::Trash::new(
+            std::env::temp_dir(),
+            shadowcat::trash::TrashRetention::Disabled,
+        )),
+    };
+    let app = http::router(state).await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    addr
+}
+
 type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 impl Harness {
+    /// A restart of the server: a new server over the same stored data with no rooms, reached with
+    /// the same session cookie.
+    async fn restarted(&self) -> Harness {
+        let addr = serve(self.repo.clone(), shadowcat::ws::WsState::new()).await;
+        Harness {
+            addr,
+            cookie: self.cookie.clone(),
+            world: self.world,
+            repo: self.repo.clone(),
+        }
+    }
+
     async fn connect(&self) -> Ws {
         self.connect_with(&self.cookie).await
     }
@@ -453,10 +473,12 @@ async fn timed_the_author_gets_its_intent_id_and_others_get_null() {
     assert_eq!(replayed["intent_id"], serde_json::json!(intent));
 }
 
-/// A lone author whose only connection closes after the server saved its change, then reconnects
-/// and asks for a replay from that change's seq: the server starts the replay above it (the room
-/// and its resync floor went with the last connection), so `resync_begin.from_seq` is above the
-/// seq asked for and the author's event is not replayed.
+/// A lone author whose only connection closed after the server saved its change, and whose room
+/// no longer exists when it reconnects, asks for a replay from that change's seq: the server
+/// starts the replay above it (a room has no resync floor for a user who has not said hello in
+/// it, so the floor is the current seq), so `resync_begin.from_seq` is above the seq asked for
+/// and the author's event is not replayed. A server restart is a room that is gone without
+/// waiting out the audio grace period that keeps an emptied room alive.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn timed_a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for() {
     let h = spawn().await;
@@ -468,21 +490,12 @@ async fn timed_a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for
     let seq = mine[0]["command"]["seq"].as_i64().unwrap();
     drop(author);
 
-    // The server notices the close and drops the empty room asynchronously; each attempt that
-    // still finds the room keeps it alive a little longer, so retry until it is gone.
-    let mut from_seq = seq;
-    for _ in 0..100 {
-        let mut again = h.connect().await;
-        let _ = again.next().await; // Welcome
-        again.send(resync_request(seq)).await.unwrap();
-        let begin = drain_until_type(&mut again, "resync_begin").await;
-        from_seq = begin["from_seq"].as_i64().unwrap();
-        drop(again);
-        if from_seq > seq {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    let restarted = h.restarted().await;
+    let mut again = restarted.connect().await;
+    let _ = again.next().await; // Welcome
+    again.send(resync_request(seq)).await.unwrap();
+    let begin = drain_until_type(&mut again, "resync_begin").await;
+    let from_seq = begin["from_seq"].as_i64().unwrap();
     assert!(
         from_seq > seq,
         "the replay started at {from_seq}, not above the asked seq {seq}"
