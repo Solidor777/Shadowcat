@@ -883,8 +883,9 @@ fn header_only_bmp(width: u32, height: u32) -> Vec<u8> {
     bmp
 }
 
-/// A BMP whose header states 65535 x 65535 pixels (about 13 GB decoded) and holds none is refused
-/// without the check allocating in proportion to the stated size.
+/// A BMP whose header states 65535 x 65535 pixels (about 13 GB decoded) and holds none is refused.
+/// The test pins the refusal only: it does not measure the memory, and on an OS that overcommits an
+/// allocation in proportion to the stated size would still end in the same refusal.
 #[test]
 fn a_bmp_that_states_a_huge_size_and_holds_no_pixels_is_refused() {
     let dir = tempfile::tempdir().unwrap();

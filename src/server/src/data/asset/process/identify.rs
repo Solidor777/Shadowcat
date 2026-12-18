@@ -97,6 +97,24 @@ pub(super) fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
 /// Largest a page's content may grow when decompressed while it is checked.
 const MAX_PAGE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 
+/// Memory the operation lists of one parse step may take at most: 256 MiB.
+const OPERAND_MEMORY_BUDGET: usize = 256 * 1024 * 1024;
+
+/// Largest stretch of content the operator parse reads at once, so that it holds at most
+/// `OPERAND_MEMORY_BUDGET`.
+///
+/// `lopdf` collects every operand of an operator into one `Vec<Object>` before it yields the
+/// operation, and the content grammar (ISO 32000-1 section 7.8.2) states no limit on operands per
+/// operator; Annex C states none on content streams. An operand takes at least 2 content bytes
+/// (`0 ` or `[]`) and one `lopdf::Object`, and the `Vec` grows by doubling, holding the old and the
+/// new buffer together: at most 3 `Object` slots per 2 content bytes. A single operation longer
+/// than this (about 1.5 MB; an ordinary operation is a few hundred bytes) is refused as damaged.
+const MAX_PARSE_STEP_BYTES: usize =
+    OPERAND_MEMORY_BUDGET / (3 * std::mem::size_of::<lopdf::Object>()) * 2;
+
+/// Size a parse step starts at before it grows to take in an operation that spans its end.
+const PARSE_STEP_BYTES: usize = 64 * 1024;
+
 /// Checks that a PDF reaches its end and that a PDF reader can open it and read every page. The last
 /// bytes hold `startxref`, an offset inside the file and `%%EOF` (ISO 32000-1 section 7.5.5), which
 /// a file that was cut short lacks. The document is then parsed, and the content streams of every
@@ -152,28 +170,59 @@ fn check_pdf(file: &mut File) -> Result<(), AssetError> {
 const END_OPERATOR: &str = "ShadowcatEnd";
 
 /// Checks that `content` parses as PDF operators (ISO 32000-1 section 7.8.2) to its last byte,
-/// holding one operation at a time.
+/// holding at most `MAX_PARSE_STEP_BYTES` of it at once.
+///
+/// The content is parsed in steps that each end after a line break and parse to their end with no
+/// operation cut: a line break ends a comment, and a step that cuts a string, array, dictionary or
+/// operand list does not parse, so it is grown to the next line break until it does. A step that
+/// would pass `MAX_PARSE_STEP_BYTES` is an operation too large to hold, and is refused.
+fn check_operations(content: &[u8]) -> Result<(), String> {
+    let mut start = 0;
+    while start < content.len() {
+        let limit = content.len().min(start + MAX_PARSE_STEP_BYTES);
+        let mut end = content.len().min(start + PARSE_STEP_BYTES);
+        loop {
+            let to_break = content[end..limit]
+                .iter()
+                .position(|b| matches!(b, b'\n' | b'\r'));
+            end = match to_break {
+                Some(offset) => end + offset + 1,
+                None if limit == content.len() => limit,
+                None => return Err("an operation is too large to read".to_string()),
+            };
+            if check_step(&content[start..end]) {
+                break;
+            }
+            if end >= limit {
+                return Err("the content does not parse as operators to its end".to_string());
+            }
+            end = limit.min(end + PARSE_STEP_BYTES);
+        }
+        start = end;
+    }
+    Ok(())
+}
+
+/// Whether `step` parses as whole operations to its last byte, holding one operation at a time.
 ///
 /// `lopdf` stops its operator parse at the first input it cannot read and reports no error for the
 /// rest, so the end is proved by appending `END_OPERATOR`: it is reached, with no operands, only
 /// when everything before it parsed. An unterminated string, a stray delimiter or operands with no
 /// operator stop the parse short of it or give it operands.
-fn check_operations(content: &[u8]) -> Result<(), String> {
-    let mut marked = Vec::with_capacity(content.len() + END_OPERATOR.len() + 2);
-    marked.extend_from_slice(content);
+fn check_step(step: &[u8]) -> bool {
+    let mut marked = Vec::with_capacity(step.len() + END_OPERATOR.len() + 2);
+    marked.extend_from_slice(step);
     marked.push(b'\n');
     marked.extend_from_slice(END_OPERATOR.as_bytes());
     marked.push(b'\n');
     let mut reached_end = false;
     for operation in lopdf::content::Content::decode_iter(&marked) {
-        let operation = operation.map_err(|e| e.to_string())?;
+        let Ok(operation) = operation else {
+            return false;
+        };
         reached_end = operation.operator == END_OPERATOR && operation.operands.is_empty();
     }
-    if reached_end {
-        Ok(())
-    } else {
-        Err("the content does not parse as operators to its end".to_string())
-    }
+    reached_end
 }
 
 /// Checks that the last bytes of a PDF hold the end-of-file trailer.

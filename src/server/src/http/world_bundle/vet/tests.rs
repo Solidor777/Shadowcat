@@ -194,7 +194,7 @@ fn a_sound_whose_row_claims_no_length_or_zero_is_stored_with_the_measured_length
 }
 
 #[test]
-fn a_sound_the_server_cannot_measure_is_left_out_with_the_reason_it_gives() {
+fn a_sound_with_no_samples_is_left_out_with_the_reason_the_check_gives() {
     let dir = tempfile::tempdir().unwrap();
     let mut data = data_with(
         dir.path(),
@@ -204,6 +204,10 @@ fn a_sound_the_server_cannot_measure_is_left_out_with_the_reason_it_gives() {
     let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
 
     assert_eq!(left_out.len(), 1, "{left_out:?}");
+    assert_eq!(
+        left_out[0].reason,
+        "This audio file is damaged or in a format that cannot be read."
+    );
     assert!(data.assets.is_empty());
 }
 

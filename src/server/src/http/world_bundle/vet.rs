@@ -1,9 +1,9 @@
 //! This module checks every asset file of an imported bundle before the import stores any of it.
 //!
 //! A bundle is untrusted input: the type, size and sound length its rows claim are not believed, and
-//! each is replaced by what the check finds. Each file goes through `process_staged`, the check every upload of that type gets, on a scratch copy
-//! so the staged bytes stay as they arrived. An asset any of whose files fails is left out of the
-//! import, with a name and a reason for the GM.
+//! each is replaced by what the check finds. Each file goes through `process_staged`, the check
+//! every upload of that type gets, on a scratch copy so the staged bytes stay as they arrived. An
+//! asset any of whose files fails is left out of the import, with a name and a reason for the GM.
 
 use std::io::Read;
 use std::path::Path;
@@ -30,8 +30,8 @@ const UNREADABLE: &str = "The file could not be read.";
 ///
 /// A removed asset loses its row, its staged canonical and its staged siblings (the files move
 /// into `trash`). A kept asset's row takes the type and size found in its canonical file, and a
-/// sound's length as the server measured it. BLOCKING
-/// (decoding is CPU-bound); the caller runs it on the blocking pool.
+/// sound's length as the server measured it. BLOCKING (decoding is CPU-bound); the caller runs it
+/// on the blocking pool.
 ///
 /// An asset row with no staged canonical is kept as it is: `SqliteRepository::import_world`
 /// refuses a bundle holding one.
@@ -101,8 +101,8 @@ fn vet_asset(
 
 /// Runs the upload check on a scratch copy of `path` and returns the type the bytes prove, the
 /// size of the file and the length the check measured (a sound only). `declared` is the type the
-/// bundle claims, used only as a label where the bytes have no signature of their own. The scratch copy and everything the check wrote beside it move
-/// into `trash`.
+/// bundle claims, used only as a label where the bytes have no signature of their own. The scratch
+/// copy and everything the check wrote beside it move into `trash`.
 fn check_file(
     path: &Path,
     declared: Option<&str>,

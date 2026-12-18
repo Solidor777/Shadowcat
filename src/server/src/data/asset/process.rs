@@ -55,8 +55,8 @@ fn decode_limits() -> image::Limits {
 /// reach its end, as an asset upload of a JPEG is. `Ok` when the bytes are a decodable image within
 /// the bound, otherwise the decoder's message. A caller that stores uploaded image bytes verbatim
 /// (the account avatar) runs this first so a decompression bomb is refused before it is stored and
-/// later served. BLOCKING (CPU-bound decode); async callers
-/// run it under `tokio::task::spawn_blocking`.
+/// later served. BLOCKING (CPU-bound decode); async callers run it under
+/// `tokio::task::spawn_blocking`.
 ///
 /// # Examples
 ///

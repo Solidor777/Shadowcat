@@ -286,6 +286,33 @@ fn a_page_content_that_does_not_parse_to_its_end_is_refused() {
     refused(&pdf_with_content(b"q\nQ\n5"), "PDF");
 }
 
+/// A page of operands with no operator until the end holds one operation of millions of operands,
+/// which the parse would build in memory, so it is refused as damaged. The page is a few MB,
+/// inflated. A page of the same size made of ordinary operations is read, and so is one operation
+/// that spans several parse steps.
+#[test]
+fn a_page_with_millions_of_operands_in_one_operation_is_refused() {
+    let any = "application/octet-stream";
+    let mut operands = b"0 ".repeat(2 * 1024 * 1024);
+    operands.extend_from_slice(b"q\n");
+    refused(&pdf_with_content(&operands), "PDF");
+    // The same size in ordinary operations is a page the check reads.
+    let ordinary = b"1 0 0 1 72 720 cm\nq\nQ\n".repeat(200_000);
+    assert!(ordinary.len() > 4 * 1024 * 1024);
+    assert_eq!(
+        check(&pdf_with_content(&ordinary), any).unwrap(),
+        "application/pdf"
+    );
+    let mut text_array = b"[".to_vec();
+    text_array.extend(b"(a)\n".repeat(30_000));
+    text_array.extend_from_slice(b"] TJ\n");
+    assert!(text_array.len() > super::PARSE_STEP_BYTES);
+    assert_eq!(
+        check(&pdf_with_content(&text_array), any).unwrap(),
+        "application/pdf"
+    );
+}
+
 /// The video check walks every box and element, so a length that is wrong anywhere in the file
 /// refuses it, and so do bytes after the last one.
 #[test]
