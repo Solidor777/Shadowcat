@@ -32,6 +32,12 @@ interface MockMaterial {
   envMapIntensity?: number;
   /** Glow map parameter; only the lit face of a die has one. */
   emissiveMap?: unknown;
+  /** Body colour parameter; a lit face is black so only its glow shows. */
+  color?: unknown;
+  /** Glow colour parameter. */
+  emissive?: unknown;
+  /** Glow strength parameter. */
+  emissiveIntensity?: number;
 }
 /** One mocked mesh the engine constructed. */
 interface MockMesh {
@@ -305,7 +311,7 @@ describe("DiceEngine", () => {
     await engine.init();
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
     await throwOneD6(engine, "roll-metal");
-    expect(meshes[0].material.every((m) => m.metalness === 1 && m.roughness === 0.4 && m.envMap === envTexture && m.envMapIntensity === 0.6)).toBe(true);
+    expect(meshes[0].material.filter((m) => !m.emissiveMap).every((m) => m.metalness === 1 && m.roughness === 0.4 && m.envMap === envTexture && m.envMapIntensity === 0.6)).toBe(true);
     engine.dispose();
   });
 
@@ -314,7 +320,7 @@ describe("DiceEngine", () => {
     await engine.init();
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "glass" });
     await throwOneD6(engine, "roll-glass");
-    expect(meshes[0].material.every((m) => m.metalness === 0 && m.roughness === 0.1 && m.transparent === true && m.depthWrite === false && m.envMap === envTexture && m.envMapIntensity === 0.6)).toBe(true);
+    expect(meshes[0].material.filter((m) => !m.emissiveMap).every((m) => m.metalness === 0 && m.roughness === 0.1 && m.transparent === true && m.depthWrite === false && m.envMap === envTexture && m.envMapIntensity === 0.6)).toBe(true);
     engine.dispose();
   });
 
@@ -324,8 +330,8 @@ describe("DiceEngine", () => {
     await throwOneD6(engine, "roll-first");
     engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" });
     await throwOneD6(engine, "roll-second");
-    expect(meshes[0].material.every((m) => m.metalness === 1)).toBe(true);
-    expect(meshes[1].material.every((m) => m.metalness === undefined)).toBe(true);
+    expect(meshes[0].material.filter((m) => !m.emissiveMap).every((m) => m.metalness === 1)).toBe(true);
+    expect(meshes[1].material.filter((m) => !m.emissiveMap).every((m) => m.metalness === undefined)).toBe(true);
     engine.dispose();
   });
 
@@ -698,8 +704,8 @@ describe("DiceEngine", () => {
     expect(dicePixelRatio(0, 1)).toBe(1);
   });
 
-  it("cameraDistanceScale keeps one die at most 200px tall", () => {
-    const perPx = 1 / (BASE_CAMERA_HEIGHT * Math.tan((CAMERA_FOV * Math.PI) / 360) * 200);
+  it("cameraDistanceScale keeps one die at most 100px tall", () => {
+    const perPx = 1 / (BASE_CAMERA_HEIGHT * Math.tan((CAMERA_FOV * Math.PI) / 360) * 100);
     expect(cameraDistanceScale(400)).toBe(1);
     expect(cameraDistanceScale(4000)).toBeCloseTo(4000 * perPx);
     expect(cameraDistanceScale(0)).toBe(1);
@@ -893,13 +899,35 @@ it.each([1, 3, 6, 30])("%i dice in flight stay under half the camera's height, f
     },
   );
 
-  it("a d4 lights no face; the rolled number stands on a highlight disc on each of the three faces that meet its corner", async () => {
+  it.each(["plastic", "metal", "glass"] as const)("a %s die's lit face is unlit: it shows its texture alone, opaque, with no reflection", async (material) => {
+    const engine = new DiceEngine(document.createElement("canvas"), LOOK);
+    await engine.init();
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material });
+    for (const sides of [6, 4]) {
+      meshes.length = 0;
+      await engine.throwDice([spec(sides, 1)], "roll-lit-unlit-" + material + sides, { animate: false });
+      const lit = meshes[0].material.filter((m) => m.emissiveMap);
+      expect(lit.length).toBeGreaterThan(0);
+      for (const m of lit) {
+        expect(m.color).toBe("#000000");
+        expect(m.emissive).toBe("#ffffff");
+        expect(m.emissiveIntensity).toBe(1);
+        expect(m.metalness).toBe(0);
+        expect(m.roughness).toBe(1);
+        expect(m.envMap).toBeUndefined();
+        expect(m.transparent).toBeUndefined();
+      }
+    }
+    engine.dispose();
+  });
+
+  it("a d4 lights the three faces that meet its corner, each with the rolled number on a highlight disc", async () => {
     recordCanvases();
     const engine = new DiceEngine(document.createElement("canvas"), LOOK);
     await engine.init();
     await engine.throwDice([spec(4, 2)], "roll-lit-d4", { animate: false });
     const mesh = meshes[0];
-    expect(litFaceIndices(mesh)).toEqual([]);
+    expect(litFaceIndices(mesh)).toHaveLength(3);
     const geom = shapeGeometry("d4");
     const resting = lowestFace(quatOf(mesh), geom);
     const discs = mesh.material.map((m) => canvasDiscs.get(m.map.canvas) ?? []);
@@ -985,7 +1013,7 @@ it.each([1, 3, 6, 30])("%i dice in flight stay under half the camera's height, f
     expect(reserved.maxZ).toBe(open.maxZ);
     expect(reserved.minZ).toBeGreaterThan(open.minZ);
     expect(trayRect(1, 16 / 9, 0.2).minZ).toBeGreaterThan(reserved.minZ);
-    expect(fitDistanceScale(1, 16 / 9, 6, 0.1)).toBeGreaterThan(fitDistanceScale(1, 16 / 9, 6, 0));
+    expect(fitDistanceScale(1, 16 / 9, 60, 0.1)).toBeGreaterThan(fitDistanceScale(1, 16 / 9, 60, 0));
   });
 
 });

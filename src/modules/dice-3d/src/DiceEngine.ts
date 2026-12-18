@@ -48,14 +48,11 @@ const SETTLE_BLEND_FRAMES = 15;
 const MAX_PIXEL_RATIO = 2;
 /** The tallest a single die should look on screen, in CSS pixels; {@link cameraDistanceScale}
  * pulls the camera back on an overlay tall enough to push a die past it. */
-const MAX_DIE_SCREEN_PX = 200;
+const MAX_DIE_SCREEN_PX = 100;
 /** Roughness of a metal die; with metalness 1 it gives a brushed-metal sheen. It is high enough that the
  * overhead reflection a top-down camera sees spreads out instead of burning the face to white, so the
  * label glyph stays readable on every face. */
 const METAL_ROUGHNESS = 0.4;
-/** Strength of the glow a lit face adds from its own texture: enough to read as lit beside its neighbours,
- * low enough that the dark number on it keeps its contrast. */
-const LIT_EMISSIVE_INTENSITY = 0.45;
 /** Roughness of a glass die; low, so the key light leaves a sharp highlight. */
 const GLASS_ROUGHNESS = 0.1;
 /** Opacity of a glass die's body fill. The label glyph is drawn opaque, so the numbers keep their
@@ -72,8 +69,9 @@ const GLASS_ENV_INTENSITY = 0.6;
  * `PMREMGenerator.fromScene`); 0.04 is the value three's own environment examples use. */
 const ENV_BLUR_SIGMA = 0.04;
 /** The camera's height above the ground at the base distance, before {@link cameraDistanceScale}.
- * The camera looks straight down, so a resting die's top face is square to the screen. */
-export const BASE_CAMERA_HEIGHT = 8.6;
+ * The camera looks straight down, so a resting die's top face is square to the screen. With {@link MAX_DIE_SCREEN_PX}
+ * this height sets the on-screen size of a die: the higher the camera, the smaller the die. */
+export const BASE_CAMERA_HEIGHT = 17.2;
 /** The camera's vertical field of view in degrees. A wide angle shows the sides of dice away from the centre
  * clearly; a wider one also makes a side face of a die at the edge of the stage as large as its top. At 50
  * the rolled face is the largest face of most d20 on the usual stage, and of fewer on a very wide one. */
@@ -191,7 +189,7 @@ export interface TrayRect {
  * @returns The rectangle the walls enclose; `min` may exceed `max` when the view is too small.
  * @example
  * ```ts
- * trayRect(1, 16 / 9); // about { minX: -6.6, maxX: 6.6, minZ: -3.7, maxZ: 3.7 }
+ * trayRect(1, 16 / 9); // about { minX: -13.5, maxX: 13.5, minZ: -7.5, maxZ: 7.5 }
  * ```
  */
 export function trayRect(distanceScale: number, aspect: number, reservedTop = 0): TrayRect {
@@ -874,7 +872,7 @@ export class DiceEngine {
       );
       this.#world!.createCollider(RAPIER.ColliderDesc.convexHull(geom.vertices) ?? RAPIER.ColliderDesc.ball(0.6), body);
       const mesh = new THREE.Mesh(meshGeometry(THREE, geom), faceMaterials(THREE, spec, shape, geom, labelOrder, look, envMap));
-      const lit = litFaces(THREE, spec, shape, geom, labelOrder, reading, look, envMap);
+      const lit = litFaces(THREE, spec, shape, geom, labelOrder, reading, look);
       return { body, shape, geom, mesh, labelOrder, lit };
     });
     this.#live.push(...live);
@@ -1351,10 +1349,28 @@ function litColors(look: DiceLook): { /** The highlight fill. */ fill: string; /
   return { fill, number: readableNumberColor(fill) };
 }
 
+/** The material of a lit face: it shows its texture exactly as drawn. The texture is the only light (emissive, at full
+ * strength), and the surface takes nothing from the scene's lights or the reflection map and is opaque, so the
+ * highlight and the number keep their contrast on every material, at every tilt and place on the stage.
+ * @param THREE The lazily-imported `three` module.
+ * @param map The lit face's texture.
+ * @returns The material.
+ * @example
+ * ```ts
+ * // private; invoked when a throw's dice are built
+ * declare const THREE: typeof import("three");
+ * declare const map: import("three").CanvasTexture;
+ * litMaterial(THREE, map);
+ * ```
+ */
+function litMaterial(THREE: typeof import("three"), map: import("three").CanvasTexture): import("three").MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ map, color: "#000000", emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 1, metalness: 0, roughness: 1 });
+}
+
 /** The materials that light the face holding a die's result. A die other than a d4 gets one: its rolled face, filled
- * in the highlight colour, opaque even on glass, glowing from its own texture, with the number in the colour that
- * reads best on that fill. A d4 is read at its corners, so it gets one per face that meets the rolled corner, each
- * with the rolled number on a highlight disc and the face itself left as it is.
+ * in the highlight colour, with the number in the colour that
+ * reads best on that fill, shown by {@link litMaterial}. A d4 is read at its corners, so it gets one per face that meets the rolled corner, each
+ * with the rolled number on a highlight disc, in the same material, on the die's own body colour.
  * @param THREE The lazily-imported `three` module.
  * @param spec The die's throw request.
  * @param shape The die's resolved shape.
@@ -1363,7 +1379,6 @@ function litColors(look: DiceLook): { /** The highlight fill. */ fill: string; /
  * @param reading The face the die rests on for a d4 (the rolled corner is the vertex of the same index), else
  * the face that points up.
  * @param look The die's look.
- * @param envMap The reflection map of a metal or glass look, else `null`.
  * @returns The lit replacements, each with the face it replaces.
  * @example
  * ```ts
@@ -1372,7 +1387,7 @@ function litColors(look: DiceLook): { /** The highlight fill. */ fill: string; /
  * declare const throwSpec: DieThrowSpec;
  * declare const shape: ReturnType<typeof shapeFor>;
  * declare const geom: ShapeGeometry;
- * litFaces(THREE, throwSpec, shape, geom, [0, 1, 2, 3], 0, { color: "#fff", labelColor: "#000", material: "plastic" }, null);
+ * litFaces(THREE, throwSpec, shape, geom, [0, 1, 2, 3], 0, { color: "#fff", labelColor: "#000", material: "plastic" });
  * ```
  */
 function litFaces(
@@ -1383,29 +1398,20 @@ function litFaces(
   labelOrder: number[],
   reading: number,
   look: DiceLook,
-  envMap: import("three").Texture | null,
 ): LitFace[] {
-  const environment = envMap ? { envMap } : {};
+  // The face is opaque whatever the material, so a lit glass face is not see-through.
+  const opaque: DiceLook["material"] = look.material === "glass" ? "plastic" : look.material;
   if (shape.shape === "d4") {
     return geom.faces.flatMap((face, faceIndex) => {
       if (!face.indices.includes(reading)) return [];
-      const map = faceTexture(THREE, spec, shape, geom, labelOrder, faceIndex, look, reading);
-      return [{ face: faceIndex, material: new THREE.MeshStandardMaterial({ map, ...materialParams(look.material), ...environment }) }];
+      const map = faceTexture(THREE, spec, shape, geom, labelOrder, faceIndex, { ...look, material: opaque }, reading);
+      return [{ face: faceIndex, material: litMaterial(THREE, map) }];
     });
   }
   const colors = litColors(look);
-  // The fill is opaque whatever the material, so a lit glass face is not see-through.
-  const litLook: DiceLook = { color: colors.fill, labelColor: colors.number, material: look.material === "glass" ? "plastic" : look.material };
+  const litLook: DiceLook = { color: colors.fill, labelColor: colors.number, material: opaque };
   const map = faceTexture(THREE, spec, shape, geom, labelOrder, reading, litLook, null);
-  const material = new THREE.MeshStandardMaterial({
-    map,
-    emissive: "#ffffff",
-    emissiveMap: map,
-    emissiveIntensity: LIT_EMISSIVE_INTENSITY,
-    ...materialParams(look.material),
-    ...environment,
-  });
-  return [{ face: reading, material }];
+  return [{ face: reading, material: litMaterial(THREE, map) }];
 }
 
 /** The width of a text as the canvas draws it, as a multiple of the font size.

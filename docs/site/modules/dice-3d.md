@@ -49,7 +49,8 @@ device with 3D dice turned off.
   total rolls included; the chat card's formula names it already. With several rolls on the table the
   banner shows the one that came to rest last, and a recalculated roll that plays again shows its new result.
   There is no banner when 3D dice are off or cannot be drawn. The dice are kept out from under the banner:
-  its height is added to the reserved strip at the top before each throw. With reduced motion the banner does
+  its height is added to the reserved strip at the top before each throw, and with several rolls on the table the
+  strip is as tall as the tallest banner among them, so no resting die lies under the banner that is showing. With reduced motion the banner does
   not move as it appears. A screen reader skips it (`aria-hidden`), because the chat card already announces
   the result.
 - `geometry.ts` — the per-shape convex geometry (vertex cloud + oriented physical faces)
@@ -79,9 +80,9 @@ device with 3D dice turned off.
   of dice on the table allows; a resize while a roll is being worked out starts the working
   out again for the new view. When a die has come to rest, the face that holds its result is lit: it is
   filled in a highlight colour (a warm or a cool one, whichever differs more from the die's color),
-  glows a little, and its number takes the colour that reads best on that fill, in every material
-  and colour. A d4 is read at its corners, so no face is lit; the rolled number stands on a highlight
-  disc at its corner on each of the three faces. While a die rolls, nothing is lit. Each number is sized to lie whole inside its face on every shape
+  shows that fill and its number (the colour that reads best on it) exactly as drawn, with no reflection or
+  see-through, so it keeps its contrast on plastic, metal and glass at every tilt. A d4 is read at its
+  corners: the rolled number stands on a highlight disc at its corner on each of the three faces, lit the same way. While a die rolls, nothing is lit. Each number is sized to lie whole inside its face on every shape
   (`labelLayout.ts`). A throw is worked out in full
   before any die appears: the physics runs out of sight, every step of every die is recorded, the
   face that ends on top is relabelled to show the server's value (a d4 is read at its top corner:

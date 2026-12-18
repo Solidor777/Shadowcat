@@ -228,6 +228,21 @@ describe("result banner", () => {
     expect(Math.min(...engine.setReservedTop.mock.invocationCallOrder)).toBeLessThan(engine.throwDice.mock.invocationCallOrder[0]);
   });
 
+  it("keeps the dice below the tallest banner of the rolls on the table, whichever roll was thrown last", async () => {
+    const { store } = mount();
+    const withTarget = outcome({ target: 15, pass: true, margin: 6 });
+    deliver(store, 1, messageDoc("r1", { flavor: "Stealth", outcome: withTarget }));
+    await vi.advanceTimersByTimeAsync(10);
+    // The first roll's banner is still showing when the second roll is thrown.
+    deliver(store, 2, messageDoc("r2", { outcome: outcome() }));
+    await vi.advanceTimersByTimeAsync(10);
+    const engine = vi.mocked(DiceEngine).mock.results[0].value as { setReservedTop: ReturnType<typeof vi.fn> };
+    const tall = bannerHeightPx(bannerFor({ rollId: "r1", outcome: withTarget, flavor: "Stealth", formula: "1d20+3" }, "Ada"));
+    const short = bannerHeightPx(bannerFor({ rollId: "r2", outcome: outcome(), flavor: undefined, formula: "1d20+3" }, "Ada"));
+    expect(tall).toBeGreaterThan(short);
+    expect(engine.setReservedTop).toHaveBeenLastCalledWith(tall);
+  });
+
   it("shows the total of a module's roll, with no caption and no roller", async () => {
     const bridge = new Dice3DBridge();
     const { container } = mount({ dice3d: bridge });

@@ -36,8 +36,10 @@
   let bannerTop = $state(0);
   /** Whether the banner may animate in. */
   let bannerAnimate = $state(false);
-  /** Height the banner of the roll being thrown will take at the top of the view, margin included; 0
-   * when that roll has no banner. The dice rest below it. */
+  /** Height each roll on the table asks the top of the view to keep for its banner, margin included, by roll id.
+   * Any of the banners may show while the others' dice are at rest, so the dice rest below the tallest. */
+  const bannerReserves = new Map<string, number>();
+  /** The tallest height in {@link bannerReserves}; 0 when no roll is on the table. */
   let bannerReserve = 0;
   /** Bumped by every dismissal and failure; a roll started under an older value is
    * abandoned, so a late-resolving throw cannot re-show the dismiss layer. */
@@ -80,6 +82,21 @@
     const device = readDice3DSettings();
     const color = device.color || cssColorToHex("var(--accent)", "#2d6ee8");
     return { color, labelColor: device.labelColor || readableNumberColor(color), material: device.material };
+  }
+
+  /** Records (or, with `null`, drops) one roll's banner height and recomputes {@link bannerReserve}.
+   * @param rollId The roll the height belongs to.
+   * @param height The banner's height with its margin, or `null` once the roll has left the table.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked when a roll starts and when it ends
+   * reserveBanner("r1", 62);
+   * ```
+   */
+  function reserveBanner(rollId: string, height: number | null): void {
+    if (height === null) bannerReserves.delete(rollId);
+    else bannerReserves.set(rollId, height);
+    bannerReserve = Math.max(0, ...bannerReserves.values());
   }
 
   /** The height of the strip at the top of the overlay that the stage's GM controls (the "View" bar) cover,
@@ -241,7 +258,7 @@
     settledState = "tumbling";
     const specs = throwSpecsFor(q.outcome.records.slice(0, specsCap(q)));
     const data = bannerFor({ rollId: q.rollId, outcome: q.outcome, ...q.card }, rollerName(q));
-    bannerReserve = bannerHeightPx(data);
+    reserveBanner(q.rollId, bannerHeightPx(data));
     // With reduced motion the dice appear already at rest, showing the rolled values, with no tumble.
     const animate = !reducedMotionPreferred(ctx);
     try {
@@ -270,6 +287,7 @@
       const result = dequeueRoll(queue, q.rollId);
       queue = result.queue;
       if (banner?.rollId === q.rollId) banner = null;
+      reserveBanner(q.rollId, null);
       if (result.promoted) void playQueued(result.promoted);
       if (queue.active.length === 0) {
         engine?.clearDice();
@@ -290,6 +308,8 @@
   function releaseIfIdle(): void {
     if (queue.active.length > 0) return;
     banner = null;
+    bannerReserves.clear();
+    bannerReserve = 0;
     engine?.clearDice();
     scheduleIdleDisposal();
   }
@@ -308,6 +328,8 @@
     log.debug("dice-3d: 3D rendering failed; the overlay is skipped for this session", error);
     renderFailed = true;
     banner = null;
+    bannerReserves.clear();
+    bannerReserve = 0;
     generation += 1;
     queue = createRollQueue();
     settledState = "idle";
@@ -362,6 +384,8 @@
       roll: (outcome, rollId) => handlePlay({ rollId, recalcCount: 0, outcome }),
       clear: () => {
         banner = null;
+        bannerReserves.clear();
+        bannerReserve = 0;
         generation += 1;
         queue = createRollQueue();
         settledState = "idle";
