@@ -60,6 +60,26 @@ describe("PlaylistSheet", () => {
     expect(getAllByTestId("track-gain-value").map((el) => el.textContent)).toEqual(["100%", "50%"]);
   });
 
+  it("every track row has a mute button that toggles this user's own mute for that track's sound and leaves the slider alone", async () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A, TRACK_B]));
+    const setSound = vi.fn();
+    const context = setAppContextForTest({
+      documents: storeWith(doc),
+      canEdit: () => false,
+      audio: { sounds: { b2: { muted: true } }, setSound } as unknown as AudioApi,
+    });
+    const { getAllByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    const mutes = getAllByTestId("track-own-mute");
+    expect(mutes).toHaveLength(2);
+    expect(mutes.map((el) => el.getAttribute("aria-label"))).toEqual(["audio.muteSound", "audio.unmuteSound"]);
+    await fireEvent.click(mutes[0]);
+    expect(setSound).toHaveBeenLastCalledWith("a1", { muted: true });
+    await fireEvent.click(mutes[1]);
+    expect(setSound).toHaveBeenLastCalledWith("b2", { muted: false });
+    expect(setSound).toHaveBeenCalledTimes(2);
+    expect(getAllByTestId("track-gain-value").map((el) => el.textContent)).toEqual(["100%", "50%"]);
+  });
+
   it("the starting volume shows the world's for the channel until set, and only tracks added later get it", async () => {
     const calls: unknown[] = [];
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));

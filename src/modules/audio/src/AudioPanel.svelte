@@ -259,16 +259,7 @@
 </script>
 
 {#snippet soundControls(prefix: string, source: SoundSource, name: string, arrived: number)}
-  {@const muted = ctx.audio.sounds[source.asset]?.muted}
-  <span class="sound-controls">
-    <button
-      type="button"
-      data-testid={`${prefix}-own-mute`}
-      aria-label={t(muted ? "audio.unmuteSound" : "audio.muteSound")}
-      onclick={() => ctx.audio.setSound(source.asset, { muted: !muted })}><Icon svg={muted ? ICONS.muted : ICONS.audio} /></button
-    >
-    <SoundVolume {source} {name} {arrived} testid={prefix} />
-  </span>
+  <SoundVolume {source} {name} {arrived} testid={prefix} />
 {/snippet}
 
 <section class="audio-panel" data-testid="audio-panel" data-audio-playing={liveCount}>
@@ -455,15 +446,7 @@
     list-style: none;
     padding: 0;
   }
-  /* One row of mute and volume per sound; the slider narrows with the panel. */
-  .audio-panel .sound-controls {
-    display: inline-flex;
-    max-inline-size: 100%;
-    align-items: center;
-    gap: var(--gap-group);
-  }
   @media (pointer: coarse) {
-    .audio-panel .sound-controls button,
     .audio-panel [data-testid="recent-replay"] {
       min-block-size: 44px;
       min-inline-size: 44px;
