@@ -97,6 +97,10 @@ inferred. Deferrals belong in `TODO.md`, not here.
   end of one effect is cut and a later one is not heard.
 - [Low, MEASURED in the builder's live run] Pressing Next by hand several times inside a long fade leaves more than two fading tails sounding at
   once; the two-at-most rule holds only for a playlist that moves on by itself.
+- [Low, READ in the code, not reproduced] A listener who turns Loop on for a playing streamed track can fall silent. `engine.ts`'s `#loadLoop` fetches the whole file a second time to swap in a buffered loop; if that second download fails the error is dropped, the streaming player is never replaced by a loop, and that listener hears nothing after the file's first pass. Other listeners are unaffected.
+- [Low, READ in the code, not reproduced] After a GM presses Stop, every listener still hears the stopped track's fade-out tail for up to that track's fade-out length. `engine.ts`'s `#letGo` is called with no cap for a Stop, so the tail runs its whole fade before the player is disposed.
+- [Low, READ in the code, not reproduced] When a GM drags the Now slider on a track that has just replaced another, a listener who is still hearing the previous track (it has not yet reached the new one) does not jump: `engine.ts`'s `#refresh` only records the seek position on the waiting entry, and the position applies when that listener's new track starts.
+- [Low, READ in the code, not reproduced] If a world has no audio-state document, the 250 ms audio sweep logs the warning "audio sweep failed" four times a second until someone rejoins. `plan_advance` returns `NoAudioState` for such a world, `Room::sweep_audio` passes the error up, and `spawn_audio_sweep` logs it on every tick while anyone is in the room.
 
 ## Dock — the tab strip is wider than a 390 px screen
 
