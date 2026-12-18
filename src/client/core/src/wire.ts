@@ -1794,15 +1794,6 @@ export type WireAudioOp =
       id: string;
     }
   | {
-      /** A non-looping track reached its natural end on this client, reported to
-       * the server. The server moves a track of known length on by itself and ignores the
-       * report; only a GM's report for a track whose length it does not know advances it (a
-       * stale id is a no-op). Any world member may send it. */
-      type: "track_ended";
-      /** The entry that ended. */
-      id: string;
-    }
-  | {
       /** Step back to the previous track per the source playlist's mode. */
       type: "prev";
       /** The entry to step back. */
@@ -1826,7 +1817,6 @@ export const audioOpSchemaImpl = z.discriminatedUnion("type", [
   z.object({ type: z.literal("stop_all") }),
   z.object({ type: z.literal("seek"), id: z.string(), position_ms: int }),
   z.object({ type: z.literal("next"), id: z.string() }),
-  z.object({ type: z.literal("track_ended"), id: z.string() }),
   z.object({ type: z.literal("prev"), id: z.string() }),
 ]);
 /** Validator for a `WireAudioOp`, for a caller wanting to validate a constructed op before it

@@ -6,7 +6,7 @@ import type {
 } from "@shadowcat/core";
 import type { MediaElementLike } from "./context";
 import type { PlaybackGate } from "./playback-gate";
-import { createMediaElement, pickStreamSrc, seekedTo, syncElementPosition, TrackEndReporter } from "./track-player";
+import { createMediaElement, pickStreamSrc, seekedTo, syncElementPosition, TrackEndHold } from "./track-player";
 
 /** The no-Web-Audio degraded player: when `AudioEngine.unlock` finds no `AudioContext` at
  * all, every entry — loops included — plays through a BARE `<audio>` element (no mixer graph,
@@ -27,9 +27,9 @@ export class FallbackTrackPlayer {
   #entryGain: number;
   /** Live read of the engine's channel-state record (volume recomputes against it). */
   #channelState: (id: AudioChannelId) => AudioChannelState;
-  /** Reports this entry's natural end until the server advances it. The entry id is stable: an
+  /** Holds this entry's ended element until the server advances it. The entry id is stable: an
    * advance assigns a fresh id, which creates a NEW player. */
-  #endReporter: TrackEndReporter;
+  #endHold = new TrackEndHold();
   /** The one place the element is started (`play()` only while paused). */
   #gate: PlaybackGate;
   /** The entry as last applied: `seekedTo` compares the next one with it. */
@@ -39,11 +39,10 @@ export class FallbackTrackPlayer {
 
   /** Construct a degraded player for `entry`: picks the stream source by the element's own
    * `canPlayType`, sets the element-loop for a looping entry, and installs the natural-end
-   * reporter (which a looping element never fires — element loop repeats in place).
+   * hold (which a looping element never fires — element loop repeats in place).
    * @param resolver Resolves asset ids to playback URL sets.
    * @param channelState Live read of the engine's per-channel gain/mute record.
    * @param entry The server-authoritative entry to play.
-   * @param onTrackEnded The client-observed track-end reporter.
    * @param gate The engine's playback gate: starts the element and reports an autoplay refusal.
    * @example
    * ```
@@ -55,7 +54,6 @@ export class FallbackTrackPlayer {
     resolver: AssetResolver,
     channelState: (id: AudioChannelId) => AudioChannelState,
     entry: PlayingTrack,
-    onTrackEnded: (id: string) => void,
     gate: PlaybackGate,
   ) {
     this.#gate = gate;
@@ -63,12 +61,11 @@ export class FallbackTrackPlayer {
     this.#channelState = channelState;
     this.#channel = entry.channel;
     this.#entryGain = entry.gain;
-    this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
     this.#el = createMediaElement();
     this.#el.src = pickStreamSrc(this.#el, resolver.audioUrl(entry.asset));
     this.#el.loop = entry.loop;
     this.#el.onended = () => {
-      if (!this.#disposed) this.#endReporter.ended();
+      if (!this.#disposed) this.#endHold.ended();
     };
     this.applyChannelGain();
   }
@@ -120,7 +117,7 @@ export class FallbackTrackPlayer {
     if (!entry.synced && seek !== null) el.currentTime = seek;
     if (entry.pausedAt != null) {
       el.pause();
-    } else if (this.#endReporter.holds(entry.synced ? targetSecs : el.currentTime, el.duration)) {
+    } else if (this.#endHold.holds(entry.synced ? targetSecs : el.currentTime, el.duration)) {
       return;
     }
     if (entry.synced) syncElementPosition(el, targetSecs);

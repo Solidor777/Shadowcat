@@ -1,4 +1,5 @@
 use super::*;
+use crate::audio::state::advance_ended;
 use crate::data::engine::PlaylistTrack;
 
 /// A playlist of `n` tracks in `mode` whose track `i` plays the asset `Uuid::from_u128(i + 1)`
@@ -210,7 +211,7 @@ fn a_new_item_volume_reaches_a_listener_still_hearing_the_finished_track() {
     let mut state = sync(&empty, &[], &list, &lists, 0.0, false).state;
     let id = state.playing[0].id;
     let lookup = |id: Uuid| lists.get(&id).cloned();
-    state = apply(&state, &AudioOp::TrackEnded { id }, 9.0, &lookup).unwrap();
+    state = advance_ended(&state, id, 9.0, &lookup).unwrap();
     let out = sync(&state, &list, &[pl_item(pid, 0.2)], &lists, 10.0, false).state;
     let late = &out.finished[0].track;
     assert!((late.gain - 0.1).abs() < 1e-9);
@@ -262,7 +263,7 @@ fn leaving_a_scene_forgets_its_finished_sounds_and_keeps_the_gms() {
     state = apply(&state, &by_hand, 0.0, &lookup).unwrap();
     let kept = state.playing[1].id;
     for id in [state.playing[0].id, kept] {
-        state = apply(&state, &AudioOp::TrackEnded { id }, 5.0, &lookup).unwrap();
+        state = advance_ended(&state, id, 5.0, &lookup).unwrap();
     }
     assert_eq!(state.finished.len(), 2);
     let left = sync(&state, &list, &[], &lists, 6.0, true).state;

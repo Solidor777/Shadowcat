@@ -2,8 +2,7 @@
 //!
 //! The reduction is deterministic and performs no I/O, the same posture `combat::transition`'s pure
 //! functions take, so the caller pre-fetches the playlist and commits the result itself. `due_ids`
-//! names the entries that have played to their end; the caller then applies `AudioOp::TrackEnded`
-//! for each, and once `apply` is called it performs the advance unconditionally.
+//! names the entries that have played to their end; the caller then takes `advance_ended` for each.
 
 use std::fmt;
 
@@ -341,59 +340,91 @@ pub fn apply(
             }
             forget_before(&mut next.finished, *id);
         }
-        AudioOp::Next { id } | AudioOp::TrackEnded { id } | AudioOp::Prev { id } => {
-            // `TrackEnded` IS a forward advance here: whether an end counts (the server's own
-            // sweep, or a GM's report for a track of unknown length) is decided by the caller,
-            // never in this pure function. It advances like a `Next`, except past a deleted
-            // playlist, below.
-            let forward = !matches!(op, AudioOp::Prev { .. });
-            let pos = next
-                .playing
-                .iter()
-                .position(|t| t.id == *id)
-                .ok_or(AudioError::UnknownId)?;
-            let current = next.playing[pos].clone();
-            let ended = matches!(op, AudioOp::TrackEnded { .. });
-            let pl = match current.playlist {
-                // A direct (playlist-less) entry has nothing to advance to: it stops.
-                None => None,
-                Some(pid) => match playlist_lookup(pid) {
-                    // A track that ends after its playlist is gone has nothing to advance to. An
-                    // explicit skip is refused instead, so the GM learns why nothing happened.
-                    None if !ended => return Err(AudioError::UnknownPlaylist),
-                    found => found,
-                },
-            };
-            // A soundboard sound, or a playlist with no tracks, has no next track: it stops.
-            let follower = pl.and_then(|pl| {
-                let seed = next.shuffle_seed;
-                let idx =
-                    resolve_track_index(&pl, pl.mode, seed, Some(current.track_index), forward)?;
-                let mut entry = entry_of(current.playlist?, &pl, idx, now);
-                // A track of the scene's background audio stays on its channel and keeps the
-                // list item's volume on top of the new track's own.
-                if let Some(scale) = current.background_gain {
-                    entry.channel = current.channel;
-                    entry.gain *= scale;
-                    entry.background_gain = Some(scale);
-                }
-                Some(entry)
-            });
-            // A skip, and a Synced follower, which starts at once for everyone, end what a late
-            // listener still had to hear.
-            if ended && !follower.as_ref().is_some_and(|f| f.synced) {
-                remember(&mut next.finished, current, follower.as_ref().map(|f| f.id));
-            } else {
-                forget_before(&mut next.finished, *id);
-            }
-            match follower {
-                Some(entry) => next.playing[pos] = entry,
-                None => {
-                    next.playing.remove(pos);
-                }
-            }
+        AudioOp::Next { id } => advance(&mut next, *id, true, false, now, playlist_lookup)?,
+        AudioOp::Prev { id } => advance(&mut next, *id, false, false, now, playlist_lookup)?,
+    }
+    Ok(next)
+}
+
+/// Moves the entry `id` of `next` to the track after it (`forward`) or before it, or removes it when
+/// nothing follows. `ended` is a track that played to its end rather than a GM's skip: it leaves a
+/// record for late listeners and, with its playlist deleted, stops where a skip is refused.
+fn advance(
+    next: &mut AudioStateEngine,
+    id: Uuid,
+    forward: bool,
+    ended: bool,
+    now: f64,
+    playlist_lookup: &dyn Fn(Uuid) -> Option<PlaylistEngine>,
+) -> Result<(), AudioError> {
+    let pos = next
+        .playing
+        .iter()
+        .position(|t| t.id == id)
+        .ok_or(AudioError::UnknownId)?;
+    let current = next.playing[pos].clone();
+    let pl = match current.playlist {
+        // A direct (playlist-less) entry has nothing to advance to: it stops.
+        None => None,
+        Some(pid) => match playlist_lookup(pid) {
+            // A track that ends after its playlist is gone has nothing to advance to. An
+            // explicit skip is refused instead, so the GM learns why nothing happened.
+            None if !ended => return Err(AudioError::UnknownPlaylist),
+            found => found,
+        },
+    };
+    // A soundboard sound, or a playlist with no tracks, has no next track: it stops.
+    let follower = pl.and_then(|pl| {
+        let seed = next.shuffle_seed;
+        let idx = resolve_track_index(&pl, pl.mode, seed, Some(current.track_index), forward)?;
+        let mut entry = entry_of(current.playlist?, &pl, idx, now);
+        // A track of the scene's background audio stays on its channel and keeps the
+        // list item's volume on top of the new track's own.
+        if let Some(scale) = current.background_gain {
+            entry.channel = current.channel;
+            entry.gain *= scale;
+            entry.background_gain = Some(scale);
+        }
+        Some(entry)
+    });
+    // A skip, and a Synced follower, which starts at once for everyone, end what a late
+    // listener still had to hear.
+    if ended && !follower.as_ref().is_some_and(|f| f.synced) {
+        remember(&mut next.finished, current, follower.as_ref().map(|f| f.id));
+    } else {
+        forget_before(&mut next.finished, id);
+    }
+    match follower {
+        Some(entry) => next.playing[pos] = entry,
+        None => {
+            next.playing.remove(pos);
         }
     }
+    Ok(())
+}
+
+/// `state` after the entry `id` played to its end: the next track of its playlist replaces it, or
+/// nothing does when no track follows or its playlist is deleted. The server's own advance
+/// (`transport::plan_advance`) takes this step for each entry `due_ids` names; unlike a GM's `Next`
+/// it is never refused for a deleted playlist.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::advance_ended;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let state = AudioStateEngine::default();
+/// assert!(advance_ended(&state, uuid::Uuid::nil(), 0.0, &|_| None).is_err());
+/// ```
+pub fn advance_ended(
+    state: &AudioStateEngine,
+    id: Uuid,
+    now: f64,
+    playlist_lookup: &dyn Fn(Uuid) -> Option<PlaylistEngine>,
+) -> Result<AudioStateEngine, AudioError> {
+    let mut next = state.clone();
+    advance(&mut next, id, true, true, now, playlist_lookup)?;
     Ok(next)
 }
 
@@ -424,7 +455,7 @@ pub(super) fn kept_for_a_time(finished: &FinishedTrack) -> bool {
 /// world's effect wait) have passed at `now`, so the state stays small in a world that plays short
 /// sounds all the time. A listener starts an effect at most `wait_ms` after its trigger, and one whose
 /// Loop was cleared may be up to a pass behind the server, so they hear it whole. A paused sound and one
-/// of unknown length (`duration_ms`) stay.
+/// with no length (`duration_ms` returns `None`) stay.
 ///
 /// What a slow listener can lose: in a sequential or shuffle playlist of effects each effect waits for
 /// the one before it, without the effect wait, and loads only then, so a listener whose files load
@@ -648,7 +679,7 @@ pub fn sync_tracks(
 ///
 /// An entry is due when it is not paused, does not loop, and its asset's length is known
 /// (`duration_ms` returns it): looping and paused entries never move on by themselves, and an
-/// entry of unknown length is moved on only by a GM's report. An entry another
+/// entry with no length (its asset is gone or is not a sound) is not due here; `transport::plan_advance` moves it on at once. An entry another
 /// track follows (`followed`) is due when its fade out begins (`PlayingTrack::end_fade_ms`), so the
 /// next track starts while the old one fades and that fade ends with the track. Any other entry is due
 /// at its end.

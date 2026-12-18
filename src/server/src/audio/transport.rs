@@ -1,7 +1,6 @@
 //! This module handles `AudioTransport` frames and the server's own audio commits.
 //!
-//! Handling authorizes (every op is GM-only except the `TrackEnded` report, which only moves a
-//! track of unknown length on), resolves the one
+//! Handling authorizes (every op is GM-only), resolves the one
 //! playlist an op could need, applies the pure `state::apply`, and commits the `audio-state` Update
 //! under `WriteOrigin::AudioTransport`. The module also holds `on_session_pause`, which pauses or
 //! resumes every playing track when the session pause flips; `ws::room::Room::publish`'s own hook
@@ -30,7 +29,7 @@ use crate::ws::room::Room;
 /// (player-presentable `Display`).
 #[derive(Debug)]
 pub(crate) enum TransportError {
-    /// The caller is not a GM (and the op is not a member-reportable `TrackEnded`).
+    /// The caller is not a GM.
     Forbidden,
     /// This world has no `audio-state` document yet (should not arise once every world is
     /// seeded with one; defensive for a world that never re-seeded).
@@ -77,7 +76,7 @@ pub(super) async fn read_playlist(
 }
 
 /// The one playlist `op` could need, pre-fetched here (async) so the pure `state::apply` stays
-/// I/O-free: `Play` names it directly; `Next`/`Prev`/`TrackEnded` need the advancing entry's
+/// I/O-free: `Play` names it directly; `Next`/`Prev` need the advancing entry's
 /// OWN `playlist` field, read from `state` before the fetch. A playlist document from ANOTHER
 /// world never enters the cache (fail-closed — a GM of world A playing world B's playlist
 /// would otherwise leak its track list's asset ids into A's audio-state).
@@ -92,7 +91,7 @@ async fn prefetch_playlist(
             playlist: Some(pid),
             ..
         } => Some(*pid),
-        AudioOp::Next { id } | AudioOp::Prev { id } | AudioOp::TrackEnded { id } => state
+        AudioOp::Next { id } | AudioOp::Prev { id } => state
             .playing
             .iter()
             .find(|t| t.id == *id)
@@ -109,9 +108,7 @@ async fn prefetch_playlist(
 }
 
 /// Entry point for `ClientMsg::AudioTransport` (`ws::conn`'s arm). Per-op authorization:
-/// every op but `TrackEnded` is GM-only (the transport is the GM's console); `TrackEnded` is
-/// the end report any world member may send — `handle_transport_locked` ignores it unless it is
-/// a GM's report for a track of unknown length, so no GM check applies up front. Everything else (state read, apply, commit) runs inside `publish_guard`
+/// every op is GM-only (the transport is the GM's console). Everything else (state read, apply, commit) runs inside `publish_guard`
 /// via `Room::commit_audio_transport` — the same serialized-section discipline
 /// `commit_combat` follows, so two transports can never interleave a stale read with the
 /// other's commit.
@@ -122,63 +119,31 @@ pub(crate) async fn handle_transport(
     op: AudioOp,
     now: i64,
 ) -> Result<(), TransportError> {
-    if !matches!(op, AudioOp::TrackEnded { .. }) && ctx.world_role != WorldRole::Gm {
+    if ctx.world_role != WorldRole::Gm {
         return Err(TransportError::Forbidden);
     }
     room.commit_audio_transport(repo, ctx, op, now).await
 }
 
-/// What the server knows of an audio asset's length.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AssetLength {
-    /// The asset row is gone (the file was deleted); nothing can play it.
-    Missing,
-    /// The asset exists but the pipeline recorded no length (a file it could not walk, or an id
-    /// that is not an asset id).
-    Unknown,
-    /// The recorded length, ms.
-    Known(i64),
-}
-
-impl AssetLength {
-    /// The length when it is known.
-    fn known(self) -> Option<i64> {
-        match self {
-            AssetLength::Known(ms) => Some(ms),
-            _ => None,
-        }
-    }
-}
-
-/// The length of `asset`'s audio as the server knows it.
-async fn asset_length(repo: &dyn Repository, asset: &str) -> Result<AssetLength, TransportError> {
+/// The length of `asset`'s audio, ms, as the server stored it. `None` when the asset row is gone or
+/// holds no length: every stored sound has one (an upload or import without one is refused), so such
+/// an asset is not a sound, and nothing can play it.
+async fn asset_length(repo: &dyn Repository, asset: &str) -> Result<Option<i64>, TransportError> {
     let Ok(asset_id) = Uuid::parse_str(asset) else {
-        return Ok(AssetLength::Unknown);
+        return Ok(None);
     };
-    Ok(
-        match repo
-            .get_asset(asset_id)
-            .await
-            .map_err(|_| TransportError::Internal)?
-        {
-            None => AssetLength::Missing,
-            Some(a) => a
-                .meta
-                .duration_ms
-                .map_or(AssetLength::Unknown, AssetLength::Known),
-        },
-    )
+    Ok(repo
+        .get_asset(asset_id)
+        .await
+        .map_err(|_| TransportError::Internal)?
+        .and_then(|a| a.meta.duration_ms))
 }
 
 /// The guarded body `Room::commit_audio_transport` runs with `publish_guard` HELD (never call
 /// this directly without the guard — `commit_ops_locked`'s ECS-hydration precondition).
 /// `AudioOp::Play` of a sequential or shuffle playlist replaces whatever that playlist plays.
-/// `AudioOp::Next` is the GM's EXPLICIT skip and applies unconditionally. `TrackEnded` is the
-/// client-observed end report and counts only for a track whose length the server does not know,
-/// and only from a GM: with a known length the server's own advance (`advance_ended`) decides
-/// when a track ends, so every other report, and every report naming a stale id or a looping
-/// track, is a silent no-op (`Ok(())`, no `AudioError`). A track whose playlist was deleted stops
-/// when it ends.
+/// `AudioOp::Next` is the GM's EXPLICIT skip and applies unconditionally. A track that plays to
+/// its end is moved on by the server's own advance (`advance_ended`), never by a client report.
 pub(crate) async fn handle_transport_locked(
     repo: &dyn Repository,
     ctx: &PermissionContext,
@@ -197,27 +162,6 @@ pub(crate) async fn handle_transport_locked(
         .ok_or(TransportError::NoAudioState)?;
     let state: AudioStateEngine = eng::engine_of(&doc);
     let now_f = now as f64;
-
-    let op = match op {
-        AudioOp::TrackEnded { id } => {
-            let Some(track) = state.playing.iter().find(|t| t.id == id) else {
-                return Ok(()); // stale id: already advanced
-            };
-            // A looping track repeats until someone skips or stops it.
-            if track.loop_ {
-                return Ok(());
-            }
-            // A known length means `advance_ended` moves the track on; a report cannot tell a
-            // late end from an early one, so only a GM's report is trusted for an unknown length.
-            if asset_length(repo, &track.asset).await?.known().is_some()
-                || ctx.world_role != WorldRole::Gm
-            {
-                return Ok(());
-            }
-            AudioOp::TrackEnded { id }
-        }
-        other => other,
-    };
 
     let cache = prefetch_playlist(repo, world_id, &state, &op).await?;
     let lookup = |id: Uuid| cache.get(&id).cloned();
@@ -273,7 +217,7 @@ async fn without_unheard(
         if !crate::audio::state::kept_for_a_time(f) || lengths.contains_key(&f.track.asset) {
             continue;
         }
-        if let Ok(AssetLength::Known(ms)) = asset_length(repo, &f.track.asset).await {
+        if let Ok(Some(ms)) = asset_length(repo, &f.track.asset).await {
             lengths.insert(f.track.asset.clone(), ms);
         }
     }
@@ -399,10 +343,10 @@ pub(crate) async fn stop_all(
 /// The post-image after moving on every entry that has played to its end by `now`, with the
 /// `audio-state` document and its current state; `None` when no entry is due. Reads only:
 /// `advance_ended` commits it, and the sweep calls this without the guard to skip an idle world
-/// cheaply. A due entry takes the same step a GM's Next takes (`AudioOp::TrackEnded`): the next
+/// cheaply. A due entry takes the step `advance_ended` takes: the next
 /// track of a sequential or shuffle playlist, or removal for a soundboard sound and a lone sound.
 /// An entry another track follows is due when its fade out begins (see `state::due_ids`). An entry
-/// whose asset was deleted is due at once, looping or not; the playlist then moves on to a track
+/// whose asset was deleted, or holds no length (it is not a sound), is due at once, looping or not; the playlist then moves on to a track
 /// whose asset exists, and stops when none does.
 pub(crate) async fn plan_advance(
     repo: &dyn Repository,
@@ -429,7 +373,7 @@ pub(crate) async fn plan_advance(
     if !state.playing.iter().any(|t| t.paused_at.is_none()) {
         return Ok(None);
     }
-    let mut lengths: HashMap<String, AssetLength> = HashMap::new();
+    let mut lengths: HashMap<String, Option<i64>> = HashMap::new();
     let mut playlists: HashMap<Uuid, PlaylistEngine> = HashMap::new();
     for t in state.playing.iter().filter(|t| t.paused_at.is_none()) {
         if !lengths.contains_key(&t.asset) {
@@ -446,7 +390,7 @@ pub(crate) async fn plan_advance(
     let mut due = crate::audio::state::due_ids(
         &state,
         now as f64,
-        &|t| lengths.get(&t.asset).and_then(|l| l.known()),
+        &|t| lengths.get(&t.asset).copied().flatten(),
         &|t| {
             t.playlist
                 .and_then(|pid| playlists.get(&pid))
@@ -458,7 +402,7 @@ pub(crate) async fn plan_advance(
             .playing
             .iter()
             .filter(|t| t.paused_at.is_none())
-            .filter(|t| lengths.get(&t.asset) == Some(&AssetLength::Missing))
+            .filter(|t| lengths.get(&t.asset) == Some(&None))
             .map(|t| t.id),
     );
     if due.is_empty() {
@@ -478,13 +422,8 @@ pub(crate) async fn plan_advance(
         let mut tries = 0;
         while let Some(pos) = next.playing.iter().position(|t| t.id == current) {
             let before = next.playing.len();
-            next = crate::audio::state::apply(
-                &next,
-                &AudioOp::TrackEnded { id: current },
-                now as f64,
-                &lookup,
-            )
-            .map_err(TransportError::Op)?;
+            next = crate::audio::state::advance_ended(&next, current, now as f64, &lookup)
+                .map_err(TransportError::Op)?;
             if next.playing.len() != before {
                 break;
             }
@@ -492,7 +431,7 @@ pub(crate) async fn plan_advance(
             if !lengths.contains_key(&moved.asset) {
                 lengths.insert(moved.asset.clone(), asset_length(repo, &moved.asset).await?);
             }
-            if lengths.get(&moved.asset) != Some(&AssetLength::Missing) {
+            if lengths.get(&moved.asset) != Some(&None) {
                 break;
             }
             // The track it landed on has no file either: try the next one, and end the playlist
@@ -602,7 +541,7 @@ pub(crate) async fn on_playlist_tracks(
         .iter()
         .filter(|t| t.playlist == Some(playlist))
     {
-        if let Ok(AssetLength::Known(ms)) = asset_length(repo, &t.asset).await {
+        if let Ok(Some(ms)) = asset_length(repo, &t.asset).await {
             lengths.insert(t.asset.clone(), ms);
         }
     }

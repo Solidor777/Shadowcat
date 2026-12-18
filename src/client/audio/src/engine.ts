@@ -127,11 +127,6 @@ export interface AudioEngineOpts {
   /** The WASM Ogg/Opus decoder factory behind the WebKit Ogg path — production defaults to
    * `wasm.ts`'s lazy singleton; tests inject a stub. */
   createOggOpusDecoder?: () => Promise<WasmOpusDecoderLike>;
-  /** Called when a streaming track whose length the server does not store reaches its natural
-   * end on this device; the server acts on it only when a GM sends it (see `AudioOp::TrackEnded`).
-   * A track with a stored length reports nothing, because the server ends it by its own clock. The
-   * shell wires this to `WsClient.audioTransport`. */
-  onTrackEnded?: (id: string) => void;
   /** How long after its trigger a sound effect may become ready and still play, seconds: the
    * world's audio setting, read at each use so a change needs no reload. Absent = `DEFAULT_LATE_SOUND_WAIT_SECS`. */
   lateSoundWaitSecs?: () => number;
@@ -1125,7 +1120,6 @@ export class AudioEngine implements AudioApi {
       this.#oneShot!,
       this.#heard(entry),
       this.#channelNodes.get(channelIdOf(entry))!,
-      this.#endReport(entry.asset),
       this.#playGate,
       { ...opts, lengthSecs: this.#knownLengthSecs(entry.asset), onDone: () => this.#start(), onBegin: () => this.#armFade() },
     );
@@ -1160,22 +1154,6 @@ export class AudioEngine implements AudioApi {
   #knownLengthSecs(asset: string): number | null {
     const ms = this.#opts.loudness?.get(asset)?.duration_ms;
     return ms == null ? null : Number(ms) / 1000;
-  }
-
-  /** The end reporter of an entry's player: a track's end is reported only for a sound whose
-   * length the server does not know, because the server moves any other on by itself and ignores
-   * the report, which would still spend the sender's audio commands.
-   * @param asset The asset id of the sound.
-   * @returns The callback the player calls with its entry id when its element ends.
-   * @example
-   * ```
-   * // private helper; exercised through `engine.test.ts`'s track-end report cases
-   * ```
-   */
-  #endReport(asset: string): (id: string) => void {
-    return (id) => {
-      if (this.#knownLengthSecs(asset) === null) this.#opts.onTrackEnded?.(id);
-    };
   }
 
   /** Decode the file of a streaming entry whose Loop was ticked, then let a buffered loop take over
@@ -1227,8 +1205,7 @@ export class AudioEngine implements AudioApi {
           this.#opts.resolver,
           (id) => this.#channelState[id],
           heard,
-          this.#endReport(entry.asset),
-          this.#playGate,
+              this.#playGate,
         );
         player.sync(heard, serverNow);
         this.#fallbackPlayers.set(entry.id, player);

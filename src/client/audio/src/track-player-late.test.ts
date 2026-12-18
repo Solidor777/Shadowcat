@@ -96,7 +96,7 @@ describe("TrackPlayer - a late listener", () => {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShot(ctx), track(over), gain(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShot(ctx), track(over), gain(), quietGate());
     player.sync(track(over), 50_000);
     return { el, player };
   }
