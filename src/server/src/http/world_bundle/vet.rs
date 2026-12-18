@@ -1,9 +1,10 @@
 //! This module checks every asset file of an imported bundle before the import stores any of it.
 //!
-//! A bundle is untrusted input: the type, size and sound length its rows claim are not believed, and
-//! each is replaced by what the check finds. Each file goes through `process_staged`, the check
-//! every upload of that type gets, on a scratch copy so the staged bytes stay as they arrived. An
-//! asset any of whose files fails is left out of the import, with a name and a reason for the GM.
+//! A bundle is untrusted input: the type, size and sound length its rows claim are not believed,
+//! and each is replaced by what the check finds. Each file goes through `process_staged`, the
+//! check every upload of that type gets, on a scratch copy so the staged bytes stay as they
+//! arrived. An asset any of whose files fails is left out of the import, with a name and a reason
+//! for the GM.
 
 use std::io::Read;
 use std::path::Path;

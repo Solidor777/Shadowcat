@@ -313,6 +313,44 @@ fn a_page_with_millions_of_operands_in_one_operation_is_refused() {
     );
 }
 
+/// A page whose one operation holds more operands than `OPERAND_MEMORY_BUDGET` can hold is
+/// refused, for the content that costs the most memory per byte: a name (one operand per byte, 3
+/// `lopdf::Object` slots at the doubling of the list) and an empty array (a 4-slot list and 3
+/// slots of the outer list per 2 bytes). Each is one byte pair over the budget and under 2 MB.
+#[test]
+fn a_page_whose_operation_passes_the_operand_memory_budget_is_refused() {
+    let slot = std::mem::size_of::<lopdf::Object>();
+    let names = super::OPERAND_MEMORY_BUDGET / (3 * slot) + 1;
+    let arrays = super::OPERAND_MEMORY_BUDGET * 2 / (7 * slot) + 2;
+    assert!(names < 2 * 1024 * 1024 && arrays < 2 * 1024 * 1024);
+    let mut run = b"/".repeat(names);
+    run.extend_from_slice(b"\nq\n");
+    refused(&pdf_with_content(&run), "PDF");
+    let mut run = b"[]".repeat(arrays / 2);
+    run.extend_from_slice(b"\nq\n");
+    refused(&pdf_with_content(&run), "PDF");
+}
+
+/// One valid operation that spans many lines and is almost as long as a parse step is read: a step
+/// that cuts it grows to the next line break, so the operation is refused only when it passes the
+/// limit.
+#[test]
+fn a_page_with_a_long_multi_line_operation_under_the_parse_step_is_read() {
+    let mut text_array = b"[".to_vec();
+    while text_array.len() < super::MAX_PARSE_STEP_BYTES - 16 * 1024 {
+        text_array.extend(b"0 ".repeat(4095));
+        text_array.push(b'\n');
+    }
+    text_array.extend_from_slice(b"] TJ\n");
+    assert!(text_array.len() < super::MAX_PARSE_STEP_BYTES);
+    // Operations after it put the step limit inside the content.
+    text_array.extend(b"q\nQ\n".repeat(50_000));
+    assert_eq!(
+        check(&pdf_with_content(&text_array), "application/octet-stream").unwrap(),
+        "application/pdf"
+    );
+}
+
 /// The video check walks every box and element, so a length that is wrong anywhere in the file
 /// refuses it, and so do bytes after the last one.
 #[test]

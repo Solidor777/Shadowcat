@@ -100,25 +100,31 @@ const MAX_PAGE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 /// Memory the operation lists of one parse step may take at most: 256 MiB.
 const OPERAND_MEMORY_BUDGET: usize = 256 * 1024 * 1024;
 
-/// Largest stretch of content the operator parse reads at once, so that it holds at most
-/// `OPERAND_MEMORY_BUDGET`.
+/// `lopdf::Object` slots the operator parse holds at most per 2 content bytes.
 ///
 /// `lopdf` collects every operand of an operator into one `Vec<Object>` before it yields the
 /// operation, and the content grammar (ISO 32000-1 section 7.8.2) states no limit on operands per
-/// operator; Annex C states none on content streams. An operand takes at least 2 content bytes
-/// (`0 ` or `[]`) and one `lopdf::Object`, and the `Vec` grows by doubling, holding the old and the
-/// new buffer together: at most 3 `Object` slots per 2 content bytes. A single operation longer
-/// than this (about 1.5 MB; an ordinary operation is a few hundred bytes) is refused as damaged.
-const MAX_PARSE_STEP_BYTES: usize =
-    OPERAND_MEMORY_BUDGET / (3 * std::mem::size_of::<lopdf::Object>()) * 2;
+/// operator; Annex C states none on content streams. A `Vec` grows by doubling and holds the old
+/// and the new buffer together, so a list of `n` operands takes up to 3 `n` slots. The costliest
+/// content per byte is a run of empty arrays, `[][][]...`: each 2 bytes are one operand (3 slots of
+/// the list) and one array whose list starts with room for 4 slots (`nom::multi::many0`), 7 in all.
+/// A name `/` per byte costs 3 slots per byte, and arrays nested to the parser's depth limit
+/// (`MAX_NESTING_DEPTH`) 4 per 2 bytes, both fewer.
+const SLOTS_PER_TWO_CONTENT_BYTES: usize = 7;
+
+/// Largest stretch of content the operator parse reads at once, so that it holds at most
+/// `OPERAND_MEMORY_BUDGET` of `lopdf::Object` slots for any content. A single operation longer than
+/// this (about 0.6 MB; an ordinary operation is a few hundred bytes) is refused as damaged.
+const MAX_PARSE_STEP_BYTES: usize = OPERAND_MEMORY_BUDGET * 2
+    / (SLOTS_PER_TWO_CONTENT_BYTES * std::mem::size_of::<lopdf::Object>());
 
 /// Size a parse step starts at before it grows to take in an operation that spans its end.
 const PARSE_STEP_BYTES: usize = 64 * 1024;
 
-/// Checks that a PDF reaches its end and that a PDF reader can open it and read every page. The last
-/// bytes hold `startxref`, an offset inside the file and `%%EOF` (ISO 32000-1 section 7.5.5), which
-/// a file that was cut short lacks. The document is then parsed, and the content streams of every
-/// page are decompressed and parsed as operations to their end (section 7.8.2).
+/// Checks that a PDF reaches its end and that a PDF reader can open it and read every page. The
+/// last bytes hold `startxref`, an offset inside the file and `%%EOF` (ISO 32000-1 section 7.5.5),
+/// which a file that was cut short lacks. The document is then parsed, and the content streams of
+/// every page are decompressed and parsed as operations to their end (section 7.8.2).
 fn check_pdf(file: &mut File) -> Result<(), AssetError> {
     check_pdf_trailer(file)?;
     file.rewind()?;
@@ -174,33 +180,57 @@ const END_OPERATOR: &str = "ShadowcatEnd";
 ///
 /// The content is parsed in steps that each end after a line break and parse to their end with no
 /// operation cut: a line break ends a comment, and a step that cuts a string, array, dictionary or
-/// operand list does not parse, so it is grown to the next line break until it does. A step that
-/// would pass `MAX_PARSE_STEP_BYTES` is an operation too large to hold, and is refused.
+/// operand list does not parse, so it is grown until it does. A failed step is parsed again from
+/// its start, so each growth is a quarter of the step (at least `PARSE_STEP_BYTES`), which keeps
+/// the parsed bytes linear in the step instead of quadratic in its line count. A step cannot pass
+/// `MAX_PARSE_STEP_BYTES`: the last growth ends at the last line break within it, and an operation
+/// that still does not fit is too large to hold and is refused.
 fn check_operations(content: &[u8]) -> Result<(), String> {
     let mut start = 0;
     while start < content.len() {
         let limit = content.len().min(start + MAX_PARSE_STEP_BYTES);
-        let mut end = content.len().min(start + PARSE_STEP_BYTES);
+        let mut tried = start;
+        let mut target = content.len().min(start + PARSE_STEP_BYTES);
         loop {
-            let to_break = content[end..limit]
-                .iter()
-                .position(|b| matches!(b, b'\n' | b'\r'));
-            end = match to_break {
-                Some(offset) => end + offset + 1,
-                None if limit == content.len() => limit,
-                None => return Err("an operation is too large to read".to_string()),
+            let Some(end) = step_end(content, tried, target, limit) else {
+                return Err("an operation is too large to read".to_string());
             };
             if check_step(&content[start..end]) {
+                start = end;
                 break;
             }
             if end >= limit {
                 return Err("the content does not parse as operators to its end".to_string());
             }
-            end = limit.min(end + PARSE_STEP_BYTES);
+            tried = end;
+            target = end + PARSE_STEP_BYTES.max((end - start) / 4);
         }
-        start = end;
     }
     Ok(())
+}
+
+/// The end of the next parse step: just after the first line break at or after `target`, or the end
+/// of the content when `limit` is the content's end and no break is left. When `target` reaches
+/// `limit`, or no break lies in between, it is just after the last line break between `tried` (the
+/// end of the step that failed) and `limit`. `None` when no end is left within `limit`.
+fn step_end(content: &[u8], tried: usize, target: usize, limit: usize) -> Option<usize> {
+    let is_break = |b: &u8| matches!(b, b'\n' | b'\r');
+    let whole = limit == content.len();
+    if target >= limit && whole {
+        return Some(limit);
+    }
+    if target < limit {
+        if let Some(offset) = content[target..limit].iter().position(is_break) {
+            return Some(target + offset + 1);
+        }
+        if whole {
+            return Some(limit);
+        }
+    }
+    content[tried..limit]
+        .iter()
+        .rposition(is_break)
+        .map(|offset| tried + offset + 1)
 }
 
 /// Whether `step` parses as whole operations to its last byte, holding one operation at a time.
@@ -247,8 +277,8 @@ fn check_svg(staged: &Path) -> Result<(), AssetError> {
     use quick_xml::events::Event;
     let not_svg = |reason: &dyn std::fmt::Display| damaged("SVG", reason);
     let bytes = std::fs::read(staged)?;
-    // The markup characters are ASCII in every encoding an XML file can declare in ASCII, so text in
-    // another encoding is checked with its other characters replaced.
+    // The markup characters are ASCII in every encoding an XML file can declare in ASCII, so text
+    // in another encoding is checked with its other characters replaced.
     let text = String::from_utf8_lossy(&bytes);
     let replaced = matches!(text, std::borrow::Cow::Owned(_));
     let mut reader = quick_xml::Reader::from_str(&text);
