@@ -91,8 +91,8 @@ const DEFAULT_DUCKABLE: AudioChannelId[] = ["music", "ambience"];
 export interface LoudnessMeta {
   /** The stored correction in decibels; `null` when none is stored. */
   loudness_gain_db: number | null;
-  /** The stored length in ms; `null` or absent when the server recorded none. The server moves a
-   * sound of known length on by itself, so the engine reports a track's end only without it. */
+  /** The stored length in ms; `null` or absent when the server recorded none. `TrackPlayer` takes it as the sound's length in place of the
+   * decoded file's. */
   duration_ms?: number | bigint | null;
 }
 
@@ -1148,7 +1148,7 @@ export class AudioEngine implements AudioApi {
    * @returns The length, or `null` when the metadata is not at hand or holds none.
    * @example
    * ```
-   * // private helper; exercised through `engine.test.ts`'s end-report cases
+   * // private helper; exercised through `engine.test.ts`'s finished-sound case
    * ```
    */
   #knownLengthSecs(asset: string): number | null {
@@ -1205,7 +1205,7 @@ export class AudioEngine implements AudioApi {
           this.#opts.resolver,
           (id) => this.#channelState[id],
           heard,
-              this.#playGate,
+          this.#playGate,
         );
         player.sync(heard, serverNow);
         this.#fallbackPlayers.set(entry.id, player);

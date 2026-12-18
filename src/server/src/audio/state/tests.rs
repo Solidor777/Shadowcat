@@ -543,7 +543,7 @@ fn soundboard_next_stops_only_that_sound() {
 }
 
 #[test]
-fn soundboard_trigger_plays_the_named_track_and_track_ended_removes_it() {
+fn soundboard_trigger_plays_the_named_track_and_a_finished_track_is_removed() {
     let pl = playlist(PlaylistMode::Soundboard, 3);
     let pid = uuid::Uuid::new_v4();
     let lookup = |id: uuid::Uuid| (id == pid).then(|| pl.clone());
