@@ -222,6 +222,12 @@ pub struct RollOutcome {
     pub pass: Option<bool>,
     /// Oriented margin against difficulty/required successes.
     pub margin: Option<i64>,
+    /// The reference `margin` is measured against: Total mode's `difficulty`, SuccessCount mode's
+    /// required successes; `None` when the roll has no target. It names no more than the formula
+    /// already shows every reader of the roll. `#[serde(default)]` supplies `None` for a stored roll
+    /// whose record carries no `target` key.
+    #[serde(default)]
+    pub target: Option<i64>,
     /// Ladder rung label `margin` classified into.
     pub tier_label: Option<String>,
     /// Ladder rung numeric payload.

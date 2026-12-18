@@ -172,6 +172,8 @@ export type RollOutcome = {
   pass?: boolean | null;
   /** Oriented margin against difficulty/required successes. */
   margin?: number | null;
+  /** The reference `margin` is measured against (difficulty, or required successes); absent when the roll has no target or was stored without one. */
+  target?: number | null;
   /** Ladder rung label `margin` classified into. */
   tier_label?: string | null;
   /** Ladder rung numeric payload. */
@@ -199,6 +201,7 @@ export const rollOutcomeSchemaImpl = z.object({
   successes: z.number().nullish(),
   pass: z.boolean().nullish(),
   margin: z.number().nullish(),
+  target: z.number().nullish(),
   tier_label: z.string().nullish(),
   tier_value: z.number().nullish(),
   crit_successes: z.number(),

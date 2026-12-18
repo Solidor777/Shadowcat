@@ -123,6 +123,37 @@ describe("seedFromSnapshot + scanForPlays", () => {
   });
 });
 
+describe("roll card", () => {
+  it("a roll embed play carries its caption, formula and sender", () => {
+    const doc = messageDoc("m1", [{
+      kind: "roll_embed", formula: "1d20", flavor: "Stealth", outcome: outcome(), roll_id: "r1",
+    }]);
+    const store = storeWith();
+    const state = createTriggerState();
+    seedFromSnapshot(state, store);
+    store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
+    const [play] = scanForPlays(state, store);
+    expect(play.card).toEqual({ flavor: "Stealth", formula: "1d20", userOwner: "u1" });
+  });
+
+  it("a table draw play carries its formula and sender", () => {
+    const doc = messageDoc("m1", [{
+      kind: "table_draw", table_id: "t1", table_name: "Loot", roll_id: "d1", formula: "1d6", outcome: outcome(), row: null,
+    }]);
+    const store = storeWith();
+    const state = createTriggerState();
+    seedFromSnapshot(state, store);
+    store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
+    const [play] = scanForPlays(state, store);
+    expect(play.card).toMatchObject({ formula: "1d6", userOwner: "u1" });
+  });
+
+  it("the queued roll keeps the play's card", () => {
+    const card = { formula: "1d20", userOwner: "u1" };
+    expect(toQueuedRoll({ rollId: "r1", recalcCount: 0, outcome: outcome(), card }).card).toEqual(card);
+  });
+});
+
 describe("RollQueue", () => {
   const play = (rollId: string, records = 1): RollPlay => ({ rollId, recalcCount: 0, outcome: outcome(records) });
 

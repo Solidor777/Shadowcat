@@ -6,6 +6,7 @@ import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
 import { DiceEngine, dicePixelRatio } from "./DiceEngine";
 import { writeDice3DSettings } from "./settings";
+import { bannerHeightPx } from "./banner";
 
 vi.mock("./DiceEngine", () => ({
   // `DiceOverlay.svelte` invokes this as `new DiceEngine(...)` — the mock implementation must
@@ -16,6 +17,7 @@ vi.mock("./DiceEngine", () => ({
       init: vi.fn().mockResolvedValue(undefined),
       throwDice: vi.fn().mockResolvedValue([]),
       resize: vi.fn(),
+      setReservedTop: vi.fn(),
       setAppearance: vi.fn(),
       clearDice: vi.fn(),
       dispose: vi.fn(),
@@ -111,6 +113,15 @@ describe("DiceOverlay", () => {
       store.applyCommand({ seq, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc(`m${seq}`, rollId) }] });
     }
 
+    it("a roll with full motion is thrown animated", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r-full");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { throwDice: ReturnType<typeof vi.fn> };
+      expect(engine.throwDice.mock.calls[0][2]).toEqual({ animate: true });
+    });
+
     it("unmounts the dismiss layer and clears the dice after the settled hold", async () => {
       const store = new DocumentStore();
       const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
@@ -126,6 +137,25 @@ describe("DiceOverlay", () => {
       expect(engine.clearDice).toHaveBeenCalledTimes(1);
     });
 
+    it("with reduced motion the dice are thrown already at rest and held for the normal time", async () => {
+      const store = new DocumentStore();
+      const performance = { current: { dice3d: true, reducedMotion: true, antialias: true, renderScale: 1 } };
+      const { container } = render(DiceOverlay, {
+        context: setAppContextForTest({ documents: store, performance: performance as never }),
+      });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r-reduced");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { throwDice: ReturnType<typeof vi.fn> };
+      expect(engine.throwDice).toHaveBeenCalledTimes(1);
+      expect(engine.throwDice.mock.calls[0][2]).toEqual({ animate: false });
+      expect(el.getAttribute("data-dice3d-state")).toBe("settled");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(el.getAttribute("data-dice3d-state")).toBe("settled");
+      await vi.advanceTimersByTimeAsync(600);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+    });
+
     it("a dismiss click clears the dice and a throw resolving afterwards stays idle", async () => {
       let resolveThrow: () => void = () => {};
       vi.mocked(DiceEngine).mockImplementationOnce(function () {
@@ -133,6 +163,7 @@ describe("DiceOverlay", () => {
           init: vi.fn().mockResolvedValue(undefined),
           throwDice: vi.fn().mockReturnValue(new Promise<unknown[]>((resolve) => { resolveThrow = () => resolve([]); })),
           resize: vi.fn(),
+          setReservedTop: vi.fn(),
           setAppearance: vi.fn(),
           clearDice: vi.fn(),
           dispose: vi.fn(),
@@ -359,6 +390,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockRejectedValue(new Error("no webgl")),
         throwDice: vi.fn(),
         resize: vi.fn(),
+        setReservedTop: vi.fn(),
         setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
@@ -385,6 +417,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockResolvedValue(undefined),
         throwDice: vi.fn().mockRejectedValue(new Error("context lost")),
         resize: vi.fn(),
+        setReservedTop: vi.fn(),
         setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
@@ -411,6 +444,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockReturnValue(new Promise<void>((resolve) => { finishInit = resolve; })),
         throwDice: vi.fn().mockResolvedValue([]),
         resize: vi.fn(),
+        setReservedTop: vi.fn(),
         setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
@@ -446,6 +480,61 @@ describe("DiceOverlay", () => {
       expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
       const engine = vi.mocked(DiceEngine).mock.results[0].value as { setAppearance: ReturnType<typeof vi.fn> };
       expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#112233", labelColor: "#ffffff", material: "metal" });
+    });
+
+    it("with no number colour chosen, each roll gets the number colour that reads on the body colour, and a chosen one is kept", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      writeDice3DSettings({ color: "#e8e8e8", labelColor: "", material: "plastic" });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { setAppearance: ReturnType<typeof vi.fn> };
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#e8e8e8", labelColor: "#000000", material: "plastic" });
+      writeDice3DSettings({ color: "#202830", labelColor: "", material: "plastic" });
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#202830", labelColor: "#ffffff", material: "plastic" });
+      writeDice3DSettings({ color: "#202830", labelColor: "#ff00ff", material: "plastic" });
+      deliver(store, 3, "r3");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#202830", labelColor: "#ff00ff", material: "plastic" });
+    });
+
+    it("tells the engine how tall the stage's control bar and the roll's banner are before a roll, and just the banner when the stage has no bar", async () => {
+      const store = new DocumentStore();
+      const stage = document.createElement("div");
+      stage.className = "stage-host";
+      const bar = document.createElement("div");
+      bar.className = "stage-controls";
+      bar.getBoundingClientRect = () => ({ bottom: 62 }) as DOMRect;
+      stage.appendChild(bar);
+      document.body.appendChild(stage);
+      render(DiceOverlay, { target: stage, context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { setReservedTop: ReturnType<typeof vi.fn> };
+      // The roll's banner shows its formula as a caption and has no roller or target.
+      const banner = bannerHeightPx({ rollId: "r1", total: 1, target: null, verdict: null, caption: "1d20", roller: null });
+      expect(engine.setReservedTop).toHaveBeenLastCalledWith(62 + banner);
+      bar.remove();
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(engine.setReservedTop).toHaveBeenLastCalledWith(banner);
+      stage.remove();
+    });
+
+    it("leaving the world with rolls waiting starts nothing new", async () => {
+      const store = new DocumentStore();
+      const { unmount } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      for (let seq = 1; seq <= 5; seq++) deliver(store, seq, "r" + seq);
+      await vi.advanceTimersByTimeAsync(10);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { throwDice: ReturnType<typeof vi.fn> };
+      const thrown = engine.throwDice.mock.calls.length;
+      expect(thrown).toBeLessThan(5);
+      unmount();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(engine.throwDice).toHaveBeenCalledTimes(thrown);
+      expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the dice while another roll is still active when the first hold ends", async () => {

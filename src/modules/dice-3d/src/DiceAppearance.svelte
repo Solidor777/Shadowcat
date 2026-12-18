@@ -1,13 +1,9 @@
 <script lang="ts">
   import { getContext } from "svelte";
-  import { Select, SettingsRow, SETTINGS_SAVED_KEY, getAppContext, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { Select, SettingsRow, SETTINGS_SAVED_KEY, activeTheme, getAppContext, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { cssColorToHex } from "./cssColor";
+  import { readableNumberColor } from "./dieColors";
   import { readDice3DSettings, writeDice3DSettings, type Dice3DDeviceSettings } from "./settings";
-
-  /** The color an unset color input shows; the same fallbacks `DiceOverlay` uses before it resolves
-   * the theme tokens. The stored value stays `""` (use the theme) until the player picks a color. */
-  const THEME_COLOR_PLACEHOLDER = "#2d6ee8";
-  /** The color an unset number-color input shows. */
-  const THEME_LABEL_PLACEHOLDER = "#ffffff";
 
   const { t } = getAppContext();
   const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
@@ -42,7 +38,7 @@
     <input
       id="dice3d-color"
       type="color"
-      value={settings.color || THEME_COLOR_PLACEHOLDER}
+      value={settings.color || cssColorToHex(activeTheme().tokens.accent, "#000000")}
       onchange={(e) => update({ color: e.currentTarget.value })}
     />
     <button type="button" class="btn-ghost" disabled={settings.color === ""} onclick={() => update({ color: "" })}>
@@ -53,11 +49,11 @@
     <input
       id="dice3d-label-color"
       type="color"
-      value={settings.labelColor || THEME_LABEL_PLACEHOLDER}
+      value={settings.labelColor || readableNumberColor(settings.color || cssColorToHex(activeTheme().tokens.accent, "#2d6ee8"))}
       onchange={(e) => update({ labelColor: e.currentTarget.value })}
     />
     <button type="button" class="btn-ghost" disabled={settings.labelColor === ""} onclick={() => update({ labelColor: "" })}>
-      {t("dice3d.useTheme")}
+      {t("dice3d.automatic")}
     </button>
   </SettingsRow>
   <SettingsRow label={t("dice3d.material")} controlId="dice3d-material">

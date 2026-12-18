@@ -509,3 +509,24 @@ fn expertise_recalculates_after_replacing_a_die_with_an_extreme_natural() {
         }
     }
 }
+
+#[test]
+fn recalculated_roll_carries_its_target() {
+    let spec = RollSpec {
+        expr: Expr::Dice(DiceGroup {
+            label: None,
+            count: 1,
+            kind: DieKind::Numeric { min: 1, max: 20 },
+            modifiers: vec![],
+        }),
+        direction: Direction::HighWins,
+        mode: Mode::Total(TotalConfig {
+            difficulty: Some(15),
+            tiers: vec![],
+        }),
+    };
+    let mut rng = NoiseRng::from_seed(3);
+    let raws = roll(&spec, &mut rng);
+    let (_, out) = recalculate(&spec, &raws, &[RecalcOp::RerollDice(vec![0])], &mut rng);
+    assert_eq!(out.target, Some(15));
+}

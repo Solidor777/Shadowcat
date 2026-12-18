@@ -25,6 +25,19 @@ export interface RollPlay {
   recalcCount: number;
   /** The roll's full deterministic outcome. */
   outcome: RollOutcome;
+  /** What the roll's chat card shows besides the outcome: its caption and formula, and who
+   * sent it. Absent for a roll a module played with only its outcome. */
+  card?: RollCard;
+}
+
+/** What a roll's chat card carries beside its outcome, as this reader was sent it. */
+export interface RollCard {
+  /** The author's caption, if any. */
+  flavor?: string | null;
+  /** The formula as the author wrote it; absent on a blind roll's copy for a reader who may not see it. */
+  formula?: string;
+  /** The id of the user who sent the roll. */
+  userOwner: string;
 }
 
 /** Per-mount trigger bookkeeping: every roll id already accounted for, and the
@@ -67,13 +80,18 @@ function rollsIn(doc: WireDocument): RollPlay[] {
   // nothing to tumble, and it is not marked seen, so it plays if the outcome later arrives.
   const visitDraw = (draw: TableDrawSegment): void => {
     if (draw.outcome === undefined) return;
-    out.push({ rollId: draw.roll_id, recalcCount: 0, outcome: draw.outcome });
+    out.push({ rollId: draw.roll_id, recalcCount: 0, outcome: draw.outcome, card: { formula: draw.formula, userOwner: engine.user_owner } });
     for (const nested of draw.row?.nested ?? []) visitDraw(nested);
   };
   for (const seg of engine.content) {
     if (!isKnownSegment(seg)) continue;
     if (seg.kind === "roll_embed" && seg.roll_id && seg.outcome !== undefined) {
-      out.push({ rollId: seg.roll_id, recalcCount: seg.recalc_history?.length ?? 0, outcome: seg.outcome });
+      out.push({
+        rollId: seg.roll_id,
+        recalcCount: seg.recalc_history?.length ?? 0,
+        outcome: seg.outcome,
+        card: { flavor: seg.flavor, formula: seg.formula, userOwner: engine.user_owner },
+      });
     } else if (seg.kind === "table_draw") {
       visitDraw(seg);
     }
@@ -145,6 +163,8 @@ export interface QueuedRoll {
   rollId: string;
   /** The roll's full outcome (used for its per-die records). */
   outcome: RollOutcome;
+  /** The roll's chat card details, for its result banner; absent for a module roll. */
+  card?: RollCard;
   /** Count of dice beyond {@link MAX_DICE_PER_ROLL}, rendered as a "+N" badge; 0 if none. */
   overflow: number;
 }
@@ -163,7 +183,7 @@ export interface QueuedRoll {
  */
 export function toQueuedRoll(play: RollPlay): QueuedRoll {
   const overflow = Math.max(0, play.outcome.records.length - MAX_DICE_PER_ROLL);
-  return { rollId: play.rollId, outcome: play.outcome, overflow };
+  return { rollId: play.rollId, outcome: play.outcome, card: play.card, overflow };
 }
 
 /** Queue state: dice actively tumbling (`<= MAX_CONCURRENT_ROLLS`) and rolls waiting their

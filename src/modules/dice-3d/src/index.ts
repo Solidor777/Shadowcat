@@ -47,7 +47,8 @@ export {
   enqueueRoll,
   dequeueRoll,
 } from "./trigger";
-export type { RollPlay, TriggerState, QueuedRoll, RollQueue, DequeueResult } from "./trigger";
+export type { RollPlay, RollCard, TriggerState, QueuedRoll, RollQueue, DequeueResult } from "./trigger";
+export { bannerFor, bannerHeightPx } from "./banner";
+export type { BannerData, BannerSource } from "./banner";
 export { DiceEngine } from "./DiceEngine";
 export type { DieThrowSpec, SettledDie, DiceEngineOpts, DiceLook, DiceMaterial } from "./DiceEngine";
-export { default as DiceAppearance } from "./DiceAppearance.svelte";

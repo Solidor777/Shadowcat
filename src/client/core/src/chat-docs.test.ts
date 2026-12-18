@@ -134,6 +134,14 @@ describe("roll segments", () => {
     expect(eng).not.toBeNull();
     expect(eng!.content).toEqual([{ kind: "roll_embed", formula: "2d6+1", outcome: rollOutcome() }]);
   });
+  test("keeps the target a roll's outcome carries", () => {
+    const eng = parseMessageEngine(msgDoc({
+      ...base, kind: "roll",
+      content: [{ kind: "roll_embed", formula: "1d20t15", outcome: rollOutcome({ target: 15 }) }],
+    }));
+    const seg = eng!.content[0] as { outcome: { target?: number | null } };
+    expect(seg.outcome.target).toBe(15);
+  });
   test("parses a labeled Const term in labeled_consts, defaulting to [] when absent", () => {
     const withConst = parseMessageEngine(msgDoc({
       ...base, kind: "roll",

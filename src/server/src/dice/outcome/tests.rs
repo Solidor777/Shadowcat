@@ -62,6 +62,7 @@ fn by_label_collects_only_matching_records() {
         successes: None,
         pass: None,
         margin: None,
+        target: None,
         tier_label: None,
         tier_value: None,
         crit_successes: 0,
@@ -89,6 +90,7 @@ fn compare_labels_orders_by_sum_of_kept_values() {
         successes: None,
         pass: None,
         margin: None,
+        target: None,
         tier_label: None,
         tier_value: None,
         crit_successes: 0,
@@ -119,6 +121,7 @@ fn compare_labels_returns_none_when_either_label_is_unordered() {
         successes: None,
         pass: None,
         margin: None,
+        target: None,
         tier_label: None,
         tier_value: None,
         crit_successes: 0,
@@ -145,6 +148,7 @@ fn compare_labels_returns_none_when_label_mixes_ordered_and_unordered_groups() {
         successes: None,
         pass: None,
         margin: None,
+        target: None,
         tier_label: None,
         tier_value: None,
         crit_successes: 0,
@@ -183,4 +187,16 @@ fn die_record_missing_kind_key_deserializes_to_none() {
     });
     let rec: super::DieRecord = serde_json::from_value(j).unwrap();
     assert_eq!(rec.kind, None);
+}
+
+#[test]
+fn stored_outcome_without_a_target_key_reads_back_with_none() {
+    let mut value = serde_json::to_value(RollOutcome {
+        target: Some(9),
+        ..Default::default()
+    })
+    .unwrap();
+    value.as_object_mut().unwrap().remove("target");
+    let back: RollOutcome = serde_json::from_value(value).unwrap();
+    assert_eq!(back.target, None);
 }

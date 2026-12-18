@@ -10,6 +10,10 @@
   } from "./trigger";
   import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred, renderScalePreferred } from "./performanceSeam";
   import { playThrowSound } from "./audioSeam";
+  import { cssColorToHex } from "./cssColor";
+  import { readableNumberColor } from "./dieColors";
+  import { bannerFor, bannerHeightPx, BANNER_MARGIN_PX, type BannerData } from "./banner";
+  import ResultBanner from "./ResultBanner.svelte";
   import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
   /** How long an idle (no roll tumbling, no roll queued) engine stays alive before
@@ -26,6 +30,17 @@
   let queue: RollQueue = createRollQueue();
   let settledState = $state<"idle" | "tumbling" | "settled">("idle");
   let lastSettledValues = $state("");
+  /** The banner of the roll that came to rest last, or `null` while nothing rests. */
+  let banner = $state<BannerData | null>(null);
+  /** Distance of the banner from the stage's top edge, in CSS pixels. */
+  let bannerTop = $state(0);
+  /** Whether the banner may animate in. */
+  let bannerAnimate = $state(false);
+  /** Height each roll on the table asks the top of the view to keep for its banner, margin included, by roll id.
+   * Any of the banners may show while the others' dice are at rest, so the dice rest below the tallest. */
+  const bannerReserves = new Map<string, number>();
+  /** The tallest height in {@link bannerReserves}; 0 when no roll is on the table. */
+  let bannerReserve = 0;
   /** Bumped by every dismissal and failure; a roll started under an older value is
    * abandoned, so a late-resolving throw cannot re-show the dismiss layer. */
   let generation = 0;
@@ -53,33 +68,9 @@
     symbols: string[];
   }
 
-  /** Resolves a CSS custom property NAME (a design token — e.g. `--accent`, `--text-primary`)
-   * to a css color string, by reading the computed `color` off a throwaway probe span — the
-   * `Stage.svelte` `readColor` precedent, returning a string here (three's `CanvasTexture`
-   * material takes a css color directly) rather than that helper's packed 0xRRGGBB number.
-   * @param token The CSS custom property name to resolve.
-   * @param fallback The css color returned when resolution fails (no `getComputedStyle`, or
-   * `host` not yet mounted).
-   * @returns The resolved css color, or `fallback`.
-   * @example
-   * ```
-   * // private helper; not part of the public API — invoked from `resolveDeviceColors`
-   * readCssColor("--accent", "#2d6ee8");
-   * ```
-   */
-  function readCssColor(token: string, fallback: string): string {
-    if (typeof getComputedStyle !== "function" || !host) return fallback;
-    const probe = document.createElement("span");
-    probe.style.color = `var(${token})`;
-    probe.style.display = "none";
-    host.appendChild(probe);
-    const rgb = getComputedStyle(probe).color;
-    host.removeChild(probe);
-    return rgb || fallback;
-  }
-
-  /** Resolves this device's die look: a per-device color override (`readDice3DSettings`) when
-   * set, else the active theme's accent/primary-text tokens, plus the device's material.
+  /** Resolves this device's die look: a per-device body color (`readDice3DSettings`) when set, else the
+   * active theme's accent, and a per-device number color when set, else the one that reads best on that body
+   * ({@link readableNumberColor}), plus the device's material.
    * @returns The resolved body color, label color and material.
    * @example
    * ```
@@ -89,23 +80,50 @@
    */
   function resolveDeviceColors(): DeviceColors {
     const device = readDice3DSettings();
-    return {
-      color: device.color || readCssColor("--accent", "#2d6ee8"),
-      labelColor: device.labelColor || readCssColor("--text-primary", "#ffffff"),
-      material: device.material,
-    };
+    const color = device.color || cssColorToHex("var(--accent)", "#2d6ee8");
+    return { color, labelColor: device.labelColor || readableNumberColor(color), material: device.material };
+  }
+
+  /** Records (or, with `null`, drops) one roll's banner height and recomputes {@link bannerReserve}.
+   * @param rollId The roll the height belongs to.
+   * @param height The banner's height with its margin, or `null` once the roll has left the table.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked when a roll starts and when it ends
+   * reserveBanner("r1", 62);
+   * ```
+   */
+  function reserveBanner(rollId: string, height: number | null): void {
+    if (height === null) bannerReserves.delete(rollId);
+    else bannerReserves.set(rollId, height);
+    bannerReserve = Math.max(0, ...bannerReserves.values());
+  }
+
+  /** The height of the strip at the top of the overlay that the stage's GM controls (the "View" bar) cover,
+   * measured now, so dice come to rest below it. 0 when the stage shows no controls.
+   * @returns The strip's height in CSS pixels.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked before a roll and on every resize
+   * controlsHeightPx();
+   * ```
+   */
+  function controlsHeightPx(): number {
+    const controls = host.closest(".stage-host")?.querySelector(".stage-controls");
+    return controls ? Math.max(0, controls.getBoundingClientRect().bottom - host.getBoundingClientRect().top) : 0;
   }
 
   /** Lazily constructs (or reuses) the engine, cancelling any pending idle-disposal timer, and
    * hands it the device's current look so a change made since the last roll applies to this one.
+   * @param reserve The height of the banner the roll will show at the top of the view, margin included.
    * @returns The live engine, initialized and ready to throw.
    * @example
    * ```
    * // private helper; not part of the public API — invoked from `playQueued`
-   * await ensureEngine();
+   * await ensureEngine(0);
    * ```
    */
-  async function ensureEngine(): Promise<DiceEngine> {
+  async function ensureEngine(reserve: number): Promise<DiceEngine> {
     if (idleTimer !== null) {
       clearTimeout(idleTimer);
       idleTimer = null;
@@ -119,8 +137,10 @@
       await engine.init();
       // The ResizeObserver fires before the engine exists and again only on a size change, so
       // a new engine is sized here to apply the camera distance for the current height.
+      engine.setReservedTop(controlsHeightPx() + reserve);
       engine.resize(host.clientWidth, host.clientHeight);
     }
+    engine.setReservedTop(controlsHeightPx() + reserve);
     engine.setAppearance(resolveDeviceColors());
     return engine;
   }
@@ -208,6 +228,20 @@
     return q.outcome.records.length - q.overflow;
   }
 
+  /** The display name of whoever sent a roll, from the world's member list.
+   * @param q The queued roll.
+   * @returns The sender's name, or `null` for a roll that names no sender.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked from `playQueued`
+   * declare const q: QueuedRoll;
+   * rollerName(q);
+   * ```
+   */
+  function rollerName(q: QueuedRoll): string | null {
+    return q.card ? (ctx.members.get(q.card.userOwner) ?? null) : null;
+  }
+
   /** Plays one queued roll: throws its dice, waits for settle, records the settled values,
    * fades, then dequeues (promoting the next pending roll, if any).
    * @param q The queued roll to play.
@@ -223,41 +257,44 @@
     const startedIn = generation;
     settledState = "tumbling";
     const specs = throwSpecsFor(q.outcome.records.slice(0, specsCap(q)));
-    if (reducedMotionPreferred(ctx)) {
-      // Dice appear already settled (one frame) and fade — no tumble animation.
-      settledState = "settled";
-      lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
-    } else {
-      try {
-        const e = await ensureEngine();
-        // A dismissal while the engine loaded: spawn nothing.
-        if (startedIn !== generation) {
-          releaseIfIdle();
-          return;
-        }
-        await e.throwDice(specs, q.rollId);
-      } catch (error) {
-        abandonRendering(error);
-        return;
-      }
+    const data = bannerFor({ rollId: q.rollId, outcome: q.outcome, ...q.card }, rollerName(q));
+    reserveBanner(q.rollId, bannerHeightPx(data));
+    // With reduced motion the dice appear already at rest, showing the rolled values, with no tumble.
+    const animate = !reducedMotionPreferred(ctx);
+    try {
+      const e = await ensureEngine(bannerReserve);
+      // A dismissal while the engine loaded: spawn nothing.
       if (startedIn !== generation) {
         releaseIfIdle();
         return;
       }
-      settledState = "settled";
-      lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
+      await e.throwDice(specs, q.rollId, { animate });
+    } catch (error) {
+      abandonRendering(error);
+      return;
     }
+    if (startedIn !== generation) {
+      releaseIfIdle();
+      return;
+    }
+    settledState = "settled";
+    bannerTop = controlsHeightPx() + BANNER_MARGIN_PX;
+    bannerAnimate = animate;
+    banner = data;
+    lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     setTimeout(() => {
       if (startedIn !== generation) return;
       const result = dequeueRoll(queue, q.rollId);
       queue = result.queue;
+      if (banner?.rollId === q.rollId) banner = null;
+      reserveBanner(q.rollId, null);
       if (result.promoted) void playQueued(result.promoted);
       if (queue.active.length === 0) {
         engine?.clearDice();
         settledState = "idle";
         scheduleIdleDisposal();
       }
-    }, reducedMotionPreferred(ctx) ? 0 : 2500);
+    }, 2500);
   }
 
   /** Clears the stage and schedules engine disposal when no roll is active; a roll still
@@ -270,6 +307,9 @@
    */
   function releaseIfIdle(): void {
     if (queue.active.length > 0) return;
+    banner = null;
+    bannerReserves.clear();
+    bannerReserve = 0;
     engine?.clearDice();
     scheduleIdleDisposal();
   }
@@ -287,6 +327,9 @@
   function abandonRendering(error: unknown): void {
     log.debug("dice-3d: 3D rendering failed; the overlay is skipped for this session", error);
     renderFailed = true;
+    banner = null;
+    bannerReserves.clear();
+    bannerReserve = 0;
     generation += 1;
     queue = createRollQueue();
     settledState = "idle";
@@ -340,6 +383,9 @@
     const detach = ctx.dice3d.attach({
       roll: (outcome, rollId) => handlePlay({ rollId, recalcCount: 0, outcome }),
       clear: () => {
+        banner = null;
+        bannerReserves.clear();
+        bannerReserve = 0;
         generation += 1;
         queue = createRollQueue();
         settledState = "idle";
@@ -348,6 +394,7 @@
       },
     });
     const observer = new ResizeObserver(() => {
+      engine?.setReservedTop(controlsHeightPx() + bannerReserve);
       engine?.resize(host.clientWidth, host.clientHeight);
     });
     observer.observe(host);
@@ -356,6 +403,9 @@
       detach();
       observer.disconnect();
       if (idleTimer !== null) clearTimeout(idleTimer);
+      // Rolls still waiting, or about to be promoted, must start nothing once the overlay is gone.
+      generation += 1;
+      queue = createRollQueue();
       engine?.dispose();
       engine = null;
     };
@@ -515,6 +565,9 @@
   data-dice3d-values={lastSettledValues}
 >
   <canvas bind:this={canvas}></canvas>
+  {#if banner}
+    <ResultBanner data={banner} top={bannerTop} animate={bannerAnimate} />
+  {/if}
   {#if settledState !== "idle"}
     <button
       type="button"
