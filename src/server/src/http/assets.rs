@@ -399,7 +399,7 @@ async fn store_streamed(
 /// classified audio and reaches the transcode arm, and a declared `image/*` the bytes
 /// disproved stays `application/octet-stream` (a browser must never be told a non-image is
 /// an image). `data::asset::process` then checks the file and stores the type its bytes prove.
-pub(super) fn label_content_type(
+pub(crate) fn label_content_type(
     sniffed_image: Option<&'static str>,
     sniffed_audio: Option<&'static str>,
     declared: Option<&str>,

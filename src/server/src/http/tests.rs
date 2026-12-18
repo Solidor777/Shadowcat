@@ -808,6 +808,156 @@ async fn post_import(admin: &axum_test::TestServer, bytes: Vec<u8>) -> axum_test
         .await
 }
 
+/// A real PNG's bytes, written by the encoder an ordinary tool uses.
+fn real_png() -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+    let mut out = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+/// A real PCM16 mono 8 kHz WAV, 0.2 s of silence.
+fn real_wav() -> Vec<u8> {
+    let data_len = 3_200u32;
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&8_000u32.to_le_bytes());
+    wav.extend_from_slice(&16_000u32.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    wav.extend(std::iter::repeat_n(0u8, data_len as usize));
+    wav
+}
+
+/// Uploads `bytes` to `world` as `name` and returns the new asset's id.
+async fn upload_asset(
+    admin: &axum_test::TestServer,
+    world: Uuid,
+    name: &str,
+    mime: &str,
+    bytes: Vec<u8>,
+) -> Uuid {
+    let res = admin
+        .post(&format!("/api/worlds/{world}/assets"))
+        .multipart(
+            axum_test::multipart::MultipartForm::new().add_part(
+                "file",
+                axum_test::multipart::Part::bytes(bytes)
+                    .file_name(name)
+                    .mime_type(mime),
+            ),
+        )
+        .await;
+    res.assert_status_success();
+    let body: serde_json::Value = res.json();
+    body["id"].as_str().unwrap().parse().unwrap()
+}
+
+/// A copy of the tar `bundle` whose entry `path` holds `bytes` instead.
+fn replace_tar_entry(bundle: &[u8], path: &str, bytes: &[u8]) -> Vec<u8> {
+    let mut archive = tar::Archive::new(bundle);
+    let mut builder = tar::Builder::new(Vec::new());
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let name = entry.path().unwrap().to_string_lossy().into_owned();
+        let mut data = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut data).unwrap();
+        if name == path {
+            data = bytes.to_vec();
+        }
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, &name, data.as_slice())
+            .unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+/// A world holding one real picture and one real sound, exported, deleted and re-imported: both
+/// files pass the upload check, so nothing is left out and both assets come back.
+#[tokio::test]
+async fn importing_an_untouched_bundle_leaves_nothing_out() {
+    let (state, _tmp) = file_backed_state().await;
+    let admin_id = seed_admin(&state, "root").await;
+    let world = state
+        .repo
+        .create_world_owned("Bundle", admin_id, 0)
+        .await
+        .unwrap()
+        .id;
+    let admin = login_server(&state, "root").await;
+    let picture = upload_asset(&admin, world, "map.png", "image/png", real_png()).await;
+    let sound = upload_asset(&admin, world, "tavern.wav", "audio/wav", real_wav()).await;
+    let bundle = admin
+        .post(&format!("/api/worlds/{world}/export"))
+        .await
+        .into_bytes();
+    admin
+        .delete(&format!("/api/worlds/{world}"))
+        .await
+        .assert_status_success();
+
+    let res = post_import(&admin, bundle.to_vec()).await;
+    res.assert_status_ok();
+    let summary: crate::data::world_bundle::ImportSummary = res.json();
+
+    assert!(summary.left_out.is_empty(), "{:?}", summary.left_out);
+    assert!(state.repo.get_asset(picture).await.unwrap().is_some());
+    assert!(state.repo.get_asset(sound).await.unwrap().is_some());
+}
+
+/// A bundle whose sound file has been replaced by bytes that are no sound still imports: the
+/// summary names the sound and says why, the sound is not stored, and the picture beside it is.
+#[tokio::test]
+async fn importing_a_bundle_with_a_damaged_file_leaves_that_file_out_and_reports_it() {
+    let (state, _tmp) = file_backed_state().await;
+    let admin_id = seed_admin(&state, "root").await;
+    let world = state
+        .repo
+        .create_world_owned("Bundle", admin_id, 0)
+        .await
+        .unwrap()
+        .id;
+    let admin = login_server(&state, "root").await;
+    let picture = upload_asset(&admin, world, "map.png", "image/png", real_png()).await;
+    let sound = upload_asset(&admin, world, "tavern.wav", "audio/wav", real_wav()).await;
+    let bundle = admin
+        .post(&format!("/api/worlds/{world}/export"))
+        .await
+        .into_bytes();
+    let damaged = replace_tar_entry(
+        &bundle,
+        &format!("assets/{sound}"),
+        b"RIFF not really a sound",
+    );
+    admin
+        .delete(&format!("/api/worlds/{world}"))
+        .await
+        .assert_status_success();
+
+    let res = post_import(&admin, damaged).await;
+    res.assert_status_ok();
+    let summary: crate::data::world_bundle::ImportSummary = res.json();
+
+    assert_eq!(summary.left_out.len(), 1, "{:?}", summary.left_out);
+    assert_eq!(summary.left_out[0].name, "tavern.wav");
+    assert!(!summary.left_out[0].reason.is_empty());
+    assert!(state.repo.get_asset(sound).await.unwrap().is_none());
+    assert!(state.repo.get_asset(picture).await.unwrap().is_some());
+}
+
 /// A bundle refused because its world exists leaves none of its staged assets and not the folder
 /// this import made. Fails if `import_world` returns an error without trashing the staged files
 /// and that folder, or if `created_asset_dir` is not carried into the import data.

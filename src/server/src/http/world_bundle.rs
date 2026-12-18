@@ -403,13 +403,19 @@ pub async fn import_world(
     let assets_dir = state.config.assets_path();
     let tar_path = tmp_tar.clone();
     let bundle_trash = state.trash.clone();
-    let import_result =
-        tokio::task::spawn_blocking(move || read_bundle(&tar_path, &assets_dir, &bundle_trash))
-            .await
-            .map_err(|e| {
-                tracing::error!(?e, "world import extraction task panicked");
-                AppError::Internal
-            })?;
+    // Every asset file is checked as an upload of its type is, so a bad one is left out here, before
+    // the import stores anything.
+    let import_result = tokio::task::spawn_blocking(move || {
+        read_bundle(&tar_path, &assets_dir, &bundle_trash).map(|mut data| {
+            let left_out = vet::vet_bundle_assets(&mut data, &bundle_trash);
+            (data, left_out)
+        })
+    })
+    .await
+    .map_err(|e| {
+        tracing::error!(?e, "world import extraction task panicked");
+        AppError::Internal
+    })?;
     // Extraction is done with the staged file either way. It moves into the trash here, before the
     // DB insert, through `Trash::discard` on the blocking pool: a cross-device move copies the
     // whole upload, which must not run on an async worker. The guard is disarmed because the
@@ -419,8 +425,8 @@ pub async fn import_world(
         tracing::warn!(error = %e, "the staged import upload could not be moved to the trash");
     }
 
-    let import_data = match import_result {
-        Ok(d) => d,
+    let (import_data, left_out) = match import_result {
+        Ok(vetted) => vetted,
         Err(e) => {
             return Err(match e {
                 WorldBundleError::Malformed(m) => AppError::BadRequest(m),
@@ -460,7 +466,7 @@ pub async fn import_world(
         .map(|(_, path)| path.clone())
         .chain(import_data.staged_siblings.iter().map(|s| s.staged.clone()))
         .collect();
-    let summary = match state.repo.import_world(import_data, &state.trash).await {
+    let mut summary = match state.repo.import_world(import_data, &state.trash).await {
         Ok(summary) => summary,
         Err(e) => {
             // The same rule as a refused read: staged files go, the folder only if this import
@@ -481,8 +487,11 @@ pub async fn import_world(
         state.trash.clone(),
         crate::http::assets::loudness_notice(&state.ws),
     );
+    summary.left_out = left_out;
     Ok(Json(summary))
 }
+
+mod vet;
 
 #[cfg(test)]
 mod tests;

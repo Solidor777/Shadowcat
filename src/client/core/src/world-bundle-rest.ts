@@ -13,6 +13,16 @@ export interface ImportSummary {
   skipped_members: number;
   /** Explored-fog rows dropped because their username has no account on this server. */
   skipped_fog: number;
+  /** Files the import left out because they failed the check an upload gets; the rest of the world imported. */
+  left_out: LeftOutAsset[];
+}
+
+/** One file a world import left out. */
+export interface LeftOutAsset {
+  /** The file's name as the bundle records it. */
+  name: string;
+  /** Why it was left out, in plain words. */
+  reason: string;
 }
 
 /**
@@ -36,7 +46,7 @@ export async function exportWorld(worldId: string): Promise<Blob> {
  * Uploads a world tar bundle; the server refuses it when a world with the same id exists.
  * Server-admin only.
  * @param file - The tar bundle an export produced.
- * @returns The new world's id and how many member and fog rows had no matching account.
+ * @returns The new world's id, how many member and fog rows had no matching account, and the files left out.
  * @example
  * ```ts
  * import { importWorld } from "@shadowcat/core";
