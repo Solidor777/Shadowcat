@@ -10,11 +10,12 @@ use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::well_known::FORMAT_ID_MKV;
+use symphonia::core::formats::well_known::{FORMAT_ID_FLAC, FORMAT_ID_MKV};
 use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::packet::Packet;
+use symphonia::core::units::Timestamp;
 
 use super::OPUS_TARGET_SAMPLE_RATE;
 
@@ -46,7 +47,8 @@ pub(in crate::data::asset::process) fn open(path: &Path) -> Result<Box<dyn Forma
 }
 
 /// Decodes the default audio track of `path` and passes each block to `sink` in order. An `Err`
-/// means the file cannot be read to its end, holds no decodable audio, or `sink` failed.
+/// means the file cannot be read to its end, holds no decodable audio, a FLAC frame failed its
+/// checksum, or `sink` failed.
 pub(super) fn read_pcm(
     path: &Path,
     sink: &mut dyn FnMut(Block<'_>) -> Result<(), String>,
@@ -54,6 +56,11 @@ pub(super) fn read_pcm(
     let mut format = open(path)?;
     let (mut track_id, mut decoder) = select(format.as_ref())?;
     let mut any = false;
+    // The timestamp the next FLAC frame must start at. The FLAC reader checks each frame's
+    // CRC-16 (RFC 9639 section 9.3) and silently skips a frame that fails, so a skipped frame
+    // shows as a gap in the frame timestamps. The first frame starts at 0.
+    let mut flac_next =
+        (format.format_info().format == FORMAT_ID_FLAC).then(|| Timestamp::from(0i64));
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
@@ -76,6 +83,12 @@ pub(super) fn read_pcm(
         };
         if packet.track_id != track_id {
             continue;
+        }
+        if let Some(expected) = flac_next {
+            if packet.pts != expected {
+                return Err("a FLAC frame failed its checksum".to_string());
+            }
+            flac_next = packet.pts.checked_add(packet.dur);
         }
         // A damaged packet refuses the file: a sound is stored only when every packet decodes.
         let (raw, channels, rate) = decoder.decode(&packet)?;
