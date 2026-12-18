@@ -332,8 +332,7 @@ fn a_page_whose_operation_passes_the_operand_memory_budget_is_refused() {
 }
 
 /// One valid operation that spans many lines and is almost as long as a parse step is read: a step
-/// that cuts it grows to the next line break, so the operation is refused only when it passes the
-/// limit.
+/// that cuts it grows by a quarter of itself to a later line break until the operation fits.
 #[test]
 fn a_page_with_a_long_multi_line_operation_under_the_parse_step_is_read() {
     let mut text_array = b"[".to_vec();

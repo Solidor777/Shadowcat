@@ -113,8 +113,10 @@ const OPERAND_MEMORY_BUDGET: usize = 256 * 1024 * 1024;
 const SLOTS_PER_TWO_CONTENT_BYTES: usize = 7;
 
 /// Largest stretch of content the operator parse reads at once, so that it holds at most
-/// `OPERAND_MEMORY_BUDGET` of `lopdf::Object` slots for any content. A single operation longer than
-/// this (about 0.6 MB; an ordinary operation is a few hundred bytes) is refused as damaged.
+/// `OPERAND_MEMORY_BUDGET` of `lopdf::Object` slots for any content (about 0.6 MB; an ordinary
+/// operation is a few hundred bytes). The limit counts from the start of a parse step, not of an
+/// operation, so an operation within about `PARSE_STEP_BYTES` of it, or two long operations in a row
+/// that together pass it, can be refused as damaged too.
 const MAX_PARSE_STEP_BYTES: usize = OPERAND_MEMORY_BUDGET * 2
     / (SLOTS_PER_TWO_CONTENT_BYTES * std::mem::size_of::<lopdf::Object>());
 
@@ -183,8 +185,9 @@ const END_OPERATOR: &str = "ShadowcatEnd";
 /// operand list does not parse, so it is grown until it does. A failed step is parsed again from
 /// its start, so each growth is a quarter of the step (at least `PARSE_STEP_BYTES`), which keeps
 /// the parsed bytes linear in the step instead of quadratic in its line count. A step cannot pass
-/// `MAX_PARSE_STEP_BYTES`: the last growth ends at the last line break within it, and an operation
-/// that still does not fit is too large to hold and is refused.
+/// `MAX_PARSE_STEP_BYTES`: the last growth ends at the last line break within it, and content that
+/// still does not parse is refused, so the limit on one operation is approximate (see
+/// `MAX_PARSE_STEP_BYTES`).
 fn check_operations(content: &[u8]) -> Result<(), String> {
     let mut start = 0;
     while start < content.len() {

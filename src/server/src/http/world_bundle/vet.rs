@@ -86,8 +86,8 @@ fn vet_asset(
     trash: &Trash,
 ) -> Result<(), String> {
     let (found_type, size, measured_ms) = check_file(canonical, Some(&row.content_type), trash)?;
-    // The server moves a playing track on once its stored length has passed, so the stored length is
-    // the one the check measured. `process_staged` refuses a sound whose length it cannot read.
+    // The server moves a playing track on once its stored length has passed, so the stored length
+    // is the one the check measured. `process_staged` refuses a sound whose length it cannot read.
     if found_type.starts_with("audio/") {
         row.meta.duration_ms = measured_ms;
     }
