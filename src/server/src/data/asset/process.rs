@@ -51,10 +51,11 @@ fn decode_limits() -> image::Limits {
     limits
 }
 
-/// Decodes `bytes` fully under `decode_limits`, discarding the pixels, after the check an asset
-/// upload of a JPEG runs that it is whole: `Ok` when the bytes are a decodable image within the bound, otherwise the decoder's message. A caller that stores
-/// uploaded image bytes verbatim (the account avatar) runs this first so a decompression bomb
-/// is refused before it is stored and later served. BLOCKING (CPU-bound decode); async callers
+/// Decodes `bytes` fully under `decode_limits`, discarding the pixels. A JPEG is first checked to
+/// reach its end, as an asset upload of a JPEG is. `Ok` when the bytes are a decodable image within
+/// the bound, otherwise the decoder's message. A caller that stores uploaded image bytes verbatim
+/// (the account avatar) runs this first so a decompression bomb is refused before it is stored and
+/// later served. BLOCKING (CPU-bound decode); async callers
 /// run it under `tokio::task::spawn_blocking`.
 ///
 /// # Examples
@@ -312,14 +313,29 @@ fn write_atomic(dest: &Path, bytes: &[u8], trash: &Trash) -> io::Result<()> {
 pub(crate) const MADE_FILE_UNREADABLE: &str =
     "The server could not read back a file it made from this upload, so the upload was refused.";
 
+/// The payload of the error of a made file that failed its read-back. A decoder's own
+/// `InvalidData` error (a damaged frame of an upload) carries a different payload, so only this one
+/// makes `is_unreadable` true.
+#[derive(Debug)]
+struct MadeFileUnreadable;
+
+impl std::fmt::Display for MadeFileUnreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(MADE_FILE_UNREADABLE)
+    }
+}
+
+impl std::error::Error for MadeFileUnreadable {}
+
 /// The error of a made file that failed its read-back; `is_unreadable` recognises it.
 fn unreadable(path: &Path, reason: &str) -> io::Error {
     tracing::info!(path = %path.display(), %reason, "a converted file failed its read-back");
-    io::Error::new(io::ErrorKind::InvalidData, MADE_FILE_UNREADABLE)
+    io::Error::new(io::ErrorKind::InvalidData, MadeFileUnreadable)
 }
 
-/// Whether `error` says a file the server made failed its read-back (the `InvalidData` kind that
-/// `write_derivatives` and the grid-sheet writer return for it), as opposed to a failed write.
+/// Whether `error` says a file the server made failed its read-back (the error `unreadable`
+/// builds, which `write_derivatives` and the grid-sheet writer return for it), as opposed to a
+/// failed write or an upload's own damage.
 ///
 /// # Examples
 ///
@@ -327,9 +343,12 @@ fn unreadable(path: &Path, reason: &str) -> io::Error {
 /// use shadowcat::data::asset::process::is_unreadable;
 ///
 /// assert!(!is_unreadable(&std::io::Error::other("disk full")));
+/// assert!(!is_unreadable(&std::io::Error::from(std::io::ErrorKind::InvalidData)));
 /// ```
 pub fn is_unreadable(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::InvalidData
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<MadeFileUnreadable>())
 }
 
 /// Reads the image at `path` back: `Ok` when it decodes in full under `decode_limits`, the same

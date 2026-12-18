@@ -243,6 +243,49 @@ fn a_pdf_that_cannot_be_read_page_by_page_is_refused() {
     refused(&build(true), "PDF");
 }
 
+/// A one-page PDF whose content stream holds `content` as it is written, with no compression.
+fn pdf_with_content(content: &[u8]) -> Vec<u8> {
+    use lopdf::{dictionary, Document, Object, Stream};
+    let mut doc = Document::with_version("1.5");
+    let pages = doc.new_object_id();
+    let content = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages, "Contents" => content,
+        "MediaBox" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+    });
+    doc.objects.insert(
+        pages,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+        }),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+    doc.trailer.set("Root", catalog);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
+
+/// A page whose content stream does not parse as operators to its end is refused, whether the
+/// unreadable part is at the end or after readable operations, and a long page of whole operators
+/// is accepted.
+#[test]
+fn a_page_content_that_does_not_parse_to_its_end_is_refused() {
+    let any = "application/octet-stream";
+    assert_eq!(
+        check(&pdf_with_content(b"q\nQ\n"), any).unwrap(),
+        "application/pdf"
+    );
+    let many = b"q\nQ\n".repeat(100_000);
+    assert_eq!(
+        check(&pdf_with_content(&many), any).unwrap(),
+        "application/pdf"
+    );
+    refused(&pdf_with_content(b"q\nQ\n) trailing"), "PDF");
+    refused(&pdf_with_content(b"q\nQ\n(unterminated"), "PDF");
+    refused(&pdf_with_content(b"q\nQ\n5"), "PDF");
+}
+
 /// The video check walks every box and element, so a length that is wrong anywhere in the file
 /// refuses it, and so do bytes after the last one.
 #[test]

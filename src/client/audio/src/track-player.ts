@@ -310,8 +310,8 @@ export class TrackPlayer {
   #el: MediaElementLike | null = null;
   /** Streaming-mode graph source (null in buffered mode). */
   #source: MediaElementSourceNodeLike | null = null;
-  /** Reports this entry's natural end until the server advances it (streaming mode). The entry id
-   * is stable: an advance assigns a fresh id, which creates a NEW player. */
+  /** Holds this entry's element at its natural end until the server advances it (streaming mode).
+   * The entry id is stable: an advance assigns a fresh id, which creates a NEW player. */
   #endHold = new TrackEndHold();
   /** The track's length the server stored, seconds, or `null` when unknown. */
   #lengthSecs: number | null;

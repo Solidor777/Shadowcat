@@ -91,8 +91,8 @@ const DEFAULT_DUCKABLE: AudioChannelId[] = ["music", "ambience"];
 export interface LoudnessMeta {
   /** The stored correction in decibels; `null` when none is stored. */
   loudness_gain_db: number | null;
-  /** The stored length in ms; `null` or absent when the server recorded none. `TrackPlayer` takes it as the sound's length in place of the
-   * decoded file's. */
+  /** The stored length in ms; `null` or absent when the server recorded none. `TrackPlayer` uses it
+   * as the sound's length in place of the decoded file's. */
   duration_ms?: number | bigint | null;
 }
 

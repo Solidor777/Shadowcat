@@ -100,7 +100,7 @@ const MAX_PAGE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 /// Checks that a PDF reaches its end and that a PDF reader can open it and read every page. The last
 /// bytes hold `startxref`, an offset inside the file and `%%EOF` (ISO 32000-1 section 7.5.5), which
 /// a file that was cut short lacks. The document is then parsed, and the content streams of every
-/// page are decompressed and parsed as operations (section 7.8.2).
+/// page are decompressed and parsed as operations to their end (section 7.8.2).
 fn check_pdf(file: &mut File) -> Result<(), AssetError> {
     check_pdf_trailer(file)?;
     file.rewind()?;
@@ -143,9 +143,37 @@ fn check_pdf(file: &mut File) -> Result<(), AssetError> {
             content.extend_from_slice(&data);
             content.push(b'\n');
         }
-        lopdf::content::Content::decode(&content).map_err(|e| page_error(&e))?;
+        check_operations(&content).map_err(|e| page_error(&e))?;
     }
     Ok(())
+}
+
+/// Operator appended to a page's content while it is parsed, to show the parse reached the end.
+const END_OPERATOR: &str = "ShadowcatEnd";
+
+/// Checks that `content` parses as PDF operators (ISO 32000-1 section 7.8.2) to its last byte,
+/// holding one operation at a time.
+///
+/// `lopdf` stops its operator parse at the first input it cannot read and reports no error for the
+/// rest, so the end is proved by appending `END_OPERATOR`: it is reached, with no operands, only
+/// when everything before it parsed. An unterminated string, a stray delimiter or operands with no
+/// operator stop the parse short of it or give it operands.
+fn check_operations(content: &[u8]) -> Result<(), String> {
+    let mut marked = Vec::with_capacity(content.len() + END_OPERATOR.len() + 2);
+    marked.extend_from_slice(content);
+    marked.push(b'\n');
+    marked.extend_from_slice(END_OPERATOR.as_bytes());
+    marked.push(b'\n');
+    let mut reached_end = false;
+    for operation in lopdf::content::Content::decode_iter(&marked) {
+        let operation = operation.map_err(|e| e.to_string())?;
+        reached_end = operation.operator == END_OPERATOR && operation.operands.is_empty();
+    }
+    if reached_end {
+        Ok(())
+    } else {
+        Err("the content does not parse as operators to its end".to_string())
+    }
 }
 
 /// Checks that the last bytes of a PDF hold the end-of-file trailer.

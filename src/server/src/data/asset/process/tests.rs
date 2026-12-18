@@ -868,3 +868,38 @@ fn a_made_image_that_fails_its_read_back_stores_nothing() {
     assert_eq!(std::fs::read_dir(other.path()).unwrap().count(), 0);
     assert!(!thumb.exists() && !preview.exists());
 }
+
+/// A BMP file of 54 bytes: the file header and a 40-byte info header, 24 bits per pixel, that state
+/// `width` x `height` pixels and are followed by no pixel at all.
+fn header_only_bmp(width: u32, height: u32) -> Vec<u8> {
+    let mut bmp = vec![0u8; 54];
+    bmp[..2].copy_from_slice(b"BM");
+    bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+    bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+    bmp[18..22].copy_from_slice(&width.to_le_bytes());
+    bmp[22..26].copy_from_slice(&height.to_le_bytes());
+    bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
+    bmp[28..30].copy_from_slice(&24u16.to_le_bytes());
+    bmp
+}
+
+/// A BMP whose header states 65535 x 65535 pixels (about 13 GB decoded) and holds none is refused
+/// without the check allocating in proportion to the stated size.
+#[test]
+fn a_bmp_that_states_a_huge_size_and_holds_no_pixels_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, huge) = process(dir.path(), &header_only_bmp(65_535, 65_535), "image/bmp");
+    assert!(matches!(huge, Err(AssetError::Rejected(_))), "{huge:?}");
+}
+
+/// An error a decoder reports as invalid data is not the error of a made file that failed its
+/// read-back.
+#[test]
+fn only_the_error_of_a_made_file_is_unreadable() {
+    assert!(!is_unreadable(&io::Error::from(io::ErrorKind::InvalidData)));
+    assert!(!is_unreadable(&io::Error::new(
+        io::ErrorKind::InvalidData,
+        "a frame is damaged"
+    )));
+    assert!(is_unreadable(&unreadable(Path::new("a.webp"), "cut")));
+}

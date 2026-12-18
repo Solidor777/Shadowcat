@@ -314,12 +314,8 @@ fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
 /// checks a sound upload gets (BLOCKING): its container reads as audio alone, every packet decodes,
 /// and its decoded length is above 0 (`LENGTH_UNREADABLE`). The `Err` says what failed.
 pub(crate) fn check_made_sound(path: &Path) -> Result<(), String> {
-    let label = if path.to_string_lossy().ends_with(WEBM_SUFFIX) {
-        "audio/webm"
-    } else {
-        "audio/ogg"
-    };
-    let found = super::identify::identify(path, label).map_err(|e| e.to_string())?;
+    // The bytes decide the container, so the label only has to be an audio one.
+    let found = super::identify::identify(path, "audio/ogg").map_err(|e| e.to_string())?;
     if !found.starts_with("audio/") {
         return Err(format!("the file holds {found}"));
     }

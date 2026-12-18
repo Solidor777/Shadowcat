@@ -39,6 +39,15 @@ fn wav_bytes() -> Vec<u8> {
     wav
 }
 
+/// A real PCM WAV file's bytes that holds no sample, so it has no length.
+fn silent_wav() -> Vec<u8> {
+    let mut wav = wav_bytes();
+    wav.truncate(44);
+    wav[4..8].copy_from_slice(&36u32.to_le_bytes());
+    wav[40..44].copy_from_slice(&0u32.to_le_bytes());
+    wav
+}
+
 /// A bundle asset row claiming `content_type`, `byte_size` and `duration_ms`.
 fn row(
     name: &str,
@@ -121,6 +130,21 @@ fn a_file_is_stored_with_the_type_and_size_the_server_finds_not_the_ones_the_bun
 }
 
 #[test]
+fn a_sound_is_stored_with_the_length_the_server_measures_not_the_one_the_bundle_claims() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = data_with(
+        dir.path(),
+        vec![(row("tavern.wav", "audio/wav", 1, Some(99_999)), wav_bytes())],
+    );
+
+    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let stored = data.assets[0].meta.duration_ms.unwrap();
+    assert!((450..=550).contains(&stored), "stored length {stored} ms");
+}
+
+#[test]
 fn a_damaged_file_is_left_out_with_its_files_and_the_rest_stays() {
     let dir = tempfile::tempdir().unwrap();
     let mut data = data_with(
@@ -150,38 +174,36 @@ fn a_damaged_file_is_left_out_with_its_files_and_the_rest_stays() {
 }
 
 #[test]
-fn a_sound_with_no_length_is_left_out() {
+fn a_sound_whose_row_claims_no_length_or_zero_is_stored_with_the_measured_length() {
     let dir = tempfile::tempdir().unwrap();
     let mut data = data_with(
         dir.path(),
-        vec![(row("tavern.wav", "audio/wav", 1, None), wav_bytes())],
+        vec![
+            (row("none.wav", "audio/wav", 1, None), wav_bytes()),
+            (row("zero.wav", "audio/wav", 1, Some(0)), wav_bytes()),
+        ],
     );
 
     let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
 
-    assert_eq!(
-        left_out,
-        vec![LeftOutAsset {
-            name: "tavern.wav".into(),
-            reason: LENGTH_MISSING.into()
-        }]
-    );
-    assert!(data.assets.is_empty());
-    assert!(data.staged_assets.is_empty());
+    assert!(left_out.is_empty(), "{left_out:?}");
+    for asset in &data.assets {
+        let stored = asset.meta.duration_ms.unwrap();
+        assert!((450..=550).contains(&stored), "stored length {stored} ms");
+    }
 }
 
 #[test]
-fn a_sound_with_a_length_of_zero_is_left_out() {
+fn a_sound_the_server_cannot_measure_is_left_out_with_the_reason_it_gives() {
     let dir = tempfile::tempdir().unwrap();
     let mut data = data_with(
         dir.path(),
-        vec![(row("tavern.wav", "audio/wav", 1, Some(0)), wav_bytes())],
+        vec![(row("empty.wav", "audio/wav", 1, Some(500)), silent_wav())],
     );
 
     let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
 
-    assert_eq!(left_out.len(), 1);
-    assert_eq!(left_out[0].reason, LENGTH_MISSING);
+    assert_eq!(left_out.len(), 1, "{left_out:?}");
     assert!(data.assets.is_empty());
 }
 

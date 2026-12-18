@@ -1511,6 +1511,77 @@ async fn timed_import_world_blocks_while_write_barrier_held() {
         .await;
 }
 
+/// The per-file checks of an import run before the write barrier's read side is taken, so a backup
+/// waiting for the write side does not hold other asset operations back for their length. With the
+/// write side held, the import still checks the bundle: the damaged sound is left out and its files
+/// reach the trash. Fails if the barrier is taken before the checks.
+#[tokio::test]
+async fn timed_import_world_checks_its_files_while_write_barrier_held() {
+    let local = tokio::task::LocalSet::new();
+    local
+        .run_until(async {
+            let (mut state, tmp) = file_backed_state().await;
+            state.trash = Arc::new(crate::trash::Trash::new(
+                tmp.path().join("trash"),
+                crate::trash::TrashRetention::default(),
+            ));
+            let admin_id = seed_admin(&state, "wb-vet-admin").await;
+            let world = state
+                .repo
+                .create_world_owned("WriteBarrierVet", admin_id, 0)
+                .await
+                .unwrap()
+                .id;
+            let admin = login_server(&state, "wb-vet-admin").await;
+            let sound = upload_asset(&admin, world, "tavern.wav", "audio/wav", real_wav()).await;
+            let bundle = admin
+                .post(&format!("/api/worlds/{world}/export"))
+                .await
+                .into_bytes();
+            let damaged = replace_tar_entry(
+                &bundle,
+                &format!("assets/{sound}"),
+                b"RIFF not really a sound",
+            );
+            admin
+                .delete(&format!("/api/worlds/{world}"))
+                .await
+                .assert_status_success();
+            let trashed_before = state.trash.list().unwrap().len();
+
+            let quiesce = state.write_barrier.write().await;
+            let attempt = tokio::task::spawn_local(async move {
+                let res = post_import(&admin, damaged).await;
+                res.assert_status_ok();
+                let summary: crate::data::world_bundle::ImportSummary = res.json();
+                assert_eq!(summary.left_out.len(), 1, "{:?}", summary.left_out);
+            });
+            let mut checked = false;
+            for _ in 0..100 {
+                if state.trash.list().unwrap().len() > trashed_before {
+                    checked = true;
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            assert!(
+                checked,
+                "the import did not check its files while the write barrier was held"
+            );
+            assert!(
+                !attempt.is_finished(),
+                "the import must still wait to commit"
+            );
+
+            drop(quiesce);
+            tokio::time::timeout(std::time::Duration::from_secs(10), attempt)
+                .await
+                .expect("import_world did not complete after the write_barrier released")
+                .unwrap();
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn debug_rooms_requires_admin() {
     let server = server_with_user("u", "pw", ServerRole::User).await;

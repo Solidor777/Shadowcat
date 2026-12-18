@@ -345,12 +345,14 @@ async fn stream_bundle_upload(
 /// (`stream_bundle_upload`) and the extraction (`read_bundle`) steps, so the
 /// file is removed on any failure in either — see `TempFileGuard`'s own doc
 /// for exactly which failure shapes that covers. Also holds
-/// `state.write_barrier`'s read side across the upload, extraction, and the
-/// `SqliteRepository::import_world` call (whose asset-finalization step
-/// renames staged files into the live asset tree exactly like
-/// `assets::upload` does) — the same protection `assets::upload`/
-/// `assets::replace` already give that operation, so a concurrent backup
-/// snapshot can't interleave with import's asset writes either.
+/// `state.write_barrier`'s read side across the `SqliteRepository::import_world` call only, not the
+/// upload, the extraction or the per-file checks (the network- and CPU-bound work before it), so
+/// other asset operations and a waiting backup are not held for their length. That call's
+/// asset-finalization step renames staged files into the live asset tree exactly like
+/// `assets::upload` does, so the same protection `assets::upload`/`assets::replace` give keeps a
+/// concurrent backup snapshot from interleaving with import's asset writes. The whole handler runs
+/// to its end after the client leaves: `detach::run_mutations_to_completion` runs every POST on a
+/// task of its own.
 ///
 /// # Examples
 ///
@@ -395,7 +397,6 @@ pub async fn import_world(
     State(state): State<AppState>,
     multipart: Multipart,
 ) -> Result<Json<ImportSummary>, AppError> {
-    let _read_permit = state.write_barrier.read().await;
     let tmp_tar = std::env::temp_dir().join(format!("shadowcat-import-{}.tar", Uuid::new_v4()));
     let guard = TempFileGuard::new(tmp_tar.clone(), state.trash.clone());
     stream_bundle_upload(multipart, &tmp_tar).await?;
@@ -466,6 +467,9 @@ pub async fn import_world(
         .map(|(_, path)| path.clone())
         .chain(import_data.staged_siblings.iter().map(|s| s.staged.clone()))
         .collect();
+    // The permit covers only the commit and the file moves into the asset tree, not the network
+    // upload or the CPU-bound checks before them.
+    let _read_permit = state.write_barrier.read().await;
     let mut summary = match state.repo.import_world(import_data, &state.trash).await {
         Ok(summary) => summary,
         Err(e) => {

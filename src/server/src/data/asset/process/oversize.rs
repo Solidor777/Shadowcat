@@ -1,10 +1,11 @@
 //! This module checks an image that is over the decode bound.
 //!
 //! `image` refuses such an image before it allocates a pixel buffer, so the file would otherwise be
-//! stored unread. PNG, GIF, TIFF and uncompressed BMP are decoded here a row, a strip, a tile or a
-//! band at a time, so the memory used stays bounded however large the image is. JPEG and WebP have
-//! no decoder that returns less than the whole image: a JPEG has been checked to reach its
-//! end-of-image marker, and a WebP is checked here to be a RIFF file whose chunks fill it exactly.
+//! stored unread. PNG, GIF and TIFF are decoded here a row, a strip or a tile at a time, and an
+//! uncompressed BMP is checked against its header, so the memory used stays bounded however large the
+//! image is. JPEG and WebP have no decoder that returns less than the whole image: a JPEG has been
+//! checked to reach its end-of-image marker, and a WebP is checked here to be a RIFF file whose chunks
+//! fill it exactly.
 //! A TIFF strip or tile larger than the bound, and an RLE-compressed BMP, cannot be decoded in
 //! bounded memory and are stored with the checks their headers allow.
 
@@ -13,14 +14,11 @@ use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 
 use image::codecs::bmp::BmpDecoder;
-use image::{ImageDecoder, ImageDecoderRect, ImageFormat};
+use image::ImageFormat;
 
 use super::identify::damaged_image;
 use super::MAX_DECODE_ALLOC_BYTES;
 use crate::data::asset::AssetError;
-
-/// Bytes of pixels a BMP band holds, and so the most memory a BMP check uses.
-const BMP_BAND_BYTES: usize = 8 * 1024 * 1024;
 
 /// Decodes the whole image at `staged` (BLOCKING) in pieces, or checks its container when its
 /// format has no piecewise decoder. `AssetError::Rejected` when it is damaged.
@@ -80,30 +78,54 @@ fn tiff(file: File) -> tiff::TiffResult<()> {
     Ok(())
 }
 
-/// Decodes an uncompressed BMP in bands of rows. The compression field of the info header (offset
-/// 30) is 1 or 2 for the RLE codings, whose decoder allocates the whole image.
-fn bmp(mut file: File) -> image::ImageResult<()> {
+/// Checks an uncompressed BMP: the header must read, and the file must hold every row it states.
+/// Uncompressed pixel rows carry no coding that can be damaged, so the check is arithmetic on the
+/// header (Microsoft Windows bitmap file format): a row is padded to a multiple of 4 bytes, and the
+/// pixel data starts at the offset in the file header. This reads no pixel, so the memory used does
+/// not depend on the size the header states; the `image` BMP decoder can only decode a rectangle by
+/// allocating the whole image. The compression field of the info header (offset 30) is 1 or 2 for
+/// the RLE codings, which are accepted on their header alone.
+fn bmp(mut file: File) -> Result<(), String> {
+    BmpDecoder::new(BufReader::new(&file)).map_err(|e| e.to_string())?;
+    file.rewind().map_err(|e| e.to_string())?;
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
     let mut head = [0u8; 34];
-    if file.read_exact(&mut head).is_ok()
-        && u32::from_le_bytes([head[14], head[15], head[16], head[17]]) >= 40
-        && matches!(
-            u32::from_le_bytes([head[30], head[31], head[32], head[33]]),
-            1 | 2
-        )
-    {
-        return Ok(());
-    }
-    file.rewind()?;
-    let mut decoder = BmpDecoder::new(BufReader::new(file))?;
-    let (width, height) = decoder.dimensions();
-    let row = width as usize * usize::from(decoder.color_type().bytes_per_pixel());
-    let band = (BMP_BAND_BYTES / row.max(1)).clamp(1, height as usize) as u32;
-    let mut pixels = vec![0u8; band as usize * row];
-    let mut y = 0;
-    while y < height {
-        let rows = band.min(height - y);
-        decoder.read_rect(0, y, width, rows, &mut pixels[..rows as usize * row], row)?;
-        y += rows;
+    file.read_exact(&mut head)
+        .map_err(|_| "the file ends inside its header".to_string())?;
+    let u16_at = |at: usize| u64::from(u16::from_le_bytes([head[at], head[at + 1]]));
+    let u32_at = |at: usize| {
+        u64::from(u32::from_le_bytes([
+            head[at],
+            head[at + 1],
+            head[at + 2],
+            head[at + 3],
+        ]))
+    };
+    let (width, height, bits) = match u32_at(14) {
+        12 => (u16_at(18), u16_at(20), u16_at(24)),
+        size if size >= 40 => {
+            if matches!(u32_at(30), 1 | 2) {
+                return Ok(());
+            }
+            let signed = |at: usize| {
+                i64::from(i32::from_le_bytes([
+                    head[at],
+                    head[at + 1],
+                    head[at + 2],
+                    head[at + 3],
+                ]))
+            };
+            (
+                signed(18).unsigned_abs(),
+                signed(22).unsigned_abs(),
+                u16_at(28),
+            )
+        }
+        _ => return Err("the info header has an unknown size".to_string()),
+    };
+    let stride = (width * bits).div_ceil(32) * 4;
+    if u32_at(10) + stride * height > len {
+        return Err("the file ends before its last row".to_string());
     }
     Ok(())
 }

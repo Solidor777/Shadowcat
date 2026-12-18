@@ -141,6 +141,21 @@ describe("WorldTransfer", () => {
     expect(screen.getAllByText("settings.worldTransfer.leftOutItem")).toHaveLength(2);
   });
 
+  it("import lists every left-out file even when two share a name and a reason", async () => {
+    const { importWorld } = await import("@shadowcat/core");
+    const twin = { name: "tavern.ogg", reason: "The length of this sound is missing." };
+    vi.mocked(importWorld).mockResolvedValue({
+      world_id: WORLD,
+      skipped_members: 0,
+      skipped_fog: 0,
+      left_out: [twin, { ...twin }],
+    });
+    renderAdmin();
+    choose(new File([new Uint8Array([1])], "world.tar"));
+    expect(await screen.findByText("settings.worldTransfer.leftOut")).toBeTruthy();
+    expect(screen.getAllByText("settings.worldTransfer.leftOutItem")).toHaveLength(2);
+  });
+
   it("a refused import shows the server's text and a file can be chosen again", async () => {
     const { importWorld } = await import("@shadowcat/core");
     vi.mocked(importWorld).mockRejectedValueOnce(new Error("world already exists"));

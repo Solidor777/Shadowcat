@@ -127,7 +127,7 @@
       {#if imported.leftOut.length > 0}
         <p class="hint">{plural("settings.worldTransfer.leftOut", imported.leftOut.length, { n: imported.leftOut.length })}</p>
         <ul class="left-out">
-          {#each imported.leftOut as file (file.name + file.reason)}
+          {#each imported.leftOut as file}
             <li>{t("settings.worldTransfer.leftOutItem", { name: file.name, reason: file.reason })}</li>
           {/each}
         </ul>
