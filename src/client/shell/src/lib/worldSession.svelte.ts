@@ -979,7 +979,6 @@ export class WorldSession {
       transport: (op) => this.#ws?.audioTransport(op),
       listenAs: (token) => this.#ws?.audioListenAs(token),
       createContext: createDeviceAudioContext,
-      onTrackEnded: (id) => this.#ws?.audioTransport({ type: "track_ended", id }),
       lateSoundWaitSecs: () => {
         const doc = this.documents.query("world-settings")[0];
         /** The world-settings engine body (only the audio overlay's effect wait is read here). */

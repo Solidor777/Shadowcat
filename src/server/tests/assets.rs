@@ -34,13 +34,15 @@ async fn upload_persists_record_and_file() {
     assert!(h.repo.get_asset(id).await.unwrap().is_some());
 }
 
-/// A whole PDF of the smallest size the upload check accepts.
-const PDF: &[u8] = b"%PDF-1.7\nstartxref\n0\n%%EOF\n";
+/// A whole PDF a PDF reader opens.
+fn pdf() -> Vec<u8> {
+    common::pdf_over(vec![1; 1024])
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upload_with_a_false_image_claim_is_stored_as_what_it_is() {
     let h = spawn().await;
-    let res = h.upload("evil.png", "image/png", PDF.to_vec()).await;
+    let res = h.upload("evil.png", "image/png", pdf()).await;
     assert_eq!(res.status(), 200);
     let asset: serde_json::Value = res.json().await.unwrap();
     assert_eq!(asset["content_type"], "application/pdf");
@@ -67,7 +69,7 @@ async fn a_damaged_or_unknown_upload_is_refused_and_leaves_nothing() {
         ("image/svg+xml", b"<svg><g>", "SVG"),
         ("audio/wav", &wav[..20], "audio"),
         ("audio/mpeg", b"not audio", "audio"),
-        ("application/pdf", &PDF[..12], "PDF"),
+        ("application/pdf", &pdf()[..12], "PDF"),
         ("application/json", b"{\"a\":", "JSON"),
         ("application/octet-stream", &[0u8; 64], "not supported"),
         ("text/html", b"<p>hello</p>", "not supported"),
@@ -183,7 +185,7 @@ async fn upload_with_retain_false_has_no_orig() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upload_non_image_is_passthrough_other() {
     let h = spawn().await;
-    let res = h.upload("notes.pdf", "application/pdf", PDF.to_vec()).await;
+    let res = h.upload("notes.pdf", "application/pdf", pdf()).await;
     assert_eq!(res.status(), 200, "body: {:?}", res.text().await);
     let asset: serde_json::Value = res.json().await.unwrap();
     assert_eq!(asset["content_type"], "application/pdf");
@@ -196,7 +198,7 @@ async fn upload_non_image_is_passthrough_other() {
         .any(|t| t == "other"));
     let id = asset["id"].as_str().unwrap();
     let dir = h.assets_dir.join(h.world.to_string());
-    assert_eq!(std::fs::read(dir.join(id)).unwrap(), PDF);
+    assert_eq!(std::fs::read(dir.join(id)).unwrap(), pdf());
     assert!(!dir.join(format!("{id}.thumb.webp")).exists());
 }
 
@@ -313,7 +315,7 @@ async fn timed_replace_swaps_bytes_bumps_version_and_broadcasts() {
         .multipart(
             reqwest::multipart::Form::new().part(
                 "file",
-                reqwest::multipart::Part::bytes(PDF.to_vec())
+                reqwest::multipart::Part::bytes(pdf())
                     .file_name("m.pdf")
                     .mime_str("application/pdf")
                     .unwrap(),
@@ -774,7 +776,7 @@ async fn serve_variant_thumb_is_webp_and_regenerates_when_missing() {
 
     // A pass-through non-image has no derivative: the canonical stands in.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", PDF.to_vec())
+        .upload("n.pdf", "application/pdf", pdf())
         .await
         .json()
         .await
@@ -826,7 +828,7 @@ async fn original_route_is_gm_only_and_404_when_not_retained() {
 
     // A pass-through upload retained nothing.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", PDF.to_vec())
+        .upload("n.pdf", "application/pdf", pdf())
         .await
         .json()
         .await
@@ -882,7 +884,7 @@ async fn timed_reconvert_bumps_version_and_broadcasts_replaced() {
 
     // Not retained → nothing to reconvert from.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", PDF.to_vec())
+        .upload("n.pdf", "application/pdf", pdf())
         .await
         .json()
         .await
@@ -989,6 +991,106 @@ async fn reconvert_gives_a_stored_sound_the_length_of_its_original() {
     let last_page = bytes.windows(4).rposition(|w| w == b"OggS").unwrap();
     let granule = u64::from_le_bytes(bytes[last_page + 6..last_page + 14].try_into().unwrap());
     assert_eq!(granule - u64::from(pre_skip), 9_600);
+}
+
+/// A sound whose length cannot be read is refused on the single upload, as a replacement and on
+/// reconvert, and nothing is stored or changed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sound_whose_length_cannot_be_read_is_refused_on_upload_replace_and_reconvert() {
+    use shadowcat::data::asset::Asset;
+    let h = spawn().await;
+    let refused = |res: reqwest::Response| async move {
+        assert_eq!(res.status(), 422);
+        let body: serde_json::Value = res.json().await.unwrap();
+        let message = body["error"].as_str().unwrap().to_string();
+        assert!(message.contains("length"), "{message}");
+    };
+
+    refused(h.upload("blip.wav", "audio/wav", one_sample_wav()).await).await;
+    assert!(h
+        .repo
+        .list_assets_by_world(h.world)
+        .await
+        .unwrap()
+        .is_empty());
+
+    let asset: serde_json::Value = h
+        .upload("tone.wav", "audio/wav", silent_wav())
+        .await
+        .json()
+        .await
+        .unwrap();
+    let id = asset["id"].as_str().unwrap();
+    refused(
+        h.replace(id, "blip.wav", "audio/wav", one_sample_wav())
+            .await,
+    )
+    .await;
+    let stored = h
+        .repo
+        .get_asset(id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.version, 1);
+
+    let stuck = uuid::Uuid::from_u128(0xB11);
+    let wav = one_sample_wav();
+    h.repo
+        .insert_asset(&Asset {
+            id: stuck,
+            world_id: h.world,
+            storage_key: format!("{}/{}", h.world, stuck),
+            original_name: "blip.wav".into(),
+            content_type: "audio/wav".into(),
+            byte_size: wav.len() as i64,
+            created_by: Some(h.user),
+            modified_at: 0,
+            version: 1,
+            folder_id: None,
+            tags: vec![],
+            derived_tags: vec![],
+            meta: shadowcat::data::asset::AssetMeta::unprocessed("audio/wav", wav.len() as i64),
+        })
+        .await
+        .unwrap();
+    std::fs::write(
+        h.assets_dir
+            .join(h.world.to_string())
+            .join(stuck.to_string()),
+        &wav,
+    )
+    .unwrap();
+    refused(
+        h.client
+            .post(format!("http://{}/api/assets/{stuck}/reconvert", h.addr))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    let stored = h.repo.get_asset(stuck).await.unwrap().unwrap();
+    assert_eq!(stored.version, 1);
+}
+
+/// A PCM16 mono 8 kHz WAV of one sample: a valid file whose decoded length, 0.125 ms, rounds to
+/// zero milliseconds, so the server cannot read a length from it.
+fn one_sample_wav() -> Vec<u8> {
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36u32 + 2).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&8000u32.to_le_bytes());
+    wav.extend_from_slice(&16_000u32.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+    wav.extend_from_slice(&16u16.to_le_bytes()); // bits
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&2u32.to_le_bytes());
+    wav.extend_from_slice(&[0u8; 2]);
+    wav
 }
 
 /// A minimal PCM16 mono 8 kHz WAV (~0.2 s of silence): small, but enough for the audio
@@ -1137,7 +1239,7 @@ async fn serve_never_lets_a_browser_render_a_stored_type_as_a_document() {
 
     // A type outside the inline set is served as a download.
     let pdf: serde_json::Value = h
-        .upload("page.pdf", "application/pdf", PDF.to_vec())
+        .upload("page.pdf", "application/pdf", pdf())
         .await
         .json()
         .await

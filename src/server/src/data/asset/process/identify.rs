@@ -72,7 +72,7 @@ fn damaged(kind: &str, reason: impl std::fmt::Display) -> AssetError {
 /// that was cut short with grey and reports no error, so the segments are walked here (ITU-T T.81
 /// annex B): every marker segment states its length, and the scan data after one holds no marker
 /// other than a restart.
-fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
+pub(super) fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
     let mut at = 2;
     loop {
         match bytes.get(at..at + 2) {
@@ -94,9 +94,172 @@ fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
     }
 }
 
-/// Checks that a PDF reaches its end: the last bytes hold `startxref`, an offset inside the file
-/// and `%%EOF` (ISO 32000-1 section 7.5.5). A file that was cut short has none of them.
+/// Largest a page's content may grow when decompressed while it is checked.
+const MAX_PAGE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
+
+/// Memory the operation lists of one parse step may take at most: 256 MiB.
+const OPERAND_MEMORY_BUDGET: usize = 256 * 1024 * 1024;
+
+/// `lopdf::Object` slots the operator parse holds at most per 2 content bytes.
+///
+/// `lopdf` collects every operand of an operator into one `Vec<Object>` before it yields the
+/// operation, and the content grammar (ISO 32000-1 section 7.8.2) states no limit on operands per
+/// operator; Annex C states none on content streams. A `Vec` grows by doubling and holds the old
+/// and the new buffer together, so a list of `n` operands takes up to 3 `n` slots. The costliest
+/// content per byte is a run of empty arrays, `[][][]...`: each 2 bytes are one operand (3 slots of
+/// the list) and one array whose list starts with room for 4 slots (`nom::multi::many0`), 7 in all.
+/// A name `/` per byte costs 3 slots per byte, and arrays nested to the parser's depth limit
+/// (`MAX_NESTING_DEPTH`) 4 per 2 bytes, both fewer.
+const SLOTS_PER_TWO_CONTENT_BYTES: usize = 7;
+
+/// Largest stretch of content the operator parse reads at once, so that it holds at most
+/// `OPERAND_MEMORY_BUDGET` of `lopdf::Object` slots for any content (about 0.6 MB; an ordinary
+/// operation is a few hundred bytes). The limit counts from the start of a parse step, not of an
+/// operation, so an operation within about `PARSE_STEP_BYTES` of it, or two long operations in a row
+/// that together pass it, can be refused as damaged too.
+const MAX_PARSE_STEP_BYTES: usize = OPERAND_MEMORY_BUDGET * 2
+    / (SLOTS_PER_TWO_CONTENT_BYTES * std::mem::size_of::<lopdf::Object>());
+
+/// Size a parse step starts at before it grows to take in an operation that spans its end.
+const PARSE_STEP_BYTES: usize = 64 * 1024;
+
+/// Checks that a PDF reaches its end and that a PDF reader can open it and read every page. The
+/// last bytes hold `startxref`, an offset inside the file and `%%EOF` (ISO 32000-1 section 7.5.5),
+/// which a file that was cut short lacks. The document is then parsed, and the content streams of
+/// every page are decompressed and parsed as operations to their end (section 7.8.2).
 fn check_pdf(file: &mut File) -> Result<(), AssetError> {
+    check_pdf_trailer(file)?;
+    file.rewind()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    let document = lopdf::Document::load_mem(&bytes).map_err(|e| damaged("PDF", e))?;
+    let pages = document.get_pages();
+    if pages.is_empty() {
+        return Err(damaged("PDF", "no pages"));
+    }
+    for (number, page) in pages {
+        let page_error = |reason: &dyn std::fmt::Display| {
+            damaged("PDF", format!("page {number} cannot be read: {reason}"))
+        };
+        let mut content = Vec::new();
+        for id in document.get_page_contents(page) {
+            let stream = document
+                .get_object(id)
+                .and_then(lopdf::Object::as_stream)
+                .map_err(|e| page_error(&e))?;
+            let remaining = MAX_PAGE_CONTENT_BYTES.saturating_sub(content.len());
+            let data = if matches!(stream.filters().as_deref(), Ok([b"FlateDecode" | b"Fl"])) {
+                // lopdf returns what it could inflate of a damaged stream, so this inflates alone.
+                let mut inflated = Vec::new();
+                flate2::read::ZlibDecoder::new(stream.content.as_slice())
+                    .take(remaining as u64 + 1)
+                    .read_to_end(&mut inflated)
+                    .map_err(|e| page_error(&e))?;
+                if inflated.len() > remaining {
+                    return Err(page_error(&"the content is too large"));
+                }
+                inflated
+            } else if stream.is_compressed() {
+                stream
+                    .decompressed_content_with_limit(remaining)
+                    .map_err(|e| page_error(&e))?
+            } else {
+                stream.content.clone()
+            };
+            content.extend_from_slice(&data);
+            content.push(b'\n');
+        }
+        check_operations(&content).map_err(|e| page_error(&e))?;
+    }
+    Ok(())
+}
+
+/// Operator appended to a page's content while it is parsed, to show the parse reached the end.
+const END_OPERATOR: &str = "ShadowcatEnd";
+
+/// Checks that `content` parses as PDF operators (ISO 32000-1 section 7.8.2) to its last byte,
+/// holding at most `MAX_PARSE_STEP_BYTES` of it at once.
+///
+/// The content is parsed in steps that each end after a line break and parse to their end with no
+/// operation cut: a line break ends a comment, and a step that cuts a string, array, dictionary or
+/// operand list does not parse, so it is grown until it does. A failed step is parsed again from
+/// its start, so each growth is a quarter of the step (at least `PARSE_STEP_BYTES`), which keeps
+/// the parsed bytes linear in the step instead of quadratic in its line count. A step cannot pass
+/// `MAX_PARSE_STEP_BYTES`: the last growth ends at the last line break within it, and content that
+/// still does not parse is refused, so the limit on one operation is approximate (see
+/// `MAX_PARSE_STEP_BYTES`).
+fn check_operations(content: &[u8]) -> Result<(), String> {
+    let mut start = 0;
+    while start < content.len() {
+        let limit = content.len().min(start + MAX_PARSE_STEP_BYTES);
+        let mut tried = start;
+        let mut target = content.len().min(start + PARSE_STEP_BYTES);
+        loop {
+            let Some(end) = step_end(content, tried, target, limit) else {
+                return Err("an operation is too large to read".to_string());
+            };
+            if check_step(&content[start..end]) {
+                start = end;
+                break;
+            }
+            if end >= limit {
+                return Err("the content does not parse as operators to its end".to_string());
+            }
+            tried = end;
+            target = end + PARSE_STEP_BYTES.max((end - start) / 4);
+        }
+    }
+    Ok(())
+}
+
+/// The end of the next parse step: just after the first line break at or after `target`, or the end
+/// of the content when `limit` is the content's end and no break is left. When `target` reaches
+/// `limit`, or no break lies in between, it is just after the last line break between `tried` (the
+/// end of the step that failed) and `limit`. `None` when no end is left within `limit`.
+fn step_end(content: &[u8], tried: usize, target: usize, limit: usize) -> Option<usize> {
+    let is_break = |b: &u8| matches!(b, b'\n' | b'\r');
+    let whole = limit == content.len();
+    if target >= limit && whole {
+        return Some(limit);
+    }
+    if target < limit {
+        if let Some(offset) = content[target..limit].iter().position(is_break) {
+            return Some(target + offset + 1);
+        }
+        if whole {
+            return Some(limit);
+        }
+    }
+    content[tried..limit]
+        .iter()
+        .rposition(is_break)
+        .map(|offset| tried + offset + 1)
+}
+
+/// Whether `step` parses as whole operations to its last byte, holding one operation at a time.
+///
+/// `lopdf` stops its operator parse at the first input it cannot read and reports no error for the
+/// rest, so the end is proved by appending `END_OPERATOR`: it is reached, with no operands, only
+/// when everything before it parsed. An unterminated string, a stray delimiter or operands with no
+/// operator stop the parse short of it or give it operands.
+fn check_step(step: &[u8]) -> bool {
+    let mut marked = Vec::with_capacity(step.len() + END_OPERATOR.len() + 2);
+    marked.extend_from_slice(step);
+    marked.push(b'\n');
+    marked.extend_from_slice(END_OPERATOR.as_bytes());
+    marked.push(b'\n');
+    let mut reached_end = false;
+    for operation in lopdf::content::Content::decode_iter(&marked) {
+        let Ok(operation) = operation else {
+            return false;
+        };
+        reached_end = operation.operator == END_OPERATOR && operation.operands.is_empty();
+    }
+    reached_end
+}
+
+/// Checks that the last bytes of a PDF hold the end-of-file trailer.
+fn check_pdf_trailer(file: &mut File) -> Result<(), AssetError> {
     let len = file.metadata()?.len();
     file.seek(SeekFrom::Start(len.saturating_sub(EDGE_BYTES)))?;
     let mut tail = Vec::new();
@@ -117,8 +280,8 @@ fn check_svg(staged: &Path) -> Result<(), AssetError> {
     use quick_xml::events::Event;
     let not_svg = |reason: &dyn std::fmt::Display| damaged("SVG", reason);
     let bytes = std::fs::read(staged)?;
-    // The markup characters are ASCII in every encoding an XML file can declare in ASCII, so text in
-    // another encoding is checked with its other characters replaced.
+    // The markup characters are ASCII in every encoding an XML file can declare in ASCII, so text
+    // in another encoding is checked with its other characters replaced.
     let text = String::from_utf8_lossy(&bytes);
     let replaced = matches!(text, std::borrow::Cow::Owned(_));
     let mut reader = quick_xml::Reader::from_str(&text);

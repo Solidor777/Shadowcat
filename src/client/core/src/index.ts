@@ -206,7 +206,7 @@ export {
   pruneBackups,
   dismissRestoreFailed,
 } from "./backup-rest";
-export { exportWorld, importWorld, type ImportSummary } from "./world-bundle-rest";
+export { exportWorld, importWorld, type ImportSummary, type LeftOutAsset } from "./world-bundle-rest";
 export type {
   BackupManifestView,
   BackupEntryView,

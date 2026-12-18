@@ -255,8 +255,12 @@ impl Transcoded {
     }
 }
 
+/// The refusal of a sound whose length is under a millisecond, so rounds to 0. The server moves a
+/// playing track on once its stored length has passed, so every stored sound needs a length above 0.
+pub(crate) const LENGTH_UNREADABLE: &str = "The length of this sound could not be read.";
+
 /// Decodes `staged`, resamples to 48 kHz and encodes it (BLOCKING). The `Err` says why the file
-/// cannot be converted. The one transcode both the import pipeline and the derivative sweep
+/// cannot be converted: `LENGTH_UNREADABLE` when the decoded sound has no whole millisecond of length. The one transcode both the import pipeline and the derivative sweep
 /// run, so a re-transcode of a stored original produces the encoding an import would.
 fn transcode(staged: &Path) -> Result<Transcoded, String> {
     let mut encoder: Option<encode::Encoder> = None;
@@ -272,6 +276,9 @@ fn transcode(staged: &Path) -> Result<Transcoded, String> {
     let mut transcoded = encoder
         .ok_or_else(|| "no decodable audio samples".to_string())?
         .finish()?;
+    if transcoded.duration_ms() <= 0 {
+        return Err(LENGTH_UNREADABLE.into());
+    }
     transcoded.loudness_gain_db = meter.correction_db().unwrap_or(0.0);
     Ok(transcoded)
 }
@@ -303,6 +310,28 @@ fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Reads the converted sound at `path` (an `OPUS_SUFFIX` or `WEBM_SUFFIX` file) back with the
+/// checks a sound upload gets (BLOCKING): its container reads as audio alone, every packet decodes,
+/// and its decoded length is above 0 (`LENGTH_UNREADABLE`). The `Err` says what failed.
+pub(crate) fn check_made_sound(path: &Path) -> Result<(), String> {
+    // `identify` reads the container from the bytes, so the label only has to be an audio one; the
+    // read of the decoded samples below is the check that the sound plays.
+    let found = super::identify::identify(path, "audio/ogg").map_err(|e| e.to_string())?;
+    if !found.starts_with("audio/") {
+        return Err(format!("the file holds {found}"));
+    }
+    let mut seconds = 0.0;
+    pcm::read_pcm(path, &mut |block| {
+        seconds +=
+            (block.samples.len() / usize::from(block.channels)) as f64 / f64::from(block.rate);
+        Ok(())
+    })?;
+    if (seconds * 1000.0).round() <= 0.0 {
+        return Err(LENGTH_UNREADABLE.into());
+    }
+    Ok(())
+}
+
 /// Process a staged audio upload (BLOCKING — decode/resample/encode are CPU-bound; the caller,
 /// `data::asset::process_staged_blocking`, already runs this under `spawn_blocking`).
 ///
@@ -313,8 +342,11 @@ fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
 /// `with_suffix(staged, …)` sibling(s). `duration_ms`/`sample_rate` are populated on the
 /// returned `AssetMeta`.
 ///
-/// A file that cannot be decoded is refused with `AssetError::Rejected`, so no audio is stored
-/// unconverted.
+/// Each sibling is read back with `check_made_sound` and a sibling that fails it refuses the upload
+/// (`MADE_FILE_UNREADABLE`).
+///
+/// A file that cannot be decoded, or whose decoded length is under a millisecond, is refused with
+/// `AssetError::Rejected`, so no audio is stored unconverted or without a length.
 ///
 /// # Examples
 ///
@@ -358,15 +390,22 @@ pub fn process_staged_audio(
     std::fs::metadata(staged)?;
     let transcoded = transcode(staged).map_err(|reason| {
         tracing::info!(%reason, original_content_type, "audio upload refused");
-        AssetError::Rejected(
-            "This audio file is damaged or in a format that cannot be read.".into(),
-        )
+        AssetError::Rejected(if reason == LENGTH_UNREADABLE {
+            LENGTH_UNREADABLE.into()
+        } else {
+            "This audio file is damaged or in a format that cannot be read.".into()
+        })
     })?;
     for (suffix, _content_type) in containers.siblings() {
         let bytes = mux(&transcoded, suffix).map_err(io::Error::other)?;
-        let tmp = with_suffix(staged, &format!(".{}.tmp", uuid::Uuid::new_v4()));
-        std::fs::write(&tmp, &bytes)?;
-        std::fs::rename(&tmp, with_suffix(staged, suffix))?;
+        // The staged stem is private to this upload, so the sibling is written in place and read
+        // back; the caller moves the stem's files into the trash when the upload is refused.
+        let sibling = with_suffix(staged, suffix);
+        std::fs::write(&sibling, &bytes)?;
+        if let Err(reason) = check_made_sound(&sibling) {
+            tracing::info!(%reason, suffix, "a converted sound failed its read-back");
+            return Err(AssetError::Rejected(super::MADE_FILE_UNREADABLE.into()));
+        }
     }
 
     Ok(Processed {

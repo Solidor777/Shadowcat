@@ -124,48 +124,23 @@ export function syncElementPosition(el: MediaElementLike, targetSecs: number): v
   if (rate !== el.playbackRate) el.playbackRate = rate;
 }
 
-/** Waits between repeated track-end reports, seconds of playback position. The first repeat goes out
- * on the first `sync` after the end, and each wait then precedes the next one. Their sum covers an
- * element that ends several seconds early, and the fixed count bounds what one end can spend of the
- * sender's server-side audio command budget, including on a track whose length the server does not
- * know, where it accepts only a GM's report. */
-const END_REPORT_WAITS_SECS: readonly number[] = [1, 2, 4, 8];
-
 /** How far before the element's own `duration` an end may fall and still count as the track's end,
- * seconds: the span `END_REPORT_WAITS_SECS` covers. An earlier end is a stream that broke off, which
- * the normal seek-and-play sync recovers. */
-const TRACK_END_WINDOW_SECS = END_REPORT_WAITS_SECS.reduce((sum, wait) => sum + wait, 0);
+ * seconds. Some engines estimate `duration` seconds short, so the end is judged against a window; an
+ * earlier end is a stream that broke off, which the normal seek-and-play sync recovers. */
+const TRACK_END_WINDOW_SECS = 15;
 
-/** Reports a track's natural end until the server acts on it. The server moves a track of known
- * length on by itself and ignores the report; it acts only on a GM's report for a track whose
- * length it does not know, and sends no reply. An accepted report makes the entry leave the `playing` set,
- * which disposes the player, so a player still being synced after an end has an unaccepted report.
- * The element's own `duration` cannot time a single exact repeat, because some engines estimate it
- * seconds short. Shared by `TrackPlayer`'s streaming arm and `FallbackTrackPlayer`. */
-export class TrackEndReporter {
-  /** Sends one report. */
-  #report: () => void;
+/** Holds an element that played to its natural end until the server moves the track on. The server
+ * advances a track by itself a moment after its length elapses, which removes the entry from the
+ * `playing` set and disposes the player, so a player still being synced after an end is waiting for
+ * that. Starting the ended element meanwhile would replay the track's opening and end again.
+ * Shared by `TrackPlayer`'s streaming arm and `FallbackTrackPlayer`. */
+export class TrackEndHold {
   /** The server-derived position of the latest `holds` call, seconds. */
   #position = 0;
-  /** The position at which the element ended, or `null` while no end awaits acceptance. */
+  /** The position at which the element ended, or `null` while no end awaits the server. */
   #endedAt: number | null = null;
-  /** The position from which the next repeat is due, seconds. */
-  #nextAt = 0;
-  /** Repeats sent for the current end. */
-  #repeats = 0;
 
-  /** Construct a reporter.
-   * @param report Sends one track-end report to the server.
-   * @example
-   * ```
-   * // constructed by `TrackPlayer` and `FallbackTrackPlayer`
-   * ```
-   */
-  constructor(report: () => void) {
-    this.#report = report;
-  }
-
-  /** Report the element's natural end now and arm the repeats.
+  /** Note the element's natural end at the latest position.
    * @example
    * ```
    * // called from the players' `onended` handlers
@@ -173,31 +148,27 @@ export class TrackEndReporter {
    */
   ended(): void {
     this.#endedAt = this.#position;
-    this.#nextAt = this.#position;
-    this.#repeats = 0;
-    this.#report();
   }
 
   /** Forget the end: the GM moved the track, so it plays again.
    * @example
    * ```
-   * // exercised through `track-player.test.ts`'s unaccepted-end cases
+   * // exercised through `track-player.test.ts`'s held-end cases
    * ```
    */
   release(): void {
     this.#endedAt = null;
   }
 
-  /** Whether the element has ended and must be left alone, repeating the report when one is due.
-   * Starting an ended element would play the track's opening again and fire a second end, so the
-   * hold lasts until the entry is replaced. A position before the end (the GM seeked back) or an end
-   * that fell mid-track releases it. Not called for a paused entry.
+  /** Whether the element has ended and must be left alone. The hold lasts until the entry is
+   * replaced; a position before the end (the GM seeked back) or an end that fell mid-track releases
+   * it. Not called for a paused entry.
    * @param position The server-derived playback position, seconds.
    * @param duration The element's own `duration`, seconds.
    * @returns `true` when the caller must neither seek nor start the element.
    * @example
    * ```
-   * // exercised through `track-player.test.ts`'s unaccepted-end cases
+   * // exercised through `track-player.test.ts`'s held-end cases
    * ```
    */
   holds(position: number, duration: number): boolean {
@@ -206,11 +177,6 @@ export class TrackEndReporter {
     if (position < this.#endedAt - SYNC_SEEK_THRESHOLD_SECS || duration - position > TRACK_END_WINDOW_SECS) {
       this.#endedAt = null;
       return false;
-    }
-    if (position >= this.#nextAt && this.#repeats <= END_REPORT_WAITS_SECS.length) {
-      this.#nextAt = position + (END_REPORT_WAITS_SECS[this.#repeats] ?? 0);
-      this.#repeats += 1;
-      this.#report();
     }
     return true;
   }
@@ -344,9 +310,9 @@ export class TrackPlayer {
   #el: MediaElementLike | null = null;
   /** Streaming-mode graph source (null in buffered mode). */
   #source: MediaElementSourceNodeLike | null = null;
-  /** Reports this entry's natural end until the server advances it (streaming mode). The entry id
-   * is stable: an advance assigns a fresh id, which creates a NEW player. */
-  #endReporter: TrackEndReporter;
+  /** Holds this entry's element at its natural end until the server advances it (streaming mode).
+   * The entry id is stable: an advance assigns a fresh id, which creates a NEW player. */
+  #endHold = new TrackEndHold();
   /** The track's length the server stored, seconds, or `null` when unknown. */
   #lengthSecs: number | null;
   /** The one place the streaming element is started (`play()` only while paused). */
@@ -381,8 +347,6 @@ export class TrackPlayer {
    * @param oneShot The shared decode/LRU (buffered mode).
    * @param entry The server-authoritative entry to play.
    * @param dest The channel gain node to route through.
-   * @param onTrackEnded The client-observed track-end reporter (streaming mode's natural
-   * element end; the server decides the advance).
    * @param gate The engine's playback gate: starts the streaming element and reports an
    * autoplay refusal.
    * @param opts What the engine knows beyond the entry.
@@ -397,7 +361,6 @@ export class TrackPlayer {
     oneShot: OneShotPlayer,
     entry: PlayingTrack,
     dest: GainNodeLike,
-    onTrackEnded: (id: string) => void,
     gate: PlaybackGate,
     opts: TrackPlayerOptions = {},
   ) {
@@ -413,7 +376,6 @@ export class TrackPlayer {
     this.#resolver = resolver;
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
-    this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
     this.#fader = new Fader(context, dest);
     if (entry.fadeInMs > 0) this.#fader.fade(0, 0);
     this.#gain = context.createGain();
@@ -433,10 +395,9 @@ export class TrackPlayer {
   #openStream(): void {
     const el = createMediaElement();
     el.src = pickStreamSrc(el, this.#resolver.audioUrl(this.#asset));
-    // Track END is client-observed but server-decided: a natural element end reports this
-    // entry's id (the server acts on it only for a track of unknown length).
+    // The server decides the advance; a natural element end only holds the element until then.
     el.onended = () => {
-      this.#endReporter.ended();
+      this.#endHold.ended();
       // An end far from the file's own length is a stream that broke off, not the track's end.
       if (!(el.duration - el.currentTime > TRACK_END_WINDOW_SECS)) this.#finish();
     };
@@ -552,7 +513,7 @@ export class TrackPlayer {
       if (this.#bufferSource !== source) return;
       this.#bufferSource = null;
       this.#anchor = null;
-      this.#endReporter.ended();
+      this.#endHold.ended();
       this.#finish();
     };
     source.start(0, target % buffer.duration);
@@ -665,11 +626,11 @@ export class TrackPlayer {
     if (this.#over) {
       // Only a Seek, or Loop ticked again while the server still plays the entry, starts it anew.
       if (seek === null && !entry.loop) {
-        this.#endReporter.holds(targetSecs, this.#buffer.duration);
+        this.#endHold.holds(targetSecs, this.#buffer.duration);
         return;
       }
       this.#over = false;
-      this.#endReporter.release();
+      this.#endHold.release();
       this.#frozen = 0;
     }
     if (entry.pausedAt != null) {
@@ -730,19 +691,19 @@ export class TrackPlayer {
     if (!playing) el.pause();
     if (entry.synced) {
       if (playing) {
-        if (this.#endReporter.holds(targetSecs, el.duration)) return;
+        if (this.#endHold.holds(targetSecs, el.duration)) return;
         this.#over = false;
       }
       syncElementPosition(el, entry.loop && el.duration > 0 ? targetSecs % el.duration : targetSecs);
     } else {
       if (seek !== null) {
         this.#over = false;
-        this.#endReporter.release();
+        this.#endHold.release();
         el.currentTime = seek;
       }
       if (entry.loop) this.#over = false;
       if (this.#over) {
-        if (playing) this.#endReporter.holds(targetSecs, el.duration);
+        if (playing) this.#endHold.holds(targetSecs, el.duration);
         return;
       }
       if (el.playbackRate !== 1) el.playbackRate = 1;

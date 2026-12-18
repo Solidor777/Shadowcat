@@ -72,6 +72,17 @@ regex = "1"
 symphonia = { version = "0.6", default-features = false, features = ["mp3", "flac", "wav", "pcm", "vorbis", "ogg", "aac", "alac", "adpcm", "isomp4", "mkv", "aiff", "id3v1", "id3v2", "ape"] }
 # Checks that an uploaded SVG is well-formed (MIT).
 quick-xml = "0.42"
+# Reads every page of an uploaded PDF before it is stored (MIT). Default features (rayon,
+# chrono) stay off: no worker threads, no clock.
+lopdf = { version = "0.48", default-features = false }
+# Inflates a PDF page's compressed content strictly: a damaged stream is an error, where
+# `lopdf` returns its partial output (MIT OR Apache-2.0).
+flate2 = "1"
+# The PNG, GIF and TIFF decoders `image` already builds on, used directly to check an image over
+# the decode bound row by row or strip by strip so its memory stays bounded (MIT OR Apache-2.0).
+png = { version = "0.18", default-features = false }
+gif = { version = "0.14", default-features = false }
+tiff = { version = "0.11", default-features = false }
 opus = "0.4"
 ogg = "0.9"
 rubato = "5"

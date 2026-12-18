@@ -1,8 +1,10 @@
 //! This module walks the structure of MP4/QuickTime and Matroska/WebM files.
 //!
 //! Both formats state the length of every part, so a file that was cut short has a part that
-//! reaches past its end. The walk reads headers and the track list and does not look at codecs, so
-//! it accepts a video in any codec.
+//! reaches past its end, and a damaged length leaves a gap or an overlap. The walk reads every
+//! header from the start of the file to its end, requires the parts to fill the file and each parent
+//! exactly, and reads the track list. It does not decode pictures or look at codecs, so it accepts a
+//! video in any codec.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -13,6 +15,8 @@ const EBML_HEADER: u64 = 0x1A45_DFA3;
 const SEGMENT: u64 = 0x1853_8067;
 /// A run of media blocks.
 const CLUSTER: u64 = 0x1F43_B675;
+/// A block with its extra data, inside a cluster.
+const BLOCK_GROUP: u64 = 0xA0;
 /// The track list.
 const TRACKS: u64 = 0x1654_AE6B;
 /// One track of the list.
@@ -48,38 +52,78 @@ fn read_part(file: &mut File, at: u64, len: u64) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// Walks the top-level boxes of an MP4 or QuickTime file (ISO/IEC 14496-12 section 4.2) to the end
-/// of the file and reads the track types from the handler boxes in `moov`.
+/// Depth of nested boxes or elements the walk follows; a deeper file is refused, which keeps the
+/// recursion bounded.
+const MAX_DEPTH: usize = 16;
+
+/// MP4 boxes that hold nothing but other boxes (ISO/IEC 14496-12 sections 8.3 to 8.8 and 8.16).
+const MP4_CONTAINERS: [&[u8; 4]; 8] = [
+    b"trak", b"mdia", b"minf", b"stbl", b"edts", b"dinf", b"traf", b"mvex",
+];
+
+/// The header length and total size of the box at the start of `bytes` (ISO/IEC 14496-12 section
+/// 4.2), which is `rest` bytes long counting the box. A size of zero stretches the box to the end.
+fn mp4_box_size(bytes: &[u8], rest: u64) -> Result<(u64, u64), String> {
+    let short = bytes.get(..8).ok_or("bytes at the end belong to no box")?;
+    let (header, size) = match u32::from_be_bytes([short[0], short[1], short[2], short[3]]) {
+        0 => (8, rest),
+        1 => {
+            let long = bytes
+                .get(8..16)
+                .ok_or("bytes at the end belong to no box")?;
+            let long: [u8; 8] = std::array::from_fn(|i| long[i]);
+            (16, u64::from_be_bytes(long))
+        }
+        n => (8, u64::from(n)),
+    };
+    if size < header || size > rest {
+        return Err("a box reaches past the end of its parent".to_string());
+    }
+    Ok((header, size))
+}
+
+/// Checks that the boxes in `bytes` fill it exactly, and that so do the children of every box in
+/// `MP4_CONTAINERS`.
+fn check_boxes(mut bytes: &[u8], depth: usize) -> Result<(), String> {
+    if depth > MAX_DEPTH {
+        return Err("boxes are nested too deeply".to_string());
+    }
+    while !bytes.is_empty() {
+        let (header, size) = mp4_box_size(bytes, bytes.len() as u64)?;
+        let (header, size) = (header as usize, size as usize);
+        if MP4_CONTAINERS.iter().any(|kind| bytes[4..8] == kind[..]) {
+            check_boxes(&bytes[header..size], depth + 1)?;
+        }
+        bytes = &bytes[size..];
+    }
+    Ok(())
+}
+
+/// Walks every top-level box of an MP4 or QuickTime file to the end of the file, so that the boxes
+/// fill it exactly, and the boxes inside `moov` and each `moof` the same way. Reads the track types
+/// from the handler boxes in `moov`.
 pub(super) fn mp4_tracks(file: &mut File) -> Result<Tracks, String> {
     let end = file.metadata().map_err(|e| e.to_string())?.len();
     let mut tracks = None;
     let mut at = 0;
-    while end - at >= 8 {
+    while at < end {
         let head: [u8; 16] = read_at(file, at)?;
-        let short = u32::from_be_bytes([head[0], head[1], head[2], head[3]]);
-        let (header, size) = match short {
-            // The last box may leave its size open.
-            0 => (8, end - at),
-            1 => {
-                let long: [u8; 8] = std::array::from_fn(|i| head[8 + i]);
-                (16, u64::from_be_bytes(long))
+        let (header, size) = mp4_box_size(&head[..(end - at).min(16) as usize], end - at)?;
+        let kind = &head[4..8];
+        if kind == b"moov" || kind == b"moof" {
+            let part = read_part(file, at + header, size - header)?;
+            check_boxes(&part, 1)?;
+            if kind == b"moov" {
+                // A handler box holds its type, four bytes of flags, four reserved bytes and the kind.
+                let has = |kind: &[u8]| {
+                    part.windows(16)
+                        .any(|w| &w[..4] == b"hdlr" && &w[12..] == kind)
+                };
+                tracks = Some(Tracks {
+                    video: has(b"vide"),
+                    audio: has(b"soun"),
+                });
             }
-            n => (8, u64::from(n)),
-        };
-        if size < header || size > end - at {
-            return Err("a box reaches past the end of the file".to_string());
-        }
-        if &head[4..8] == b"moov" {
-            let moov = read_part(file, at + header, size - header)?;
-            // A handler box holds its type, four bytes of flags, four reserved bytes and the kind.
-            let has = |kind: &[u8]| {
-                moov.windows(16)
-                    .any(|w| &w[..4] == b"hdlr" && &w[12..] == kind)
-            };
-            tracks = Some(Tracks {
-                video: has(b"vide"),
-                audio: has(b"soun"),
-            });
         }
         at += size;
     }
@@ -118,29 +162,50 @@ fn element(bytes: &[u8]) -> Result<Element, String> {
     })
 }
 
-/// Walks a Matroska or WebM file to its end and reads the track types. A segment or a cluster of
-/// unknown size, as a live recording writes, is walked element by element.
+/// Walks every element of a Matroska or WebM file, to the end of the file, so that the elements fill
+/// it exactly and so do the children of each segment, cluster and block group. A segment or a
+/// cluster of unknown size, as a live recording writes, is walked element by element. Reads the
+/// track types.
 pub(super) fn matroska_tracks(file: &mut File) -> Result<Tracks, String> {
-    let mut end = file.metadata().map_err(|e| e.to_string())?.len();
+    let end = file.metadata().map_err(|e| e.to_string())?.len();
     let mut tracks = None;
-    let mut at = 0;
+    walk(file, 0, end, 0, &mut tracks)?;
+    tracks.ok_or_else(|| "no track list".to_string())
+}
+
+/// Walks the elements from `start` to `end`, descending into those that hold other elements.
+fn walk(
+    file: &mut File,
+    start: u64,
+    end: u64,
+    depth: usize,
+    tracks: &mut Option<Tracks>,
+) -> Result<(), String> {
+    if depth > MAX_DEPTH {
+        return Err("elements are nested too deeply".to_string());
+    }
+    let mut at = start;
     while at < end {
         let head: [u8; 12] = read_at(file, at)?;
         let Element { id, header, size } = element(&head)?;
         let content = at + header;
+        if content > end {
+            return Err("an element reaches past the end of its parent".to_string());
+        }
+        if at == 0 && id != EBML_HEADER {
+            return Err("no EBML header".to_string());
+        }
         match size {
-            Some(size) if size > end.saturating_sub(content) => {
-                return Err("an element reaches past the end of the file".to_string());
-            }
-            Some(size) if id == SEGMENT => {
-                end = content + size;
-                at = content;
+            Some(size) if size > end - content => {
+                return Err("an element reaches past the end of its parent".to_string());
             }
             Some(size) => {
-                if id == TRACKS {
-                    tracks = Some(track_types(&read_part(file, content, size)?)?);
-                } else if at == 0 && id != EBML_HEADER {
-                    return Err("no EBML header".to_string());
+                match id {
+                    SEGMENT | CLUSTER | BLOCK_GROUP => {
+                        walk(file, content, content + size, depth + 1, tracks)?;
+                    }
+                    TRACKS => *tracks = Some(track_types(&read_part(file, content, size)?)?),
+                    _ => {}
                 }
                 at = content + size;
             }
@@ -149,7 +214,7 @@ pub(super) fn matroska_tracks(file: &mut File) -> Result<Tracks, String> {
             None => return Err("an element has no size".to_string()),
         }
     }
-    tracks.ok_or_else(|| "no track list".to_string())
+    Ok(())
 }
 
 /// The track types in the content of a track list.

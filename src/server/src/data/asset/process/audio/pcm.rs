@@ -77,10 +77,8 @@ pub(super) fn read_pcm(
         if packet.track_id != track_id {
             continue;
         }
-        // A damaged packet is skipped, as players do; a file with none that decode fails below.
-        let Some((raw, channels, rate)) = decoder.decode(&packet)? else {
-            continue;
-        };
+        // A damaged packet refuses the file: a sound is stored only when every packet decodes.
+        let (raw, channels, rate) = decoder.decode(&packet)?;
         if raw.is_empty() {
             continue;
         }
@@ -152,23 +150,19 @@ enum SourceDecoder {
 type Decoded = (Vec<f32>, usize, u32);
 
 impl SourceDecoder {
-    /// Decodes one packet. `None` is a damaged packet.
-    fn decode(&mut self, packet: &Packet) -> Result<Option<Decoded>, String> {
+    /// Decodes one packet; a damaged packet is an `Err`.
+    fn decode(&mut self, packet: &Packet) -> Result<Decoded, String> {
         match self {
             SourceDecoder::Symphonia(decoder) => {
-                let decoded = match decoder.decode(packet) {
-                    Ok(d) => d,
-                    Err(Error::DecodeError(_)) => return Ok(None),
-                    Err(e) => return Err(e.to_string()),
-                };
+                let decoded = decoder.decode(packet).map_err(|e| e.to_string())?;
                 let channels = decoded.spec().channels().count().max(1);
                 let rate = decoded.spec().rate();
                 let frames = decoded.samples_interleaved() / channels;
                 let mut raw = vec![0.0f32; frames * channels];
                 decoded.copy_to_slice_interleaved(&mut raw);
-                Ok(Some((raw, channels, rate)))
+                Ok((raw, channels, rate))
             }
-            SourceDecoder::Opus(source) => Ok(source.decode(packet)),
+            SourceDecoder::Opus(source) => source.decode(packet),
         }
     }
 }
@@ -232,18 +226,18 @@ impl OpusSource {
         })
     }
 
-    /// Decodes one packet at 48 kHz, without the encoder delay and the end padding. `None` is a
-    /// damaged packet.
-    fn decode(&mut self, packet: &Packet) -> Option<Decoded> {
+    /// Decodes one packet at 48 kHz, without the encoder delay and the end padding. A damaged
+    /// packet is an `Err`.
+    fn decode(&mut self, packet: &Packet) -> Result<Decoded, String> {
         // libopus reads an empty packet as a lost one and invents audio for it.
         if packet.data.is_empty() {
-            return None;
+            return Err("empty Opus packet".to_string());
         }
         let mut raw = vec![0.0f32; OPUS_MAX_PACKET_SAMPLES * self.channels];
         let frames = self
             .decoder
             .decode_float(&packet.data, &mut raw, false)
-            .ok()?;
+            .map_err(|e| e.to_string())?;
         let skipped = self.skip.min(frames);
         self.skip -= skipped;
         // Only the Ogg reader sets `trim_end`, in a 48 kHz time base.
@@ -251,6 +245,6 @@ impl OpusSource {
         let end = frames.saturating_sub(padding).max(skipped);
         raw.truncate(end * self.channels);
         raw.drain(..skipped * self.channels);
-        Some((raw, self.channels, OPUS_TARGET_SAMPLE_RATE))
+        Ok((raw, self.channels, OPUS_TARGET_SAMPLE_RATE))
     }
 }

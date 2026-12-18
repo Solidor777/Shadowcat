@@ -260,8 +260,8 @@ fn svg_and_pdf_are_stored_as_they_arrive() {
     assert_eq!(p.meta.width, None);
     assert!(!derivative_path(&staged, Variant::Thumb).exists());
 
-    let pdf = b"%PDF-1.7\nstartxref\n0\n%%EOF\n";
-    let (staged, p) = process(dir.path(), pdf, "application/octet-stream");
+    let pdf = shadowcat_test_support::pdf_over(vec![1; 1024]);
+    let (staged, p) = process(dir.path(), &pdf, "application/octet-stream");
     let p = p.unwrap();
     assert_eq!(p.content_type, "application/pdf");
     assert_eq!(p.meta.original_content_type, "application/pdf");
@@ -306,16 +306,22 @@ fn a_damaged_image_is_refused() {
     }
 }
 
-/// A GIF whose header declares a 65535×65535 canvas, followed by nothing
-/// worth decoding: a few dozen bytes on disk, ~17 GiB if the canvas were
-/// allocated.
+/// A GIF whose header declares a 65535×65535 canvas and whose one frame is a single pixel: a few
+/// dozen bytes on disk, ~17 GiB if the canvas were allocated.
 fn gif_with_huge_canvas() -> Vec<u8> {
-    let mut v = b"GIF89a".to_vec();
-    v.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF]); // width, height (u16 LE)
-    v.extend_from_slice(&[0x00, 0x00, 0x00]); // flags, bg index, aspect
-    v.extend_from_slice(&[0x2C, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]); // image descriptor
-    v.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00, 0x3B]); // minimal LZW + trailer
-    v
+    let mut out = Vec::new();
+    {
+        let mut encoder =
+            gif::Encoder::new(&mut out, 65535, 65535, &[0, 0, 0, 255, 255, 255]).unwrap();
+        let frame = gif::Frame {
+            width: 1,
+            height: 1,
+            buffer: std::borrow::Cow::Borrowed(&[1]),
+            ..gif::Frame::default()
+        };
+        encoder.write_frame(&frame).unwrap();
+    }
+    out
 }
 
 #[test]
@@ -750,4 +756,151 @@ fn test_trash() -> crate::trash::Trash {
         std::env::temp_dir().join("shadowcat-test-trash"),
         crate::trash::TrashRetention::Disabled,
     )
+}
+
+/// A 16385×1 image, one pixel wider than the decode bound allows, in `format`.
+fn over_the_axis_bound(format: ImageFormat) -> Vec<u8> {
+    let img = RgbImage::from_fn(MAX_DECODE_AXIS_PX + 1, 1, |x, _| {
+        image::Rgb([(x % 251) as u8, (x % 13) as u8, 90])
+    });
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+/// A whole image over the decode bound is stored without a conversion, and the same file cut short
+/// is refused, in every format that is decoded piece by piece.
+#[test]
+fn an_image_over_the_decode_bound_is_checked_to_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    for (format, label) in [
+        (ImageFormat::Png, "image/png"),
+        (ImageFormat::Gif, "image/gif"),
+        (ImageFormat::Bmp, "image/bmp"),
+        (ImageFormat::Tiff, "image/tiff"),
+        (ImageFormat::Jpeg, "image/jpeg"),
+    ] {
+        let whole = over_the_axis_bound(format);
+        let (_, p) = process(dir.path(), &whole, label);
+        let p = p.unwrap_or_else(|e| panic!("{label} whole: {e:?}"));
+        assert!(!p.converted, "{label}");
+        assert!(
+            p.meta
+                .conversion_note
+                .as_deref()
+                .is_some_and(|n| n.starts_with("decode failed")),
+            "{label}"
+        );
+        let (_, cut) = process(dir.path(), &whole[..whole.len() * 2 / 3], label);
+        assert!(
+            matches!(cut, Err(AssetError::Rejected(_))),
+            "{label} cut: {cut:?}"
+        );
+    }
+}
+
+/// A lossless WebP of 8200×8200 pixels, made by an ordinary encoder, is over the allocation bound.
+#[test]
+fn a_webp_over_the_decode_bound_is_checked_to_its_end() {
+    const BIG: &[u8] = include_bytes!("../../../../tests/fixtures/uploads/over-bound.webp");
+    let dir = tempfile::tempdir().unwrap();
+    let (_, whole) = process(dir.path(), BIG, "image/webp");
+    let whole = whole.unwrap();
+    assert!(!whole.converted);
+    assert!(whole
+        .meta
+        .conversion_note
+        .as_deref()
+        .is_some_and(|n| n.starts_with("decode failed")));
+    let (_, cut) = process(dir.path(), &BIG[..BIG.len() - 6], "image/webp");
+    assert!(matches!(cut, Err(AssetError::Rejected(_))), "{cut:?}");
+}
+
+/// The avatar check refuses a JPEG that was cut short, as an asset upload does, though the decoder
+/// alone accepts it.
+#[test]
+fn a_cut_short_jpeg_is_not_decodable() {
+    let whole = jpeg_rgb(64, 64);
+    check_decodable(&whole).unwrap();
+    check_decodable(&whole[..whole.len() - 40]).unwrap_err();
+}
+
+/// A made image is read back before it is stored: a whole one is stored, and when any file of a
+/// set fails the read-back none of the set is stored and no temporary file is left.
+#[test]
+fn a_made_image_that_fails_its_read_back_stores_nothing() {
+    let whole = encode_webp(
+        &DynamicImage::ImageRgba8(RgbaImage::from_pixel(
+            64,
+            64,
+            image::Rgba([10, 200, 30, 255]),
+        )),
+        Encoding {
+            lossless: true,
+            quality: LOSSY_QUALITY,
+        },
+    )
+    .unwrap();
+    let cut = whole[..whole.len() / 2].to_vec();
+    let dir = tempfile::tempdir().unwrap();
+    let thumb = dir.path().join("asset.thumb.webp");
+
+    write_checked(
+        &[(thumb.clone(), whole.clone())],
+        &check_made_image,
+        &test_trash(),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&thumb).unwrap(), whole);
+
+    let other = tempfile::tempdir().unwrap();
+    let (thumb, preview) = (
+        other.path().join("a.thumb.webp"),
+        other.path().join("a.preview.webp"),
+    );
+    let err = write_checked(
+        &[(thumb.clone(), whole), (preview.clone(), cut)],
+        &check_made_image,
+        &test_trash(),
+    )
+    .unwrap_err();
+    assert!(is_unreadable(&err), "{err}");
+    assert_eq!(std::fs::read_dir(other.path()).unwrap().count(), 0);
+    assert!(!thumb.exists() && !preview.exists());
+}
+
+/// A BMP file of 54 bytes: the file header and a 40-byte info header, 24 bits per pixel, that state
+/// `width` x `height` pixels and are followed by no pixel at all.
+fn header_only_bmp(width: u32, height: u32) -> Vec<u8> {
+    let mut bmp = vec![0u8; 54];
+    bmp[..2].copy_from_slice(b"BM");
+    bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+    bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+    bmp[18..22].copy_from_slice(&width.to_le_bytes());
+    bmp[22..26].copy_from_slice(&height.to_le_bytes());
+    bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
+    bmp[28..30].copy_from_slice(&24u16.to_le_bytes());
+    bmp
+}
+
+/// A BMP whose header states 65535 x 65535 pixels (about 13 GB decoded) and holds none is refused.
+/// The test pins the refusal only: it does not measure the memory, and on an OS that overcommits an
+/// allocation in proportion to the stated size would still end in the same refusal.
+#[test]
+fn a_bmp_that_states_a_huge_size_and_holds_no_pixels_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, huge) = process(dir.path(), &header_only_bmp(65_535, 65_535), "image/bmp");
+    assert!(matches!(huge, Err(AssetError::Rejected(_))), "{huge:?}");
+}
+
+/// An error a decoder reports as invalid data is not the error of a made file that failed its
+/// read-back.
+#[test]
+fn only_the_error_of_a_made_file_is_unreadable() {
+    assert!(!is_unreadable(&io::Error::from(io::ErrorKind::InvalidData)));
+    assert!(!is_unreadable(&io::Error::new(
+        io::ErrorKind::InvalidData,
+        "a frame is damaged"
+    )));
+    assert!(is_unreadable(&unreadable(Path::new("a.webp"), "cut")));
 }

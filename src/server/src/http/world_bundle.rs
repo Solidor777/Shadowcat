@@ -345,12 +345,14 @@ async fn stream_bundle_upload(
 /// (`stream_bundle_upload`) and the extraction (`read_bundle`) steps, so the
 /// file is removed on any failure in either — see `TempFileGuard`'s own doc
 /// for exactly which failure shapes that covers. Also holds
-/// `state.write_barrier`'s read side across the upload, extraction, and the
-/// `SqliteRepository::import_world` call (whose asset-finalization step
-/// renames staged files into the live asset tree exactly like
-/// `assets::upload` does) — the same protection `assets::upload`/
-/// `assets::replace` already give that operation, so a concurrent backup
-/// snapshot can't interleave with import's asset writes either.
+/// `state.write_barrier`'s read side across the `SqliteRepository::import_world` call only, not the
+/// upload, the extraction or the per-file checks (the network- and CPU-bound work before it), so
+/// other asset operations and a waiting backup are not held for their length. That call's
+/// asset-finalization step renames staged files into the live asset tree exactly like
+/// `assets::upload` does, so the same protection `assets::upload`/`assets::replace` give keeps a
+/// concurrent backup snapshot from interleaving with import's asset writes. The whole handler runs
+/// to its end after the client leaves: `detach::run_mutations_to_completion` runs every POST on a
+/// task of its own.
 ///
 /// # Examples
 ///
@@ -395,7 +397,6 @@ pub async fn import_world(
     State(state): State<AppState>,
     multipart: Multipart,
 ) -> Result<Json<ImportSummary>, AppError> {
-    let _read_permit = state.write_barrier.read().await;
     let tmp_tar = std::env::temp_dir().join(format!("shadowcat-import-{}.tar", Uuid::new_v4()));
     let guard = TempFileGuard::new(tmp_tar.clone(), state.trash.clone());
     stream_bundle_upload(multipart, &tmp_tar).await?;
@@ -403,13 +404,19 @@ pub async fn import_world(
     let assets_dir = state.config.assets_path();
     let tar_path = tmp_tar.clone();
     let bundle_trash = state.trash.clone();
-    let import_result =
-        tokio::task::spawn_blocking(move || read_bundle(&tar_path, &assets_dir, &bundle_trash))
-            .await
-            .map_err(|e| {
-                tracing::error!(?e, "world import extraction task panicked");
-                AppError::Internal
-            })?;
+    // Every asset file is checked as an upload of its type is, so a bad one is left out here, before
+    // the import stores anything.
+    let import_result = tokio::task::spawn_blocking(move || {
+        read_bundle(&tar_path, &assets_dir, &bundle_trash).map(|mut data| {
+            let left_out = vet::vet_bundle_assets(&mut data, &bundle_trash);
+            (data, left_out)
+        })
+    })
+    .await
+    .map_err(|e| {
+        tracing::error!(?e, "world import extraction task panicked");
+        AppError::Internal
+    })?;
     // Extraction is done with the staged file either way. It moves into the trash here, before the
     // DB insert, through `Trash::discard` on the blocking pool: a cross-device move copies the
     // whole upload, which must not run on an async worker. The guard is disarmed because the
@@ -419,8 +426,8 @@ pub async fn import_world(
         tracing::warn!(error = %e, "the staged import upload could not be moved to the trash");
     }
 
-    let import_data = match import_result {
-        Ok(d) => d,
+    let (import_data, left_out) = match import_result {
+        Ok(vetted) => vetted,
         Err(e) => {
             return Err(match e {
                 WorldBundleError::Malformed(m) => AppError::BadRequest(m),
@@ -460,7 +467,10 @@ pub async fn import_world(
         .map(|(_, path)| path.clone())
         .chain(import_data.staged_siblings.iter().map(|s| s.staged.clone()))
         .collect();
-    let summary = match state.repo.import_world(import_data, &state.trash).await {
+    // The permit covers only the commit and the file moves into the asset tree, not the network
+    // upload or the CPU-bound checks before them.
+    let _read_permit = state.write_barrier.read().await;
+    let mut summary = match state.repo.import_world(import_data, &state.trash).await {
         Ok(summary) => summary,
         Err(e) => {
             // The same rule as a refused read: staged files go, the folder only if this import
@@ -481,8 +491,11 @@ pub async fn import_world(
         state.trash.clone(),
         crate::http::assets::loudness_notice(&state.ws),
     );
+    summary.left_out = left_out;
     Ok(Json(summary))
 }
+
+mod vet;
 
 #[cfg(test)]
 mod tests;

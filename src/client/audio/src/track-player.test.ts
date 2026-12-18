@@ -53,19 +53,19 @@ describe("TrackPlayer — streaming mode", () => {
     const el = stubMediaElement();
     el.canPlayType = () => "probably";
     setMediaElementFactory(() => el);
-    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     expect(el.src).toBe("/api/assets/a1?variant=opus");
 
     const el2 = stubMediaElement();
     el2.canPlayType = (t) => (t.includes("ogg") ? "" : "probably");
     setMediaElementFactory(() => el2);
-    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     expect(el2.src).toBe("/api/assets/a1?variant=opus-webm");
 
     const el3 = stubMediaElement();
     el3.canPlayType = () => "";
     setMediaElementFactory(() => el3);
-    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     expect(el3.src).toBe("/api/assets/a1");
   });
 
@@ -73,7 +73,7 @@ describe("TrackPlayer — streaming mode", () => {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
 
     el.currentTime = 0;
     player.sync(entry(), (SYNC_SEEK_THRESHOLD_SECS + 1) * 1000);
@@ -93,7 +93,7 @@ describe("TrackPlayer — streaming mode", () => {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     player.sync(entry(), 900_000);
     expect(el.currentTime).toBe(900);
 
@@ -110,7 +110,7 @@ describe("TrackPlayer — streaming mode", () => {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     el.currentTime = 10;
     player.sync(entry(), 13_000);
     el.seeking = true;
@@ -125,65 +125,39 @@ describe("TrackPlayer — streaming mode", () => {
   it("clamps a negative server-sent gain to 0, both at construction and on sync", () => {
     const ctx = stubAudioContext();
     setMediaElementFactory(() => stubMediaElement());
-    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry({ gain: -0.3 }), dest(), () => {}, quietGate());
+    new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry({ gain: -0.3 }), dest(), quietGate());
     expect(ctx.gains.at(-1)!.gain.value).toBe(0);
 
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     player.sync(entry({ gain: -1.5 }), 0);
     expect(ctx.gains.at(-1)!.gain.value).toBe(0);
   });
 });
 
-describe("TrackPlayer — track-end report", () => {
-  it("a natural element end reports the entry id once, and never after dispose", () => {
+describe("TrackPlayer — track-end hold", () => {
+  it("installs an end handler and drops it on dispose", () => {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const reports: string[] = [];
-    const player = new TrackPlayer(
-      ctx,
-      new AssetResolver(),
-      oneShotFor(ctx),
-      entry({ id: "e-end" }),
-      dest(),
-      (id) => reports.push(id),
-      quietGate(),
-    );
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry({ id: "e-end" }), dest(), quietGate());
     expect(el.onended).not.toBeNull();
-    el.onended!(new Event("ended"));
-    expect(reports).toEqual(["e-end"]);
     player.dispose();
     expect(el.onended).toBeNull();
   });
 });
 
-describe("TrackPlayer — a track end the server has not accepted", () => {
-  /** A playing streaming player with its element, its end reports, and a sync at a position. */
+describe("TrackPlayer — a track end the server has not yet acted on", () => {
+  /** A playing streaming player with its element and a sync at a position. */
   function playing() {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const reports: string[] = [];
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), (id) => reports.push(id), quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), quietGate());
     const at = (secs: number, over: Partial<PlayingTrack> = {}): void => player.sync(entry(over), secs * 1000);
-    return { el, reports, at };
+    return { el, at };
   }
 
-  it("repeats the report at growing intervals while the entry keeps playing, then stops", () => {
-    const { el, reports, at } = playing();
-    at(99);
-    el.onended!(new Event("ended"));
-    const sentAt: number[] = [];
-    for (let secs = 100; secs < 160; secs++) {
-      const before = reports.length;
-      at(secs);
-      if (reports.length > before) sentAt.push(secs);
-    }
-    expect(sentAt).toEqual([100, 101, 103, 107, 115]);
-    expect(reports).toHaveLength(6);
-  });
-
-  it("never restarts the ended element, between repeats and after the last one", () => {
+  it("never restarts the ended element", () => {
     const { el, at } = playing();
     el.duration = 100;
     at(99);
@@ -197,7 +171,7 @@ describe("TrackPlayer — a track end the server has not accepted", () => {
   });
 
   it("recovers a stream that breaks off mid-track on the next sync", () => {
-    const { el, reports, at } = playing();
+    const { el, at } = playing();
     el.duration = 1200;
     at(99);
     el.currentTime = 60;
@@ -206,18 +180,17 @@ describe("TrackPlayer — a track end the server has not accepted", () => {
     at(100);
     expect(el.paused).toBe(false);
     expect(el.currentTime).toBe(100);
-    expect(reports).toHaveLength(1);
   });
 
-  it("sends nothing while paused and nothing after a seek back", () => {
-    const { el, reports, at } = playing();
+  it("plays again after a seek back", () => {
+    const { el, at } = playing();
+    el.duration = 100;
     at(99);
+    el.currentTime = 100;
+    el.pause();
     el.onended!(new Event("ended"));
-    at(100, { pausedAt: 100_000 });
-    expect(reports).toHaveLength(1);
     at(20);
-    at(100);
-    expect(reports).toHaveLength(1);
+    expect(el.paused).toBe(false);
   });
 });
 
@@ -225,7 +198,7 @@ describe("TrackPlayer — buffered loop mode", () => {
   it("decodes the buffer, then starts a full-buffer loop at the position offset", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry({ loop: true }), dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry({ loop: true }), dest(), quietGate());
     player.sync(entry({ loop: true }), 1_500);
     await flush();
     const source = ctx.sources[0];
@@ -241,7 +214,7 @@ describe("TrackPlayer — buffered loop mode", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
     const e = entry({ loop: true });
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), quietGate());
     player.sync(e, 1_000);
     await flush();
     const first = ctx.sources[0];
@@ -262,7 +235,7 @@ describe("TrackPlayer — buffered loop mode", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
     const e = entry({ loop: true, startedAt: 200 });
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), quietGate());
     player.sync(e, 1_000);
     await flush();
     const first = ctx.sources[0];
@@ -279,7 +252,7 @@ describe("TrackPlayer — buffered loop mode", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
     const looping = entry({ loop: true });
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), looping, dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), looping, dest(), quietGate());
     player.sync(looping, 100);
     await flush();
     const source = ctx.sources[0];
@@ -295,7 +268,7 @@ describe("TrackPlayer — buffered loop mode", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
     const looping = entry({ loop: true });
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), looping, dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), looping, dest(), quietGate());
     player.sync(looping, 100);
     await flush();
     const source = ctx.sources[0];
@@ -312,7 +285,7 @@ describe("TrackPlayer — buffered loop mode", () => {
     const ctx = stubAudioContext();
     setMediaElementFactory(() => stubMediaElement());
     const e = entry({ gain: 0.8, fadeInMs: 1_000 });
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), quietGate());
     player.sync(e, 0);
     ctx.currentTime = 0.5;
     player.sync({ ...e, gain: 0.4 }, 0);
@@ -330,7 +303,7 @@ describe("TrackPlayer — audio-clock position", () => {
     const ctx = stubAudioContext();
     ctx.decodeAudioData = async () => stubBuffer(100);
     const e = entry({ loop: true });
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), () => {}, quietGate());
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), e, dest(), quietGate());
     player.sync(e, 0);
     await flush();
     return { ctx, e, player };

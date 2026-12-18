@@ -77,8 +77,4 @@ id: string, } | { "type": "prev",
 /**
  * The entry to step back.
  */
-id: string, } | { "type": "track_ended", 
-/**
- * The entry that ended.
- */
 id: string, };

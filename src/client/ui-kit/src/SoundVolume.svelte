@@ -2,9 +2,12 @@
   import { createSubscriber } from "svelte/reactivity";
   import { gainToSliderPosition, sliderPositionToGain, soundDefault, type SoundSource } from "@shadowcat/core";
   import { getAppContext } from "./appContext";
+  import Icon from "./Icon.svelte";
+  import { ICONS } from "./icons";
   import { setField } from "./sheetEdit";
 
-  // The one volume slider of a sound, with its reset button. Who moves it decides what it does: a user
+  // The one volume slider of a sound, with its mute button and reset button. The mute button toggles this
+  // device's own mute of the sound and leaves the volume untouched. Who moves it decides what it does: a user
   // who may edit the sound's default volume changes that default for everyone; any other user, and
   // everybody for a sound without a default, changes only what this device plays.
   let {
@@ -35,6 +38,7 @@
   /** The default this user's slider writes; `undefined` when the slider is their own volume. */
   const edited = $derived(sound && ctx.canEdit(sound.doc, sound.path) ? sound : undefined);
   const own = $derived(ctx.audio.sounds[source.asset]?.gain);
+  const muted = $derived(ctx.audio.sounds[source.asset]?.muted ?? false);
   const gain = $derived(edited?.gain ?? own ?? sound?.gain ?? arrived);
   const resettable = $derived(edited ? edited.gain !== edited.startGain : own !== undefined);
 
@@ -53,6 +57,12 @@
 </script>
 
 <span class="sound-volume">
+  <button
+    type="button"
+    data-testid="{testid}-own-mute"
+    aria-label={t(muted ? "audio.unmuteSound" : "audio.muteSound")}
+    onclick={() => ctx.audio.setSound(source.asset, { muted: !muted })}><Icon svg={muted ? ICONS.muted : ICONS.audio} /></button
+  >
   <label>
     {t(edited ? "audio.defaultGain" : "audio.ownGain")}
     <input

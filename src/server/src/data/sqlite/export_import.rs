@@ -956,6 +956,7 @@ impl SqliteRepository {
             world_id: world,
             skipped_members,
             skipped_fog,
+            left_out: Vec::new(),
         })
     }
 }

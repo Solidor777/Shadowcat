@@ -168,7 +168,7 @@ export interface MediaElementLike {
    * `AudioEngine.preload`'s prefetch element. */
   load(): void;
   /** Natural-end callback (playback reached the resource's end — never fired by `pause()`).
-   * `TrackPlayer` uses it for the client-observed track-end report (`AudioOp::TrackEnded`).
+   * `TrackPlayer` uses it to hold an ended element until the server advances the track.
    * The parameter is the DOM `Event` (typed so both the DOM handler signature and a bare
    * stub closure assign).
    * @param ev The DOM `Event` (unused by every current handler). */

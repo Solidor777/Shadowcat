@@ -58,7 +58,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("FallbackTrackPlayer", () => {
   it("plays a LOOPING entry through the bare element with el.loop set (hiccup accepted)", () => {
     const channels = channelStates();
-    const player = new FallbackTrackPlayer(new AssetResolver(), channels.get, entry("e1", { loop: true }), () => {}, quietGate());
+    const player = new FallbackTrackPlayer(new AssetResolver(), channels.get, entry("e1", { loop: true }), quietGate());
     player.sync(entry("e1", { loop: true }), 1000);
     expect(els).toHaveLength(1);
     expect(els[0].loop).toBe(true);
@@ -66,22 +66,19 @@ describe("FallbackTrackPlayer", () => {
     player.dispose();
   });
 
-  it("a non-looping entry streams with el.loop false and reports its natural end", () => {
-    const ended: string[] = [];
-    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), (id) => ended.push(id), quietGate());
+  it("a non-looping entry streams with el.loop false", () => {
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), quietGate());
     expect(els[0].loop).toBe(false);
-    els[0].onended?.(new Event("ended"));
-    expect(ended).toEqual(["e1"]);
     player.dispose();
   });
 
-  it("repeats an end report the server has not accepted, on the next sync", () => {
-    const ended: string[] = [];
-    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), (id) => ended.push(id), quietGate());
+  it("leaves an ended element alone on the next sync until the server moves the track on", () => {
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), quietGate());
     player.sync(entry("e1"), 99_000);
+    const play = vi.spyOn(els[0], "play");
     els[0].onended?.(new Event("ended"));
     player.sync(entry("e1"), 100_000);
-    expect(ended).toEqual(["e1", "e1"]);
+    expect(play).not.toHaveBeenCalled();
     player.dispose();
   });
 
@@ -91,7 +88,6 @@ describe("FallbackTrackPlayer", () => {
       new AssetResolver(),
       channels.get,
       entry("e1", { gain: 0.5 }),
-      () => {},
       quietGate(),
     );
     expect(els[0].volume).toBeCloseTo(0.4);
@@ -111,7 +107,6 @@ describe("FallbackTrackPlayer", () => {
       new AssetResolver(),
       channels.get,
       entry("e1", { gain: -0.6 }),
-      () => {},
       quietGate(),
     );
     expect(els[0].volume).toBeGreaterThanOrEqual(0);
@@ -120,7 +115,7 @@ describe("FallbackTrackPlayer", () => {
   });
 
   it("sync pauses and resumes against the authoritative entry and hard-seeks past the drift threshold", () => {
-    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), () => {}, quietGate());
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), quietGate());
     const el = els[0];
     const play = vi.spyOn(el, "play");
     const pause = vi.spyOn(el, "pause");
@@ -142,7 +137,7 @@ describe("FallbackTrackPlayer", () => {
   it("leaves a seek that is still loading alone, then corrects the lag once it lands", () => {
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
-    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), () => {}, quietGate());
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), quietGate());
     player.sync(entry("e1"), 900_000);
     el.seeking = true;
     for (const secs of [901, 902, 903]) player.sync(entry("e1"), secs * 1000);
@@ -153,13 +148,11 @@ describe("FallbackTrackPlayer", () => {
     player.dispose();
   });
 
-  it("dispose pauses the element and drops the end callback (a late end reports nothing)", () => {
-    const ended: string[] = [];
-    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), (id) => ended.push(id), quietGate());
+  it("dispose pauses the element and drops the end callback", () => {
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), quietGate());
     const pause = vi.spyOn(els[0], "pause");
     player.dispose();
     expect(pause).toHaveBeenCalled();
     expect(els[0].onended).toBeNull();
-    expect(ended).toEqual([]);
   });
 });

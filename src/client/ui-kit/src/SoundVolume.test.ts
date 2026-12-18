@@ -99,6 +99,21 @@ describe("SoundVolume", () => {
     expect(without.reset.disabled).toBe(true);
   });
 
+  it("the mute button toggles only this user's own mute of the sound, for every user, and leaves the volume alone", async () => {
+    const { value, setSound } = show(TRACK, true, { a1: { muted: true } });
+    const mute = screen.getByTestId("x-own-mute");
+    expect(mute.getAttribute("aria-label")).toBe("audio.unmuteSound");
+    await fireEvent.click(mute);
+    expect(setSound).toHaveBeenLastCalledWith("a1", { muted: false });
+    expect(value()).toBe("60%");
+    cleanup();
+    const other = show(TRACK, false);
+    const unmuted = screen.getByTestId("x-own-mute");
+    expect(unmuted.getAttribute("aria-label")).toBe("audio.muteSound");
+    await fireEvent.click(unmuted);
+    expect(other.setSound).toHaveBeenLastCalledWith("a1", { muted: true });
+  });
+
   it("a background sound's default is its volume in the scene's list", async () => {
     const source: SoundSource = { asset: "rain", playlist: null, trackIndex: 0, backgroundGain: 0.7 };
     const { slider, reset, changes } = show(source, true);

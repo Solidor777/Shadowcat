@@ -733,14 +733,6 @@ pub enum AudioOp {
         /// The entry to step back.
         id: Uuid,
     },
-    /// A non-looping track reached its natural end on this client. The server moves a track of
-    /// known length on by itself (`audio::transport::advance_ended`), so it ignores this report
-    /// for such a track. Only a GM's report for a track whose length the server does not know
-    /// advances it; a stale id (already advanced) and a looping entry are silent no-ops.
-    TrackEnded {
-        /// The entry that ended.
-        id: Uuid,
-    },
 }
 
 /// One initiative roll within a `ClientMsg::CombatRoll` request.

@@ -76,7 +76,7 @@ describe("every arm starts its element through the gate", () => {
     const el = stubMediaElement();
     setMediaElementFactory(() => el);
     const play = vi.spyOn(el, "play");
-    const player = new FallbackTrackPlayer(new AssetResolver(), () => ({ gain: 1, muted: false }), entry("e1"), () => {}, quietGate());
+    const player = new FallbackTrackPlayer(new AssetResolver(), () => ({ gain: 1, muted: false }), entry("e1"), quietGate());
     for (let i = 0; i < 20; i++) player.sync(entry("e1"), i * 1000);
     expect(play).toHaveBeenCalledTimes(1);
   });

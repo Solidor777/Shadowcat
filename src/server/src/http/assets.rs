@@ -399,7 +399,7 @@ async fn store_streamed(
 /// classified audio and reaches the transcode arm, and a declared `image/*` the bytes
 /// disproved stays `application/octet-stream` (a browser must never be told a non-image is
 /// an image). `data::asset::process` then checks the file and stores the type its bytes prove.
-pub(super) fn label_content_type(
+pub(crate) fn label_content_type(
     sniffed_image: Option<&'static str>,
     sniffed_audio: Option<&'static str>,
     declared: Option<&str>,
@@ -825,7 +825,11 @@ pub async fn serve(
             Err(e) => {
                 // Nothing to derive from (a non-image, an image over the decode
                 // bound): the canonical stands in for its own preview.
-                tracing::debug!(?e, %id, "derivative unavailable; serving canonical");
+                if crate::data::asset::process::is_unreadable(&e) {
+                    tracing::warn!(?e, %id, "a regenerated derivative failed its read-back; serving canonical");
+                } else {
+                    tracing::debug!(?e, %id, "derivative unavailable; serving canonical");
+                }
                 (canonical, asset.content_type)
             }
         },

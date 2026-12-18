@@ -40,7 +40,7 @@ describe("WorldTransfer", () => {
     vi.clearAllMocks();
     const core = await import("@shadowcat/core");
     vi.mocked(core.exportWorld).mockResolvedValue(new Blob([new Uint8Array([1])]));
-    vi.mocked(core.importWorld).mockResolvedValue({ world_id: WORLD, skipped_members: 0, skipped_fog: 0 });
+    vi.mocked(core.importWorld).mockResolvedValue({ world_id: WORLD, skipped_members: 0, skipped_fog: 0, left_out: [] });
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -103,12 +103,12 @@ describe("WorldTransfer", () => {
 
   it("import is disabled while one runs, then reports success without skipped counts", async () => {
     const { importWorld } = await import("@shadowcat/core");
-    let finish!: (v: { world_id: string; skipped_members: number; skipped_fog: number }) => void;
+    let finish!: (v: { world_id: string; skipped_members: number; skipped_fog: number; left_out: [] }) => void;
     vi.mocked(importWorld).mockReturnValue(new Promise((resolve) => (finish = resolve)));
     renderAdmin();
     const input = choose(new File([new Uint8Array([1])], "world.tar"));
     await waitFor(() => expect(input.disabled).toBe(true));
-    finish({ world_id: WORLD, skipped_members: 0, skipped_fog: 0 });
+    finish({ world_id: WORLD, skipped_members: 0, skipped_fog: 0, left_out: [] });
     await waitFor(() => expect(document.querySelector(".ok")?.textContent).toBe("settings.worldTransfer.imported"));
     expect(input.disabled).toBe(false);
     expect(screen.queryByText("settings.worldTransfer.skippedMembers")).toBeNull();
@@ -117,11 +117,43 @@ describe("WorldTransfer", () => {
 
   it("import shows the skipped member and fog counts when they are not zero", async () => {
     const { importWorld } = await import("@shadowcat/core");
-    vi.mocked(importWorld).mockResolvedValue({ world_id: WORLD, skipped_members: 2, skipped_fog: 3 });
+    vi.mocked(importWorld).mockResolvedValue({ world_id: WORLD, skipped_members: 2, skipped_fog: 3, left_out: [] });
     renderAdmin();
     choose(new File([new Uint8Array([1])], "world.tar"));
     expect(await screen.findByText("settings.worldTransfer.skippedMembers")).toBeTruthy();
     expect(screen.getByText("settings.worldTransfer.skippedFog")).toBeTruthy();
+  });
+
+  it("import lists each left-out file with its name and reason", async () => {
+    const { importWorld } = await import("@shadowcat/core");
+    vi.mocked(importWorld).mockResolvedValue({
+      world_id: WORLD,
+      skipped_members: 0,
+      skipped_fog: 0,
+      left_out: [
+        { name: "tavern.ogg", reason: "The length of this sound is missing." },
+        { name: "map.png", reason: "This image file is damaged and cannot be read." },
+      ],
+    });
+    renderAdmin();
+    choose(new File([new Uint8Array([1])], "world.tar"));
+    expect(await screen.findByText("settings.worldTransfer.leftOut")).toBeTruthy();
+    expect(screen.getAllByText("settings.worldTransfer.leftOutItem")).toHaveLength(2);
+  });
+
+  it("import lists every left-out file even when two share a name and a reason", async () => {
+    const { importWorld } = await import("@shadowcat/core");
+    const twin = { name: "tavern.ogg", reason: "The length of this sound is missing." };
+    vi.mocked(importWorld).mockResolvedValue({
+      world_id: WORLD,
+      skipped_members: 0,
+      skipped_fog: 0,
+      left_out: [twin, { ...twin }],
+    });
+    renderAdmin();
+    choose(new File([new Uint8Array([1])], "world.tar"));
+    expect(await screen.findByText("settings.worldTransfer.leftOut")).toBeTruthy();
+    expect(screen.getAllByText("settings.worldTransfer.leftOutItem")).toHaveLength(2);
   });
 
   it("a refused import shows the server's text and a file can be chosen again", async () => {

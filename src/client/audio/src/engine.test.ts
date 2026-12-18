@@ -541,26 +541,4 @@ describe("AudioEngine", () => {
     engine.dispose();
     expect(els[0].paused).toBe(true);
   });
-
-  it("reports a track's end only for a sound whose length the server does not know", async () => {
-    const els: ReturnType<typeof stubMediaElement>[] = [];
-    setMediaElementFactory(() => {
-      const el = stubMediaElement();
-      els.push(el);
-      return el;
-    });
-    const meta = { loudness_gain_db: 0, duration_ms: 1_000 };
-    const loudness = {
-      get: (id: string) => (id === "known" ? meta : { ...meta, duration_ms: null }),
-      warm: async () => {},
-    };
-    const onTrackEnded = vi.fn();
-    const engine = new AudioEngine(makeOpts({ loudness, onTrackEnded }));
-    await engine.unlock();
-    engine.applyState(state(entry("e1", { asset: "known" }), entry("e2", { asset: "unknown" })));
-    els[0].onended?.(new Event("ended"));
-    expect(onTrackEnded).not.toHaveBeenCalled();
-    els[1].onended?.(new Event("ended"));
-    expect(onTrackEnded).toHaveBeenCalledWith("e2");
-  });
 });

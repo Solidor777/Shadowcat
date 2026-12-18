@@ -175,6 +175,26 @@ fn a_malformed_file_is_refused_and_leaves_no_sibling() {
     assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
 }
 
+/// A sound too short to have a whole millisecond of length is refused with a message that names the
+/// length, and leaves no sibling: a stored sound always has a length the server can wait out.
+#[test]
+fn a_sound_whose_length_cannot_be_read_is_refused_and_leaves_no_sibling() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("upload");
+    // One sample at 8 kHz is 0.125 ms, which rounds to a length of 0 ms.
+    let wav = synth_wav_sine(8_000, 1, 0.000_125);
+    std::fs::write(&staged, &wav).unwrap();
+    let message = refusal(process_staged_audio(
+        &staged,
+        "audio/wav",
+        wav.len() as i64,
+        AudioContainers::Both,
+    ));
+    assert!(message.contains("length"), "{message}");
+    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+    assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
+}
+
 /// Parse the `TrackType` (0x83) value out of the emitted WebM's TrackEntry, scanning only the
 /// bytes before the first Cluster (payload bytes could alias the id). Element sizes are EBML
 /// vints; this writer only ever emits 1-byte sizes, so the parse stays that narrow.
@@ -560,4 +580,67 @@ fn a_resampled_sound_starts_where_its_original_starts() {
         let rms = (squared_error / interior.len() as f64).sqrt();
         assert!(rms < 0.04, "{rate} Hz: rms error {rms}");
     }
+}
+
+/// A sound is stored only when every packet of it decodes: an MP3 made by an ordinary encoder that
+/// lost a frame, so that the next one refers to audio that is gone, is refused, and the same file
+/// whole is converted.
+#[test]
+fn a_sound_with_a_damaged_packet_is_refused_and_a_whole_one_is_converted() {
+    const MP3: &[u8] = include_bytes!("../../../../../tests/fixtures/uploads/tone.mp3");
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("whole");
+    std::fs::write(&staged, MP3).unwrap();
+    process_staged_audio(
+        &staged,
+        "audio/mpeg",
+        MP3.len() as i64,
+        AudioContainers::Both,
+    )
+    .unwrap();
+
+    // The sync words (an 0xFF byte then three set bits) of the frames; the tenth frame is dropped.
+    let syncs: Vec<usize> = (0..MP3.len() - 1)
+        .filter(|&i| MP3[i] == 0xFF && (MP3[i + 1] & 0xE0) == 0xE0)
+        .collect();
+    let damaged = [&MP3[..syncs[10]], &MP3[syncs[11]..]].concat();
+    let staged = dir.path().join("damaged");
+    std::fs::write(&staged, &damaged).unwrap();
+    let message = refusal(process_staged_audio(
+        &staged,
+        "audio/mpeg",
+        damaged.len() as i64,
+        AudioContainers::Both,
+    ));
+    assert!(message.contains("damaged"), "{message}");
+    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+}
+
+/// A converted sound is read back before it is stored: both siblings of a real conversion read
+/// back whole, a WebM cut short is refused, and an Ogg that holds its headers and no audio is
+/// refused.
+#[test]
+fn a_converted_sound_is_read_back_and_a_damaged_one_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("source");
+    std::fs::write(&staged, synth_wav_440hz(1.0)).unwrap();
+    let transcoded = transcode(&staged).unwrap();
+    let ogg = mux(&transcoded, OPUS_SUFFIX).unwrap();
+    let webm = mux(&transcoded, WEBM_SUFFIX).unwrap();
+    let write = |name: &str, bytes: &[u8]| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+
+    check_made_sound(&write("whole.opus.ogg", &ogg)).unwrap();
+    check_made_sound(&write("whole.opus.webm", &webm)).unwrap();
+
+    let pages: Vec<usize> = (0..ogg.len() - 4)
+        .filter(|&i| &ogg[i..i + 4] == b"OggS")
+        .collect();
+    let headers_only = write("headers.opus.ogg", &ogg[..pages[2]]);
+    assert!(check_made_sound(&headers_only).is_err());
+    let cut = write("cut.opus.webm", &webm[..webm.len() * 2 / 3]);
+    assert!(check_made_sound(&cut).is_err());
 }

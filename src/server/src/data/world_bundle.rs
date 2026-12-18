@@ -517,6 +517,24 @@ pub struct WorldImportData {
     pub created_asset_dir: bool,
 }
 
+/// One asset a world import left out because a file of it failed the upload check.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::world_bundle::LeftOutAsset;
+///
+/// let left_out = LeftOutAsset { name: "tavern.ogg".into(), reason: "The length of this sound is missing.".into() };
+/// assert_eq!(left_out.name, "tavern.ogg");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOutAsset {
+    /// The asset's file name as the bundle records it.
+    pub name: String,
+    /// Why it was left out, in plain words.
+    pub reason: String,
+}
+
 /// The outcome of a successful `SqliteRepository::import_world` call. Rows
 /// dropped because their `users(id)` reference did not resolve on the target
 /// (`world_members`/`explored_fog` — the two `NOT NULL` user columns with no
@@ -529,7 +547,7 @@ pub struct WorldImportData {
 /// ```
 /// use shadowcat::data::world_bundle::ImportSummary;
 ///
-/// let summary = ImportSummary { world_id: uuid::Uuid::new_v4(), skipped_members: 0, skipped_fog: 0 };
+/// let summary = ImportSummary { world_id: uuid::Uuid::new_v4(), skipped_members: 0, skipped_fog: 0, left_out: Vec::new() };
 /// assert_eq!(summary.skipped_members, 0);
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -541,6 +559,10 @@ pub struct ImportSummary {
     /// `explored_fog` rows dropped because their username did not resolve — never counts a
     /// `pool` row (see `ExportedFogRow`), which needs no username to import.
     pub skipped_fog: usize,
+    /// Assets left out because a file of them failed the upload check. Filled by
+    /// `http::world_bundle::import_world`; `SqliteRepository::import_world` leaves it empty.
+    #[serde(default)]
+    pub left_out: Vec<LeftOutAsset>,
 }
 
 #[cfg(test)]

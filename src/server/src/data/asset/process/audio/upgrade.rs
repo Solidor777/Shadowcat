@@ -38,8 +38,8 @@ use std::time::SystemTime;
 
 use super::webm::{head_is_current, mux_webm, WEBM_HEAD_BYTES};
 use super::{
-    mux, mux_ogg, transcode, with_suffix, AudioContainers, OpusStream, OPUS_FRAME_SAMPLES,
-    OPUS_SUFFIX, OPUS_VENDOR_MARKER, WEBM_SUFFIX,
+    check_made_sound, mux, mux_ogg, transcode, with_suffix, AudioContainers, OpusStream,
+    OPUS_FRAME_SAMPLES, OPUS_SUFFIX, OPUS_VENDOR_MARKER, WEBM_SUFFIX,
 };
 use crate::data::asset::process::identify::identify;
 use crate::trash::Trash;
@@ -257,13 +257,28 @@ fn tmp_beside(canonical: &Path) -> PathBuf {
     with_suffix(canonical, &format!(".{}.tmp", uuid::Uuid::new_v4()))
 }
 
+/// Reads the temporary file `tmp` back with the checks a sound upload gets; the `Err` names the
+/// `target` it was made for.
+fn read_back(tmp: &Path, target: &Path) -> Result<(), String> {
+    check_made_sound(tmp).map_err(|reason| {
+        format!(
+            "the converted file for {} could not be read back: {reason}",
+            target.display()
+        )
+    })
+}
+
 /// Writes `bytes` to a new temporary file beside `canonical` and returns it staged against
 /// `target`.
-fn stage(canonical: &Path, target: PathBuf, bytes: &[u8]) -> io::Result<Staged> {
+fn stage(canonical: &Path, target: PathBuf, bytes: &[u8], trash: &Trash) -> io::Result<Staged> {
     let expect = fingerprint(&target)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "sibling vanished"))?;
     let tmp = tmp_beside(canonical);
     fs::write(&tmp, bytes)?;
+    if let Err(reason) = read_back(&tmp, &target) {
+        let _ = trash.discard_sync(&tmp);
+        return Err(io::Error::other(reason));
+    }
     Ok(Staged {
         tmp,
         target,
@@ -311,7 +326,7 @@ pub(crate) fn plan(canonical: &Path, trash: &Trash) -> Result<Plan, String> {
             let info = ogg_info.as_ref().expect("ogg_loss implies an ogg");
             stream.total_valid = (stream.packets.len() as u64) * OPUS_FRAME_SAMPLES - info.pre_skip;
             let bytes = mux_webm(&stream, info.channels, info.input_rate)?;
-            let staged = stage(canonical, webm_path, &bytes).map_err(|e| e.to_string())?;
+            let staged = stage(canonical, webm_path, &bytes, trash).map_err(|e| e.to_string())?;
             return Ok(Plan::Write {
                 kind: Kind::RemuxToDecodableLength,
                 staged: vec![staged],
@@ -328,11 +343,15 @@ pub(crate) fn plan(canonical: &Path, trash: &Trash) -> Result<Plan, String> {
         let result = (|| -> Result<(), String> {
             if has_webm {
                 let bytes = mux_webm(&t.stream, t.channels, t.source_rate)?;
-                staged
-                    .push(stage(canonical, webm_path.clone(), &bytes).map_err(|e| e.to_string())?);
+                staged.push(
+                    stage(canonical, webm_path.clone(), &bytes, trash)
+                        .map_err(|e| e.to_string())?,
+                );
             }
             let bytes = mux_ogg(&t.stream, t.channels, t.source_rate)?;
-            staged.push(stage(canonical, ogg_path.clone(), &bytes).map_err(|e| e.to_string())?);
+            staged.push(
+                stage(canonical, ogg_path.clone(), &bytes, trash).map_err(|e| e.to_string())?,
+            );
             Ok(())
         })();
         if let Err(e) = result {
@@ -349,7 +368,7 @@ pub(crate) fn plan(canonical: &Path, trash: &Trash) -> Result<Plan, String> {
     if has_ogg {
         let (stream, info) = read_ogg_stream(&ogg_path)?;
         let bytes = mux_webm(&stream, info.channels, info.input_rate)?;
-        let staged = stage(canonical, webm_path, &bytes).map_err(|e| e.to_string())?;
+        let staged = stage(canonical, webm_path, &bytes, trash).map_err(|e| e.to_string())?;
         return Ok(Plan::Write {
             kind: Kind::Remux,
             staged: vec![staged],
@@ -361,7 +380,7 @@ pub(crate) fn plan(canonical: &Path, trash: &Trash) -> Result<Plan, String> {
     }
     let t = transcode(canonical).map_err(|note| format!("original: {note}"))?;
     let bytes = mux_webm(&t.stream, t.channels, t.source_rate)?;
-    let staged = stage(canonical, webm_path, &bytes).map_err(|e| e.to_string())?;
+    let staged = stage(canonical, webm_path, &bytes, trash).map_err(|e| e.to_string())?;
     Ok(Plan::Write {
         kind: Kind::Retranscode,
         staged: vec![staged],
@@ -426,9 +445,11 @@ pub(crate) fn convert(
     let mut files = Vec::new();
     for (suffix, _content_type) in AudioContainers::Both.siblings() {
         let tmp = tmp_beside(canonical);
-        let written =
-            mux(&transcoded, suffix).and_then(|b| fs::write(&tmp, b).map_err(|e| e.to_string()));
-        files.push((tmp, with_suffix(canonical, suffix)));
+        let target = with_suffix(canonical, suffix);
+        let written = mux(&transcoded, suffix)
+            .and_then(|b| fs::write(&tmp, b).map_err(|e| e.to_string()))
+            .and_then(|()| read_back(&tmp, &target));
+        files.push((tmp, target));
         if let Err(e) = written {
             discard_files(&files, trash);
             return Err(e);

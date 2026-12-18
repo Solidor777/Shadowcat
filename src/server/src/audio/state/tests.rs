@@ -543,7 +543,7 @@ fn soundboard_next_stops_only_that_sound() {
 }
 
 #[test]
-fn soundboard_trigger_plays_the_named_track_and_track_ended_removes_it() {
+fn soundboard_trigger_plays_the_named_track_and_a_finished_track_is_removed() {
     let pl = playlist(PlaylistMode::Soundboard, 3);
     let pid = uuid::Uuid::new_v4();
     let lookup = |id: uuid::Uuid| (id == pid).then(|| pl.clone());
@@ -558,7 +558,7 @@ fn soundboard_trigger_plays_the_named_track_and_track_ended_removes_it() {
     assert_eq!(state.playing[0].asset, "a2");
     assert_eq!(state.playing[0].playlist, Some(pid));
     let id = state.playing[0].id;
-    let ended = apply(&state, &AudioOp::TrackEnded { id }, 9.0, &lookup).unwrap();
+    let ended = advance_ended(&state, id, 9.0, &lookup).unwrap();
     assert!(
         ended.playing.is_empty(),
         "a soundboard track is removed, not advanced"
@@ -747,8 +747,9 @@ fn a_background_entry_keeps_its_channel_and_item_volume_through_an_advance() {
         background_gain: Some(0.4),
     });
     let lookup = |q: uuid::Uuid| (q == pid).then(|| pl.clone());
-    for op in [AudioOp::Next { id }, AudioOp::TrackEnded { id }] {
-        let advanced = apply(&state, &op, 1.0, &lookup).unwrap();
+    let by_skip = apply(&state, &AudioOp::Next { id }, 1.0, &lookup).unwrap();
+    let by_end = advance_ended(&state, id, 1.0, &lookup).unwrap();
+    for advanced in [by_skip, by_end] {
         let entry = &advanced.playing[0];
         assert_eq!(entry.track_index, 1);
         assert_eq!(
@@ -915,9 +916,7 @@ fn moved_on_twice(pid: uuid::Uuid) -> (AudioStateEngine, [uuid::Uuid; 4]) {
     };
     let (a, s) = (first.id, sound.id);
     state.playing = vec![first, sound];
-    let end = |state: &AudioStateEngine, id, now| {
-        apply(state, &AudioOp::TrackEnded { id }, now, &lookup).unwrap()
-    };
+    let end = |state: &AudioStateEngine, id, now| advance_ended(state, id, now, &lookup).unwrap();
     let state = end(&state, s, 1_000.0);
     let state = end(&state, a, 5_000.0);
     let b = state.playing[0].id;
@@ -1009,8 +1008,7 @@ fn a_synced_track_forgets_what_came_before_it() {
     }
     let ticked = sync_tracks(&state, pid, &pl, 11_000.0, &|_| None);
     assert_eq!(finished_ids(&ticked), vec![(s, None)]);
-    let ended = AudioOp::TrackEnded { id: c };
-    let moved = apply(&state, &ended, 15_000.0, &|_| Some(pl.clone())).unwrap();
+    let moved = advance_ended(&state, c, 15_000.0, &|_| Some(pl.clone())).unwrap();
     assert_eq!(finished_ids(&moved), vec![(s, None)]);
 }
 
