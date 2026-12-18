@@ -34,7 +34,7 @@ export class FallbackTrackPlayer {
   #gate: PlaybackGate;
   /** The entry as last applied: `seekedTo` compares the next one with it. */
   #entry: PlayingTrack;
-  /** Set on `dispose()`; the end handler checks it before reporting. */
+  /** Set on `dispose()`; the end handler checks it before holding the element. */
   #disposed = false;
 
   /** Construct a degraded player for `entry`: picks the stream source by the element's own
@@ -125,8 +125,8 @@ export class FallbackTrackPlayer {
     if (entry.pausedAt == null) this.#gate.play(el);
   }
 
-  /** Stop playback and drop the end callback. Idempotent-ish: marks the player dead first, so
-   * a late natural end reports nothing.
+  /** Stop playback and drop the end handler. Idempotent-ish: marks the player dead first, so
+   * a late natural end is ignored.
    * @example
    * ```
    * // exercised through `fallback-player.test.ts`'s dispose case

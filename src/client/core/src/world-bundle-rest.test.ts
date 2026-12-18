@@ -31,7 +31,7 @@ describe("world-bundle-rest", () => {
   });
 
   it("importWorld POSTs the file in the multipart field 'file' and returns the summary", async () => {
-    const summary = { world_id: "w1", skipped_members: 1, skipped_fog: 2 };
+    const summary = { world_id: "w1", skipped_members: 1, skipped_fog: 2, left_out: [{ name: "a.ogg", reason: "damaged" }] };
     fetchMock.mockResolvedValue(json(200, summary));
     const file = new File([new Uint8Array([9])], "world-w1.tar");
     expect(await importWorld(file)).toEqual(summary);

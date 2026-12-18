@@ -409,14 +409,6 @@ impl SqliteRepository {
         let staged_ids: std::collections::HashSet<Uuid> =
             data.staged_assets.iter().map(|(id, _)| *id).collect();
         for row in &data.assets {
-            // The server moves a playing track on by its stored length, so a sound without one is
-            // never stored; a bundle holding one is refused whole.
-            if row.content_type.starts_with("audio/") && row.meta.duration_ms.is_none() {
-                return Err(DataError::OpFailed(format!(
-                    "asset {}: the length of this sound is missing",
-                    row.id
-                )));
-            }
             if !staged_ids.contains(&row.id) {
                 return Err(DataError::OpFailed(format!(
                     "asset {} has no corresponding staged file in the bundle",
@@ -964,6 +956,7 @@ impl SqliteRepository {
             world_id: world,
             skipped_members,
             skipped_fog,
+            left_out: Vec::new(),
         })
     }
 }

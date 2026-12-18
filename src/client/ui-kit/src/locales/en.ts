@@ -279,6 +279,8 @@ export const en: Messages = {
   "settings.worldTransfer.imported": "World imported.",
   "settings.worldTransfer.importError": "Could not import: {message}",
   "settings.worldTransfer.skippedMembers": { one: "{n} member skipped: no account here.", other: "{n} members skipped: no account here." },
+  "settings.worldTransfer.leftOut": { one: "{n} file was left out: it failed its check.", other: "{n} files were left out: they failed their check." },
+  "settings.worldTransfer.leftOutItem": "{name}: {reason}",
   "settings.worldTransfer.skippedFog": { one: "{n} fog record skipped: no account here.", other: "{n} fog records skipped: no account here." },
   "settings.portForward.title": "Port forwarding",
   "settings.portForward.toggle": "Forward port",

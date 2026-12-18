@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext, LiveRegion } from "@shadowcat/ui-kit";
-  import { exportWorld, importWorld } from "@shadowcat/core";
+  import { exportWorld, importWorld, type LeftOutAsset } from "@shadowcat/core";
 
   // Server-administration surface: both routes are gated on ServerRole::Admin server-side;
   // rendering is gated on `serverRole` (never `role`), which is advisory only. Mounted through the
@@ -23,6 +23,8 @@
     members: number;
     /** Fog rows the import dropped for want of an account. */
     fog: number;
+    /** The files the import left out, each with its name and the reason. */
+    leftOut: LeftOutAsset[];
   } | null>(null);
   /** The text the live region announces, written when a result arrives. */
   let announcement = $state("");
@@ -82,7 +84,7 @@
     imported = null;
     try {
       const summary = await importWorld(chosen);
-      imported = { members: summary.skipped_members, fog: summary.skipped_fog };
+      imported = { members: summary.skipped_members, fog: summary.skipped_fog, leftOut: summary.left_out };
       announcement = t("settings.worldTransfer.imported");
     } catch (e) {
       error = t("settings.worldTransfer.importError", { message: e instanceof Error ? e.message : String(e) });
@@ -122,6 +124,14 @@
       {#if imported.fog > 0}
         <p class="hint">{plural("settings.worldTransfer.skippedFog", imported.fog, { n: imported.fog })}</p>
       {/if}
+      {#if imported.leftOut.length > 0}
+        <p class="hint">{plural("settings.worldTransfer.leftOut", imported.leftOut.length, { n: imported.leftOut.length })}</p>
+        <ul class="left-out">
+          {#each imported.leftOut as file (file.name + file.reason)}
+            <li>{t("settings.worldTransfer.leftOutItem", { name: file.name, reason: file.reason })}</li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -149,6 +159,11 @@
   }
   p {
     margin: 0;
+  }
+  .left-out {
+    margin: 0;
+    padding-inline-start: 1.25em;
+    color: var(--text-muted);
   }
   @media (pointer: fine) {
     button {
