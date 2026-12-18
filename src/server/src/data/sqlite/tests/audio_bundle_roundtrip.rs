@@ -150,3 +150,70 @@ fn test_trash() -> crate::trash::Trash {
         crate::trash::TrashRetention::Disabled,
     )
 }
+
+/// A bundle row for a sound with no stored length is refused whole, and the same row with a length
+/// imports: every stored sound has a length the server can wait out.
+#[tokio::test]
+async fn a_bundle_sound_without_a_length_is_refused_on_import() {
+    use crate::data::asset::{Asset, AssetMeta};
+
+    let src = repo().await;
+    let (world, _ctx) = gm_world(&src).await;
+    let id = Uuid::from_u128(0xA0D10);
+    src.insert_asset(&Asset {
+        id,
+        world_id: world,
+        storage_key: format!("{world}/{id}"),
+        original_name: "tavern.ogg".into(),
+        content_type: "audio/ogg".into(),
+        byte_size: 4,
+        created_by: None,
+        modified_at: 0,
+        version: 1,
+        folder_id: None,
+        tags: vec![],
+        derived_tags: vec![],
+        meta: AssetMeta::unprocessed("audio/ogg", 4),
+    })
+    .await
+    .unwrap();
+    let export = src.export_world_rows(world).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join(format!("{id}.import-tmp"));
+    std::fs::write(&staged, b"data").unwrap();
+    let data = |duration_ms: Option<i64>| {
+        let mut assets = export.assets.clone();
+        assets[0].meta.duration_ms = duration_ms;
+        crate::data::world_bundle::WorldImportData {
+            manifest: export.manifest.clone(),
+            documents: export.documents.clone(),
+            events: export.events.clone(),
+            members: export.members.clone(),
+            invites: export.invites.clone(),
+            assets,
+            fog: export.fog.clone(),
+            settings: export.settings.clone(),
+            staged_assets: vec![(id, staged.clone())],
+            staged_siblings: vec![],
+            created_asset_dir: false,
+        }
+    };
+
+    let target = repo().await;
+    target
+        .create_user("gm", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let refused = target.import_world(data(None), &test_trash()).await;
+    assert!(
+        matches!(&refused, Err(DataError::OpFailed(m)) if m.contains("length")),
+        "{refused:?}"
+    );
+    assert!(target.get_asset(id).await.unwrap().is_none());
+    target
+        .import_world(data(Some(1_000)), &test_trash())
+        .await
+        .unwrap();
+    let stored = target.get_asset(id).await.unwrap().unwrap();
+    assert_eq!(stored.meta.duration_ms, Some(1_000));
+}

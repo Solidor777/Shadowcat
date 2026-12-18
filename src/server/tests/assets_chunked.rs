@@ -197,6 +197,43 @@ async fn a_chunked_upload_of_a_damaged_file_is_refused() {
     assert_eq!(left, 0);
 }
 
+/// The chunked path refuses a sound whose length cannot be read, with nothing left behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chunked_upload_of_a_sound_whose_length_cannot_be_read_is_refused() {
+    let h = spawn_with(|c| c.upload_max_bytes_gm = Some(1024)).await;
+    let wav = one_sample_wav();
+    let res = create_session(&h, "blip.wav", "audio/wav", wav.len(), None, &[]).await;
+    let body: serde_json::Value = res.json().await.unwrap();
+    let id = body["upload_id"].as_str().unwrap().to_string();
+    assert_eq!(put_chunk(&h, &id, 0, wav).await, 204);
+    let res = complete(&h, &id).await;
+    assert_eq!(res.status(), 422);
+    let body: serde_json::Value = res.json().await.unwrap();
+    assert!(body["error"].as_str().unwrap().contains("length"), "{body}");
+    let left = std::fs::read_dir(h.assets_dir.join(h.world.to_string())).map_or(0, |d| d.count());
+    assert_eq!(left, 0);
+}
+
+/// A PCM16 mono 8 kHz WAV of one sample: a valid file whose decoded length, 0.125 ms, rounds to
+/// zero milliseconds, so the server cannot read a length from it.
+fn one_sample_wav() -> Vec<u8> {
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36u32 + 2).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&8000u32.to_le_bytes());
+    wav.extend_from_slice(&16_000u32.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+    wav.extend_from_slice(&16u16.to_le_bytes()); // bits
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&2u32.to_le_bytes());
+    wav.extend_from_slice(&[0u8; 2]);
+    wav
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn session_gates_size_ownership_folder_and_overflow() {
     let h = spawn_with(|c| c.upload_max_bytes_gm = Some(1024)).await;

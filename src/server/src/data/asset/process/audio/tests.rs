@@ -175,6 +175,26 @@ fn a_malformed_file_is_refused_and_leaves_no_sibling() {
     assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
 }
 
+/// A sound too short to have a whole millisecond of length is refused with a message that names the
+/// length, and leaves no sibling: a stored sound always has a length the server can wait out.
+#[test]
+fn a_sound_whose_length_cannot_be_read_is_refused_and_leaves_no_sibling() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("upload");
+    // One sample at 8 kHz is 0.125 ms, which rounds to a length of 0 ms.
+    let wav = synth_wav_sine(8_000, 1, 0.000_125);
+    std::fs::write(&staged, &wav).unwrap();
+    let message = refusal(process_staged_audio(
+        &staged,
+        "audio/wav",
+        wav.len() as i64,
+        AudioContainers::Both,
+    ));
+    assert!(message.contains("length"), "{message}");
+    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+    assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
+}
+
 /// Parse the `TrackType` (0x83) value out of the emitted WebM's TrackEntry, scanning only the
 /// bytes before the first Cluster (payload bytes could alias the id). Element sizes are EBML
 /// vints; this writer only ever emits 1-byte sizes, so the parse stays that narrow.

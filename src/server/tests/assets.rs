@@ -991,6 +991,106 @@ async fn reconvert_gives_a_stored_sound_the_length_of_its_original() {
     assert_eq!(granule - u64::from(pre_skip), 9_600);
 }
 
+/// A sound whose length cannot be read is refused on the single upload, as a replacement and on
+/// reconvert, and nothing is stored or changed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sound_whose_length_cannot_be_read_is_refused_on_upload_replace_and_reconvert() {
+    use shadowcat::data::asset::Asset;
+    let h = spawn().await;
+    let refused = |res: reqwest::Response| async move {
+        assert_eq!(res.status(), 422);
+        let body: serde_json::Value = res.json().await.unwrap();
+        let message = body["error"].as_str().unwrap().to_string();
+        assert!(message.contains("length"), "{message}");
+    };
+
+    refused(h.upload("blip.wav", "audio/wav", one_sample_wav()).await).await;
+    assert!(h
+        .repo
+        .list_assets_by_world(h.world)
+        .await
+        .unwrap()
+        .is_empty());
+
+    let asset: serde_json::Value = h
+        .upload("tone.wav", "audio/wav", silent_wav())
+        .await
+        .json()
+        .await
+        .unwrap();
+    let id = asset["id"].as_str().unwrap();
+    refused(
+        h.replace(id, "blip.wav", "audio/wav", one_sample_wav())
+            .await,
+    )
+    .await;
+    let stored = h
+        .repo
+        .get_asset(id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.version, 1);
+
+    let stuck = uuid::Uuid::from_u128(0xB11);
+    let wav = one_sample_wav();
+    h.repo
+        .insert_asset(&Asset {
+            id: stuck,
+            world_id: h.world,
+            storage_key: format!("{}/{}", h.world, stuck),
+            original_name: "blip.wav".into(),
+            content_type: "audio/wav".into(),
+            byte_size: wav.len() as i64,
+            created_by: Some(h.user),
+            modified_at: 0,
+            version: 1,
+            folder_id: None,
+            tags: vec![],
+            derived_tags: vec![],
+            meta: shadowcat::data::asset::AssetMeta::unprocessed("audio/wav", wav.len() as i64),
+        })
+        .await
+        .unwrap();
+    std::fs::write(
+        h.assets_dir
+            .join(h.world.to_string())
+            .join(stuck.to_string()),
+        &wav,
+    )
+    .unwrap();
+    refused(
+        h.client
+            .post(format!("http://{}/api/assets/{stuck}/reconvert", h.addr))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    let stored = h.repo.get_asset(stuck).await.unwrap().unwrap();
+    assert_eq!(stored.version, 1);
+}
+
+/// A PCM16 mono 8 kHz WAV of one sample: a valid file whose decoded length, 0.125 ms, rounds to
+/// zero milliseconds, so the server cannot read a length from it.
+fn one_sample_wav() -> Vec<u8> {
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36u32 + 2).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&8000u32.to_le_bytes());
+    wav.extend_from_slice(&16_000u32.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+    wav.extend_from_slice(&16u16.to_le_bytes()); // bits
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&2u32.to_le_bytes());
+    wav.extend_from_slice(&[0u8; 2]);
+    wav
+}
+
 /// A minimal PCM16 mono 8 kHz WAV (~0.2 s of silence): small, but enough for the audio
 /// pipeline's decoder to report a non-zero duration.
 fn silent_wav() -> Vec<u8> {

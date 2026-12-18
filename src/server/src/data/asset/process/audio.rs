@@ -255,8 +255,12 @@ impl Transcoded {
     }
 }
 
+/// The refusal of a sound whose length is under a millisecond, so rounds to 0. The server moves a
+/// playing track on once its stored length has passed, so every stored sound needs a length above 0.
+pub(crate) const LENGTH_UNREADABLE: &str = "The length of this sound could not be read.";
+
 /// Decodes `staged`, resamples to 48 kHz and encodes it (BLOCKING). The `Err` says why the file
-/// cannot be converted. The one transcode both the import pipeline and the derivative sweep
+/// cannot be converted: `LENGTH_UNREADABLE` when the decoded sound has no whole millisecond of length. The one transcode both the import pipeline and the derivative sweep
 /// run, so a re-transcode of a stored original produces the encoding an import would.
 fn transcode(staged: &Path) -> Result<Transcoded, String> {
     let mut encoder: Option<encode::Encoder> = None;
@@ -272,6 +276,9 @@ fn transcode(staged: &Path) -> Result<Transcoded, String> {
     let mut transcoded = encoder
         .ok_or_else(|| "no decodable audio samples".to_string())?
         .finish()?;
+    if transcoded.duration_ms() <= 0 {
+        return Err(LENGTH_UNREADABLE.into());
+    }
     transcoded.loudness_gain_db = meter.correction_db().unwrap_or(0.0);
     Ok(transcoded)
 }
@@ -313,8 +320,8 @@ fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
 /// `with_suffix(staged, …)` sibling(s). `duration_ms`/`sample_rate` are populated on the
 /// returned `AssetMeta`.
 ///
-/// A file that cannot be decoded is refused with `AssetError::Rejected`, so no audio is stored
-/// unconverted.
+/// A file that cannot be decoded, or whose decoded length is under a millisecond, is refused with
+/// `AssetError::Rejected`, so no audio is stored unconverted or without a length.
 ///
 /// # Examples
 ///
@@ -358,9 +365,11 @@ pub fn process_staged_audio(
     std::fs::metadata(staged)?;
     let transcoded = transcode(staged).map_err(|reason| {
         tracing::info!(%reason, original_content_type, "audio upload refused");
-        AssetError::Rejected(
-            "This audio file is damaged or in a format that cannot be read.".into(),
-        )
+        AssetError::Rejected(if reason == LENGTH_UNREADABLE {
+            LENGTH_UNREADABLE.into()
+        } else {
+            "This audio file is damaged or in a format that cannot be read.".into()
+        })
     })?;
     for (suffix, _content_type) in containers.siblings() {
         let bytes = mux(&transcoded, suffix).map_err(io::Error::other)?;
