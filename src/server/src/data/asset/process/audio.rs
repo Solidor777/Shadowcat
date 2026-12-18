@@ -310,6 +310,31 @@ fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Reads the converted sound at `path` (an `OPUS_SUFFIX` or `WEBM_SUFFIX` file) back with the
+/// checks a sound upload gets (BLOCKING): its container reads as audio alone, every packet decodes,
+/// and its decoded length is above 0 (`LENGTH_UNREADABLE`). The `Err` says what failed.
+pub(crate) fn check_made_sound(path: &Path) -> Result<(), String> {
+    let label = if path.to_string_lossy().ends_with(WEBM_SUFFIX) {
+        "audio/webm"
+    } else {
+        "audio/ogg"
+    };
+    let found = super::identify::identify(path, label).map_err(|e| e.to_string())?;
+    if !found.starts_with("audio/") {
+        return Err(format!("the file holds {found}"));
+    }
+    let mut seconds = 0.0;
+    pcm::read_pcm(path, &mut |block| {
+        seconds +=
+            (block.samples.len() / usize::from(block.channels)) as f64 / f64::from(block.rate);
+        Ok(())
+    })?;
+    if (seconds * 1000.0).round() <= 0.0 {
+        return Err(LENGTH_UNREADABLE.into());
+    }
+    Ok(())
+}
+
 /// Process a staged audio upload (BLOCKING — decode/resample/encode are CPU-bound; the caller,
 /// `data::asset::process_staged_blocking`, already runs this under `spawn_blocking`).
 ///
@@ -319,6 +344,9 @@ fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
 /// format), and the Opus derivative(s) the import selected are written atomically to the
 /// `with_suffix(staged, …)` sibling(s). `duration_ms`/`sample_rate` are populated on the
 /// returned `AssetMeta`.
+///
+/// Each sibling is read back with `check_made_sound` and a sibling that fails it refuses the upload
+/// (`MADE_FILE_UNREADABLE`).
 ///
 /// A file that cannot be decoded, or whose decoded length is under a millisecond, is refused with
 /// `AssetError::Rejected`, so no audio is stored unconverted or without a length.
@@ -373,9 +401,14 @@ pub fn process_staged_audio(
     })?;
     for (suffix, _content_type) in containers.siblings() {
         let bytes = mux(&transcoded, suffix).map_err(io::Error::other)?;
-        let tmp = with_suffix(staged, &format!(".{}.tmp", uuid::Uuid::new_v4()));
-        std::fs::write(&tmp, &bytes)?;
-        std::fs::rename(&tmp, with_suffix(staged, suffix))?;
+        // The staged stem is private to this upload, so the sibling is written in place and read
+        // back; the caller moves the stem's files into the trash when the upload is refused.
+        let sibling = with_suffix(staged, suffix);
+        std::fs::write(&sibling, &bytes)?;
+        if let Err(reason) = check_made_sound(&sibling) {
+            tracing::info!(%reason, suffix, "a converted sound failed its read-back");
+            return Err(AssetError::Rejected(super::MADE_FILE_UNREADABLE.into()));
+        }
     }
 
     Ok(Processed {

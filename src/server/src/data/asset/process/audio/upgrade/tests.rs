@@ -486,3 +486,19 @@ fn test_trash() -> crate::trash::Trash {
         crate::trash::TrashRetention::Disabled,
     )
 }
+
+/// A staged replacement is read back before the swap: bytes that are not a sound are refused and
+/// no temporary file is left.
+#[test]
+fn a_staged_sibling_that_cannot_be_read_back_is_not_staged() {
+    let asset = stored(0, false, true, false);
+    let err = stage(
+        &asset.canonical,
+        asset.webm(),
+        b"not a sound",
+        &test_trash(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("could not be read back"), "{err}");
+    assert!(asset.leftovers().is_empty());
+}

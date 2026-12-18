@@ -825,7 +825,11 @@ pub async fn serve(
             Err(e) => {
                 // Nothing to derive from (a non-image, an image over the decode
                 // bound): the canonical stands in for its own preview.
-                tracing::debug!(?e, %id, "derivative unavailable; serving canonical");
+                if crate::data::asset::process::is_unreadable(&e) {
+                    tracing::warn!(?e, %id, "a regenerated derivative failed its read-back; serving canonical");
+                } else {
+                    tracing::debug!(?e, %id, "derivative unavailable; serving canonical");
+                }
                 (canonical, asset.content_type)
             }
         },

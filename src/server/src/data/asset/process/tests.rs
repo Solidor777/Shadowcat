@@ -824,3 +824,47 @@ fn a_cut_short_jpeg_is_not_decodable() {
     check_decodable(&whole).unwrap();
     check_decodable(&whole[..whole.len() - 40]).unwrap_err();
 }
+
+/// A made image is read back before it is stored: a whole one is stored, and when any file of a
+/// set fails the read-back none of the set is stored and no temporary file is left.
+#[test]
+fn a_made_image_that_fails_its_read_back_stores_nothing() {
+    let whole = encode_webp(
+        &DynamicImage::ImageRgba8(RgbaImage::from_pixel(
+            64,
+            64,
+            image::Rgba([10, 200, 30, 255]),
+        )),
+        Encoding {
+            lossless: true,
+            quality: LOSSY_QUALITY,
+        },
+    )
+    .unwrap();
+    let cut = whole[..whole.len() / 2].to_vec();
+    let dir = tempfile::tempdir().unwrap();
+    let thumb = dir.path().join("asset.thumb.webp");
+
+    write_checked(
+        &[(thumb.clone(), whole.clone())],
+        &check_made_image,
+        &test_trash(),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&thumb).unwrap(), whole);
+
+    let other = tempfile::tempdir().unwrap();
+    let (thumb, preview) = (
+        other.path().join("a.thumb.webp"),
+        other.path().join("a.preview.webp"),
+    );
+    let err = write_checked(
+        &[(thumb.clone(), whole), (preview.clone(), cut)],
+        &check_made_image,
+        &test_trash(),
+    )
+    .unwrap_err();
+    assert!(is_unreadable(&err), "{err}");
+    assert_eq!(std::fs::read_dir(other.path()).unwrap().count(), 0);
+    assert!(!thumb.exists() && !preview.exists());
+}

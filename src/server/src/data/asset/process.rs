@@ -307,6 +307,66 @@ fn write_atomic(dest: &Path, bytes: &[u8], trash: &Trash) -> io::Result<()> {
     Ok(())
 }
 
+/// The refusal an uploader gets when a file the server made from the upload fails the check an
+/// upload of its type gets.
+pub(crate) const MADE_FILE_UNREADABLE: &str =
+    "The server could not read back a file it made from this upload, so the upload was refused.";
+
+/// The error of a made file that failed its read-back; `is_unreadable` recognises it.
+fn unreadable(path: &Path, reason: &str) -> io::Error {
+    tracing::info!(path = %path.display(), %reason, "a converted file failed its read-back");
+    io::Error::new(io::ErrorKind::InvalidData, MADE_FILE_UNREADABLE)
+}
+
+/// Whether `error` says a file the server made failed its read-back (the `InvalidData` kind that
+/// `write_derivatives` and the grid-sheet writer return for it), as opposed to a failed write.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::asset::process::is_unreadable;
+///
+/// assert!(!is_unreadable(&std::io::Error::other("disk full")));
+/// ```
+pub fn is_unreadable(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidData
+}
+
+/// Reads the image at `path` back: `Ok` when it decodes in full under `decode_limits`, the same
+/// check an image upload gets.
+fn check_made_image(path: &Path) -> Result<(), String> {
+    check_decodable(&std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// Writes every `(destination, bytes)` pair to a temporary file beside its destination, reads each
+/// back with `check`, and only then renames them all into place, so a file that fails `check`
+/// leaves nothing stored: the temporary files move into `trash` and the error is
+/// `is_unreadable`.
+fn write_checked(
+    files: &[(PathBuf, Vec<u8>)],
+    check: &dyn Fn(&Path) -> Result<(), String>,
+    trash: &Trash,
+) -> io::Result<()> {
+    let mut staged: Vec<(PathBuf, &Path)> = Vec::new();
+    let outcome = (|| {
+        for (dest, bytes) in files {
+            let tmp = with_suffix(dest, &format!(".{}.tmp", uuid::Uuid::new_v4()));
+            staged.push((tmp.clone(), dest));
+            std::fs::write(&tmp, bytes)?;
+            check(&tmp).map_err(|reason| unreadable(dest, &reason))?;
+        }
+        staged
+            .iter()
+            .try_for_each(|(tmp, dest)| std::fs::rename(tmp, dest))
+    })();
+    if outcome.is_err() {
+        for (tmp, _) in &staged {
+            let _ = trash.discard_sync(tmp);
+        }
+    }
+    outcome
+}
+
 /// Whether any pixel is not fully opaque — the `transparent` signal. A PNG
 /// that merely CARRIES an all-opaque alpha channel is not transparent.
 fn has_transparent_pixels(img: &DynamicImage) -> bool {
@@ -339,16 +399,20 @@ fn write_derivatives_of(
         lossless: transparent,
         quality: DERIVATIVE_QUALITY,
     };
+    let mut files = Vec::new();
     for variant in [Variant::Thumb, Variant::Preview] {
         let scaled = fit_within(img, variant.max_px());
-        let bytes = encode_webp(&scaled, enc)?;
-        write_atomic(&derivative_path(canonical, variant), &bytes, trash)?;
+        files.push((
+            derivative_path(canonical, variant),
+            encode_webp(&scaled, enc)?,
+        ));
     }
-    Ok(())
+    write_checked(&files, &check_made_image, trash)
 }
 
 /// Regenerate both derivatives from the canonical file (the on-demand path
-/// for a missing derivative). Fails when the canonical does not decode.
+/// for a missing derivative). Fails when the canonical does not decode, and stores neither
+/// derivative when one fails its read-back (`is_unreadable`).
 ///
 /// # Examples
 ///
@@ -464,7 +528,8 @@ pub struct SheetMeta {
 /// (the same `SheetMeta` serialized, so a re-import can restore `AssetMeta.sheet` from the
 /// sibling file alone, without re-decoding the source animation). Returns `Ok(None)` (no files
 /// written) for fewer than 2 decoded frames — nothing to tile — and when a write fails, which
-/// is no reason to refuse an upload. `Err` is a frame that did not decode.
+/// is no reason to refuse an upload. `Err` is a frame that did not decode, or a sheet that failed
+/// its read-back (an `IoError` that `is_unreadable`), in which case no sheet file is stored.
 ///
 /// # Examples
 ///
@@ -483,13 +548,14 @@ pub fn generate_grid_sheet(
     trash: &Trash,
 ) -> image::ImageResult<Option<SheetMeta>> {
     let frames = decode_animation_frames(canonical, content_type)?;
-    Ok(tile_frames(canonical, &frames, trash))
+    tile_frames(canonical, &frames, trash).map_err(image::ImageError::IoError)
 }
 
 /// Tiles `frames` and writes the sheet and its sidecar, as `generate_grid_sheet` describes.
-fn tile_frames(canonical: &Path, frames: &[Frame], trash: &Trash) -> Option<SheetMeta> {
+/// An `Err` is only a sheet that failed its read-back; every other failure is `Ok(None)`.
+fn tile_frames(canonical: &Path, frames: &[Frame], trash: &Trash) -> io::Result<Option<SheetMeta>> {
     if frames.len() < 2 {
-        return None;
+        return Ok(None);
     }
     let count = frames.len() as u32;
     let cols = (f64::from(count)).sqrt().ceil() as u32;
@@ -505,13 +571,13 @@ fn tile_frames(canonical: &Path, frames: &[Frame], trash: &Trash) -> Option<Shee
         .collect();
     let (fw0, fh0) = frames[0].buffer().dimensions();
     if fw0 == 0 || fh0 == 0 {
-        return None;
+        return Ok(None);
     }
     // Both supported decoders yield uniform full-canvas buffers (see
     // `decode_animation_frames`); if that ever stops holding, tiling differently-sized
     // frames would smear them across the grid — fail closed instead.
     if frames.iter().any(|f| f.buffer().dimensions() != (fw0, fh0)) {
-        return None;
+        return Ok(None);
     }
     let sheet_w = fw0.saturating_mul(cols);
     let sheet_h = fh0.saturating_mul(rows);
@@ -543,15 +609,19 @@ fn tile_frames(canonical: &Path, frames: &[Frame], trash: &Trash) -> Option<Shee
             i64::from(row * fh),
         );
     }
-    let sheet_bytes = encode_webp(
+    let Ok(sheet_bytes) = encode_webp(
         &DynamicImage::ImageRgba8(canvas),
         Encoding {
             lossless: true,
             quality: LOSSY_QUALITY,
         },
-    )
-    .ok()?;
-    write_atomic(&with_suffix(canonical, SHEET_SUFFIX), &sheet_bytes, trash).ok()?;
+    ) else {
+        return Ok(None);
+    };
+    let sheet = [(with_suffix(canonical, SHEET_SUFFIX), sheet_bytes)];
+    if let Err(e) = write_checked(&sheet, &check_made_image, trash) {
+        return if is_unreadable(&e) { Err(e) } else { Ok(None) };
+    }
     let meta = SheetMeta {
         rows,
         cols,
@@ -560,14 +630,19 @@ fn tile_frames(canonical: &Path, frames: &[Frame], trash: &Trash) -> Option<Shee
         width: fw,
         height: fh,
     };
-    let json_bytes = serde_json::to_vec(&meta).ok()?;
-    write_atomic(
+    let Ok(json_bytes) = serde_json::to_vec(&meta) else {
+        return Ok(None);
+    };
+    if write_atomic(
         &with_suffix(canonical, SHEET_JSON_SUFFIX),
         &json_bytes,
         trash,
     )
-    .ok()?;
-    Some(meta)
+    .is_err()
+    {
+        return Ok(None);
+    }
+    Ok(Some(meta))
 }
 
 /// Whether a converted canonical must be lossless: the source is transparent
@@ -616,7 +691,8 @@ fn pass_through(
 /// JSON, an animation (never re-encoded), a static WebP (nothing to gain), an image over the
 /// decode bound, and an image whose WebP encode failed. Audio keeps its canonical too and gains
 /// Opus siblings. A file that is damaged or of an unknown type is `AssetError::Rejected`, with a
-/// message for the uploader. The arrived bytes
+/// message for the uploader, and so is an upload whose converted canonical, thumbnail, preview or
+/// grid sheet fails a read-back (`MADE_FILE_UNREADABLE`). The arrived bytes
 /// of a converted upload whose original is not retained move into `trash`.
 ///
 /// # Examples
@@ -693,11 +769,17 @@ pub fn process_staged(
     // Derivatives come from whatever decoded, converted or not; a derivative
     // failure is not a reason to reject the upload (regenerated on demand).
     if let Err(e) = write_derivatives_of(&img, staged, transparent, trash) {
+        if is_unreadable(&e) {
+            return Err(AssetError::Rejected(MADE_FILE_UNREADABLE.into()));
+        }
         tracing::warn!(?e, path = %staged.display(), "derivative write failed");
     }
     if animated {
         let sheet = match generate_grid_sheet(staged, original_content_type, trash) {
             Ok(sheet) => sheet,
+            Err(image::ImageError::IoError(e)) if is_unreadable(&e) => {
+                return Err(AssetError::Rejected(MADE_FILE_UNREADABLE.into()));
+            }
             Err(e) => {
                 // Bound first: a disabled log level does not evaluate the macro's arguments.
                 let note = identify::over_decode_bound(e)?;
@@ -746,6 +828,11 @@ pub fn process_staged(
     // name — at no point is the canonical path missing AND the original gone.
     let conv_tmp = with_suffix(staged, ".conv.tmp");
     std::fs::write(&conv_tmp, &bytes)?;
+    if let Err(reason) = check_made_image(&conv_tmp) {
+        let _ = unreadable(&conv_tmp, &reason);
+        trash.discard_sync(&conv_tmp)?;
+        return Err(AssetError::Rejected(MADE_FILE_UNREADABLE.into()));
+    }
     if retain_originals {
         std::fs::rename(staged, original_path(staged))?;
     } else {
