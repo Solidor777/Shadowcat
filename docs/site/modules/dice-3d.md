@@ -34,7 +34,7 @@ device with 3D dice turned off.
   (flat on a face, laid flat beside the others) and `underline.ts` the rule for which labels get
   an underline. `labelLayout.ts` fits each number, and its underline, inside its face.
 - `ResultBanner.svelte` — the result banner (`banner.ts` builds its content). When a roll's dice have come to
-  rest, a ornamental banner appears at the top centre of the stage, directly under the stage's View bar, and goes
+  rest, an ornamental banner appears at the top centre of the stage, directly under the stage's View bar, and goes
   away with the dice (also when the stage is clicked). It never takes a click and has no button. Top to
   bottom it shows the target in a round emblem that breaks the frame's top edge (when the roll had a target),
   the total in large type as the chat card shows it

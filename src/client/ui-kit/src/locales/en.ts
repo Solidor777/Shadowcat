@@ -1487,7 +1487,7 @@ export const en: Messages = {
   "levels.top": "Top",
   "levels.background": "Background",
   "levels.backgroundClear": "Clear background",
-  "levels.ghostOtherLevels": "Show other levels faintly",
+  "levels.ghostOtherLevels": "Preview other levels",
   "levels.invalidBand": "Bottom must be less than top",
   "assetBrowser.previewAudioPlay": "Play preview",
   "assetBrowser.audioContainers": "Audio derivative format",
