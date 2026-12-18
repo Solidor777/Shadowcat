@@ -39,7 +39,7 @@ device with 3D dice turned off.
   bottom it shows the target in a round emblem that breaks the frame's top edge (when the roll had a target),
   the total in large type as the chat card shows it
   (the number of successes for a success-counting roll), a ribbon with the caption (the formula when the roll
-  has none) followed by Success or Failure when there is a target, and "<name> rolled". The frame has drawn corner
+  has none) followed by Success or Failure when there is a target, and "`<name> rolled`". The frame has drawn corner
   flourishes, leaf-tipped wings beside the emblem and a ribbon with tailed ends, all drawn in the same theme
   colour as the frame. The frame and the verdict
   use the theme's success and danger colours; a roll without a target is neutral and gives no verdict. Each
