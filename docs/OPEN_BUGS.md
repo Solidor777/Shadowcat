@@ -41,3 +41,87 @@ inferred. Deferrals belong in `TODO.md`, not here.
   choosing User settings from the launcher leaves the Notes tab showing. Seen once while live-checking
   the label pass; not label related and not reproduced since. The crowding probe opened one panel per
   fresh page, so it does not exercise this path.
+
+## Reconnect — a burst of offline edits is overtaken
+
+- [Medium, MEASURED in real Chromium and Firefox; accepted by the owner] A client that made about 100 edits while disconnected
+  sends them from its offline queue after it reconnects, but the new connection starts handling live
+  messages before the server has read the queued ones. Readings: no run at 1 or 5 edits, practically every run at
+  a 100-edit burst. Queued edits can then land after newer live changes, and the client can show the
+  "undone" notice for edits that were kept.
+
+## Combat tracker — a deleted group's id can outlive the group
+
+- [Low, READ in the code, not reproduced] `CombatController.deleteGroup` clears the group id only on the members the deleting client holds.
+  A member that client never received keeps an id that names no document, and `rollTargets` tests
+  the id's truthiness, not that the group exists. "Roll all" and "Roll NPCs" then send the dead id,
+  `CombatRoll` answers `CombatError::NotFound` for the whole intent, and every other roll in the batch is
+  refused too. A single-row roll still works. Needs a GM whose client missed a member, or two GMs.
+
+## Notices — a forced sign-out leaves them on the sign-in screen
+
+- [Low, READ in the code, not reproduced] `App.svelte` clears the notice list only when the route is `login`. When the session ends for
+  another reason (an admin resets the password, the account is deleted) the sign-in screen can appear on the
+  `worlds` route and the previous user's warning stays on it and on the world list the next user
+  signs into. "Log out" works; this is the other way out. Seen on a shared tablet only by reading.
+
+## Realtime — a join racing the release of an emptied room
+
+- [Low, READ in the code, not reproduced] `handle_socket` takes the room from the registry, but counts the connection in
+  `RoomStats::connections` only after its role read and `reseed_world_config`. If the last counted
+  connection closes in that window, `RoomRegistry::reap_if_empty` removes the room, and the joiner keeps
+  running on a room the registry no longer holds. `evict_member` and `evict_user` reach only the
+  registry's room, so a later removal, demotion or password reset never reaches that connection,. Needs a player with two tabs timing a join against a close.
+
+## Audio — scene background sounds
+
+- [Low, READ in the code, not reproduced] A soundboard that is on the background list of two scenes is treated as playing while
+  any one of its sounds has an entry (`background::sync`). When only some of its sounds were playing in the first scene (the rest did
+  not fit under 16, ended or were stopped), activating the second scene starts none of the rest, and no
+  notice is sent.
+- [Low, READ in the code, not reproduced] A background sound left out by the 16-sound limit does not start when a slot frees up:
+  `background::sync` starts an item only when it is new on the list or the scene changed, so removing another
+  item leaves the left-out one silent until the scene is activated again.
+- [Low, READ in the code, not reproduced] The "did not fit" notice goes only to GM connections. When a player is the first into an emptied world,
+  no GM is connected, the notice is sent to nobody, and a GM who joins later is never told. Needs more than 16
+  background sounds.
+- [Low, READ in the code, not reproduced] Deleting the active scene does not stop its background sounds. `Room::background_before`
+  watches only updates of the world settings and the active scene, so they play on until another scene is
+  activated or the GM stops them. No client screen deletes a scene; a module or a direct request can.
+- [Low, READ in the code, not reproduced] A late listener can miss the last track of a deleted playlist. A finished track nothing follows is
+  dropped after twice its length plus the effect wait (`kept_for_a_time`), also for a listener who is still
+  on the track before it. Needs the GM to delete the playlist, or switch it to a soundboard, while the last track
+  plays and a player to be a track behind.
+- [Low, READ in the code, not reproduced] In a sequential or shuffle playlist of effects, a listener whose files load slowly falls
+  further behind with each effect, and `forget_unheard` can drop a record before that listener starts it, so the
+  end of one effect is cut and a later one is not heard.
+- [Low, MEASURED in the builder's live run] Pressing Next by hand several times inside a long fade leaves more than two fading tails sounding at
+  once; the two-at-most rule holds only for a playlist that moves on by itself.
+
+## Dock — the tab strip is wider than a 390 px screen
+
+- [Low, READ in a review and seen in a picture; not re-measured] At 390 px the tab strip is wider than the screen and has no scroll of its own; bringing a tab that is
+  off screen into view shifts the page sideways.
+
+## Dice — the 3D overlay and its banner
+
+- [Low, INFERRED from the code] Rolls made while the tab is hidden pile up: the overlay's throw advances from `requestAnimationFrame`
+  and chained timers, which a hidden tab pauses or throttles, and nothing handles `visibilitychange`. On return
+  the backlog plays roll after roll.
+- [Low, INFERRED from the code] A roll made while a panel is being dragged appears late. The throw plan restarts on every resize, so a
+  resize on every frame keeps it from finishing until the drag ends.
+- [Low, INFERRED from the code] A recalculation inside the 2.5 s result-banner hold clears the dice early: `dequeueRoll` removes every
+  active entry with the roll id, so the first play's timer removes the recalculated play's entry too and clears the
+  banner while the second throw is still running.
+- [Low, SEEN in pictures] The word "Target" in the result banner's emblem is 7 px (`.emblem-label`), the smallest text in the product and hard to read on a
+  tablet.
+- [Low, INFERRED from the code] The success ribbon's text uses `--on-danger` on `--success` (`ResultBanner.svelte`'s `.success` rule). There is
+  no on-success token, so a theme whose success colour is light with a light on-danger colour gives unreadable
+  text. The three built-in themes are fine.
+
+## Tests — a server test leaves folders in the source tree
+
+- [Low, MEASURED] A server test run creates empty per-world folders under `src/server/assets/` (five new ones after one
+  `gate:push` run; no `.tmp` files were found there). With an in-memory database and no `assets_dir`,
+  `Config::assets_path` falls back to `./assets` relative to the test's working directory, so any such test that
+  uploads writes into the source tree. The test that does it has not been identified.

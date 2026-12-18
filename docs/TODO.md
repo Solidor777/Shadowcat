@@ -119,6 +119,29 @@ capability already exists — but are deferred as out-of-scope-for-now work.
     `data-token-badges` attribute an e2e spec reads.
   - Client, exported but absent from the built bundle: `MockBackend` and `flushSessionState`.
 
+## Security — remaining gaps in removing a member's live access
+- TODO: Close the windows in which a removed, demoted or password-reset user's connection can still act
+  or read with the old access. The per-user eviction count (`Room::eviction_epoch`, `Room::revoke`) already
+  ends a connection that is open and idle, and one that joined before the change. The gaps left need
+  an approved design first:
+  - Live search: the re-evaluation arm of the egress loop in `handle_socket` runs `repo.search` once
+    per subscription and sends after each, without checking the count between them, so a parked send can
+    keep sending results read with the old role.
+  - Account eviction on join: `evict_user` revokes the session, but `ws_handler`'s `AuthUser` check runs before
+    `joined_epoch` is read, and `get_or_create` can load a whole room in between; a join that straddles a
+    password reset keeps the session.
+  - Reaped room: a joining connection is counted only after its role read, so `RoomRegistry::reap_if_empty`
+    can drop the room under it (see "a join racing the release of an emptied room" in `OPEN_BUGS.md`);
+    count the connection first and compare the room with `RoomRegistry::get`, or keep the counts in the registry.
+  - In-flight intent: the ingress check runs when a frame arrives; the frame can then wait on
+    `intent_refusal` and `publish_guard`, and commit with the old role. Re-check the count inside
+    `publish_intent` under the guard.
+  - `Welcome` is built with the old role's capabilities and sent before the first loop-top check.
+  - `add_member` reads the old role and writes it in two queries, so two GMs changing one member at once can
+    skip the eviction; `upsert_member` should return the previous role from inside its transaction.
+  - The join-order test builds its own harness and never runs `handle_socket`; put the count read and the role
+    read in one helper and test through it.
+
 ## Actionable now — e2e context-seeding consistency
 - TODO: `levels.spec.ts` and `audio.spec.ts` construct their player browser context via a bare
   `browser.newContext(...)` instead of the shared `newE2EContext` helper (`fixtures.ts`), which is
