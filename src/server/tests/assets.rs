@@ -34,13 +34,15 @@ async fn upload_persists_record_and_file() {
     assert!(h.repo.get_asset(id).await.unwrap().is_some());
 }
 
-/// A whole PDF of the smallest size the upload check accepts.
-const PDF: &[u8] = b"%PDF-1.7\nstartxref\n0\n%%EOF\n";
+/// A whole PDF a PDF reader opens.
+fn pdf() -> Vec<u8> {
+    common::pdf_over(vec![1; 1024])
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upload_with_a_false_image_claim_is_stored_as_what_it_is() {
     let h = spawn().await;
-    let res = h.upload("evil.png", "image/png", PDF.to_vec()).await;
+    let res = h.upload("evil.png", "image/png", pdf()).await;
     assert_eq!(res.status(), 200);
     let asset: serde_json::Value = res.json().await.unwrap();
     assert_eq!(asset["content_type"], "application/pdf");
@@ -67,7 +69,7 @@ async fn a_damaged_or_unknown_upload_is_refused_and_leaves_nothing() {
         ("image/svg+xml", b"<svg><g>", "SVG"),
         ("audio/wav", &wav[..20], "audio"),
         ("audio/mpeg", b"not audio", "audio"),
-        ("application/pdf", &PDF[..12], "PDF"),
+        ("application/pdf", &pdf()[..12], "PDF"),
         ("application/json", b"{\"a\":", "JSON"),
         ("application/octet-stream", &[0u8; 64], "not supported"),
         ("text/html", b"<p>hello</p>", "not supported"),
@@ -183,7 +185,7 @@ async fn upload_with_retain_false_has_no_orig() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upload_non_image_is_passthrough_other() {
     let h = spawn().await;
-    let res = h.upload("notes.pdf", "application/pdf", PDF.to_vec()).await;
+    let res = h.upload("notes.pdf", "application/pdf", pdf()).await;
     assert_eq!(res.status(), 200, "body: {:?}", res.text().await);
     let asset: serde_json::Value = res.json().await.unwrap();
     assert_eq!(asset["content_type"], "application/pdf");
@@ -196,7 +198,7 @@ async fn upload_non_image_is_passthrough_other() {
         .any(|t| t == "other"));
     let id = asset["id"].as_str().unwrap();
     let dir = h.assets_dir.join(h.world.to_string());
-    assert_eq!(std::fs::read(dir.join(id)).unwrap(), PDF);
+    assert_eq!(std::fs::read(dir.join(id)).unwrap(), pdf());
     assert!(!dir.join(format!("{id}.thumb.webp")).exists());
 }
 
@@ -313,7 +315,7 @@ async fn timed_replace_swaps_bytes_bumps_version_and_broadcasts() {
         .multipart(
             reqwest::multipart::Form::new().part(
                 "file",
-                reqwest::multipart::Part::bytes(PDF.to_vec())
+                reqwest::multipart::Part::bytes(pdf())
                     .file_name("m.pdf")
                     .mime_str("application/pdf")
                     .unwrap(),
@@ -774,7 +776,7 @@ async fn serve_variant_thumb_is_webp_and_regenerates_when_missing() {
 
     // A pass-through non-image has no derivative: the canonical stands in.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", PDF.to_vec())
+        .upload("n.pdf", "application/pdf", pdf())
         .await
         .json()
         .await
@@ -826,7 +828,7 @@ async fn original_route_is_gm_only_and_404_when_not_retained() {
 
     // A pass-through upload retained nothing.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", PDF.to_vec())
+        .upload("n.pdf", "application/pdf", pdf())
         .await
         .json()
         .await
@@ -882,7 +884,7 @@ async fn timed_reconvert_bumps_version_and_broadcasts_replaced() {
 
     // Not retained → nothing to reconvert from.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", PDF.to_vec())
+        .upload("n.pdf", "application/pdf", pdf())
         .await
         .json()
         .await
@@ -1237,7 +1239,7 @@ async fn serve_never_lets_a_browser_render_a_stored_type_as_a_document() {
 
     // A type outside the inline set is served as a download.
     let pdf: serde_json::Value = h
-        .upload("page.pdf", "application/pdf", PDF.to_vec())
+        .upload("page.pdf", "application/pdf", pdf())
         .await
         .json()
         .await

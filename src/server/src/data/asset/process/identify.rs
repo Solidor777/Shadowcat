@@ -72,7 +72,7 @@ fn damaged(kind: &str, reason: impl std::fmt::Display) -> AssetError {
 /// that was cut short with grey and reports no error, so the segments are walked here (ITU-T T.81
 /// annex B): every marker segment states its length, and the scan data after one holds no marker
 /// other than a restart.
-fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
+pub(super) fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
     let mut at = 2;
     loop {
         match bytes.get(at..at + 2) {
@@ -94,9 +94,62 @@ fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
     }
 }
 
-/// Checks that a PDF reaches its end: the last bytes hold `startxref`, an offset inside the file
-/// and `%%EOF` (ISO 32000-1 section 7.5.5). A file that was cut short has none of them.
+/// Largest a page's content may grow when decompressed while it is checked.
+const MAX_PAGE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
+
+/// Checks that a PDF reaches its end and that a PDF reader can open it and read every page. The last
+/// bytes hold `startxref`, an offset inside the file and `%%EOF` (ISO 32000-1 section 7.5.5), which
+/// a file that was cut short lacks. The document is then parsed, and the content streams of every
+/// page are decompressed and parsed as operations (section 7.8.2).
 fn check_pdf(file: &mut File) -> Result<(), AssetError> {
+    check_pdf_trailer(file)?;
+    file.rewind()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    let document = lopdf::Document::load_mem(&bytes).map_err(|e| damaged("PDF", e))?;
+    let pages = document.get_pages();
+    if pages.is_empty() {
+        return Err(damaged("PDF", "no pages"));
+    }
+    for (number, page) in pages {
+        let page_error = |reason: &dyn std::fmt::Display| {
+            damaged("PDF", format!("page {number} cannot be read: {reason}"))
+        };
+        let mut content = Vec::new();
+        for id in document.get_page_contents(page) {
+            let stream = document
+                .get_object(id)
+                .and_then(lopdf::Object::as_stream)
+                .map_err(|e| page_error(&e))?;
+            let remaining = MAX_PAGE_CONTENT_BYTES.saturating_sub(content.len());
+            let data = if matches!(stream.filters().as_deref(), Ok([b"FlateDecode" | b"Fl"])) {
+                // lopdf returns what it could inflate of a damaged stream, so this inflates alone.
+                let mut inflated = Vec::new();
+                flate2::read::ZlibDecoder::new(stream.content.as_slice())
+                    .take(remaining as u64 + 1)
+                    .read_to_end(&mut inflated)
+                    .map_err(|e| page_error(&e))?;
+                if inflated.len() > remaining {
+                    return Err(page_error(&"the content is too large"));
+                }
+                inflated
+            } else if stream.is_compressed() {
+                stream
+                    .decompressed_content_with_limit(remaining)
+                    .map_err(|e| page_error(&e))?
+            } else {
+                stream.content.clone()
+            };
+            content.extend_from_slice(&data);
+            content.push(b'\n');
+        }
+        lopdf::content::Content::decode(&content).map_err(|e| page_error(&e))?;
+    }
+    Ok(())
+}
+
+/// Checks that the last bytes of a PDF hold the end-of-file trailer.
+fn check_pdf_trailer(file: &mut File) -> Result<(), AssetError> {
     let len = file.metadata()?.len();
     file.seek(SeekFrom::Start(len.saturating_sub(EDGE_BYTES)))?;
     let mut tail = Vec::new();

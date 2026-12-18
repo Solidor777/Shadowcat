@@ -581,3 +581,37 @@ fn a_resampled_sound_starts_where_its_original_starts() {
         assert!(rms < 0.04, "{rate} Hz: rms error {rms}");
     }
 }
+
+/// A sound is stored only when every packet of it decodes: an MP3 made by an ordinary encoder that
+/// lost a frame, so that the next one refers to audio that is gone, is refused, and the same file
+/// whole is converted.
+#[test]
+fn a_sound_with_a_damaged_packet_is_refused_and_a_whole_one_is_converted() {
+    const MP3: &[u8] = include_bytes!("../../../../../tests/fixtures/uploads/tone.mp3");
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("whole");
+    std::fs::write(&staged, MP3).unwrap();
+    process_staged_audio(
+        &staged,
+        "audio/mpeg",
+        MP3.len() as i64,
+        AudioContainers::Both,
+    )
+    .unwrap();
+
+    // The sync words (an 0xFF byte then three set bits) of the frames; the tenth frame is dropped.
+    let syncs: Vec<usize> = (0..MP3.len() - 1)
+        .filter(|&i| MP3[i] == 0xFF && (MP3[i + 1] & 0xE0) == 0xE0)
+        .collect();
+    let damaged = [&MP3[..syncs[10]], &MP3[syncs[11]..]].concat();
+    let staged = dir.path().join("damaged");
+    std::fs::write(&staged, &damaged).unwrap();
+    let message = refusal(process_staged_audio(
+        &staged,
+        "audio/mpeg",
+        damaged.len() as i64,
+        AudioContainers::Both,
+    ));
+    assert!(message.contains("damaged"), "{message}");
+    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+}

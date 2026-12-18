@@ -10,10 +10,21 @@ const CLIP: &[u8] = include_bytes!(concat!(
     "/../client/shell/e2e-fixtures/media/note-clip.webm"
 ));
 
-/// A small PDF with a trailer.
-const PDF: &[u8] =
-    b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\nxref\n0 1\ntrailer<<>>\nstartxref\n41\n%%EOF\n";
+/// Real files made by ordinary tools: a three-page PDF, MP4 files with an H.264 and an AAC track
+/// (whole, and fragmented), a Matroska file with a VP8 and a Vorbis track.
+const PAGES: &[u8] = include_bytes!("../../../../../tests/fixtures/uploads/pages.pdf");
+/// The MP4 file.
+const MP4: &[u8] = include_bytes!("../../../../../tests/fixtures/uploads/clip.mp4");
+/// The fragmented MP4 file.
+const FRAGMENTED: &[u8] =
+    include_bytes!("../../../../../tests/fixtures/uploads/clip-fragmented.mp4");
+/// The Matroska file.
+const MKV: &[u8] = include_bytes!("../../../../../tests/fixtures/uploads/clip.mkv");
 
+/// A one-page PDF that a PDF reader opens.
+fn pdf() -> Vec<u8> {
+    shadowcat_test_support::pdf_over(vec![1; 1024])
+}
 /// Writes `bytes` to a file that lives as long as the returned directory.
 fn staged(bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -34,7 +45,7 @@ fn check(bytes: &[u8], label: &str) -> Result<String, String> {
 #[test]
 fn the_bytes_name_the_type_whatever_the_label_says() {
     let any = "application/octet-stream";
-    assert_eq!(check(PDF, any).unwrap(), "application/pdf");
+    assert_eq!(check(&pdf(), any).unwrap(), "application/pdf");
     assert_eq!(check(CLIP, any).unwrap(), "video/webm");
     assert_eq!(check(b"{\"frames\":{}}", any).unwrap(), "application/json");
     assert_eq!(
@@ -53,8 +64,9 @@ fn an_svg_that_is_not_utf8_is_read_in_its_declared_encoding() {
 
 #[test]
 fn a_damaged_file_of_a_known_type_is_refused_by_name() {
+    let whole = pdf();
     let cases: [(&[u8], &str); 9] = [
-        (&PDF[..PDF.len() - 12], "PDF"),
+        (&whole[..whole.len() - 12], "PDF"),
         (&CLIP[..CLIP.len() / 2], "video or audio"),
         (b"{\"frames\":", "JSON"),
         (b"[1] trailing", "JSON"),
@@ -159,4 +171,103 @@ fn a_png_labelled_as_a_jpeg_is_not_checked_as_one() {
         "image/jpeg"
     );
     assert!(check(b"\xFF\xD8\xFF\xE0\x00\x04ab", "image/png").is_err());
+}
+
+/// The offset of the first occurrence of `needle` in `bytes`.
+fn find(bytes: &[u8], needle: &[u8]) -> usize {
+    bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .unwrap()
+}
+
+/// The refusal's message, which names a damaged file of the type.
+fn refused(bytes: &[u8], kind: &str) {
+    let message = check(bytes, "application/octet-stream").unwrap_err();
+    assert!(
+        message.starts_with(&format!("This {kind} file is damaged")),
+        "{message}"
+    );
+}
+
+#[test]
+fn files_made_by_ordinary_tools_are_accepted() {
+    let any = "application/octet-stream";
+    assert_eq!(check(PAGES, any).unwrap(), "application/pdf");
+    assert_eq!(check(MP4, any).unwrap(), "video/mp4");
+    assert_eq!(check(FRAGMENTED, any).unwrap(), "video/mp4");
+    assert_eq!(check(MKV, any).unwrap(), "video/x-matroska");
+}
+
+/// A PDF whose last bytes are whole and whose body is not is refused.
+#[test]
+fn a_pdf_that_cannot_be_read_page_by_page_is_refused() {
+    use lopdf::content::{Content, Operation};
+    use lopdf::{dictionary, Document, Object, Stream};
+    // A stretch cut from the middle takes objects with it.
+    let mut cut = PAGES.to_vec();
+    cut.drain(PAGES.len() / 3..PAGES.len() / 3 + 400);
+    refused(&cut, "PDF");
+    // A page whose content stream is compressed and damaged.
+    let build = |damage: bool| {
+        let mut doc = Document::with_version("1.5");
+        let pages = doc.new_object_id();
+        let operations: Vec<Operation> = (0..200)
+            .flat_map(|_| [Operation::new("q", vec![]), Operation::new("Q", vec![])])
+            .collect();
+        let content = Content { operations };
+        let mut stream = Stream::new(dictionary! {}, content.encode().unwrap());
+        stream.compress().unwrap();
+        let mut compressed = stream.content.clone();
+        if damage {
+            compressed.fill(0xA5);
+        }
+        stream.content = compressed;
+        let content = doc.add_object(stream);
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+        });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    };
+    refused(&build(true), "PDF");
+}
+
+/// The video check walks every box and element, so a length that is wrong anywhere in the file
+/// refuses it, and so do bytes after the last one.
+#[test]
+fn a_video_with_a_wrong_length_anywhere_is_refused() {
+    // A box inside `moov` that reaches past its parent.
+    let mut inner = MP4.to_vec();
+    let trak = find(MP4, b"trak") - 4;
+    let size = u32::from_be_bytes(MP4[trak..trak + 4].try_into().unwrap()) + 4;
+    inner[trak..trak + 4].copy_from_slice(&size.to_be_bytes());
+    refused(&inner, "video or audio");
+    // A box inside a `moof`.
+    let mut fragment = FRAGMENTED.to_vec();
+    let traf = find(FRAGMENTED, b"traf") - 4;
+    let size = u32::from_be_bytes(FRAGMENTED[traf..traf + 4].try_into().unwrap()) + 4;
+    fragment[traf..traf + 4].copy_from_slice(&size.to_be_bytes());
+    refused(&fragment, "video or audio");
+    // Bytes after the last box.
+    refused(&[MP4, &[0; 5]].concat(), "video or audio");
+    refused(&[MKV, &[0; 5]].concat(), "video or audio");
+    // An element inside a cluster of known size that reaches past the cluster.
+    let cluster = find(MKV, &[0x1F, 0x43, 0xB6, 0x75]);
+    let mut shortened = MKV.to_vec();
+    // The cluster's size is stated in 8 bytes (0x01 marker) or fewer; shrink its last byte.
+    let size_at = cluster + 4;
+    let width = shortened[size_at].leading_zeros() as usize + 1;
+    shortened[size_at + width - 1] -= 3;
+    refused(&shortened, "video or audio");
 }

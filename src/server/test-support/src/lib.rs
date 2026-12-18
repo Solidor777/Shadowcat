@@ -250,22 +250,65 @@ pub const PNG_1X1: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
-/// Turns `filler` into a PDF of the same length that the upload check accepts, by writing a header
-/// over its start and a trailer over its end. `filler` is at least 40 bytes.
+/// The bytes of a one-page PDF a PDF reader opens, of exactly the length of `filler`: the page's
+/// content stream is a comment made of `filler`'s bytes (mapped to lower-case letters, so two
+/// different fillers make two different files). `filler` is long enough to hold the PDF's fixed
+/// parts, 400 bytes.
 ///
 /// # Examples
 ///
 /// ```
-/// let pdf = shadowcat_test_support::pdf_over(vec![7; 64]);
-/// assert_eq!(pdf.len(), 64);
+/// let pdf = shadowcat_test_support::pdf_over(vec![7; 1024]);
+/// assert_eq!(pdf.len(), 1024);
 /// assert!(pdf.starts_with(b"%PDF-") && pdf.ends_with(b"%%EOF\n"));
 /// ```
-pub fn pdf_over(mut filler: Vec<u8>) -> Vec<u8> {
-    let (head, tail) = (b"%PDF-1.7\n", b"\nstartxref\n0\n%%EOF\n");
-    filler[..head.len()].copy_from_slice(head);
-    let at = filler.len() - tail.len();
-    filler[at..].copy_from_slice(tail);
-    filler
+pub fn pdf_over(filler: Vec<u8>) -> Vec<u8> {
+    /// Writes the PDF with a content stream of `comment` bytes after its `%`.
+    fn build(comment: &[u8]) -> Vec<u8> {
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        let objects: [Vec<u8>; 4] = [
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R >>".to_vec(),
+            [
+                format!("<< /Length {:010} >>\nstream\n%", comment.len() + 2).as_bytes(),
+                comment,
+                b"\nendstream",
+            ]
+            .concat(),
+        ];
+        for (number, body) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", number + 1).as_bytes());
+            out.extend_from_slice(body);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        out.extend_from_slice(b"xref\n0 5\n0000000000 65535 f \n");
+        for offset in offsets {
+            out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        );
+        out
+    }
+    let total = filler.len();
+    let mut comment: Vec<u8> = filler.iter().map(|b| b'a' + b % 26).collect();
+    // The length of the offsets in the trailer depends on the length of the comment.
+    for _ in 0..8 {
+        let len = build(&comment).len();
+        if len == total {
+            return build(&comment);
+        }
+        let wanted = comment.len() as i64 + total as i64 - len as i64;
+        comment.resize(
+            usize::try_from(wanted).expect("filler is too short for a PDF"),
+            b'a',
+        );
+    }
+    panic!("no PDF of {total} bytes");
 }
 
 impl Harness {
