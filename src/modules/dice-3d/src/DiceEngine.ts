@@ -731,7 +731,7 @@ export class DiceEngine {
    * to rest out of sight, the face that ends on top is relabelled to the rolled value, and only then do
    * the dice appear, replaying the recorded motion. A die never changes its number while it is visible.
    * Resolves once the motion has played out. A die that ends leaning on a wall or on another die is laid
-   * flat beside the others by {@link layFlat}, blended over the last frames.
+   * flat beside the others by `layFlat`, blended over the last frames.
    * @param dice The dice to throw.
    * @param rollId The roll's stable id (RNG seed source).
    * @param opts Throw options.
