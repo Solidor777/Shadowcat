@@ -45,7 +45,8 @@ fn chunk_header(walk: &mut Walk) -> Result<([u8; 4], u64), String> {
 }
 
 /// Walks the payload of an animation frame of `size` bytes: the 16-byte frame header (position, size,
-/// duration and flags), then the chunks that make up its image, which must fill the rest.
+/// duration and flags), then the chunks that make up its image, which must fill the rest. Every inner
+/// chunk is padded to an even length, so a frame of odd `size` cannot be filled and is refused.
 fn frame(walk: &mut Walk, size: u64) -> Result<(), String> {
     let mut left = size
         .checked_sub(16)
@@ -58,9 +59,6 @@ fn frame(walk: &mut Walk, size: u64) -> Result<(), String> {
             .checked_sub(8 + padded)
             .ok_or("a chunk reaches past the animation frame that holds it")?;
         walk.skip(padded)?;
-    }
-    if size % 2 == 1 {
-        walk.skip(1)?;
     }
     Ok(())
 }

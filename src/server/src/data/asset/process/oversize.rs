@@ -106,7 +106,8 @@ const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 /// Walks the chunks of a PNG to its `IEND` chunk (PNG specification, "Chunk layout"): each is a
 /// 4-byte length, a 4-byte type, that many data bytes and a 4-byte CRC, and the first is `IHDR`,
-/// 13 bytes long. The CRCs are not checked, which would read every compressed byte.
+/// 13 bytes long. The CRCs are not checked: this check reads only chunk headers, so damage inside a
+/// chunk's data is not detected.
 fn png(walk: &mut Walk) -> Result<(), String> {
     if walk.take::<8>()? != PNG_SIGNATURE {
         return Err("the PNG signature is wrong".to_string());
