@@ -644,3 +644,140 @@ fn a_converted_sound_is_read_back_and_a_damaged_one_is_refused() {
     let cut = write("cut.opus.webm", &webm[..webm.len() * 2 / 3]);
     assert!(check_made_sound(&cut).is_err());
 }
+
+/// CRC-8 (polynomial 0x07, initial value 0) over `bytes`: the checksum of a FLAC frame header
+/// (RFC 9639 section 9.1.8).
+fn flac_crc8(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0u8, |mut crc, byte| {
+        crc ^= byte;
+        for _ in 0..8 {
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x07
+            } else {
+                crc << 1
+            };
+        }
+        crc
+    })
+}
+
+/// CRC-16 (polynomial 0x8005, initial value 0) over `bytes`: the checksum of a whole FLAC frame
+/// (RFC 9639 section 9.3).
+fn flac_crc16(bytes: &[u8]) -> u16 {
+    bytes.iter().fold(0u16, |mut crc, byte| {
+        crc ^= u16::from(*byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x8005
+            } else {
+                crc << 1
+            };
+        }
+        crc
+    })
+}
+
+/// A mono 44100 Hz 16-bit FLAC of `frames` frames of 4096 samples each, a 440 Hz sine stored as
+/// verbatim subframes, with a valid CRC-8 on every frame header and CRC-16 on every frame. Returns
+/// the file and the byte offset of the first sample byte of each frame.
+fn synth_flac(frames: usize) -> (Vec<u8>, Vec<usize>) {
+    synth_flac_with_total(frames, true)
+}
+
+/// `synth_flac`, with the STREAMINFO total sample count left at 0 (unknown) when `known_total` is
+/// false.
+fn synth_flac_with_total(frames: usize, known_total: bool) -> (Vec<u8>, Vec<usize>) {
+    const BLOCK: usize = 4096;
+    let total = if known_total {
+        (frames * BLOCK) as u64
+    } else {
+        0
+    };
+    let mut flac = b"fLaC".to_vec();
+    // STREAMINFO: last metadata block, type 0, 34 bytes.
+    flac.extend_from_slice(&[0x80, 0, 0, 34]);
+    flac.extend_from_slice(&(BLOCK as u16).to_be_bytes());
+    flac.extend_from_slice(&(BLOCK as u16).to_be_bytes());
+    flac.extend_from_slice(&[0; 6]); // frame sizes unknown
+    let packed: u64 = (44_100u64 << 44) | (15 << 36) | total; // rate, 1 channel - 1 = 0, 16 bits - 1
+    flac.extend_from_slice(&packed.to_be_bytes());
+    flac.extend_from_slice(&[0; 16]); // MD5 unknown
+    let mut sample_starts = Vec::new();
+    for n in 0..frames {
+        let mut frame = vec![0xFF, 0xF8, 0xC9, 0x08, n as u8];
+        frame.push(flac_crc8(&frame));
+        frame.push(0x02); // verbatim subframe, no wasted bits
+        sample_starts.push(flac.len() + frame.len());
+        for i in 0..BLOCK {
+            let t = (n * BLOCK + i) as f64 / 44_100.0;
+            let v = ((t * 440.0 * std::f64::consts::TAU).sin() * 20_000.0) as i16;
+            frame.extend_from_slice(&v.to_be_bytes());
+        }
+        let crc = flac_crc16(&frame);
+        frame.extend_from_slice(&crc.to_be_bytes());
+        flac.extend_from_slice(&frame);
+    }
+    (flac, sample_starts)
+}
+
+/// A FLAC checks its frame checksums: a whole FLAC is converted, and one with a flipped byte in the
+/// audio of a frame (header intact) is refused as damaged, with no sibling left behind.
+#[test]
+fn a_flac_with_a_damaged_frame_is_refused_and_a_whole_one_is_converted() {
+    let (flac, samples) = synth_flac(12);
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("whole");
+    std::fs::write(&staged, &flac).unwrap();
+    process_staged_audio(
+        &staged,
+        "audio/flac",
+        flac.len() as i64,
+        AudioContainers::Both,
+    )
+    .unwrap();
+
+    let mut damaged = flac.clone();
+    damaged[samples[5] + 100] ^= 0x55;
+    let staged = dir.path().join("damaged");
+    std::fs::write(&staged, &damaged).unwrap();
+    let message = refusal(process_staged_audio(
+        &staged,
+        "audio/flac",
+        damaged.len() as i64,
+        AudioContainers::Both,
+    ));
+    assert!(message.contains("damaged"), "{message}");
+    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+}
+
+/// A FLAC that states no total sample count is checked against its length: whole it is converted,
+/// and with its last frame damaged or cut off it is refused.
+#[test]
+fn an_unknown_total_flac_with_a_damaged_last_frame_is_refused_and_a_whole_one_is_converted() {
+    let (flac, samples) = synth_flac_with_total(12, false);
+    let dir = tempfile::tempdir().unwrap();
+    let run = |name: &str, bytes: &[u8]| {
+        let staged = dir.path().join(name);
+        std::fs::write(&staged, bytes).unwrap();
+        process_staged_audio(
+            &staged,
+            "audio/flac",
+            bytes.len() as i64,
+            AudioContainers::Both,
+        )
+    };
+    run("whole", &flac).unwrap();
+
+    let mut flipped = flac.clone();
+    flipped[samples[11] + 100] ^= 0x55;
+    let cut = &flac[..flac.len() - 1000];
+    let header_only = &flac[..samples[11] - 3];
+    for (name, bytes) in [
+        ("flipped", &flipped[..]),
+        ("cut", cut),
+        ("header_only", header_only),
+    ] {
+        let message = refusal(run(name, bytes));
+        assert!(message.contains("damaged"), "{name}: {message}");
+    }
+}
