@@ -199,14 +199,14 @@ fn a_cut_off_png_over_the_bound_is_refused() {
     assert_refused(&cut_off(&over_bound(ImageFormat::Png), 30), "image/png");
 }
 
-/// Damage inside the compressed data of a PNG over the bound is not detected: the check reads no
-/// pixel and no checksum.
+/// Damage inside the compressed data of a PNG over the bound is refused: the chunk's checksum no
+/// longer matches.
 #[test]
-fn damage_inside_the_picture_data_of_a_png_over_the_bound_is_accepted() {
+fn damage_inside_the_picture_data_of_a_png_over_the_bound_is_refused() {
     let mut png = over_bound(ImageFormat::Png);
     let middle = png.len() / 2;
     png[middle] ^= 0xFF;
-    assert_accepted(&png, "image/png");
+    assert_refused(&png, "image/png");
 }
 
 /// A whole GIF over the bound is stored as it arrives.

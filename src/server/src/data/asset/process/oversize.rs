@@ -12,8 +12,11 @@
 //! marker segments to its end-of-image marker, and the decoder read its frame header to find that it
 //! was over the bound.
 //!
-//! Known gap: damage inside the compressed picture data of an image over the bound (a flipped bit in a
-//! PNG or WebP stream, a damaged entropy-coded JPEG scan) is not detected, because no pixel is
+//! Every PNG chunk's CRC-32 is checked, so damage inside the picture data of a PNG over the bound is
+//! detected.
+//!
+//! Known gap: damage inside the compressed picture data of the other formats over the bound (a flipped
+//! bit in a WebP stream, a damaged entropy-coded JPEG scan) is not detected, because no pixel is
 //! decoded. Bytes after a PNG `IEND` chunk, a GIF trailer or a JPEG end-of-image marker are not read.
 
 mod tiff;
@@ -26,6 +29,7 @@ use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
+use flate2::Crc;
 use image::codecs::bmp::BmpDecoder;
 use image::ImageFormat;
 
@@ -99,15 +103,40 @@ impl Walk {
         self.at += count;
         Ok(())
     }
+
+    /// Feeds the next `count` bytes to `crc` in pieces of `CHECKSUM_PIECE` bytes; an error when fewer
+    /// are left.
+    fn checksum(&mut self, crc: &mut Crc, count: u64) -> Result<(), String> {
+        if count > self.left() {
+            return Err("a length reaches past the end of the file".to_string());
+        }
+        let mut piece = [0u8; CHECKSUM_PIECE];
+        let mut remaining = count;
+        while remaining > 0 {
+            let step = remaining.min(CHECKSUM_PIECE as u64) as usize;
+            self.file
+                .read_exact(&mut piece[..step])
+                .map_err(|_| "the file ends inside its structure".to_string())?;
+            crc.update(&piece[..step]);
+            remaining -= step as u64;
+        }
+        self.at += count;
+        Ok(())
+    }
 }
+
+/// Bytes read at a time while a checksum is computed, so the memory used does not depend on the size
+/// of a chunk.
+const CHECKSUM_PIECE: usize = 8192;
 
 /// The eight bytes every PNG starts with (PNG specification, "PNG file signature").
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 /// Walks the chunks of a PNG to its `IEND` chunk (PNG specification, "Chunk layout"): each is a
 /// 4-byte length, a 4-byte type, that many data bytes and a 4-byte CRC, and the first is `IHDR`,
-/// 13 bytes long. The CRCs are not checked: this check reads only chunk headers, so damage inside a
-/// chunk's data is not detected.
+/// 13 bytes long. Each chunk's CRC-32 is checked against its type and data bytes (PNG specification,
+/// "CRC algorithm"), which are streamed through `Walk::checksum` in fixed-size pieces, so damage
+/// inside a chunk's data is detected without holding the data in memory.
 fn png(walk: &mut Walk) -> Result<(), String> {
     if walk.take::<8>()? != PNG_SIGNATURE {
         return Err("the PNG signature is wrong".to_string());
@@ -121,7 +150,12 @@ fn png(walk: &mut Walk) -> Result<(), String> {
             return Err("the first PNG chunk is not a valid header".to_string());
         }
         first = false;
-        walk.skip(size + 4)?;
+        let mut crc = Crc::new();
+        crc.update(kind);
+        walk.checksum(&mut crc, size)?;
+        if walk.take::<4>()? != crc.sum().to_be_bytes() {
+            return Err("a PNG chunk does not match its checksum".to_string());
+        }
         if kind == b"IEND" {
             return Ok(());
         }
