@@ -129,3 +129,7 @@ inferred. Deferrals belong in `TODO.md`, not here.
   `gate:push` run; no `.tmp` files were found there). With an in-memory database and no `assets_dir`,
   `Config::assets_path` falls back to `./assets` relative to the test's working directory, so any such test that
   uploads writes into the source tree. The test that does it has not been identified.
+
+## Tests — `test:scripts` times out under CPU contention
+
+- [Medium, MEASURED; cause INFERRED] `pnpm gate:commit`'s `test:scripts` step intermittently fails a 60 s test timeout while other builds run on the same machine, on a different test each time (seen on `git-sequencer-state.test.mjs` and others). Three gate failures in one session, then a pass. The failing test passes alone in about 6 s and on a rerun of the gate. Inferred cause: contention from other builds running at the same time; competing causes were not excluded.
