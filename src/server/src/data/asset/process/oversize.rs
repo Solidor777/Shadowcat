@@ -7,8 +7,9 @@
 //! image; checks of different uploads run side by side.
 //! A progressive or multi-scan JPEG, a lossless WebP and a lossy WebP with alpha cannot be decoded in
 //! pieces: they are decoded whole, one whole-image decode at a time across the server, and refused
-//! when the estimate of the whole decode (from the header) is over `MAX_WHOLE_DECODE_BYTES`. A TIFF stored as one strip or tile over the bound, and an RLE-compressed
-//! BMP, cannot be decoded in bounded memory and are refused.
+//! when the estimate of the whole decode (from the header) is over `MAX_WHOLE_DECODE_BYTES`. A TIFF
+//! stored as one strip or tile over the bound, and an RLE-compressed BMP, cannot be decoded in
+//! bounded memory and are refused.
 
 mod jpeg;
 mod webp;

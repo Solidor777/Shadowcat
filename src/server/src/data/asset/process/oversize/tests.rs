@@ -188,8 +188,8 @@ fn a_progressive_jpeg_that_needs_over_1_gib_is_refused_before_decoding() {
 }
 
 /// A baseline JPEG restated as a multi-scan sequential frame of `width` x `height`: its first scan
-/// is stated to hold one component of the three, so the decoder keeps every coefficient of the image
-/// until the last scan.
+/// is stated to hold one component of the three, so the decoder keeps every coefficient of the
+/// image until the last scan.
 fn restated_as_multi_scan(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
     let mut out = restated_as_progressive(jpeg, width, height);
     let sof = out.windows(2).position(|w| w == [0xFF, 0xC2]).unwrap();
@@ -202,9 +202,23 @@ fn restated_as_multi_scan(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
     out
 }
 
+/// A progressive JPEG of 10000 x 10000 pixels with three components of the same size is refused
+/// before it is decoded: its coefficients are 2-byte values, 0.56 GiB, and the decoder holds a
+/// second copy of them while it reads a scan, 1.12 GiB. Only its headers are real, so the test
+/// allocates nothing large.
+#[test]
+fn a_progressive_jpeg_whose_scan_copy_takes_it_over_1_gib_is_refused_before_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let header = restated_as_progressive(&noisy_jpeg(16, 16), 10_000, 10_000);
+    let result = process(dir.path(), &header, "image/jpeg");
+    assert!(refused_with(&result, "too large to check"), "{result:?}");
+    assert!(refused_with(&result, "baseline"), "{result:?}");
+}
+
 /// A multi-scan sequential JPEG of 16385 x 8192 pixels (one pixel wider than the decode bound),
-/// three components of the same size, is refused before it is decoded: the decoder holds its coefficients as 4-byte values, 1.5 GiB, where
-/// 2-byte values would be 0.75 GiB. Only its headers are real, so the test allocates nothing large.
+/// three components of the same size, is refused before it is decoded: the decoder holds its
+/// coefficients as 4-byte values, 1.5 GiB, where 2-byte values would be 0.75 GiB. Only its headers
+/// are real, so the test allocates nothing large.
 #[test]
 fn a_multi_scan_jpeg_that_needs_over_1_gib_is_refused_before_decoding() {
     let dir = tempfile::tempdir().unwrap();

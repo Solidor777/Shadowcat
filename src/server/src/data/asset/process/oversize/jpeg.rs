@@ -4,7 +4,8 @@
 //! memory used depends on the image width and not on its height. A progressive or multi-scan JPEG
 //! keeps every DCT coefficient until its last scan (ITU-T T.81 annex G), so it is decoded whole, one
 //! whole-image decode at a time across the server, and refused when its coefficients would not fit
-//! `MAX_WHOLE_DECODE_BYTES`. The estimate counts the coefficients only: the decoder's rows of output
+//! `MAX_WHOLE_DECODE_BYTES`. The estimate counts the coefficients, and for a progressive frame the
+//! second copy of them that the decoder makes while it reads each scan; the decoder's rows of output
 //! pixels and its tables are small beside them.
 
 use std::fs::File;
@@ -26,8 +27,12 @@ const BAND_ROWS: usize = 40;
 
 /// Bytes the decoder keeps for one 8 x 8 block of one component of a progressive frame: 64
 /// coefficients of 2 bytes (zune-jpeg `JpegDecoder::progressive_mcus_buffer`, a `Vec<i16>` per
-/// component).
-const PROGRESSIVE_BLOCK_BYTES: u64 = 64 * 2;
+/// component), held twice. `JpegDecoder::scanline_output` turns on incremental mode, so
+/// `prepare_for_scan_decode` enables `mcu_checkpoints_enabled` and each scan decodes into a copy of
+/// the coefficients of the components it touches (`progressive_scan_buffer`, filled by
+/// `decode_progressive_scan`), then swaps the copy in. The swapped-out vector keeps its capacity,
+/// so every component that any scan touched holds both copies at the peak.
+const PROGRESSIVE_BLOCK_BYTES: u64 = 64 * 2 * 2;
 
 /// Bytes the decoder keeps for one 8 x 8 block of one component of any other frame that is not
 /// streamed (a multi-scan sequential frame): 64 dequantized coefficients of 4 bytes (zune-jpeg

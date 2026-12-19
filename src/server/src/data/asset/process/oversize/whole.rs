@@ -2,8 +2,8 @@
 //!
 //! A progressive or multi-scan JPEG (ITU-T T.81 annex G) keeps every DCT coefficient of the image
 //! until its last scan arrives, a lossless WebP (VP8L specification) keeps every pixel of the
-//! image as 32-bit ARGB, and a lossy WebP with alpha keeps its alpha channel the same way, so none
-//! of them can be decoded in pieces. Such a decode is refused when its estimate (computed from the
+//! image as 32-bit ARGB, and a lossy WebP with alpha can keep its alpha channel the same way, so
+//! none of them can be decoded in pieces. Such a decode is refused when its estimate (computed from the
 //! header by each format's module) is over `MAX_WHOLE_DECODE_BYTES`, and runs one whole-image
 //! decode at a time across the whole server. Neither limit covers the whole server's memory: a
 //! decode in pieces (a baseline JPEG, a PNG, a lossy WebP without alpha) runs beside a whole-image
