@@ -63,8 +63,8 @@ impl Layout {
     }
 
     /// Bytes one 8 x 8 block of one component takes while the whole image is held: a progressive
-    /// frame (SOF2, or its arithmetic-coded form SOF10) keeps 2-byte coefficients, every other frame
-    /// 4-byte ones.
+    /// frame (SOF2, or its arithmetic-coded form SOF10) holds its 2-byte coefficients twice
+    /// (`PROGRESSIVE_BLOCK_BYTES`), every other frame holds 4-byte ones once.
     fn block_bytes(&self) -> u64 {
         if matches!(self.frame, 0xC2 | 0xCA) {
             PROGRESSIVE_BLOCK_BYTES
