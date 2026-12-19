@@ -3,10 +3,11 @@
 //! `image` refuses such an image before it allocates a pixel buffer, so the file would otherwise be
 //! stored unread. PNG, GIF and TIFF are decoded here a row, a strip or a tile at a time, a baseline
 //! JPEG a band of rows at a time and a lossy WebP a frame at a time, and an uncompressed BMP is
-//! checked against its header, so the memory used stays bounded however large the image is.
-//! A progressive or multi-scan JPEG and a lossless WebP cannot be decoded in pieces: they are decoded
-//! whole, one at a time across the server, and refused when the whole decode would need more than
-//! `MAX_WHOLE_DECODE_BYTES`. A TIFF stored as one strip or tile over the bound, and an RLE-compressed
+//! checked against its header, so the memory one such check uses does not grow with the size of the
+//! image; checks of different uploads run side by side.
+//! A progressive or multi-scan JPEG, a lossless WebP and a lossy WebP with alpha cannot be decoded in
+//! pieces: they are decoded whole, one whole-image decode at a time across the server, and refused
+//! when the estimate of the whole decode (from the header) is over `MAX_WHOLE_DECODE_BYTES`. A TIFF stored as one strip or tile over the bound, and an RLE-compressed
 //! BMP, cannot be decoded in bounded memory and are refused.
 
 mod jpeg;
@@ -37,7 +38,7 @@ fn cannot_check(reason: impl std::fmt::Display, advice: &str) -> AssetError {
 }
 
 /// Decodes the whole image at `staged` (BLOCKING) in pieces, or whole when its format has no
-/// piecewise decoder and the decode fits `whole::MAX_WHOLE_DECODE_BYTES`. `AssetError::Rejected`
+/// piecewise decoder and its estimated memory fits `whole::MAX_WHOLE_DECODE_BYTES`. `AssetError::Rejected`
 /// when it is damaged or cannot be checked at its size.
 pub(super) fn check(staged: &Path, format: Option<ImageFormat>) -> Result<(), AssetError> {
     let file = File::open(staged)?;

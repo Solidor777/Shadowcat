@@ -187,6 +187,72 @@ fn a_progressive_jpeg_that_needs_over_1_gib_is_refused_before_decoding() {
     assert!(refused_with(&result, "baseline"), "{result:?}");
 }
 
+/// A baseline JPEG restated as a multi-scan sequential frame of `width` x `height`: its first scan
+/// is stated to hold one component of the three, so the decoder keeps every coefficient of the image
+/// until the last scan.
+fn restated_as_multi_scan(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
+    let mut out = restated_as_progressive(jpeg, width, height);
+    let sof = out.windows(2).position(|w| w == [0xFF, 0xC2]).unwrap();
+    out[sof + 1] = 0xC0;
+    // The scan header (ITU-T T.81 B.2.3) is rewritten for one component so that its length stays
+    // consistent with its component count.
+    let sos = out.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+    let old = usize::from(u16::from_be_bytes([out[sos + 2], out[sos + 3]]));
+    out.splice(sos + 2..sos + 2 + old, [0, 8, 1, 1, 0, 0, 63, 0]);
+    out
+}
+
+/// A multi-scan sequential JPEG of 16385 x 8192 pixels (one pixel wider than the decode bound),
+/// three components of the same size, is refused before it is decoded: the decoder holds its coefficients as 4-byte values, 1.5 GiB, where
+/// 2-byte values would be 0.75 GiB. Only its headers are real, so the test allocates nothing large.
+#[test]
+fn a_multi_scan_jpeg_that_needs_over_1_gib_is_refused_before_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let header = restated_as_multi_scan(&noisy_jpeg(16, 16), 16_385, 8_192);
+    let result = process(dir.path(), &header, "image/jpeg");
+    assert!(refused_with(&result, "too large to check"), "{result:?}");
+    assert!(refused_with(&result, "baseline"), "{result:?}");
+}
+
+/// A WebP file made of an extended header that states an alpha channel, an alpha chunk of one byte
+/// and a lossy image chunk of its ten header bytes, which state `width` x `height` pixels (RFC 6386
+/// section 9.1). A decoder reads the size from it and has no pixel to decode.
+fn lossy_alpha_header_only(width: u32, height: u32) -> Vec<u8> {
+    let canvas = |side: u32| (side - 1).to_le_bytes();
+    let mut vp8x = vec![0x10, 0, 0, 0];
+    vp8x.extend_from_slice(&canvas(width)[..3]);
+    vp8x.extend_from_slice(&canvas(height)[..3]);
+    let mut image = vec![0x10, 0, 0, 0x9D, 0x01, 0x2A];
+    image.extend_from_slice(&(width as u16).to_le_bytes());
+    image.extend_from_slice(&(height as u16).to_le_bytes());
+    let mut webp = b"RIFF".to_vec();
+    webp.extend_from_slice(&(4u32 + 8 + 10 + 8 + 2 + 8 + 10).to_le_bytes());
+    webp.extend_from_slice(b"WEBPVP8X");
+    webp.extend_from_slice(&10u32.to_le_bytes());
+    webp.extend_from_slice(&vp8x);
+    webp.extend_from_slice(b"ALPH");
+    webp.extend_from_slice(&1u32.to_le_bytes());
+    // The odd chunk length takes a padding byte (RIFF).
+    webp.extend_from_slice(&[1, 0]);
+    webp.extend_from_slice(b"VP8 ");
+    webp.extend_from_slice(&10u32.to_le_bytes());
+    webp.extend_from_slice(&image);
+    webp
+}
+
+/// A lossy WebP with an alpha channel of 16383 x 16383 pixels is refused before it is decoded: the
+/// decoder holds the alpha channel as 32-bit values beside two byte planes, six bytes per pixel,
+/// 1.5 GiB, where two bytes per pixel would be 0.5 GiB. The file is headers, so the test allocates
+/// nothing large.
+#[test]
+fn a_lossy_webp_with_alpha_that_needs_over_1_gib_is_refused_before_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let header = lossy_alpha_header_only(16_383, 16_383);
+    let result = process(dir.path(), &header, "image/webp");
+    assert!(refused_with(&result, "too large to check"), "{result:?}");
+    assert!(refused_with(&result, "lossy WebP"), "{result:?}");
+}
+
 /// A whole progressive JPEG just over the bound is decoded, and the decode takes the turn that
 /// keeps whole-image decodes to one at a time.
 #[test]

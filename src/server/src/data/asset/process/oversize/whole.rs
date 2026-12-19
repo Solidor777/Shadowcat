@@ -1,15 +1,19 @@
 //! This module serialises the decodes that hold a whole image in memory.
 //!
 //! A progressive or multi-scan JPEG (ITU-T T.81 annex G) keeps every DCT coefficient of the image
-//! until its last scan arrives, and a lossless WebP (VP8L specification) keeps every pixel of the
-//! image as 32-bit ARGB, so neither can be decoded in pieces. Their memory is bounded instead by
-//! running one such decode at a time across the whole server, and by refusing a decode that would
-//! need more than `MAX_WHOLE_DECODE_BYTES`.
+//! until its last scan arrives, a lossless WebP (VP8L specification) keeps every pixel of the
+//! image as 32-bit ARGB, and a lossy WebP with alpha keeps its alpha channel the same way, so none
+//! of them can be decoded in pieces. Such a decode is refused when its estimate (computed from the
+//! header by each format's module) is over `MAX_WHOLE_DECODE_BYTES`, and runs one whole-image
+//! decode at a time across the whole server. Neither limit covers the whole server's memory: a
+//! decode in pieces (a baseline JPEG, a PNG, a lossy WebP without alpha) runs beside a whole-image
+//! decode and beside other decodes in pieces, and the estimates count what the header states, not
+//! tables whose size it does not (the Huffman tables of a lossless WebP).
 
 use std::sync::{Mutex, PoisonError};
 
-/// Most memory one whole-image decode may need: 1 GiB. A decode that needs more is refused before
-/// it starts, so the server holds at most this much for the checks of every upload together.
+/// Most memory one whole-image decode may be estimated to need: 1 GiB. A decode whose estimate is
+/// over it is refused before it starts, and only one whole-image decode runs at a time.
 pub(super) const MAX_WHOLE_DECODE_BYTES: u64 = 1 << 30;
 
 /// Held for the length of a whole-image decode.

@@ -7,10 +7,12 @@
 //! in-loop filter included, and keeps only a row. The width is not reduced because libwebp skips the
 //! in-loop filter when both sides are scaled below three quarters.
 //!
-//! A lossy frame (VP8, RFC 6386) keeps memory for the width of the image, plus a plane of the whole
-//! image for its alpha channel. A lossless frame (VP8L) keeps the whole image as 32-bit ARGB, so a
-//! lossless frame and a lossy frame with alpha are decoded one at a time across the server, and
-//! refused when they would need more than `MAX_WHOLE_DECODE_BYTES`.
+//! A lossy frame (VP8, RFC 6386) keeps memory for the width of the image, plus two planes of the
+//! whole image and a lossless-compressed alpha image (VP8L) when it has an alpha channel. A lossless
+//! frame (VP8L) keeps the whole image as 32-bit ARGB. A lossless frame and a lossy frame with alpha
+//! are decoded one whole-image decode at a time across the server, and refused when their estimate
+//! (`whole_decode_bytes`) is over `MAX_WHOLE_DECODE_BYTES`. The estimate follows the header: a
+//! lossless frame's Huffman tables, whose size the header does not state, are not in it.
 
 use std::fs::File;
 use std::io::{Read, Seek};
@@ -56,21 +58,28 @@ pub(super) fn check(mut file: File) -> Result<(), AssetError> {
     }
 }
 
+/// Bytes libwebp's VP8L decoder holds for an image of `width` x `height` pixels (VP8L
+/// specification, "Transforms" and "Meta prefix codes"): one 32-bit ARGB value per pixel
+/// (`AllocateInternalBuffers32b`), a few rows of cache, and up to three sub-images (the predictor,
+/// the cross-color and the meta prefix image) of one 32-bit value per block of at least 4 x 4
+/// pixels. It excludes the Huffman tables.
+fn argb_decode_bytes(width: u64, height: u64) -> u64 {
+    let sub_image = 4 * width.div_ceil(4) * height.div_ceil(4);
+    4 * width * height + 4 * width * LOSSLESS_CACHE_ROWS + 3 * sub_image
+}
+
 /// Memory libwebp holds to decode a frame of `width` x `height` pixels, or `None` when the memory
 /// depends on the width alone.
 ///
-/// A lossless frame (VP8L specification, "Transforms" and "Meta prefix codes") holds the image as
-/// one 32-bit ARGB value per pixel, a few rows of cache, and up to three sub-images (the predictor,
-/// the cross-color and the meta prefix image) of one 32-bit value per block of at least 4 x 4
-/// pixels. A lossy frame with alpha holds the alpha plane twice, a byte per pixel each: one for the
-/// decoder of the frame and one for the decoder of the alpha channel.
+/// A lossless frame holds `argb_decode_bytes`. A lossy frame with alpha holds the alpha plane
+/// twice, a byte per pixel each (`AllocateMemory` in the frame decoder, and `AllocateAlphaPlane`
+/// for the alpha decoder), and its alpha channel is a VP8L image that the alpha decoder holds as
+/// 32-bit ARGB (`AllocateInternalBuffers32b`) unless it is a palette-only image that fits one byte
+/// per pixel. The worst case, the ARGB one, is counted for every lossy frame with alpha.
 fn whole_decode_bytes(format: i32, has_alpha: bool, width: u64, height: u64) -> Option<u64> {
     match format {
-        FORMAT_LOSSLESS => {
-            let sub_image = 4 * width.div_ceil(4) * height.div_ceil(4);
-            Some(4 * width * height + 4 * width * LOSSLESS_CACHE_ROWS + 3 * sub_image)
-        }
-        FORMAT_LOSSY if has_alpha => Some(2 * width * height),
+        FORMAT_LOSSLESS => Some(argb_decode_bytes(width, height)),
+        FORMAT_LOSSY if has_alpha => Some(2 * width * height + argb_decode_bytes(width, height)),
         _ => None,
     }
 }

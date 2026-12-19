@@ -3,8 +3,9 @@
 //! A baseline (sequential, single-scan) JPEG is decoded in full a band of rows at a time, so the
 //! memory used depends on the image width and not on its height. A progressive or multi-scan JPEG
 //! keeps every DCT coefficient until its last scan (ITU-T T.81 annex G), so it is decoded whole, one
-//! at a time across the server, and refused when its coefficients would not fit
-//! `MAX_WHOLE_DECODE_BYTES`.
+//! whole-image decode at a time across the server, and refused when its coefficients would not fit
+//! `MAX_WHOLE_DECODE_BYTES`. The estimate counts the coefficients only: the decoder's rows of output
+//! pixels and its tables are small beside them.
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek};
@@ -23,8 +24,15 @@ const MAX_JPEG_AXIS: usize = u16::MAX as usize;
 /// is 9 rows for each unit of the largest vertical sampling factor (4): 36 rows.
 const BAND_ROWS: usize = 40;
 
-/// Bytes the decoder keeps for one 8 x 8 block of one component: 64 coefficients of 2 bytes.
-const COEFFICIENT_BLOCK_BYTES: u64 = 64 * 2;
+/// Bytes the decoder keeps for one 8 x 8 block of one component of a progressive frame: 64
+/// coefficients of 2 bytes (zune-jpeg `JpegDecoder::progressive_mcus_buffer`, a `Vec<i16>` per
+/// component).
+const PROGRESSIVE_BLOCK_BYTES: u64 = 64 * 2;
+
+/// Bytes the decoder keeps for one 8 x 8 block of one component of any other frame that is not
+/// streamed (a multi-scan sequential frame): 64 dequantized coefficients of 4 bytes (zune-jpeg
+/// `JpegDecoder::baseline_coefficients`, a `Vec<i32>` per component).
+const SEQUENTIAL_BLOCK_BYTES: u64 = 64 * 4;
 
 /// What the check needs to know about a JPEG before it decodes it.
 struct Layout {
@@ -49,6 +57,17 @@ impl Layout {
         matches!(self.frame, 0xC0 | 0xC1) && self.first_scan_components == self.sampling.len()
     }
 
+    /// Bytes one 8 x 8 block of one component takes while the whole image is held: a progressive
+    /// frame (SOF2, or its arithmetic-coded form SOF10) keeps 2-byte coefficients, every other frame
+    /// 4-byte ones.
+    fn block_bytes(&self) -> u64 {
+        if matches!(self.frame, 0xC2 | 0xCA) {
+            PROGRESSIVE_BLOCK_BYTES
+        } else {
+            SEQUENTIAL_BLOCK_BYTES
+        }
+    }
+
     /// Bytes the decoder holds for the coefficients of the whole image (ITU-T T.81 A.2): every
     /// component is stored as whole 8 x 8 blocks padded to a whole number of minimum coded units
     /// (MCUs; the largest sampling factors of the frame set the MCU size), or to whole blocks when
@@ -56,14 +75,14 @@ impl Layout {
     fn coefficient_bytes(&self) -> u64 {
         let blocks = |pixels: u64, per_mcu: u64| pixels.div_ceil(8 * per_mcu);
         if self.sampling.len() == 1 {
-            return blocks(self.width, 1) * blocks(self.height, 1) * COEFFICIENT_BLOCK_BYTES;
+            return blocks(self.width, 1) * blocks(self.height, 1) * self.block_bytes();
         }
         let h_max = self.sampling.iter().map(|s| s.0).max().unwrap_or(1);
         let v_max = self.sampling.iter().map(|s| s.1).max().unwrap_or(1);
         let mcus = blocks(self.width, h_max) * blocks(self.height, v_max);
         self.sampling
             .iter()
-            .map(|(h, v)| mcus * h * v * COEFFICIENT_BLOCK_BYTES)
+            .map(|(h, v)| mcus * h * v * self.block_bytes())
             .sum()
     }
 }
