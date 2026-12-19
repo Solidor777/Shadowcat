@@ -1,13 +1,20 @@
 //! This module checks an image that is over the decode bound.
 //!
 //! `image` refuses such an image before it allocates a pixel buffer, so the file would otherwise be
-//! stored unread. PNG, GIF and TIFF are decoded here a row, a strip or a tile at a time, and an
-//! uncompressed BMP is checked against its header, so the memory used stays bounded however large the
-//! image is. JPEG and WebP have no decoder that returns less than the whole image: a JPEG has been
-//! checked to reach its end-of-image marker, and a WebP is checked here to be a RIFF file whose chunks
-//! fill it exactly.
-//! A TIFF strip or tile larger than the bound, and an RLE-compressed BMP, cannot be decoded in
-//! bounded memory and are stored with the checks their headers allow.
+//! stored unread. PNG, GIF and TIFF are decoded here a row, a strip or a tile at a time, a baseline
+//! JPEG a band of rows at a time and a lossy WebP a frame at a time, and an uncompressed BMP is
+//! checked against its header, so the memory used stays bounded however large the image is.
+//! A progressive or multi-scan JPEG and a lossless WebP cannot be decoded in pieces: they are decoded
+//! whole, one at a time across the server, and refused when the whole decode would need more than
+//! `MAX_WHOLE_DECODE_BYTES`. A TIFF stored as one strip or tile over the bound, and an RLE-compressed
+//! BMP, cannot be decoded in bounded memory and are refused.
+
+mod jpeg;
+mod webp;
+mod whole;
+
+#[cfg(test)]
+mod tests;
 
 use std::fs::File;
 use std::io::{BufReader, Read, Seek};
@@ -20,8 +27,18 @@ use super::identify::damaged_image;
 use super::MAX_DECODE_ALLOC_BYTES;
 use crate::data::asset::AssetError;
 
-/// Decodes the whole image at `staged` (BLOCKING) in pieces, or checks its container when its
-/// format has no piecewise decoder. `AssetError::Rejected` when it is damaged.
+/// The refusal for an image over the decode bound that cannot be checked at its size: `reason`
+/// says why and `advice` what the uploader can do instead.
+fn cannot_check(reason: impl std::fmt::Display, advice: &str) -> AssetError {
+    tracing::info!(%reason, "image over the decode bound cannot be checked");
+    AssetError::Rejected(format!(
+        "This image is too large to check: {reason}. {advice}"
+    ))
+}
+
+/// Decodes the whole image at `staged` (BLOCKING) in pieces, or whole when its format has no
+/// piecewise decoder and the decode fits `whole::MAX_WHOLE_DECODE_BYTES`. `AssetError::Rejected`
+/// when it is damaged or cannot be checked at its size.
 pub(super) fn check(staged: &Path, format: Option<ImageFormat>) -> Result<(), AssetError> {
     let file = File::open(staged)?;
     let refused = |e: &dyn std::fmt::Display| damaged_image(format!("over the decode bound: {e}"));
@@ -29,11 +46,25 @@ pub(super) fn check(staged: &Path, format: Option<ImageFormat>) -> Result<(), As
         Some(ImageFormat::Png) => png(file).map_err(|e| refused(&e)),
         Some(ImageFormat::Gif) => gif(file).map_err(|e| refused(&e)),
         Some(ImageFormat::Tiff) => match tiff(file) {
-            Err(tiff::TiffError::LimitsExceeded) => Ok(()),
+            Err(tiff::TiffError::LimitsExceeded) => Err(cannot_check(
+                "a TIFF image whose pixels are stored in one strip or tile of this size is not supported",
+                "Re-save it in another format, such as PNG, and upload it again.",
+            )),
             result => result.map_err(|e| refused(&e)),
         },
-        Some(ImageFormat::Bmp) => bmp(file).map_err(|e| refused(&e)),
-        Some(ImageFormat::WebP) => riff(file).map_err(|e| refused(&e)),
+        Some(ImageFormat::Bmp) => match bmp(file) {
+            Err(BmpRefusal::RunLength) => Err(cannot_check(
+                "a run-length compressed BMP image of this size is not supported",
+                "Re-save it as an uncompressed BMP, or in another format such as PNG, and upload it again.",
+            )),
+            Err(BmpRefusal::Damaged(e)) => Err(refused(&e)),
+            Ok(()) => Ok(()),
+        },
+        Some(ImageFormat::WebP) => {
+            riff(file.try_clone()?).map_err(|e| refused(&e))?;
+            webp::check(file)
+        }
+        Some(ImageFormat::Jpeg) => jpeg::check(file),
         _ => Ok(()),
     }
 }
@@ -84,14 +115,16 @@ fn tiff(file: File) -> tiff::TiffResult<()> {
 /// pixel data starts at the offset in the file header. This reads no pixel, so the memory used does
 /// not depend on the size the header states; the `image` BMP decoder can only decode a rectangle by
 /// allocating the whole image. The compression field of the info header (offset 30) is 1 or 2 for
-/// the RLE codings, which are accepted on their header alone.
-fn bmp(mut file: File) -> Result<(), String> {
-    BmpDecoder::new(BufReader::new(&file)).map_err(|e| e.to_string())?;
-    file.rewind().map_err(|e| e.to_string())?;
-    let len = file.metadata().map_err(|e| e.to_string())?.len();
+/// the RLE codings, which hold their rows as run-length codes that only a decode can check, so they
+/// are refused (`BmpRefusal::RunLength`).
+fn bmp(mut file: File) -> Result<(), BmpRefusal> {
+    let damaged = |reason: String| BmpRefusal::Damaged(reason);
+    BmpDecoder::new(BufReader::new(&file)).map_err(|e| damaged(e.to_string()))?;
+    file.rewind().map_err(|e| damaged(e.to_string()))?;
+    let len = file.metadata().map_err(|e| damaged(e.to_string()))?.len();
     let mut head = [0u8; 34];
     file.read_exact(&mut head)
-        .map_err(|_| "the file ends inside its header".to_string())?;
+        .map_err(|_| damaged("the file ends inside its header".to_string()))?;
     let u16_at = |at: usize| u64::from(u16::from_le_bytes([head[at], head[at + 1]]));
     let u32_at = |at: usize| {
         u64::from(u32::from_le_bytes([
@@ -105,7 +138,7 @@ fn bmp(mut file: File) -> Result<(), String> {
         12 => (u16_at(18), u16_at(20), u16_at(24)),
         size if size >= 40 => {
             if matches!(u32_at(30), 1 | 2) {
-                return Ok(());
+                return Err(BmpRefusal::RunLength);
             }
             let signed = |at: usize| {
                 i64::from(i32::from_le_bytes([
@@ -121,13 +154,21 @@ fn bmp(mut file: File) -> Result<(), String> {
                 u16_at(28),
             )
         }
-        _ => return Err("the info header has an unknown size".to_string()),
+        _ => return Err(damaged("the info header has an unknown size".to_string())),
     };
     let stride = (width * bits).div_ceil(32) * 4;
     if u32_at(10) + stride * height > len {
-        return Err("the file ends before its last row".to_string());
+        return Err(damaged("the file ends before its last row".to_string()));
     }
     Ok(())
+}
+
+/// Why `bmp` refuses a file.
+enum BmpRefusal {
+    /// The file is not a whole BMP; the text says what is wrong.
+    Damaged(String),
+    /// The pixels are run-length coded, which cannot be checked without a decode.
+    RunLength,
 }
 
 /// Checks that the chunks of a RIFF file (Microsoft and IBM, Multimedia Programming Interface and
