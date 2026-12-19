@@ -136,6 +136,9 @@ pub struct Cli {
     /// (`Config.retain_originals`); `--retain-originals false` discards it.
     #[arg(long)]
     pub retain_originals: Option<bool>,
+    /// Largest image file the server accepts, in bytes (`Config.image_max_bytes`).
+    #[arg(long)]
+    pub image_max_bytes: Option<u64>,
     /// Declares that a reverse proxy fronts this bind on the same host (`Config.behind_proxy`).
     /// A loopback bind fronted this way is internet-reachable even though the bind address
     /// itself is not — set this so the setup-token policy treats the deployment as exposed.
@@ -263,6 +266,9 @@ pub struct AudioMonitorArgs {
     pub watch: Vec<String>,
 }
 
+/// Default for `Config::image_max_bytes`: 50 MiB.
+pub const DEFAULT_IMAGE_MAX_BYTES: u64 = 50 * 1024 * 1024;
+
 /// Effective server configuration after layering. Precedence (high→low):
 /// CLI flag > SHADOWCAT_* env > TOML file > built-in default.
 ///
@@ -333,6 +339,11 @@ pub struct Config {
     /// `true`; `false` trades those for disk. Host-level: the host pays for
     /// the disk, so this is not a per-world setting.
     pub retain_originals: bool,
+    /// Largest image file accepted, in bytes (default 50 MiB, `DEFAULT_IMAGE_MAX_BYTES`). An
+    /// image file above it is refused whatever its format, on every route that stores one (upload,
+    /// chunked upload, replace, reconvert, chat image, world import). Independent of the per-role `upload_max_bytes`
+    /// caps, which bound every file type.
+    pub image_max_bytes: u64,
     /// Per-identity `/api/login` budget (trailing 60s); `None` →
     /// `throttle::LOGIN_PER_MIN_PER_IDENTITY`. Self-hosting operators behind a
     /// NAT/shared-proxy IP, or an automated test harness that logs in as one
@@ -469,6 +480,7 @@ impl Default for Config {
             upload_max_bytes_gm: None,
             upload_rate_per_min_gm: None,
             retain_originals: true,
+            image_max_bytes: DEFAULT_IMAGE_MAX_BYTES,
             login_per_min_per_identity: None,
             login_per_min_per_ip: None,
             invite_per_min_per_account: None,
@@ -788,6 +800,9 @@ impl Config {
         }
         if let Some(v) = cli.retain_originals {
             cfg.retain_originals = v;
+        }
+        if let Some(v) = cli.image_max_bytes {
+            cfg.image_max_bytes = v;
         }
         if let Some(v) = cli.assets_dir {
             cfg.assets_dir = Some(v);

@@ -352,7 +352,7 @@ pub async fn remove_asset_files(canonical: &std::path::Path, trash: &Trash) {
 /// # async fn main() {
 /// // A missing staged file fails to open rather than panicking.
 /// let trash = Trash::new(PathBuf::from("trash"), TrashRetention::Disabled);
-/// let err = process_staged_blocking(PathBuf::from("no-such-staged"), "image/png".into(), 0, true, Default::default(), &trash)
+/// let err = process_staged_blocking(PathBuf::from("no-such-staged"), "image/png".into(), 0, true, Default::default(), 50 * 1024 * 1024, &trash)
 ///     .await
 ///     .unwrap_err();
 /// assert!(matches!(err, AssetError::Io(_)));
@@ -364,6 +364,7 @@ pub async fn process_staged_blocking(
     original_byte_size: i64,
     retain_originals: bool,
     audio_containers: process::audio::AudioContainers,
+    max_image_bytes: u64,
     trash: &Trash,
 ) -> Result<process::Processed, AssetError> {
     let path = staged.clone();
@@ -375,6 +376,7 @@ pub async fn process_staged_blocking(
             original_byte_size,
             retain_originals,
             audio_containers,
+            max_image_bytes,
             &blocking_trash,
         )
     })
@@ -484,6 +486,7 @@ pub async fn commit_staged_asset(
 ///     created_by: None,
 ///     provenance: Provenance::Uploaded,
 ///     retain_originals: true,
+///     max_image_bytes: 50 * 1024 * 1024,
 /// };
 /// // The `provenance` field drives the derived tag set `tags::derive` computes.
 /// let tags = derive(DeriveInput {
@@ -509,6 +512,8 @@ pub struct NewAssetBytes<'a> {
     pub provenance: Provenance,
     /// `Config.retain_originals`: keep the arrived bytes as `.orig` when converted.
     pub retain_originals: bool,
+    /// `Config.image_max_bytes`: an image larger than this is refused.
+    pub max_image_bytes: u64,
 }
 
 /// Creates an asset from an already-in-memory byte buffer: allocates a fresh
@@ -551,6 +556,7 @@ pub struct NewAssetBytes<'a> {
 ///         created_by: None,
 ///         provenance: Provenance::Uploaded,
 ///         retain_originals: false,
+///         max_image_bytes: 50 * 1024 * 1024,
 ///     },
 ///     0,
 ///     &trash,
@@ -575,6 +581,7 @@ pub async fn create_asset_from_bytes(
         created_by,
         provenance,
         retain_originals,
+        max_image_bytes,
     } = new;
     let id = uuid::Uuid::new_v4();
     let storage_key = format!("{world_id}/{id}");
@@ -592,6 +599,7 @@ pub async fn create_asset_from_bytes(
         // A programmatic byte-source (chat image, fixture) has no import-time
         // container selection to honor — the default selection applies.
         Default::default(),
+        max_image_bytes,
         trash,
     )
     .await?;

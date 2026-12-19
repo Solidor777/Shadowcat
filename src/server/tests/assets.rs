@@ -212,6 +212,23 @@ async fn upload_over_cap_is_rejected() {
     assert_eq!(res.status(), 413);
 }
 
+/// An image larger than `image_max_bytes` is refused with a message that names the limit, and one
+/// that is no larger is stored.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_image_over_the_image_size_limit_is_refused() {
+    use common::spawn_with;
+    let limit = PNG_1X1.len() as u64;
+    let h = spawn_with(|c| c.image_max_bytes = limit - 1).await;
+    let res = h.upload("big.png", "image/png", PNG_1X1.to_vec()).await;
+    assert_eq!(res.status(), 422);
+    let body = res.text().await.unwrap();
+    assert!(body.contains("larger than the server's"), "{body}");
+
+    let h = spawn_with(|c| c.image_max_bytes = limit).await;
+    let res = h.upload("ok.png", "image/png", PNG_1X1.to_vec()).await;
+    assert_eq!(res.status(), 200);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn serve_returns_bytes_then_304_on_revalidation() {
     let h = spawn().await;

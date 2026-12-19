@@ -545,6 +545,7 @@ pub async fn upload(
             arrived_size,
             retain,
             containers,
+            state.config.image_max_bytes,
             &state.trash,
         )
         .await?;
@@ -1086,6 +1087,7 @@ pub async fn replace(
             arrived_size,
             retain,
             containers,
+            state.config.image_max_bytes,
             &state.trash,
         )
         .await?;

@@ -377,6 +377,7 @@ fn cli_overrides_take_precedence_over_defaults() {
         restore_from: None,
         force: false,
         retain_originals: None,
+        image_max_bytes: None,
         command: None,
         ..Default::default()
     };
@@ -1053,6 +1054,27 @@ fn retain_originals_defaults_true_and_cli_overrides() {
     };
     let cfg = Config::load(cli).unwrap();
     assert!(!cfg.retain_originals);
+}
+
+/// The image size limit is 50 MiB unless set, and the CLI flag beats the environment, which beats
+/// the default.
+#[test]
+fn image_max_bytes_defaults_to_50_mib_and_the_layers_override_it() {
+    let _guard = config_env_test_lock();
+    let cfg = Config::load(Cli::default()).unwrap();
+    assert_eq!(cfg.image_max_bytes, 50 * 1024 * 1024);
+    // SAFETY: serialized by `config_env_test_lock`; removed below.
+    unsafe { std::env::set_var("SHADOWCAT_IMAGE_MAX_BYTES", "1000") };
+    let from_env = Config::load(Cli::default()).unwrap();
+    let from_cli = Config::load(Cli {
+        image_max_bytes: Some(2000),
+        ..Cli::default()
+    })
+    .unwrap();
+    // SAFETY: matches the set_var above.
+    unsafe { std::env::remove_var("SHADOWCAT_IMAGE_MAX_BYTES") };
+    assert_eq!(from_env.image_max_bytes, 1000);
+    assert_eq!(from_cli.image_max_bytes, 2000);
 }
 
 #[test]

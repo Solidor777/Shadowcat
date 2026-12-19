@@ -119,7 +119,11 @@ fn a_file_is_stored_with_the_type_and_size_the_server_finds_not_the_ones_the_bun
         ],
     );
 
-    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+    let left_out = vet_bundle_assets(
+        &mut data,
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
+        &trash(dir.path()),
+    );
 
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(data.assets.len(), 2);
@@ -137,7 +141,11 @@ fn a_sound_is_stored_with_the_length_the_server_measures_not_the_one_the_bundle_
         vec![(row("tavern.wav", "audio/wav", 1, Some(99_999)), wav_bytes())],
     );
 
-    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+    let left_out = vet_bundle_assets(
+        &mut data,
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
+        &trash(dir.path()),
+    );
 
     assert!(left_out.is_empty(), "{left_out:?}");
     let stored = data.assets[0].meta.duration_ms.unwrap();
@@ -159,7 +167,11 @@ fn a_damaged_file_is_left_out_with_its_files_and_the_rest_stays() {
     );
     let broken = data.staged_assets[0].clone();
 
-    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+    let left_out = vet_bundle_assets(
+        &mut data,
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
+        &trash(dir.path()),
+    );
 
     assert_eq!(left_out.len(), 1);
     assert_eq!(left_out[0].name, "broken.png");
@@ -184,7 +196,11 @@ fn a_sound_whose_row_claims_no_length_or_zero_is_stored_with_the_measured_length
         ],
     );
 
-    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+    let left_out = vet_bundle_assets(
+        &mut data,
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
+        &trash(dir.path()),
+    );
 
     assert!(left_out.is_empty(), "{left_out:?}");
     for asset in &data.assets {
@@ -201,7 +217,11 @@ fn a_sound_with_no_samples_is_left_out_with_the_reason_the_check_gives() {
         vec![(row("empty.wav", "audio/wav", 1, Some(500)), silent_wav())],
     );
 
-    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+    let left_out = vet_bundle_assets(
+        &mut data,
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
+        &trash(dir.path()),
+    );
 
     assert_eq!(left_out.len(), 1, "{left_out:?}");
     assert_eq!(
@@ -227,7 +247,11 @@ fn an_asset_with_a_damaged_companion_file_is_left_out() {
         staged: thumb.clone(),
     });
 
-    let left_out = vet_bundle_assets(&mut data, &trash(dir.path()));
+    let left_out = vet_bundle_assets(
+        &mut data,
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
+        &trash(dir.path()),
+    );
 
     assert_eq!(left_out.len(), 1);
     assert!(left_out[0]
@@ -236,4 +260,27 @@ fn an_asset_with_a_damaged_companion_file_is_left_out() {
     assert!(data.assets.is_empty());
     assert!(data.staged_siblings.is_empty());
     assert!(!thumb.exists());
+}
+
+#[test]
+fn an_image_over_the_size_limit_is_left_out_and_a_small_one_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = png_bytes();
+    let mut data = data_with(
+        dir.path(),
+        vec![
+            (
+                row("big.png", "image/png", png.len() as i64, None),
+                png.clone(),
+            ),
+            (row("tavern.wav", "audio/wav", 1, None), wav_bytes()),
+        ],
+    );
+
+    let left_out = vet_bundle_assets(&mut data, png.len() as u64 - 1, &trash(dir.path()));
+
+    assert_eq!(left_out.len(), 1, "{left_out:?}");
+    assert_eq!(left_out[0].name, "big.png");
+    assert_eq!(data.assets.len(), 1);
+    assert_eq!(data.assets[0].content_type, "audio/wav");
 }

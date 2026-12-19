@@ -1,91 +1,190 @@
-//! This module checks an image that is over the decode bound.
+//! This module checks the structure of an image that is over the decode bound.
 //!
 //! `image` refuses such an image before it allocates a pixel buffer, so the file would otherwise be
-//! stored unread. PNG, GIF and TIFF are decoded here a row, a strip or a tile at a time, and an
-//! uncompressed BMP is checked against its header, so the memory used stays bounded however large the
-//! image is. JPEG and WebP have no decoder that returns less than the whole image: a JPEG has been
-//! checked to reach its end-of-image marker, and a WebP is checked here to be a RIFF file whose chunks
-//! fill it exactly.
-//! A TIFF strip or tile larger than the bound, and an RLE-compressed BMP, cannot be decoded in
-//! bounded memory and are stored with the checks their headers allow.
+//! stored unread. The file is walked here without decoding a pixel: the header must be valid, every
+//! chunk, segment, block, directory entry, strip, tile or frame must lie inside the file and be the
+//! size it states, and the file must reach the end its format defines (the PNG `IEND` chunk, the GIF
+//! trailer, a TIFF's strips and tiles, a BMP's last row, the RIFF size and every chunk of a WebP). A
+//! file that is cut short, or states a length that does not fit, is refused as damaged. The memory
+//! used is a few buffers whatever the size of the picture.
+//!
+//! A JPEG over the bound is not walked here: `identify::check_jpeg` has already walked every JPEG's
+//! marker segments to its end-of-image marker, and the decoder read its frame header to find that it
+//! was over the bound.
+//!
+//! Known gap: damage inside the compressed picture data of an image over the bound (a flipped bit in a
+//! PNG or WebP stream, a damaged entropy-coded JPEG scan) is not detected, because no pixel is
+//! decoded. Bytes after a PNG `IEND` chunk, a GIF trailer or a JPEG end-of-image marker are not read.
+
+mod tiff;
+mod webp;
+
+#[cfg(test)]
+mod tests;
 
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use image::codecs::bmp::BmpDecoder;
 use image::ImageFormat;
 
 use super::identify::damaged_image;
-use super::MAX_DECODE_ALLOC_BYTES;
 use crate::data::asset::AssetError;
 
-/// Decodes the whole image at `staged` (BLOCKING) in pieces, or checks its container when its
-/// format has no piecewise decoder. `AssetError::Rejected` when it is damaged.
+/// Checks the structure of the image at `staged` (BLOCKING). `AssetError::Rejected` when it is cut
+/// short or states a length that does not fit.
 pub(super) fn check(staged: &Path, format: Option<ImageFormat>) -> Result<(), AssetError> {
-    let file = File::open(staged)?;
-    let refused = |e: &dyn std::fmt::Display| damaged_image(format!("over the decode bound: {e}"));
-    match format {
-        Some(ImageFormat::Png) => png(file).map_err(|e| refused(&e)),
-        Some(ImageFormat::Gif) => gif(file).map_err(|e| refused(&e)),
-        Some(ImageFormat::Tiff) => match tiff(file) {
-            Err(tiff::TiffError::LimitsExceeded) => Ok(()),
-            result => result.map_err(|e| refused(&e)),
-        },
-        Some(ImageFormat::Bmp) => bmp(file).map_err(|e| refused(&e)),
-        Some(ImageFormat::WebP) => riff(file).map_err(|e| refused(&e)),
+    let outcome = match format {
+        Some(ImageFormat::Png) => Walk::open(staged).and_then(|mut walk| png(&mut walk)),
+        Some(ImageFormat::Gif) => Walk::open(staged).and_then(|mut walk| gif(&mut walk)),
+        Some(ImageFormat::Tiff) => tiff::check(staged),
+        Some(ImageFormat::Bmp) => bmp(staged),
+        Some(ImageFormat::WebP) => Walk::open(staged).and_then(|mut walk| webp::check(&mut walk)),
         _ => Ok(()),
+    };
+    outcome.map_err(|reason| damaged_image(format!("over the decode bound: {reason}")))
+}
+
+/// A forward reader over a file that knows its length, so that a length stated by the file can be
+/// checked against what is left before it is skipped.
+struct Walk {
+    /// The file, buffered.
+    file: BufReader<File>,
+    /// Bytes from the start of the file to the next byte read.
+    at: u64,
+    /// Length of the file in bytes.
+    len: u64,
+}
+
+impl Walk {
+    /// Opens the file at `path` and reads from its start.
+    fn open(path: &Path) -> Result<Self, String> {
+        Self::new(File::open(path).map_err(|e| e.to_string())?)
+    }
+
+    /// Reads `file` from its current position.
+    fn new(mut file: File) -> Result<Self, String> {
+        let at = file.stream_position().map_err(|e| e.to_string())?;
+        let len = file.metadata().map_err(|e| e.to_string())?.len();
+        Ok(Self {
+            file: BufReader::new(file),
+            at,
+            len,
+        })
+    }
+
+    /// Bytes from the next byte to the end of the file.
+    fn left(&self) -> u64 {
+        self.len.saturating_sub(self.at)
+    }
+
+    /// Reads the next `N` bytes.
+    fn take<const N: usize>(&mut self) -> Result<[u8; N], String> {
+        let mut bytes = [0u8; N];
+        self.file
+            .read_exact(&mut bytes)
+            .map_err(|_| "the file ends inside its structure".to_string())?;
+        self.at += N as u64;
+        Ok(bytes)
+    }
+
+    /// Moves past the next `count` bytes; an error when fewer are left.
+    fn skip(&mut self, count: u64) -> Result<(), String> {
+        if count > self.left() {
+            return Err("a length reaches past the end of the file".to_string());
+        }
+        let step = i64::try_from(count).map_err(|e| e.to_string())?;
+        self.file.seek_relative(step).map_err(|e| e.to_string())?;
+        self.at += count;
+        Ok(())
     }
 }
 
-/// Decodes every row of a PNG, of every pass when it is interlaced, and reads to its last chunk.
-fn png(file: File) -> Result<(), png::DecodingError> {
-    let mut reader = png::Decoder::new(BufReader::new(file)).read_info()?;
-    while reader.next_row()?.is_some() {}
-    reader.finish()
-}
+/// The eight bytes every PNG starts with (PNG specification, "PNG file signature").
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-/// Decodes every row of every frame of a GIF, as palette indexes.
-fn gif(file: File) -> Result<(), String> {
-    let mut decoder = gif::DecodeOptions::new()
-        .read_info(BufReader::new(file))
-        .map_err(|e| e.to_string())?;
-    let mut row = Vec::new();
-    while let Some(frame) = decoder.next_frame_info().map_err(|e| e.to_string())? {
-        let height = frame.height;
-        row.resize(decoder.line_length(), 0);
-        for _ in 0..height {
-            if !decoder.fill_buffer(&mut row).map_err(|e| e.to_string())? {
-                return Err("a frame ends before its last row".to_string());
-            }
+/// Walks the chunks of a PNG to its `IEND` chunk (PNG specification, "Chunk layout"): each is a
+/// 4-byte length, a 4-byte type, that many data bytes and a 4-byte CRC, and the first is `IHDR`,
+/// 13 bytes long. The CRCs are not checked: this check reads only chunk headers, so damage inside a
+/// chunk's data is not detected.
+fn png(walk: &mut Walk) -> Result<(), String> {
+    if walk.take::<8>()? != PNG_SIGNATURE {
+        return Err("the PNG signature is wrong".to_string());
+    }
+    let mut first = true;
+    loop {
+        let head = walk.take::<8>()?;
+        let size = u64::from(u32::from_be_bytes([head[0], head[1], head[2], head[3]]));
+        let kind = &head[4..];
+        if first && (kind != b"IHDR" || size != 13) {
+            return Err("the first PNG chunk is not a valid header".to_string());
+        }
+        first = false;
+        walk.skip(size + 4)?;
+        if kind == b"IEND" {
+            return Ok(());
         }
     }
-    Ok(())
 }
 
-/// Decodes every strip or tile of the first image of a TIFF.
-fn tiff(file: File) -> tiff::TiffResult<()> {
-    let mut limits = tiff::decoder::Limits::default();
-    limits.decoding_buffer_size = MAX_DECODE_ALLOC_BYTES as usize;
-    let mut decoder = tiff::decoder::Decoder::new(BufReader::new(file))?.with_limits(limits);
-    let chunks = match decoder.get_chunk_type() {
-        tiff::decoder::ChunkType::Strip => decoder.strip_count()?,
-        tiff::decoder::ChunkType::Tile => decoder.tile_count()?,
-    };
-    for chunk in 0..chunks {
-        decoder.read_chunk(chunk)?;
+/// Walks the blocks of a GIF to its trailer (GIF89a specification, sections 17 to 24): the header, the
+/// logical screen descriptor with its optional colour table, then extension blocks and image
+/// descriptors, each made of length-prefixed sub-blocks that end in a zero length.
+fn gif(walk: &mut Walk) -> Result<(), String> {
+    let header = walk.take::<6>()?;
+    if &header != b"GIF87a" && &header != b"GIF89a" {
+        return Err("the GIF signature is wrong".to_string());
+    }
+    let screen = walk.take::<7>()?;
+    skip_colour_table(walk, screen[4])?;
+    loop {
+        match walk.take::<1>()?[0] {
+            0x3B => return Ok(()),
+            0x21 => {
+                walk.take::<1>()?;
+                skip_sub_blocks(walk)?;
+            }
+            0x2C => {
+                let descriptor = walk.take::<9>()?;
+                skip_colour_table(walk, descriptor[8])?;
+                walk.take::<1>()?;
+                skip_sub_blocks(walk)?;
+            }
+            other => return Err(format!("an unknown GIF block starts with {other:#04x}")),
+        }
+    }
+}
+
+/// Skips the colour table a GIF descriptor announces in its `packed` byte: the top bit says it is
+/// there and the low three bits give its size, 3 bytes for each of 2 to the power of that plus one
+/// entries.
+fn skip_colour_table(walk: &mut Walk, packed: u8) -> Result<(), String> {
+    if packed & 0x80 != 0 {
+        walk.skip(3 * (2u64 << (packed & 7)))?;
     }
     Ok(())
 }
 
-/// Checks an uncompressed BMP: the header must read, and the file must hold every row it states.
-/// Uncompressed pixel rows carry no coding that can be damaged, so the check is arithmetic on the
-/// header (Microsoft Windows bitmap file format): a row is padded to a multiple of 4 bytes, and the
-/// pixel data starts at the offset in the file header. This reads no pixel, so the memory used does
-/// not depend on the size the header states; the `image` BMP decoder can only decode a rectangle by
-/// allocating the whole image. The compression field of the info header (offset 30) is 1 or 2 for
-/// the RLE codings, which are accepted on their header alone.
-fn bmp(mut file: File) -> Result<(), String> {
+/// Skips GIF sub-blocks up to the zero-length block that ends them.
+fn skip_sub_blocks(walk: &mut Walk) -> Result<(), String> {
+    loop {
+        let size = walk.take::<1>()?[0];
+        if size == 0 {
+            return Ok(());
+        }
+        walk.skip(u64::from(size))?;
+    }
+}
+
+/// Checks a BMP (Microsoft Windows bitmap file format): the header must read, and the file must hold
+/// the pixel data it states. The pixel rows of an uncompressed BMP carry no coding that can be
+/// damaged, so the check is arithmetic on the header: a row is padded to a multiple of 4 bytes, and
+/// the pixel data starts at the offset in the file header. The compression field of the info header
+/// (offset 30) is 1 or 2 for the run-length codings, which are walked by `rle`. This reads no pixel,
+/// so the memory used does not depend on the size the header states.
+fn bmp(staged: &Path) -> Result<(), String> {
+    let mut file = File::open(staged).map_err(|e| e.to_string())?;
     BmpDecoder::new(BufReader::new(&file)).map_err(|e| e.to_string())?;
     file.rewind().map_err(|e| e.to_string())?;
     let len = file.metadata().map_err(|e| e.to_string())?.len();
@@ -105,7 +204,7 @@ fn bmp(mut file: File) -> Result<(), String> {
         12 => (u16_at(18), u16_at(20), u16_at(24)),
         size if size >= 40 => {
             if matches!(u32_at(30), 1 | 2) {
-                return Ok(());
+                return rle(file, u32_at(10), u32_at(30) == 2);
             }
             let signed = |at: usize| {
                 i64::from(i32::from_le_bytes([
@@ -130,29 +229,32 @@ fn bmp(mut file: File) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks that the chunks of a RIFF file (Microsoft and IBM, Multimedia Programming Interface and
-/// Data Specifications 1.0, chapter 2) fill it exactly: each states its size and is padded to an
-/// even length, and the file states the sum.
-fn riff(mut file: File) -> Result<(), String> {
-    let len = file.metadata().map_err(|e| e.to_string())?.len();
-    let mut head = [0u8; 12];
-    file.read_exact(&mut head).map_err(|e| e.to_string())?;
-    let stated = u64::from(u32::from_le_bytes([head[4], head[5], head[6], head[7]]));
-    if &head[..4] != b"RIFF" || &head[8..] != b"WEBP" || stated + 8 != len {
-        return Err("the RIFF header does not describe the file".to_string());
-    }
-    let mut file = BufReader::new(file);
-    let mut at = 12;
-    while at < len {
-        let mut chunk = [0u8; 8];
-        file.read_exact(&mut chunk).map_err(|e| e.to_string())?;
-        let size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
-        at += 8 + size + size % 2;
-        if at > len {
-            return Err("a chunk reaches past the end of the file".to_string());
+/// Walks the codes of a run-length compressed BMP from `offset`, where its pixel data starts, to the
+/// end-of-bitmap code (Microsoft Windows bitmap file format, RLE8 and RLE4). A code is a pair of
+/// bytes: a nonzero count and a value, or a zero and an escape (0 end of line, 1 end of bitmap, 2 a
+/// move of two more bytes, 3 or more an absolute run of that many pixels padded to an even number of
+/// bytes). The pixels themselves are not decoded.
+fn rle(mut file: File, offset: u64, four_bit: bool) -> Result<(), String> {
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
+    let mut walk = Walk::new(file)?;
+    loop {
+        let [count, value] = walk.take::<2>()?;
+        if count != 0 {
+            continue;
         }
-        file.seek_relative((size + size % 2) as i64)
-            .map_err(|e| e.to_string())?;
+        match value {
+            0 => {}
+            1 => return Ok(()),
+            2 => walk.skip(2)?,
+            pixels => {
+                let bytes = if four_bit {
+                    u64::from(pixels).div_ceil(2)
+                } else {
+                    u64::from(pixels)
+                };
+                walk.skip(bytes + bytes % 2)?;
+            }
+        }
     }
-    Ok(())
 }

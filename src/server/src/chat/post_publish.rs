@@ -243,6 +243,8 @@ pub struct PostPublishDeps {
     pub assets_root: std::path::PathBuf,
     /// `Config.retain_originals`, forwarded to every asset commit.
     pub retain_originals: bool,
+    /// `Config.image_max_bytes`, forwarded to every asset commit.
+    pub max_image_bytes: u64,
     /// The backup write-quiesce barrier -- held read-side around every asset
     /// commit this pipeline performs, same as `http::assets::upload`/
     /// `replace`/`delete`.
@@ -279,6 +281,7 @@ pub async fn run_pending_enrichments(
         client,
         assets_root,
         retain_originals,
+        max_image_bytes,
         write_barrier,
         preview_fetch_locks,
         trash,
@@ -290,6 +293,7 @@ pub async fn run_pending_enrichments(
             client: client.clone(),
             assets_root: assets_root.clone(),
             retain_originals,
+            max_image_bytes,
             write_barrier: write_barrier.clone(),
             preview_fetch_locks: preview_fetch_locks.clone(),
             trash: trash.clone(),
@@ -428,6 +432,8 @@ struct FetchDeps {
     assets_root: std::path::PathBuf,
     /// `Config.retain_originals`, forwarded to every asset commit.
     retain_originals: bool,
+    /// `Config.image_max_bytes`, forwarded to every asset commit.
+    max_image_bytes: u64,
     /// The backup write-quiesce barrier -- held read-side around every asset
     /// commit, same as `PostPublishDeps.write_barrier`.
     write_barrier: Arc<tokio::sync::RwLock<()>>,
@@ -508,6 +514,7 @@ async fn resolve_preview_image(
         client,
         assets_root,
         retain_originals,
+        max_image_bytes,
         write_barrier,
         preview_fetch_locks,
         trash,
@@ -587,6 +594,7 @@ async fn resolve_preview_image(
                     created_by: None,
                     provenance: crate::data::asset::Provenance::LinkPreview,
                     retain_originals,
+                    max_image_bytes,
                 },
                 now,
                 &trash,
@@ -728,6 +736,7 @@ async fn resolve_inline_image(
         client,
         assets_root,
         retain_originals,
+        max_image_bytes,
         write_barrier,
         preview_fetch_locks,
         trash,
@@ -778,6 +787,7 @@ async fn resolve_inline_image(
                     created_by: None,
                     provenance: crate::data::asset::Provenance::ChatImage,
                     retain_originals,
+                    max_image_bytes,
                 },
                 now,
                 &trash,
@@ -859,6 +869,7 @@ async fn resolve_thumbnail_asset(
         client,
         assets_root,
         retain_originals,
+        max_image_bytes,
         write_barrier,
         preview_fetch_locks,
         trash,
@@ -897,6 +908,7 @@ async fn resolve_thumbnail_asset(
                     created_by: None,
                     provenance: crate::data::asset::Provenance::LinkPreview,
                     retain_originals,
+                    max_image_bytes,
                 },
                 now,
                 &trash,

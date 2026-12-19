@@ -965,6 +965,7 @@ pub async fn complete_session(
             session.byte_size as i64,
             state.config.retain_originals,
             session.audio_containers,
+            state.config.image_max_bytes,
             &state.trash,
         )
         .await?;
