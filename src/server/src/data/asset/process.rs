@@ -77,6 +77,25 @@ pub fn check_decodable(bytes: &[u8]) -> Result<(), String> {
     reader.decode().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Bytes in a mebibyte, the unit the size-limit message states the limit in.
+const MIB: u64 = 1024 * 1024;
+
+/// `AssetError::Rejected` when an image file of `staged_bytes` bytes is larger than `max`, the
+/// host's image size limit (`Config::image_max_bytes`); the message names the limit.
+fn refuse_over_image_limit(staged_bytes: u64, max: u64) -> Result<(), AssetError> {
+    if staged_bytes <= max {
+        return Ok(());
+    }
+    let limit = if max.is_multiple_of(MIB) {
+        format!("{} MB", max / MIB)
+    } else {
+        format!("{max} bytes")
+    };
+    Err(AssetError::Rejected(format!(
+        "This image is larger than the server's {limit} limit for images."
+    )))
+}
+
 /// File-name suffix of the retained original beside the canonical.
 const ORIGINAL_SUFFIX: &str = ".orig";
 /// File-name suffix of the server-derived grid-sheet image (animated sources only).
@@ -251,6 +270,7 @@ pub fn sibling_paths(canonical: &Path) -> [PathBuf; 7] {
 ///     png.len() as i64,
 ///     false,
 ///     AudioContainers::default(),
+///     50 * 1024 * 1024,
 ///     &trash,
 /// )
 /// .unwrap();
@@ -706,9 +726,12 @@ fn pass_through(
 /// both derivatives at `derivative_path(staged, _)` whenever the source
 /// decoded at all.
 ///
+/// An image file larger than `max_image_bytes` is refused before it is read, whatever its format.
+///
 /// Pass-through (canonical = the arrived bytes, `converted: false`) for: SVG, PDF, video and
 /// JSON, an animation (never re-encoded), a static WebP (nothing to gain), an image over the
-/// decode bound, and an image whose WebP encode failed. Audio keeps its canonical too and gains
+/// decode bound (it gets only a structure check, `oversize::check`), and an image whose WebP
+/// encode failed. Audio keeps its canonical too and gains
 /// Opus siblings. A file that is damaged or of an unknown type is `AssetError::Rejected`, with a
 /// message for the uploader, and so is an upload whose converted canonical, thumbnail, preview or
 /// grid sheet fails a read-back (`MADE_FILE_UNREADABLE`). The arrived bytes
@@ -724,7 +747,7 @@ fn pass_through(
 ///
 /// // A missing staged file fails to open rather than panicking.
 /// let trash = Trash::new(PathBuf::from("trash"), TrashRetention::Disabled);
-/// let err = process_staged(Path::new("no-such-staged-upload"), "image/png", 0, true, AudioContainers::default(), &trash)
+/// let err = process_staged(Path::new("no-such-staged-upload"), "image/png", 0, true, AudioContainers::default(), 50 * 1024 * 1024, &trash)
 ///     .unwrap_err();
 /// assert!(matches!(err, AssetError::Io(_)));
 /// ```
@@ -734,8 +757,14 @@ pub fn process_staged(
     original_byte_size: i64,
     retain_originals: bool,
     audio_containers: audio::AudioContainers,
+    max_image_bytes: u64,
     trash: &Trash,
 ) -> Result<Processed, AssetError> {
+    let staged_bytes = std::fs::metadata(staged)?.len();
+    // Checked before `identify`, which reads a whole JPEG into memory.
+    if original_content_type.starts_with("image/") {
+        refuse_over_image_limit(staged_bytes, max_image_bytes)?;
+    }
     let identified = identify::identify(staged, original_content_type)?;
     let original_content_type = identified.as_str();
     if original_content_type.starts_with("audio/") {
@@ -755,6 +784,7 @@ pub fn process_staged(
             Some("not an image".into()),
         ));
     }
+    refuse_over_image_limit(staged_bytes, max_image_bytes)?;
     if original_content_type == "image/svg+xml" {
         return Ok(pass_through(
             original_content_type,

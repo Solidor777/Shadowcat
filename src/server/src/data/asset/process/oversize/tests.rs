@@ -1,7 +1,10 @@
 use super::*;
 use crate::data::asset::process::{process_staged, Processed, MAX_DECODE_AXIS_PX};
 use crate::trash::{Trash, TrashRetention};
-use image::{ImageFormat, RgbImage};
+use image::codecs::gif::GifEncoder;
+use image::codecs::tiff::TiffEncoder;
+use image::ImageEncoder;
+use image::{Frame, ImageFormat, RgbImage, RgbaImage};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
@@ -29,69 +32,122 @@ fn process(dir: &Path, bytes: &[u8], label: &str) -> Result<Processed, AssetErro
         bytes.len() as i64,
         false,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &trash,
     )
 }
 
-/// Whether `result` is a refusal whose message contains `text`.
-fn refused_with(result: &Result<Processed, AssetError>, text: &str) -> bool {
-    matches!(result, Err(AssetError::Rejected(message)) if message.contains(text))
+/// Asserts that `bytes`, labelled `label`, are stored as they arrive.
+fn assert_accepted(bytes: &[u8], label: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let processed = process(dir.path(), bytes, label).unwrap();
+    assert!(!processed.converted);
 }
 
-/// A `width` x `height` baseline JPEG of pseudo-random pixels, so its entropy-coded data is long
-/// and has no repeating structure.
-fn noisy_jpeg(width: u32, height: u32) -> Vec<u8> {
+/// Asserts that `bytes`, labelled `label`, are refused as damaged by the structure check.
+fn assert_refused(bytes: &[u8], label: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let result = process(dir.path(), bytes, label);
+    assert!(
+        matches!(&result, Err(AssetError::Rejected(m)) if m.contains("damaged")),
+        "{result:?}"
+    );
+}
+
+/// The first `bytes.len() - cut` bytes of `bytes`.
+fn cut_off(bytes: &[u8], cut: usize) -> Vec<u8> {
+    bytes[..bytes.len() - cut].to_vec()
+}
+
+/// A `width` x `height` image of pseudo-random pixels, so no coder shrinks it to a few bytes.
+fn noisy(width: u32, height: u32) -> RgbImage {
     let mut state = 0x2545_F491u32;
-    let img = RgbImage::from_fn(width, height, |_, _| {
+    RgbImage::from_fn(width, height, |_, _| {
         let mut next = || {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (state >> 24) as u8
         };
         image::Rgb([next(), next(), next()])
-    });
+    })
+}
+
+/// `image` encoded as `format`.
+fn encoded(image: &RgbImage, format: ImageFormat) -> Vec<u8> {
     let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, ImageFormat::Jpeg).unwrap();
+    image.write_to(&mut out, format).unwrap();
     out.into_inner()
 }
 
-/// `jpeg` with its middle third removed: it still starts with its headers and ends with its
-/// end-of-image marker, so a check of its marker segments passes it, but its scan holds too little
-/// data for its rows.
-fn jpeg_missing_its_middle(jpeg: &[u8]) -> Vec<u8> {
-    let mut damaged = jpeg[..jpeg.len() / 3].to_vec();
-    damaged.extend_from_slice(&jpeg[jpeg.len() * 2 / 3..]);
-    damaged
+/// A noisy image one pixel wider than the decode bound, encoded as `format`.
+fn over_bound(format: ImageFormat) -> Vec<u8> {
+    encoded(&noisy(MAX_DECODE_AXIS_PX + 1, 8), format)
 }
 
-/// The end of `webp` with `remove` bytes taken from the payload of its last image chunk, and the
-/// sizes of that chunk, of the animation frame around it (when the file is animated) and of the
-/// RIFF file all reduced to match. The container stays consistent, so only decoding the image data
-/// shows the damage. `remove` is even, so the chunk keeps no padding byte.
-fn webp_missing_its_end(webp: &[u8], remove: usize) -> Vec<u8> {
-    assert!(remove.is_multiple_of(2));
-    let tag_at = |tag: &[u8; 4]| webp.windows(4).rposition(|w| w == tag);
-    let image = [b"VP8 ", b"VP8L"]
-        .into_iter()
-        .filter_map(tag_at)
-        .max()
-        .expect("an image chunk");
-    let animation = tag_at(b"ANMF").filter(|&at| at < image);
-    let mut out = webp[..webp.len() - remove].to_vec();
-    let shrink = |out: &mut Vec<u8>, size_at: usize| {
-        let size = u32::from_le_bytes(out[size_at..size_at + 4].try_into().unwrap());
-        out[size_at..size_at + 4].copy_from_slice(&(size - remove as u32).to_le_bytes());
-    };
-    shrink(&mut out, image + 4);
-    if let Some(at) = animation {
-        shrink(&mut out, at + 4);
+/// A GIF one pixel wider than the decode bound, with two frames.
+fn over_bound_gif() -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = GifEncoder::new(&mut out);
+        for _ in 0..2 {
+            let frame =
+                RgbaImage::from_pixel(MAX_DECODE_AXIS_PX + 1, 8, image::Rgba([9, 9, 9, 255]));
+            encoder.encode_frame(Frame::new(frame)).unwrap();
+        }
     }
-    shrink(&mut out, 4);
     out
 }
 
+/// A TIFF one pixel wider than the decode bound.
+fn over_bound_tiff() -> Vec<u8> {
+    let image = noisy(MAX_DECODE_AXIS_PX + 1, 8);
+    let mut out = Cursor::new(Vec::new());
+    TiffEncoder::new(&mut out)
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .unwrap();
+    out.into_inner()
+}
+
+/// A run-length compressed 8-bit BMP of `width` x 1 pixels: one run of `width` pixels (in runs of
+/// 255 at most), the end-of-line code and, when `end` is set, the end-of-bitmap code.
+fn rle_bmp(width: u32, end: bool) -> Vec<u8> {
+    let mut data = Vec::new();
+    let mut left = width;
+    while left > 0 {
+        let run = left.min(255);
+        data.extend_from_slice(&[run as u8, 0]);
+        left -= run;
+    }
+    data.extend_from_slice(&[0, 0]);
+    if end {
+        data.extend_from_slice(&[0, 1]);
+    }
+    let offset = 14 + 40 + 1024;
+    let mut bmp = b"BM".to_vec();
+    bmp.extend_from_slice(&(offset + data.len() as u32).to_le_bytes());
+    bmp.extend_from_slice(&[0; 4]);
+    bmp.extend_from_slice(&offset.to_le_bytes());
+    bmp.extend_from_slice(&40u32.to_le_bytes());
+    bmp.extend_from_slice(&width.to_le_bytes());
+    bmp.extend_from_slice(&1u32.to_le_bytes());
+    bmp.extend_from_slice(&1u16.to_le_bytes());
+    bmp.extend_from_slice(&8u16.to_le_bytes());
+    bmp.extend_from_slice(&1u32.to_le_bytes());
+    bmp.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    bmp.extend_from_slice(&[0; 8]);
+    bmp.extend_from_slice(&256u32.to_le_bytes());
+    bmp.extend_from_slice(&[0; 4]);
+    bmp.extend_from_slice(&vec![0; 1024]);
+    bmp.extend_from_slice(&data);
+    bmp
+}
+
 /// A WebP file made of one lossless image chunk that holds only the five bytes of its header, which
-/// state `width` x `height` pixels (VP8L specification, "Header"). A decoder reads the size from
-/// it and has no pixel to decode.
+/// state `width` x `height` pixels (VP8L specification, "Header").
 fn lossless_header_only(width: u32, height: u32) -> Vec<u8> {
     let bits = (width - 1) | ((height - 1) << 14);
     let mut chunk = vec![0x2F];
@@ -106,131 +162,9 @@ fn lossless_header_only(width: u32, height: u32) -> Vec<u8> {
     webp
 }
 
-/// A damaged baseline JPEG over the bound, whose marker segments are intact, is refused.
-#[test]
-fn a_baseline_jpeg_over_the_bound_that_is_damaged_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let whole = noisy_jpeg(MAX_DECODE_AXIS_PX + 1, 16);
-    let damaged = jpeg_missing_its_middle(&whole);
-    assert!(process(dir.path(), &damaged, "image/jpeg").is_err());
-}
-
-/// A whole baseline JPEG over the bound is stored as it arrives.
-#[test]
-fn a_baseline_jpeg_over_the_bound_that_is_whole_is_accepted() {
-    let dir = tempfile::tempdir().unwrap();
-    let whole = noisy_jpeg(MAX_DECODE_AXIS_PX + 1, 16);
-    let processed = process(dir.path(), &whole, "image/jpeg").unwrap();
-    assert!(!processed.converted);
-}
-
-/// A lossy WebP over the bound is decoded: a whole one is stored as it arrives and one whose
-/// image data ends early is refused, though its container is consistent.
-#[test]
-fn a_lossy_webp_over_the_bound_is_decoded_in_full() {
-    let dir = tempfile::tempdir().unwrap();
-    let whole = process(dir.path(), LOSSY, "image/webp").unwrap();
-    assert!(!whole.converted);
-    let damaged = webp_missing_its_end(LOSSY, 60_000);
-    assert!(process(dir.path(), &damaged, "image/webp").is_err());
-}
-
-/// The same for an animated lossy WebP: each frame is decoded.
-#[test]
-fn an_animated_lossy_webp_over_the_bound_is_decoded_in_full() {
-    let dir = tempfile::tempdir().unwrap();
-    let whole = process(dir.path(), ANIMATED, "image/webp").unwrap();
-    assert!(!whole.converted);
-    let damaged = webp_missing_its_end(ANIMATED, 20);
-    assert!(process(dir.path(), &damaged, "image/webp").is_err());
-}
-
-/// A lossless WebP over the bound whose image data ends early is refused, though its container is
-/// consistent.
-#[test]
-fn a_lossless_webp_over_the_bound_that_is_damaged_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let damaged = webp_missing_its_end(LOSSLESS, 1_000);
-    assert!(process(dir.path(), &damaged, "image/webp").is_err());
-}
-
-/// A lossless WebP whose decode would need more than 1 GiB is refused before it is decoded. The
-/// file is a header, so the test allocates nothing large.
-#[test]
-fn a_lossless_webp_that_needs_over_1_gib_is_refused_before_decoding() {
-    let dir = tempfile::tempdir().unwrap();
-    let header = lossless_header_only(16_383, 16_383);
-    let result = process(dir.path(), &header, "image/webp");
-    assert!(refused_with(&result, "too large to check"), "{result:?}");
-    assert!(refused_with(&result, "lossy WebP"), "{result:?}");
-}
-
-/// A JPEG with its frame marker, width and height replaced: a baseline JPEG that states a
-/// progressive frame of that size.
-fn restated_as_progressive(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
-    let sof = jpeg.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
-    let mut out = jpeg.to_vec();
-    out[sof + 1] = 0xC2;
-    out[sof + 5..sof + 7].copy_from_slice(&height.to_be_bytes());
-    out[sof + 7..sof + 9].copy_from_slice(&width.to_be_bytes());
-    out
-}
-
-/// A progressive JPEG whose coefficients would need more than 1 GiB is refused before it is
-/// decoded. Only its headers are real, so the test allocates nothing large.
-#[test]
-fn a_progressive_jpeg_that_needs_over_1_gib_is_refused_before_decoding() {
-    let dir = tempfile::tempdir().unwrap();
-    let header = restated_as_progressive(&noisy_jpeg(16, 16), 16_384, 16_384);
-    let result = process(dir.path(), &header, "image/jpeg");
-    assert!(refused_with(&result, "too large to check"), "{result:?}");
-    assert!(refused_with(&result, "baseline"), "{result:?}");
-}
-
-/// A baseline JPEG restated as a multi-scan sequential frame of `width` x `height`: its first scan
-/// is stated to hold one component of the three, so the decoder keeps every coefficient of the
-/// image until the last scan.
-fn restated_as_multi_scan(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
-    let mut out = restated_as_progressive(jpeg, width, height);
-    let sof = out.windows(2).position(|w| w == [0xFF, 0xC2]).unwrap();
-    out[sof + 1] = 0xC0;
-    // The scan header (ITU-T T.81 B.2.3) is rewritten for one component so that its length stays
-    // consistent with its component count.
-    let sos = out.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
-    let old = usize::from(u16::from_be_bytes([out[sos + 2], out[sos + 3]]));
-    out.splice(sos + 2..sos + 2 + old, [0, 8, 1, 1, 0, 0, 63, 0]);
-    out
-}
-
-/// A progressive JPEG of 10000 x 10000 pixels with three components of the same size is refused
-/// before it is decoded: its coefficients are 2-byte values, 0.56 GiB, and the decoder holds a
-/// second copy of them while it reads a scan, 1.12 GiB. Only its headers are real, so the test
-/// allocates nothing large.
-#[test]
-fn a_progressive_jpeg_whose_scan_copy_takes_it_over_1_gib_is_refused_before_decoding() {
-    let dir = tempfile::tempdir().unwrap();
-    let header = restated_as_progressive(&noisy_jpeg(16, 16), 10_000, 10_000);
-    let result = process(dir.path(), &header, "image/jpeg");
-    assert!(refused_with(&result, "too large to check"), "{result:?}");
-    assert!(refused_with(&result, "baseline"), "{result:?}");
-}
-
-/// A multi-scan sequential JPEG of 16385 x 8192 pixels (one pixel wider than the decode bound),
-/// three components of the same size, is refused before it is decoded: the decoder holds its
-/// coefficients as 4-byte values, 1.5 GiB, where 2-byte values would be 0.75 GiB. Only its headers
-/// are real, so the test allocates nothing large.
-#[test]
-fn a_multi_scan_jpeg_that_needs_over_1_gib_is_refused_before_decoding() {
-    let dir = tempfile::tempdir().unwrap();
-    let header = restated_as_multi_scan(&noisy_jpeg(16, 16), 16_385, 8_192);
-    let result = process(dir.path(), &header, "image/jpeg");
-    assert!(refused_with(&result, "too large to check"), "{result:?}");
-    assert!(refused_with(&result, "baseline"), "{result:?}");
-}
-
 /// A WebP file made of an extended header that states an alpha channel, an alpha chunk of one byte
 /// and a lossy image chunk of its ten header bytes, which state `width` x `height` pixels (RFC 6386
-/// section 9.1). A decoder reads the size from it and has no pixel to decode.
+/// section 9.1).
 fn lossy_alpha_header_only(width: u32, height: u32) -> Vec<u8> {
     let canvas = |side: u32| (side - 1).to_le_bytes();
     let mut vp8x = vec![0x10, 0, 0, 0];
@@ -246,7 +180,6 @@ fn lossy_alpha_header_only(width: u32, height: u32) -> Vec<u8> {
     webp.extend_from_slice(&vp8x);
     webp.extend_from_slice(b"ALPH");
     webp.extend_from_slice(&1u32.to_le_bytes());
-    // The odd chunk length takes a padding byte (RIFF).
     webp.extend_from_slice(&[1, 0]);
     webp.extend_from_slice(b"VP8 ");
     webp.extend_from_slice(&10u32.to_le_bytes());
@@ -254,119 +187,187 @@ fn lossy_alpha_header_only(width: u32, height: u32) -> Vec<u8> {
     webp
 }
 
-/// A lossy WebP with an alpha channel of 16383 x 16383 pixels is refused before it is decoded: the
-/// decoder holds the alpha channel as 32-bit values beside two byte planes, six bytes per pixel,
-/// 1.5 GiB, where two bytes per pixel would be 0.5 GiB. The file is headers, so the test allocates
-/// nothing large.
+/// A whole PNG over the bound is stored as it arrives.
 #[test]
-fn a_lossy_webp_with_alpha_that_needs_over_1_gib_is_refused_before_decoding() {
-    let dir = tempfile::tempdir().unwrap();
-    let header = lossy_alpha_header_only(16_383, 16_383);
-    let result = process(dir.path(), &header, "image/webp");
-    assert!(refused_with(&result, "too large to check"), "{result:?}");
-    assert!(refused_with(&result, "lossy WebP"), "{result:?}");
+fn a_whole_png_over_the_bound_is_accepted() {
+    assert_accepted(&over_bound(ImageFormat::Png), "image/png");
 }
 
-/// A whole progressive JPEG just over the bound is decoded, and the decode takes the turn that
-/// keeps whole-image decodes to one at a time.
+/// A PNG over the bound that is cut off before its end chunk is refused.
 #[test]
-fn a_progressive_jpeg_just_over_the_bound_is_decoded_whole_in_its_turn() {
-    let dir = tempfile::tempdir().unwrap();
-    let before = whole::ENTERED.with(std::cell::Cell::get);
-    let processed = process(dir.path(), PROGRESSIVE, "image/jpeg").unwrap();
-    assert!(!processed.converted);
-    assert_eq!(whole::ENTERED.with(std::cell::Cell::get), before + 1);
+fn a_cut_off_png_over_the_bound_is_refused() {
+    assert_refused(&cut_off(&over_bound(ImageFormat::Png), 30), "image/png");
 }
 
-/// A baseline JPEG is decoded in bands and never takes the turn of a whole-image decode.
+/// Damage inside the compressed data of a PNG over the bound is not detected: the check reads no
+/// pixel and no checksum.
 #[test]
-fn a_baseline_jpeg_does_not_take_a_whole_decode_turn() {
-    let dir = tempfile::tempdir().unwrap();
-    let before = whole::ENTERED.with(std::cell::Cell::get);
-    process(
-        dir.path(),
-        &noisy_jpeg(MAX_DECODE_AXIS_PX + 1, 8),
-        "image/jpeg",
-    )
-    .unwrap();
-    assert_eq!(whole::ENTERED.with(std::cell::Cell::get), before);
+fn damage_inside_the_picture_data_of_a_png_over_the_bound_is_accepted() {
+    let mut png = over_bound(ImageFormat::Png);
+    let middle = png.len() / 2;
+    png[middle] ^= 0xFF;
+    assert_accepted(&png, "image/png");
 }
 
-/// A TIFF that stores its pixels in one strip over the allocation bound: 17000 x 17000 pixels of
-/// one byte, in one strip, whose data is not in the file. Little-endian, one image file directory.
-fn single_strip_tiff() -> Vec<u8> {
-    let (width, height) = (17_000u32, 17_000u32);
-    let entries: [(u16, u16, u32); 9] = [
-        (256, 4, width),
-        (257, 4, height),
-        (258, 3, 8),
-        (259, 3, 1),
-        (262, 3, 1),
-        (273, 4, 8 + 2 + 9 * 12 + 4),
-        (277, 3, 1),
-        (278, 4, height),
-        (279, 4, width * height),
-    ];
-    let mut tiff = b"II".to_vec();
-    tiff.extend_from_slice(&42u16.to_le_bytes());
-    tiff.extend_from_slice(&8u32.to_le_bytes());
-    tiff.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    for (tag, kind, value) in entries {
-        tiff.extend_from_slice(&tag.to_le_bytes());
-        tiff.extend_from_slice(&kind.to_le_bytes());
-        tiff.extend_from_slice(&1u32.to_le_bytes());
-        tiff.extend_from_slice(&value.to_le_bytes());
-    }
-    tiff.extend_from_slice(&0u32.to_le_bytes());
-    tiff
-}
-
-/// A TIFF stored as one strip over the allocation bound is refused, with a message that names the
-/// format and what to do.
+/// A whole GIF over the bound is stored as it arrives.
 #[test]
-fn a_tiff_stored_as_one_strip_over_the_bound_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let result = process(dir.path(), &single_strip_tiff(), "image/tiff");
-    assert!(refused_with(&result, "TIFF"), "{result:?}");
-    assert!(refused_with(&result, "Re-save"), "{result:?}");
+fn a_whole_gif_over_the_bound_is_accepted() {
+    assert_accepted(&over_bound_gif(), "image/gif");
 }
 
-/// An 8-bit run-length compressed BMP one pixel wider than the decode bound: a 256-entry palette
-/// and the codes for one row.
-fn rle_bmp() -> Vec<u8> {
-    let width = MAX_DECODE_AXIS_PX + 1;
-    // One run of `width` pixels is split into runs of 255, then the end-of-line and end-of-bitmap
-    // codes (Microsoft Windows bitmap file format, RLE8).
-    let mut pixels = Vec::new();
-    let mut left = width;
-    while left > 0 {
-        let run = left.min(255);
-        pixels.extend_from_slice(&[run as u8, 7]);
-        left -= run;
-    }
-    pixels.extend_from_slice(&[0, 0, 0, 1]);
-    let offset = 14 + 40 + 1024;
-    let mut bmp = vec![0u8; offset];
-    bmp[..2].copy_from_slice(b"BM");
-    bmp[2..6].copy_from_slice(&((offset + pixels.len()) as u32).to_le_bytes());
-    bmp[10..14].copy_from_slice(&(offset as u32).to_le_bytes());
-    bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
-    bmp[18..22].copy_from_slice(&width.to_le_bytes());
-    bmp[22..26].copy_from_slice(&1u32.to_le_bytes());
-    bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
-    bmp[28..30].copy_from_slice(&8u16.to_le_bytes());
-    bmp[30..34].copy_from_slice(&1u32.to_le_bytes());
-    bmp[46..50].copy_from_slice(&256u32.to_le_bytes());
-    bmp.extend_from_slice(&pixels);
-    bmp
-}
-
-/// An RLE-compressed BMP over the decode bound is refused, with a message that names the format and
-/// what to do.
+/// A GIF over the bound that is cut off before its trailer is refused.
 #[test]
-fn an_rle_bmp_over_the_bound_is_refused() {
+fn a_cut_off_gif_over_the_bound_is_refused() {
+    assert_refused(&cut_off(&over_bound_gif(), 1), "image/gif");
+}
+
+/// A whole baseline JPEG over the bound is stored as it arrives.
+#[test]
+fn a_whole_jpeg_over_the_bound_is_accepted() {
+    assert_accepted(&over_bound(ImageFormat::Jpeg), "image/jpeg");
+}
+
+/// A whole progressive JPEG over the bound is stored as it arrives.
+#[test]
+fn a_whole_progressive_jpeg_over_the_bound_is_accepted() {
+    assert_accepted(PROGRESSIVE, "image/jpeg");
+}
+
+/// A JPEG over the bound that is cut off before its end-of-image marker is refused.
+#[test]
+fn a_cut_off_jpeg_over_the_bound_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let result = process(dir.path(), &rle_bmp(), "image/bmp");
-    assert!(refused_with(&result, "BMP"), "{result:?}");
-    assert!(refused_with(&result, "Re-save"), "{result:?}");
+    let result = process(dir.path(), &cut_off(PROGRESSIVE, 20), "image/jpeg");
+    assert!(matches!(result, Err(AssetError::Rejected(_))), "{result:?}");
+}
+
+/// A whole TIFF over the bound is stored as it arrives.
+#[test]
+fn a_whole_tiff_over_the_bound_is_accepted() {
+    assert_accepted(&over_bound_tiff(), "image/tiff");
+}
+
+/// A TIFF over the bound whose first strip states a byte count that reaches past the end of the file
+/// is refused.
+#[test]
+fn a_tiff_over_the_bound_with_a_strip_past_the_end_of_the_file_is_refused() {
+    let mut tiff = over_bound_tiff();
+    let at = |bytes: &[u8], from: usize, size: usize| {
+        let mut word = [0u8; 4];
+        word[..size].copy_from_slice(&bytes[from..from + size]);
+        u32::from_le_bytes(word) as usize
+    };
+    let directory = at(&tiff, 4, 4);
+    let entries = at(&tiff, directory, 2);
+    let entry = (0..entries)
+        .map(|i| directory + 2 + i * 12)
+        .find(|&e| at(&tiff, e, 2) == 279)
+        .expect("strip byte counts entry");
+    let count = at(&tiff, entry + 4, 4);
+    // One count is stored in the entry itself, more are stored where the entry points.
+    let first = if count == 1 {
+        entry + 8
+    } else {
+        at(&tiff, entry + 8, 4)
+    };
+    let size = if at(&tiff, entry + 2, 2) == 3 { 2 } else { 4 };
+    tiff[first..first + size].fill(0xFF);
+    assert_refused(&tiff, "image/tiff");
+}
+
+/// A whole uncompressed BMP over the bound is stored as it arrives.
+#[test]
+fn a_whole_bmp_over_the_bound_is_accepted() {
+    assert_accepted(&over_bound(ImageFormat::Bmp), "image/bmp");
+}
+
+/// An uncompressed BMP over the bound that is cut off inside its rows is refused.
+#[test]
+fn a_cut_off_bmp_over_the_bound_is_refused() {
+    assert_refused(&cut_off(&over_bound(ImageFormat::Bmp), 100), "image/bmp");
+}
+
+/// A whole run-length BMP over the bound is stored as it arrives.
+#[test]
+fn a_whole_rle_bmp_over_the_bound_is_accepted() {
+    assert_accepted(&rle_bmp(MAX_DECODE_AXIS_PX + 1, true), "image/bmp");
+}
+
+/// A run-length BMP over the bound with no end-of-bitmap code is refused.
+#[test]
+fn a_cut_off_rle_bmp_over_the_bound_is_refused() {
+    assert_refused(&rle_bmp(MAX_DECODE_AXIS_PX + 1, false), "image/bmp");
+}
+
+/// A whole lossy WebP over the bound is stored as it arrives.
+#[test]
+fn a_whole_lossy_webp_over_the_bound_is_accepted() {
+    assert_accepted(LOSSY, "image/webp");
+}
+
+/// A lossy WebP over the bound that is cut off is refused.
+#[test]
+fn a_cut_off_lossy_webp_over_the_bound_is_refused() {
+    assert_refused(&cut_off(LOSSY, 1000), "image/webp");
+}
+
+/// A whole lossless WebP over the bound is stored as it arrives.
+#[test]
+fn a_whole_lossless_webp_over_the_bound_is_accepted() {
+    assert_accepted(LOSSLESS, "image/webp");
+}
+
+/// A lossless WebP over the bound that is cut off is refused.
+#[test]
+fn a_cut_off_lossless_webp_over_the_bound_is_refused() {
+    assert_refused(&cut_off(LOSSLESS, 1000), "image/webp");
+}
+
+/// A WebP over the bound whose RIFF size is smaller than the file (a chunk is lost from its end
+/// without the size being updated the other way) is refused.
+#[test]
+fn a_lossless_webp_over_the_bound_with_a_wrong_riff_size_is_refused() {
+    let mut webp = lossless_header_only(16_383, 16_383);
+    webp.extend_from_slice(&[0, 0]);
+    assert_refused(&webp, "image/webp");
+}
+
+/// A WebP over the bound made of headers alone, which state a size that no data fills, is stored:
+/// the check is of structure and the chunks fit.
+#[test]
+fn a_lossless_webp_over_the_bound_that_is_well_formed_is_accepted() {
+    assert_accepted(&lossless_header_only(16_383, 16_383), "image/webp");
+}
+
+/// A whole lossy WebP with an alpha channel over the bound is stored as it arrives.
+#[test]
+fn a_whole_lossy_webp_with_alpha_over_the_bound_is_accepted() {
+    assert_accepted(&lossy_alpha_header_only(16_383, 16_383), "image/webp");
+}
+
+/// A whole animated WebP over the bound is stored as it arrives.
+#[test]
+fn a_whole_animated_webp_over_the_bound_is_accepted() {
+    assert_accepted(ANIMATED, "image/webp");
+}
+
+/// An animated WebP over the bound that is cut off is refused.
+#[test]
+fn a_cut_off_animated_webp_over_the_bound_is_refused() {
+    assert_refused(&cut_off(ANIMATED, 1000), "image/webp");
+}
+
+/// An animated WebP over the bound whose first frame states an inner chunk longer than the frame
+/// is refused, though the RIFF size and the file length still agree.
+#[test]
+fn an_animated_webp_over_the_bound_with_an_overlong_frame_chunk_is_refused() {
+    let mut webp = ANIMATED.to_vec();
+    let frame = webp.windows(4).position(|w| w == b"ANMF").unwrap();
+    let frame_size = u32::from_le_bytes(webp[frame + 4..frame + 8].try_into().unwrap()) as usize;
+    // The inner chunk header follows the 16-byte frame header.
+    let inner = frame + 8 + 16;
+    let inner_size = u32::from_le_bytes(webp[inner + 4..inner + 8].try_into().unwrap());
+    assert!(8 + inner_size as usize <= frame_size);
+    webp[inner + 4..inner + 8].copy_from_slice(&(inner_size + 64).to_le_bytes());
+    assert_refused(&webp, "image/webp");
 }

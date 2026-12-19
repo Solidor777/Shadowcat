@@ -36,7 +36,11 @@ const UNREADABLE: &str = "The file could not be read.";
 ///
 /// An asset row with no staged canonical is kept as it is: `SqliteRepository::import_world`
 /// refuses a bundle holding one.
-pub(super) fn vet_bundle_assets(data: &mut WorldImportData, trash: &Trash) -> Vec<LeftOutAsset> {
+pub(super) fn vet_bundle_assets(
+    data: &mut WorldImportData,
+    max_image_bytes: u64,
+    trash: &Trash,
+) -> Vec<LeftOutAsset> {
     let mut left_out = Vec::new();
     let mut kept = Vec::with_capacity(data.assets.len());
     for mut row in std::mem::take(&mut data.assets) {
@@ -55,7 +59,7 @@ pub(super) fn vet_bundle_assets(data: &mut WorldImportData, trash: &Trash) -> Ve
             .filter(|s| s.asset_id == row.id)
             .map(|s| s.staged.clone())
             .collect();
-        match vet_asset(&mut row, &canonical, &siblings, trash) {
+        match vet_asset(&mut row, &canonical, &siblings, max_image_bytes, trash) {
             Ok(()) => kept.push(row),
             Err(reason) => {
                 tracing::info!(asset = %row.id, %reason, "a bundle asset was left out of the import");
@@ -83,16 +87,18 @@ fn vet_asset(
     row: &mut ExportedAssetRow,
     canonical: &Path,
     siblings: &[std::path::PathBuf],
+    max_image_bytes: u64,
     trash: &Trash,
 ) -> Result<(), String> {
-    let (found_type, size, measured_ms) = check_file(canonical, Some(&row.content_type), trash)?;
+    let (found_type, size, measured_ms) =
+        check_file(canonical, Some(&row.content_type), max_image_bytes, trash)?;
     // The server moves a playing track on once its stored length has passed, so the stored length
     // is the one the check measured. `process_staged` refuses a sound whose length it cannot read.
     if found_type.starts_with("audio/") {
         row.meta.duration_ms = measured_ms;
     }
     for sibling in siblings {
-        check_file(sibling, None, trash)
+        check_file(sibling, None, max_image_bytes, trash)
             .map_err(|reason| format!("A file stored with it was refused. {reason}"))?;
     }
     row.content_type = found_type;
@@ -102,11 +108,13 @@ fn vet_asset(
 
 /// Runs the upload check on a scratch copy of `path` and returns the type the bytes prove, the
 /// size of the file and the length the check measured (a sound only). `declared` is the type the
-/// bundle claims, used only as a label where the bytes have no signature of their own. The scratch
+/// bundle claims, used only as a label where the bytes have no signature of their own. An image
+/// larger than `max_image_bytes` fails the check. The scratch
 /// copy and everything the check wrote beside it move into `trash`.
 fn check_file(
     path: &Path,
     declared: Option<&str>,
+    max_image_bytes: u64,
     trash: &Trash,
 ) -> Result<(String, i64, Option<i64>), String> {
     let unreadable = |e: std::io::Error| {
@@ -127,6 +135,7 @@ fn check_file(
         size,
         false,
         AudioContainers::default(),
+        max_image_bytes,
         trash,
     );
     for leftover in std::iter::once(scratch.clone()).chain(sibling_paths(&scratch)) {

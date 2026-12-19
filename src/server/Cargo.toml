@@ -56,11 +56,6 @@ url = "2"
 # FFmpeg; both crates are BSD-licensed.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "tiff", "webp"] }
 webp = "0.3"
-# Checks a lossy WebP over the decode bound in bounded memory through libwebp's decoder (BSD-3-Clause;
-# the crate is MIT and is the one `webp` already links, so the C library is built once).
-libwebp-sys = "0.9.6"
-# Checks a baseline JPEG over the decode bound a row at a time (MIT OR Apache-2.0 OR Zlib).
-zune-jpeg = "0.5.17"
 # `GET /api/worlds/{world}/assets?name_regex=` — linear-time matcher with
 # compile-size caps, so an untrusted pattern cannot stall the server.
 regex = "1"
@@ -83,11 +78,6 @@ lopdf = { version = "0.48", default-features = false }
 # Inflates a PDF page's compressed content strictly: a damaged stream is an error, where
 # `lopdf` returns its partial output (MIT OR Apache-2.0).
 flate2 = "1"
-# The PNG, GIF and TIFF decoders `image` already builds on, used directly to check an image over
-# the decode bound row by row or strip by strip so its memory stays bounded (MIT OR Apache-2.0).
-png = { version = "0.18", default-features = false }
-gif = { version = "0.14", default-features = false }
-tiff = { version = "0.11", default-features = false }
 opus = "0.4"
 ogg = "0.9"
 rubato = "5"
@@ -181,6 +171,8 @@ futures-util = "0.3"
 tokio = { version = "1.52", features = ["macros", "rt-multi-thread", "net", "time", "test-util"] }
 uuid = { version = "1", features = ["v4"] }
 serde_json = "1"
+# Builds a GIF of a chosen size frame by frame in the asset-pipeline tests (MIT OR Apache-2.0).
+gif = { version = "0.14", default-features = false }
 # WAT-authored WASM test fixtures for `sandbox::runtime`'s unit tests (MIT/Apache-2.0).
 wat = "1"
 axum = { version = "0.8", features = ["ws", "http2"] }

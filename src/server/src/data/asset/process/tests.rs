@@ -82,6 +82,7 @@ fn png_with_alpha_converts_lossless_and_retains_original() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -134,6 +135,7 @@ fn jpeg_converts_lossy_without_alpha() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -159,6 +161,7 @@ fn retain_false_writes_no_orig() {
         input.len() as i64,
         false,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -184,6 +187,7 @@ fn animated_gif_is_passthrough_with_note() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -211,6 +215,7 @@ fn static_webp_is_passthrough_without_note() {
         png.len() as i64,
         false,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -223,6 +228,7 @@ fn static_webp_is_passthrough_without_note() {
         webp_bytes.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -243,6 +249,7 @@ fn process(dir: &Path, bytes: &[u8], label: &str) -> (PathBuf, Result<Processed,
         bytes.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     );
     (staged, result)
@@ -337,6 +344,7 @@ fn gif_with_huge_declared_canvas_is_refused_before_any_canvas_allocates() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -369,6 +377,7 @@ fn png_over_the_axis_bound_is_refused() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -392,6 +401,7 @@ fn write_derivatives_regenerates_from_canonical() {
         input.len() as i64,
         false,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -522,6 +532,7 @@ fn a_still_image_produces_no_sheet() {
         input.len() as i64,
         false,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -565,6 +576,7 @@ fn reprocessing_the_same_animation_regenerates_an_identical_sheet() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -575,6 +587,7 @@ fn reprocessing_the_same_animation_regenerates_an_identical_sheet() {
         input.len() as i64,
         true,
         Default::default(),
+        crate::config::DEFAULT_IMAGE_MAX_BYTES,
         &test_trash(),
     )
     .unwrap();
@@ -903,4 +916,63 @@ fn only_the_error_of_a_made_file_is_unreadable() {
         "a frame is damaged"
     )));
     assert!(is_unreadable(&unreadable(Path::new("a.webp"), "cut")));
+}
+
+/// Runs the upload pipeline on `bytes` as `label` with `max_image_bytes` as the image size limit.
+fn process_with_limit(
+    bytes: &[u8],
+    label: &str,
+    max_image_bytes: u64,
+) -> Result<Processed, AssetError> {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("staged");
+    std::fs::write(&staged, bytes).unwrap();
+    let trash = Trash::new(
+        dir.path().join("trash"),
+        crate::trash::TrashRetention::Disabled,
+    );
+    process_staged(
+        &staged,
+        label,
+        bytes.len() as i64,
+        false,
+        Default::default(),
+        max_image_bytes,
+        &trash,
+    )
+}
+
+/// A PNG one byte over the limit is refused with a message that names the limit.
+#[test]
+fn an_image_one_byte_over_the_size_limit_is_refused() {
+    let png = png_rgba(8, 8);
+    let result = process_with_limit(&png, "image/png", png.len() as u64 - 1);
+    assert!(
+        matches!(&result, Err(AssetError::Rejected(m)) if m.contains("larger than the server's") && m.contains("bytes")),
+        "{result:?}"
+    );
+}
+
+/// A PNG exactly at the limit is accepted.
+#[test]
+fn an_image_exactly_at_the_size_limit_is_accepted() {
+    let png = png_rgba(8, 8);
+    assert!(process_with_limit(&png, "image/png", png.len() as u64).is_ok());
+}
+
+/// The refusal names a limit that is a whole number of mebibytes in MB.
+#[test]
+fn the_size_limit_message_names_whole_megabytes() {
+    let message = refuse_over_image_limit(2 * MIB + 1, 2 * MIB).unwrap_err();
+    assert!(
+        matches!(&message, AssetError::Rejected(m) if m.contains("2 MB")),
+        "{message:?}"
+    );
+}
+
+/// A file that is not an image is not held to the image size limit.
+#[test]
+fn a_non_image_over_the_image_size_limit_is_accepted() {
+    let json = br#"{"a": "a document larger than the limit"}"#;
+    assert!(process_with_limit(json, "application/json", 4).is_ok());
 }

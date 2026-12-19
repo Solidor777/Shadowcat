@@ -105,6 +105,7 @@ Full key reference. Every key except `config` can be set in `shadowcat.toml` or 
 | `upload_max_bytes` | 25 MiB | Upload size cap (players) |
 | `upload_rate_per_min` | 20 | Uploads per minute (players) |
 | `upload_max_bytes_gm` / `upload_rate_per_min_gm` | 2× player values | GM upload caps |
+| `image_max_bytes` | 50 MiB | Largest image file the server accepts, whatever its format and on every route that stores one (upload, chunked upload, replace, chat image, world import). Also the CLI flag `--image-max-bytes` and the environment variable `SHADOWCAT_IMAGE_MAX_BYTES`. A larger image is refused with a message that names the limit. An image too large to decode in memory (over 16384 px on a side or 256 MiB decoded) is stored as it arrives after a check of its structure only: damage inside its compressed picture data is not detected |
 | `retain_originals` | `true` | Keep each converted upload's original bytes (`<uuid>.orig`) for reconvert/download; `false` saves disk |
 | `login_per_min_per_identity` / `login_per_min_per_ip` | built-in | `/api/login` throttle budgets |
 | `invite_per_min_per_account` / `invite_per_min_per_ip` | built-in | Invite-accept throttle budgets |

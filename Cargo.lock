@@ -3830,14 +3830,12 @@ dependencies = [
  "hyper-util",
  "image",
  "libc",
- "libwebp-sys",
  "lopdf",
  "mime_guess",
  "netdev",
  "ogg",
  "opus",
  "pipewire",
- "png",
  "polyanya",
  "proptest",
  "pulldown-cmark",
@@ -3858,7 +3856,6 @@ dependencies = [
  "tar",
  "tempfile",
  "thiserror 2.0.18",
- "tiff",
  "time",
  "tokio",
  "tokio-rustls",
@@ -3879,7 +3876,6 @@ dependencies = [
  "windows",
  "winresource",
  "x509-parser",
- "zune-jpeg",
 ]
 
 [[package]]

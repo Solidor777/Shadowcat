@@ -404,11 +404,12 @@ pub async fn import_world(
     let assets_dir = state.config.assets_path();
     let tar_path = tmp_tar.clone();
     let bundle_trash = state.trash.clone();
+    let max_image_bytes = state.config.image_max_bytes;
     // Every asset file is checked as an upload of its type is, so a bad one is left out here, before
     // the import stores anything.
     let import_result = tokio::task::spawn_blocking(move || {
         read_bundle(&tar_path, &assets_dir, &bundle_trash).map(|mut data| {
-            let left_out = vet::vet_bundle_assets(&mut data, &bundle_trash);
+            let left_out = vet::vet_bundle_assets(&mut data, max_image_bytes, &bundle_trash);
             (data, left_out)
         })
     })

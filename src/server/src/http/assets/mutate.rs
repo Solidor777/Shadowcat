@@ -237,6 +237,7 @@ pub async fn reconvert(
             existing.meta.original_byte_size,
             state.config.retain_originals,
             containers,
+            state.config.image_max_bytes,
             &state.trash,
         )
         .await?;
@@ -259,6 +260,7 @@ pub async fn reconvert(
         existing.meta.original_byte_size,
         state.config.retain_originals,
         Default::default(),
+        state.config.image_max_bytes,
         &state.trash,
     )
     .await?;
