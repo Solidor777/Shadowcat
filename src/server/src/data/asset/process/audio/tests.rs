@@ -681,8 +681,18 @@ fn flac_crc16(bytes: &[u8]) -> u16 {
 /// verbatim subframes, with a valid CRC-8 on every frame header and CRC-16 on every frame. Returns
 /// the file and the byte offset of the first sample byte of each frame.
 fn synth_flac(frames: usize) -> (Vec<u8>, Vec<usize>) {
+    synth_flac_with_total(frames, true)
+}
+
+/// `synth_flac`, with the STREAMINFO total sample count left at 0 (unknown) when `known_total` is
+/// false.
+fn synth_flac_with_total(frames: usize, known_total: bool) -> (Vec<u8>, Vec<usize>) {
     const BLOCK: usize = 4096;
-    let total = (frames * BLOCK) as u64;
+    let total = if known_total {
+        (frames * BLOCK) as u64
+    } else {
+        0
+    };
     let mut flac = b"fLaC".to_vec();
     // STREAMINFO: last metadata block, type 0, 34 bytes.
     flac.extend_from_slice(&[0x80, 0, 0, 34]);
@@ -738,4 +748,36 @@ fn a_flac_with_a_damaged_frame_is_refused_and_a_whole_one_is_converted() {
     ));
     assert!(message.contains("damaged"), "{message}");
     assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+}
+
+/// A FLAC that states no total sample count is checked against its length: whole it is converted,
+/// and with its last frame damaged or cut off it is refused.
+#[test]
+fn an_unknown_total_flac_with_a_damaged_last_frame_is_refused_and_a_whole_one_is_converted() {
+    let (flac, samples) = synth_flac_with_total(12, false);
+    let dir = tempfile::tempdir().unwrap();
+    let run = |name: &str, bytes: &[u8]| {
+        let staged = dir.path().join(name);
+        std::fs::write(&staged, bytes).unwrap();
+        process_staged_audio(
+            &staged,
+            "audio/flac",
+            bytes.len() as i64,
+            AudioContainers::Both,
+        )
+    };
+    run("whole", &flac).unwrap();
+
+    let mut flipped = flac.clone();
+    flipped[samples[11] + 100] ^= 0x55;
+    let cut = &flac[..flac.len() - 1000];
+    let header_only = &flac[..samples[11] - 3];
+    for (name, bytes) in [
+        ("flipped", &flipped[..]),
+        ("cut", cut),
+        ("header_only", header_only),
+    ] {
+        let message = refusal(run(name, bytes));
+        assert!(message.contains("damaged"), "{name}: {message}");
+    }
 }

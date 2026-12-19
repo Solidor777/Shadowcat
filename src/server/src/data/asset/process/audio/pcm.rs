@@ -4,6 +4,7 @@
 //! decoded by libopus, because symphonia demuxes Opus and does not decode it. Blocks go to a
 //! callback as they are decoded, so the memory used does not grow with the length of the file.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
@@ -61,6 +62,15 @@ pub(super) fn read_pcm(
     // shows as a gap in the frame timestamps. The first frame starts at 0.
     let mut flac_next =
         (format.format_info().format == FORMAT_ID_FLAC).then(|| Timestamp::from(0i64));
+    // A FLAC whose STREAMINFO states no total sample count gives the reader nothing to compare the
+    // end of the stream with, so a damaged, missing or cut-off last frame ends the stream without an
+    // error. Such a file must be exactly its metadata plus the frames the reader returned; the
+    // running size of those frames is `flac_frame_bytes`.
+    let flac_unknown_total = flac_next.is_some()
+        && format
+            .default_track(TrackType::Audio)
+            .is_some_and(|t| t.num_frames.is_none());
+    let mut flac_frame_bytes = 0u64;
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
@@ -89,6 +99,7 @@ pub(super) fn read_pcm(
                 return Err("a FLAC frame failed its checksum".to_string());
             }
             flac_next = packet.pts.checked_add(packet.dur);
+            flac_frame_bytes += packet.data.len() as u64;
         }
         // A damaged packet refuses the file: a sound is stored only when every packet decodes.
         let (raw, channels, rate) = decoder.decode(&packet)?;
@@ -109,10 +120,46 @@ pub(super) fn read_pcm(
             rate,
         })?;
     }
+    if flac_unknown_total
+        && flac_header_len(path)? + flac_frame_bytes
+            != std::fs::metadata(path).map_err(|e| e.to_string())?.len()
+    {
+        return Err("a FLAC frame is missing or cut off".to_string());
+    }
     if any {
         Ok(())
     } else {
         Err("no decodable audio samples".to_string())
+    }
+}
+
+/// The length in bytes of everything before the first frame of the FLAC at `path`: an optional
+/// ID3v2 tag (10-byte header, a syncsafe size, and a 10-byte footer when flag 0x10 is set), the
+/// `fLaC` marker, and the metadata blocks (RFC 9639 section 8.1: a 4-byte header of a last-block
+/// flag, a type and a 24-bit length, then the body).
+fn flac_header_len(path: &Path) -> Result<u64, String> {
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut pos = 0u64;
+    let mut id3 = [0u8; 10];
+    file.read_exact(&mut id3).map_err(|e| e.to_string())?;
+    if &id3[..3] == b"ID3" {
+        let size = id3[6..10]
+            .iter()
+            .fold(0u64, |n, b| (n << 7) | u64::from(b & 0x7F));
+        pos = 10 + size + if id3[5] & 0x10 != 0 { 10 } else { 0 };
+    }
+    file.seek(SeekFrom::Start(pos + 4))
+        .map_err(|e| e.to_string())?;
+    pos += 4;
+    loop {
+        let mut head = [0u8; 4];
+        file.read_exact(&mut head).map_err(|e| e.to_string())?;
+        let body = u64::from(u32::from_be_bytes([0, head[1], head[2], head[3]]));
+        pos += 4 + body;
+        if head[0] & 0x80 != 0 {
+            return Ok(pos);
+        }
+        file.seek(SeekFrom::Start(pos)).map_err(|e| e.to_string())?;
     }
 }
 
