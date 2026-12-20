@@ -252,7 +252,7 @@ pub const PNG_1X1: &[u8] = &[
 
 /// The bytes of a one-page PDF a PDF reader opens, of exactly the length of `filler`: the page's
 /// content stream is a comment made of `filler`'s bytes (mapped to lower-case letters, so two
-/// different fillers make two different files). `filler` is long enough to hold the PDF's fixed
+/// different fillers make two different files), in lines of at most 4096 bytes. `filler` is long enough to hold the PDF's fixed
 /// parts, 400 bytes.
 ///
 /// # Examples
@@ -295,7 +295,26 @@ pub fn pdf_over(filler: Vec<u8>) -> Vec<u8> {
         out
     }
     let total = filler.len();
-    let mut comment: Vec<u8> = filler.iter().map(|b| b'a' + b % 26).collect();
+    // A line break ends a comment, and the PDF check reads a page's content in steps that each end at
+    // a line break; a comment over its step size on one line is refused as an operation too large to
+    // read. So a long comment is split into comment lines of `COMMENT_LINE_BYTES`.
+    const COMMENT_LINE_BYTES: usize = 4096;
+    let mut comment: Vec<u8> = filler
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            if i > 0 && i % COMMENT_LINE_BYTES == 0 {
+                b'\n'
+            } else {
+                b'a' + b % 26
+            }
+        })
+        .collect();
+    for line in (COMMENT_LINE_BYTES..comment.len()).step_by(COMMENT_LINE_BYTES) {
+        if let Some(first) = comment.get_mut(line + 1) {
+            *first = b'%';
+        }
+    }
     // The length of the offsets in the trailer depends on the length of the comment.
     for _ in 0..8 {
         let len = build(&comment).len();
