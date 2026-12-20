@@ -1436,10 +1436,10 @@ async fn handle_socket(
                                     | m @ ClientMsg::CombatResource { .. },
                                 ) => {
                                     // Dispatch, authz, dice-context resolution and the one-command
-                                    // commit all live in `combat::handle_combat_intent`. `None` on
-                                    // success (the broadcast `Event` is the notification, the same
-                                    // asymmetric reply protocol as SendMessage); a rejection is
-                                    // surfaced to the sender only via a correlated `CombatError`.
+                                    // commit all live in `combat::handle_combat_intent`. It answers
+                                    // the sender with a correlated `CombatResult` carrying the
+                                    // committed seq on success and a correlated `CombatError` on a
+                                    // rejection; the broadcast `Event` notifies everyone else.
                                     // Reuses `message_rate` (the same per-user flood budget every
                                     // other server-authored write handler shares) — checked inside
                                     // `handle_combat_intent` itself, before its snapshot doc read.
