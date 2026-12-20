@@ -10,6 +10,19 @@ inferred. Deferrals belong in `TODO.md`, not here.
   opens, the "offline" frame can go out after the "online" one, and other clients show the member offline
   until that member's next transition, their own reconnect or a broadcast lag.
 
+## Effects — an effect marked unreadable is still sent to everyone who can read its host
+
+- [Medium, READ in the code, not reproduced] An `effect` embedded under an actor, an item or a token's
+  actor copy can carry `permissions.default: none`. The combat expiry notice treats that as secret
+  (`EffectRef::default_readable`, `effect_is_public`) and keeps the effect out of the public note. The
+  per-recipient filter does not: `filter_properties` recurses into embedded children only to strip their
+  `gm_only` fields and never withholds a child, so the effect's name, `engine` and `system` reach every
+  reader of the host, and `listEffects` in `@shadowcat/ui-kit` lists it. No shipped screen creates an
+  effect, so this needs a GM or a tool to write one. The combat design records that an embedded child
+  cannot be removed from a reader's copy without renumbering its siblings, so a fix either hides the
+  child's content in place or settles that an effect's own permissions are not a visibility control.
+  The update path (`filter_command`) was not read.
+
 ## Combat tracker — narrow-width and current-turn limits
 
 - [Low, MEASURED in an emulated slot] With the tracker forced to 168 px wide (a slot width set by
