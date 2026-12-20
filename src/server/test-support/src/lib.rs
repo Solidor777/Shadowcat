@@ -295,9 +295,10 @@ pub fn pdf_over(filler: Vec<u8>) -> Vec<u8> {
         out
     }
     let total = filler.len();
-    // A line break ends a comment, and the PDF check reads a page's content in steps that each end at
-    // a line break; a comment over its step size on one line is refused as an operation too large to
-    // read. So a long comment is split into comment lines of `COMMENT_LINE_BYTES`.
+    // A line break ends a comment, and the PDF check reads a page's content in steps that end at a
+    // line break or after an operator, never inside a comment; a comment over its step size on one
+    // line is refused as an operation too large to read. So a long comment is split into comment
+    // lines of `COMMENT_LINE_BYTES`.
     const COMMENT_LINE_BYTES: usize = 4096;
     let mut comment: Vec<u8> = filler
         .iter()
