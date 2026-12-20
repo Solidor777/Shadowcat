@@ -350,6 +350,61 @@ fn a_page_with_a_long_multi_line_operation_under_the_parse_step_is_read() {
     );
 }
 
+/// A page of many MB of ordinary operations separated only by spaces, with no line break anywhere,
+/// is read: a parse step ends after an operator and the space that follows it.
+#[test]
+fn a_page_of_space_separated_operations_with_no_line_break_is_read() {
+    let ordinary = b"1 0 0 1 72 720 cm q Q ".repeat(200_000);
+    assert!(ordinary.len() > 4 * 1024 * 1024);
+    assert_eq!(
+        check(&pdf_with_content(&ordinary), "application/octet-stream").unwrap(),
+        "application/pdf"
+    );
+}
+
+/// A space-separated page whose damage lies far past its first parse step is refused: every step
+/// must parse to its end, so a stray delimiter in a late step fails that step.
+#[test]
+fn a_space_separated_page_with_damage_far_past_the_first_step_is_refused() {
+    let mut page = b"q Q ".repeat(1_000_000);
+    page.extend_from_slice(b") q Q ");
+    page.extend(b"q Q ".repeat(1000));
+    refused(&pdf_with_content(&page), "PDF");
+    let mut unterminated = b"q Q ".repeat(1_000_000);
+    unterminated.extend_from_slice(b"(never closed q Q");
+    refused(&pdf_with_content(&unterminated), "PDF");
+}
+
+/// A comment is never cut at a space: a long comment of words and stray delimiters that runs past
+/// the step limit of the step before it is read whole by the step that starts at it, instead of
+/// being cut inside and its second half parsed as operators. The operations before it are
+/// space-separated, so the step that reaches the comment has no line break to end at within its
+/// limit and ends at the last space before the comment.
+#[test]
+fn a_long_comment_with_spaces_and_stray_delimiters_is_not_cut() {
+    // Parse steps over `q ` operations start every `PARSE_STEP_BYTES`; the comment starts 40,000
+    // bytes after the fourth start and ends 20,000 bytes before that step's limit.
+    let comment_at = 4 * super::PARSE_STEP_BYTES + 40_000;
+    let comment_len = super::MAX_PARSE_STEP_BYTES - 20_000;
+    let mut page = b"q ".repeat(comment_at / 2);
+    page.push(b'%');
+    while page.len() < comment_at + comment_len {
+        page.extend_from_slice(b" ) ] >> stray");
+    }
+    page.extend_from_slice(b"\nq Q\n");
+    assert_eq!(
+        check(&pdf_with_content(&page), "application/octet-stream").unwrap(),
+        "application/pdf"
+    );
+    // A string with spaces and a percent sign is not a comment: the operations after it are read.
+    let mut strings = b"(50% off) Tj ".repeat(200_000);
+    strings.extend_from_slice(b"q Q ");
+    assert_eq!(
+        check(&pdf_with_content(&strings), "application/octet-stream").unwrap(),
+        "application/pdf"
+    );
+}
+
 /// The video check walks every box and element, so a length that is wrong anywhere in the file
 /// refuses it, and so do bytes after the last one.
 #[test]

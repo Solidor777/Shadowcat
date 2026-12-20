@@ -180,14 +180,15 @@ const END_OPERATOR: &str = "ShadowcatEnd";
 /// Checks that `content` parses as PDF operators (ISO 32000-1 section 7.8.2) to its last byte,
 /// holding at most `MAX_PARSE_STEP_BYTES` of it at once.
 ///
-/// The content is parsed in steps that each end after a line break and parse to their end with no
-/// operation cut: a line break ends a comment, and a step that cuts a string, array, dictionary or
-/// operand list does not parse, so it is grown until it does. A failed step is parsed again from
-/// its start, so each growth is a quarter of the step (at least `PARSE_STEP_BYTES`), which keeps
-/// the parsed bytes linear in the step instead of quadratic in its line count. A step cannot pass
-/// `MAX_PARSE_STEP_BYTES`: the last growth ends at the last line break within it, and content that
-/// still does not parse is refused, so the limit on one operation is approximate (see
-/// `MAX_PARSE_STEP_BYTES`).
+/// The content is parsed in steps that each parse to their end with no operation cut. A step ends
+/// after a line break, which also ends a comment (section 7.2.3), or, when no line break lies in
+/// reach, after the white space that follows an operator outside any string, comment, array or
+/// dictionary (`step_end`). A step that cuts a string, array, dictionary or operand list does not
+/// parse, so it is grown until it does. A failed step is parsed again from its start, so each growth
+/// is a quarter of the step (at least `PARSE_STEP_BYTES`), which keeps the parsed bytes linear in
+/// the step instead of quadratic in its length. A step cannot pass `MAX_PARSE_STEP_BYTES`: the last
+/// growth ends at the last end within it, and content that still does not parse is refused, so the
+/// limit on one operation is approximate (see `MAX_PARSE_STEP_BYTES`).
 fn check_operations(content: &[u8]) -> Result<(), String> {
     let mut start = 0;
     while start < content.len() {
@@ -195,7 +196,7 @@ fn check_operations(content: &[u8]) -> Result<(), String> {
         let mut tried = start;
         let mut target = content.len().min(start + PARSE_STEP_BYTES);
         loop {
-            let Some(end) = step_end(content, tried, target, limit) else {
+            let Some(end) = step_end(content, start, tried, target, limit) else {
                 return Err("an operation is too large to read".to_string());
             };
             if check_step(&content[start..end]) {
@@ -212,11 +213,20 @@ fn check_operations(content: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// The end of the next parse step: just after the first line break at or after `target`, or the end
-/// of the content when `limit` is the content's end and no break is left. When `target` reaches
-/// `limit`, or no break lies in between, it is just after the last line break between `tried` (the
-/// end of the step that failed) and `limit`. `None` when no end is left within `limit`.
-fn step_end(content: &[u8], tried: usize, target: usize, limit: usize) -> Option<usize> {
+/// The end of the next parse step, which starts at `start`: just after the first line break at or
+/// after `target`, or the end of the content when `limit` is the content's end and no break is
+/// left. With no line break in reach, the first operator cut at or after `target` (see
+/// `operator_cuts`). When `target` reaches `limit`, or neither lies in between, the later of the
+/// last line break and the last operator cut between `tried` (the end of the step that failed) and
+/// `limit`. `None` when no end is left within `limit`. Line breaks are preferred because they
+/// need no scan of the step.
+fn step_end(
+    content: &[u8],
+    start: usize,
+    tried: usize,
+    target: usize,
+    limit: usize,
+) -> Option<usize> {
     let is_break = |b: &u8| matches!(b, b'\n' | b'\r');
     let whole = limit == content.len();
     if target >= limit && whole {
@@ -230,10 +240,152 @@ fn step_end(content: &[u8], tried: usize, target: usize, limit: usize) -> Option
             return Some(limit);
         }
     }
-    content[tried..limit]
+    let (mut first, mut last) = (None, None);
+    operator_cuts(content, start, limit, |cut| {
+        if cut >= target && first.is_none() {
+            first = Some(cut);
+        }
+        if cut > tried {
+            last = Some(cut);
+        }
+    });
+    if target < limit && first.is_some() {
+        return first;
+    }
+    let last_break = content[tried..limit]
         .iter()
         .rposition(is_break)
-        .map(|offset| tried + offset + 1)
+        .map(|offset| tried + offset + 1);
+    last_break.max(last)
+}
+
+/// Whether `byte` is PDF white space (ISO 32000-1 section 7.2.2).
+fn is_pdf_space(byte: u8) -> bool {
+    matches!(byte, 0 | 9 | 10 | 12 | 13 | 32)
+}
+
+/// Whether `byte` is a PDF delimiter (ISO 32000-1 section 7.2.2).
+fn is_pdf_delimiter(byte: u8) -> bool {
+    matches!(
+        byte,
+        b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%'
+    )
+}
+
+/// Whether a bare word of a content stream is an operator, not an operand: a number
+/// (section 7.3.3) and `true`, `false` and `null` (sections 7.3.2 and 7.3.9) are operands.
+fn is_operator(word: &[u8]) -> bool {
+    let number = word
+        .iter()
+        .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'));
+    !number && !matches!(word, b"true" | b"false" | b"null")
+}
+
+/// The end of the data of an inline image whose `ID` operator ends just before `at`: just after
+/// the `EI` that follows white space and precedes white space, a delimiter or `limit`. `limit`
+/// when there is none (ISO 32000-1 section 8.9.7).
+fn inline_image_end(content: &[u8], at: usize, limit: usize) -> usize {
+    (at..limit.saturating_sub(2))
+        .find(|&k| {
+            is_pdf_space(content[k])
+                && &content[k + 1..k + 3] == b"EI"
+                && content
+                    .get(k + 3)
+                    .is_none_or(|&b| k + 3 >= limit || is_pdf_space(b) || is_pdf_delimiter(b))
+        })
+        .map_or(limit, |k| k + 3)
+}
+
+/// Calls `visit` with each position in `content[start..limit]` just after white space that follows
+/// an operator, outside any comment, string, hex string, array or dictionary, in increasing order.
+/// `start` is a position that is outside all of these. A step cut at such a position holds whole
+/// operations, and no cut lies inside a comment: a comment runs from `%` to the end of the line
+/// (section 7.2.3), so a cut inside it would leave the rest of the comment to be parsed as
+/// operators. Strings (section 7.3.4.2) nest their parentheses and escape with a backslash; hex
+/// strings (section 7.3.4.3) end at `>`; an inline image's data is skipped to its `EI`, and no cut
+/// lies between `BI` and `EI`.
+fn operator_cuts(content: &[u8], start: usize, limit: usize, mut visit: impl FnMut(usize)) {
+    let mut i = start;
+    let mut depth = 0usize;
+    let mut after_operator = false;
+    while i < limit {
+        let byte = content[i];
+        if is_pdf_space(byte) {
+            i += 1;
+            if after_operator && depth == 0 {
+                visit(i);
+            }
+            continue;
+        }
+        match byte {
+            b'%' => {
+                i += content[i..limit]
+                    .iter()
+                    .position(|b| matches!(b, b'\n' | b'\r'))
+                    .unwrap_or(limit - i);
+                continue;
+            }
+            b'(' => {
+                let mut nesting = 1;
+                i += 1;
+                while i < limit && nesting > 0 {
+                    match content[i] {
+                        b'\\' => i += 1,
+                        b'(' => nesting += 1,
+                        b')' => nesting -= 1,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            b'<' if content.get(i + 1) == Some(&b'<') => {
+                depth += 1;
+                i += 2;
+            }
+            b'<' => {
+                i += content[i..limit]
+                    .iter()
+                    .position(|&b| b == b'>')
+                    .map_or(limit - i, |offset| offset + 1);
+            }
+            b'>' if content.get(i + 1) == Some(&b'>') => {
+                depth = depth.saturating_sub(1);
+                i += 2;
+            }
+            b'[' => {
+                depth += 1;
+                i += 1;
+            }
+            b']' => {
+                depth = depth.saturating_sub(1);
+                i += 1;
+            }
+            b'/' => {
+                i += 1;
+                i += content[i..limit]
+                    .iter()
+                    .position(|&b| is_pdf_space(b) || is_pdf_delimiter(b))
+                    .unwrap_or(limit - i);
+            }
+            b')' | b'>' | b'{' | b'}' => i += 1,
+            _ => {
+                let word_end = content[i..limit]
+                    .iter()
+                    .position(|&b| is_pdf_space(b) || is_pdf_delimiter(b))
+                    .map_or(limit, |offset| i + offset);
+                let word = &content[i..word_end];
+                i = word_end;
+                if word == b"ID" && depth == 0 {
+                    i = inline_image_end(content, i, limit);
+                    after_operator = true;
+                } else {
+                    after_operator = depth == 0 && word != b"BI" && is_operator(word);
+                }
+                continue;
+            }
+        }
+        after_operator = false;
+    }
 }
 
 /// Whether `step` parses as whole operations to its last byte, holding one operation at a time.
