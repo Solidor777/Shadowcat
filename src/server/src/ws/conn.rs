@@ -2815,17 +2815,17 @@ async fn egress_loop<S>(
             let _ = send_close(&mut sink).await;
             break;
         }
-        // `biased` — `erx` (this connection's own direct replies, incl. `Reject`) MUST be
-        // drained ahead of `rx` (the room broadcast, incl. this same connection's own
-        // self-authored `Event` echoes) whenever both are ready. `Room::publish` serializes
-        // intents one at a time (`publish_guard`): an intent's `Reject` is enqueued onto `erx`
-        // and fully sent before the NEXT intent's `publish()` call — which produces any LATER
-        // broadcast `Event` — even starts, so insertion order is always
-        // `erx(reject_1) < erx(reject_2) < rx(event_3)` for a client's own back-to-back
-        // intents. An unbiased `select!` picks among ready branches with no ordering
-        // guarantee, so it can deliver `event_3` before `reject_1`/`reject_2` even though the
-        // server processed them strictly in order. The client would then apply a later
-        // intent's confirmed state before rolling back an earlier rejected prediction.
+        // `biased` — `erx` (this connection's own direct replies: `Reject`, `TimePong`, resync
+        // and subscribe requests, correlated results) is drained ahead of `rx` (the room
+        // broadcast, incl. this connection's own self-authored `Event` echoes) whenever both
+        // are ready. A direct reply is therefore never queued behind a broadcast backlog, and
+        // an explicit `Egress::Resync` replay advances `next_expected` before the already
+        // queued broadcasts are read, so the `seq < next_expected` check in the `rx` arm
+        // skips them instead of re-sending them. The client does not rely on the order between
+        // a reply and an `Event`: it matches each `Event` (`Event.intent_id`, author only)
+        // and each `Reject` to its pending intent by intent id (`OptimisticClient.applyCommand`,
+        // `OptimisticClient.reject`), and a `CombatResult` may arrive before or after its
+        // `Event`.
         tokio::select! {
             biased;
             // Graceful shutdown is checked FIRST, ahead of `erx`/`rx`/the search-reeval timer:
