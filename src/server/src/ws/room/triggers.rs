@@ -1164,6 +1164,15 @@ impl Room {
         }
     }
 
+    /// Records which regions `token`, and the tokens in the regions it carries, stand in now, and
+    /// fires nothing (`SceneEcs::settle_region_membership`): for a token that was put back to a
+    /// place, not moved there.
+    ///
+    /// PRECONDITION: caller holds `publish_guard`.
+    pub(crate) async fn settle_region_membership(&self, token: Uuid) {
+        self.scene.write().await.settle_region_membership(token);
+    }
+
     /// The turn/round-scoped region-trigger fire site: fires the turn/round
     /// boundaries a COMMITTED `CombatStart`/`CombatAdvance`/`CombatAdvanceRound` transition
     /// crossed (`combat::transition::TurnRoundBoundary` — recorded by the

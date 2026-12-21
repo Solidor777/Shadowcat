@@ -176,6 +176,41 @@ impl SceneEcs {
         }
         out
     }
+
+    /// Records the trigger regions that `token` stands in now, and those that every token in a
+    /// region it carries stands in, without firing any. A later `Exit` then fires for a region
+    /// the token stands in, and none fires for a region it was taken out of.
+    ///
+    /// The centre cell is the basis, as it is for a move that has stopped.
+    pub(crate) fn settle_region_membership(&mut self, token: Uuid) {
+        let occupants = self.attached_occupants(token);
+        for token in std::iter::once(token).chain(occupants.into_iter().map(|one| one.token)) {
+            if let Some(now) = self.regions_at(token) {
+                self.diff_region_membership(token, now);
+            }
+        }
+    }
+
+    /// The trigger regions that cover the centre cell of `token` on its own elevation. `None`
+    /// when it is not a placed token.
+    fn regions_at(&self, token: Uuid) -> Option<std::collections::BTreeSet<Uuid>> {
+        let position = self.token_position(token)?;
+        let &e = self.index.get(&token)?;
+        let ent = self.world.get::<&SceneEntity>(e).ok()?;
+        let scene = ent.doc.parent_id?;
+        let engine = self.engine_as_cached::<eng::TokenEngine>(token, &ent.doc)?;
+        let elevation = super::elevation::elevation_or_ground(engine.elevation);
+        let size = *self.scene_grid_sizes().get(&scene)?;
+        let cell = self.resolve_grid_shape(scene, size).cell_of(position);
+        let regions = self.trigger_regions(scene, elevation, Some(token))?;
+        Some(
+            regions
+                .iter()
+                .filter(|region| region.cells.contains(&cell))
+                .map(|region| region.region_id)
+                .collect(),
+        )
+    }
 }
 
 /// One token evaluated by `SceneEcs::attached_occupants` after a carrier moved.

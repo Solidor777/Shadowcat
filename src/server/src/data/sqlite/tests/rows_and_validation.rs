@@ -830,9 +830,9 @@ async fn upsert_member_inserts_updates_and_guards() {
 }
 
 /// World + owner + a scene doc with one token child + fog rows for the
-/// scene (owner and `other`) + a fog row for a second scene (survivor).
+/// scene (owner and `other`) + a fog row for a second scene.
 /// Returns `(world, scene_id, other_scene_id, other_user)`.
-async fn fog_purge_fixture(repo: &SqliteRepository, owner: Uuid) -> (Uuid, Uuid, Uuid, Uuid) {
+async fn fog_fixture(repo: &SqliteRepository, owner: Uuid) -> (Uuid, Uuid, Uuid, Uuid) {
     let other = repo
         .create_user("watcher", Some("h"), ServerRole::User, 0)
         .await
@@ -871,64 +871,38 @@ async fn fog_purge_fixture(repo: &SqliteRepository, owner: Uuid) -> (Uuid, Uuid,
 }
 
 #[tokio::test]
-async fn scene_delete_purges_fog_via_apply_intent() {
+async fn a_deleted_scene_keeps_its_explored_areas() {
     let repo = repo().await;
     let owner = repo
         .create_user("u", Some("h"), ServerRole::User, 0)
         .await
         .unwrap();
-    let (w, scene, other_scene, _other) = fog_purge_fixture(&repo, owner).await;
-
+    let (w, scene, other_scene, _other) = fog_fixture(&repo, owner).await;
     let ctx = repo
         .permission_context(w, owner, ServerRole::User)
         .await
         .unwrap();
-    let scene_doc = repo.get_document(scene).await.unwrap().unwrap();
-    repo.apply_intent(
-        &ctx,
-        w,
-        vec![Operation::Delete { doc: scene_doc }],
-        1,
-        WriteOrigin::Client,
-    )
-    .await
-    .unwrap();
 
-    assert_eq!(
-        count_where(&repo, "explored_fog", "scene_id", scene.to_string()).await,
-        0,
-        "deleted scene's fog rows purged (all users)"
-    );
-    assert_eq!(
-        count_where(&repo, "explored_fog", "scene_id", other_scene.to_string()).await,
-        1,
-        "other scene's fog survives"
-    );
-}
-
-#[tokio::test]
-async fn scene_delete_purges_fog_via_apply_command() {
-    let repo = repo().await;
-    let owner = repo
-        .create_user("u", Some("h"), ServerRole::User, 0)
+    // Both ways to delete a document.
+    let doc = repo.get_document(scene).await.unwrap().unwrap();
+    let ops = vec![Operation::Delete { doc }];
+    repo.apply_intent(&ctx, w, ops, 1, WriteOrigin::Client)
         .await
         .unwrap();
-    let (w, scene, other_scene, _other) = fog_purge_fixture(&repo, owner).await;
-
-    let scene_doc = repo.get_document(scene).await.unwrap().unwrap();
+    let doc = repo.get_document(other_scene).await.unwrap().unwrap();
     repo.apply_command(UnsequencedCommand {
         world_id: w,
         author: owner,
-        ts: 1,
-        ops: vec![Operation::Delete { doc: scene_doc }],
+        ts: 2,
+        ops: vec![Operation::Delete { doc }],
     })
     .await
     .unwrap();
 
     assert_eq!(
         count_where(&repo, "explored_fog", "scene_id", scene.to_string()).await,
-        0,
-        "apply_command parity: fog purged through the same shared helper"
+        2,
+        "the areas of both people are still there"
     );
     assert_eq!(
         count_where(&repo, "explored_fog", "scene_id", other_scene.to_string()).await,

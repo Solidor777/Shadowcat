@@ -1,0 +1,546 @@
+//! Works out what has to be written so that one change is taken back: one group of operations per
+//! document, the rights they need, and what cannot go back as it was.
+
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
+use super::fields::{put_back, Found};
+use crate::data::command::Operation;
+use crate::data::document::Document;
+use crate::data::engine::{
+    COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, TABLE_DOC_TYPE,
+};
+use crate::data::membership::PermissionContext;
+use crate::data::permission::TOKEN_DOC_TYPE;
+use crate::data::repository::{Repository, RightToCheck};
+use crate::data::snapshot::StoredCommand;
+use crate::data::undo_record::{changes_between, DocTrace, MovedFiles, UndoKind, UndoRecord};
+use crate::data::DataError;
+use crate::ws::protocol::{UndoWarning, UndoWarningKind};
+
+/// Whether a document of this type can be at the top level: a part of a combat or of a scene means
+/// nothing without the document it lies in.
+///
+/// # Examples
+///
+/// ```text
+/// assert!(may_stand_alone("note") && !may_stand_alone("wall"));
+/// ```
+pub(crate) fn may_stand_alone(doc_type: &str) -> bool {
+    ![
+        COMBATANT_DOC_TYPE,
+        COMBATANT_GROUP_DOC_TYPE,
+        COMBAT_HISTORY_DOC_TYPE,
+        TOKEN_DOC_TYPE,
+        "wall",
+        "light",
+        "region",
+        "drawing",
+        "template",
+    ]
+    .contains(&doc_type)
+}
+
+/// What is to be written to one document.
+#[derive(Debug, Clone)]
+pub(super) struct Group {
+    /// The document.
+    pub(super) doc: Uuid,
+    /// Its type.
+    pub(super) doc_type: String,
+    /// Its operations.
+    pub(super) ops: Vec<Operation>,
+}
+
+/// A right that the write needs.
+pub(super) struct Need {
+    /// The right.
+    pub(super) right: RightToCheck,
+    /// A right that will do in its place.
+    pub(super) or: Option<RightToCheck>,
+}
+
+/// What it takes to put one change back.
+pub(super) struct Plan {
+    /// The operations, a document at a time, a document's parent before it.
+    pub(super) groups: Vec<Group>,
+    /// The rights they need.
+    pub(super) needs: Vec<Need>,
+    /// What cannot go back as it was.
+    pub(super) notes: Vec<UndoWarning>,
+    /// The files to bring back into the folders that return.
+    pub(super) files: Vec<MovedFiles>,
+}
+
+/// The change that is put back.
+pub(super) struct Change<'a> {
+    /// The change as it is logged.
+    pub(super) stored: &'a StoredCommand,
+    /// Its record.
+    pub(super) record: &'a UndoRecord,
+    /// The number of the person's first change, which this one may have taken back or done again.
+    pub(super) root: i64,
+    /// The documents that only the server's own operations changed, in the first change too.
+    pub(super) by_server: HashSet<Uuid>,
+}
+
+impl Change<'_> {
+    /// Whether putting this change back does the first one again.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let undone = !change.is_redo();
+    /// ```
+    pub(super) fn is_redo(&self) -> bool {
+        matches!(self.record.kind, UndoKind::Reversal { undone: true, .. })
+    }
+
+    /// The type of a document that the change updated. The log's snapshot holds it, so it is known
+    /// also when the document is gone.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let doc_type = change.type_of(trace.doc);
+    /// ```
+    fn type_of(&self, doc: Uuid) -> String {
+        let ops = self.stored.command.ops.iter();
+        ops.zip(&self.stored.snapshot.per_op)
+            .find_map(|(op, snapshot)| match op {
+                Operation::Update { doc_id, .. } | Operation::Move { doc_id, .. }
+                    if *doc_id == doc =>
+                {
+                    snapshot.as_ref().map(|snapshot| snapshot.doc_type.clone())
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// Collects a `Plan`.
+struct Builder<'a> {
+    /// The store.
+    repo: &'a dyn Repository,
+    /// The person.
+    ctx: &'a PermissionContext,
+    /// The change.
+    change: &'a Change<'a>,
+    /// What was found so far.
+    plan: Plan,
+    /// The position of each document's group.
+    index: HashMap<Uuid, usize>,
+    /// The documents that come back.
+    returning: HashSet<Uuid>,
+    /// The documents that go back under another parent.
+    leaving: HashSet<Uuid>,
+}
+
+/// Works out what has to be written so that `change` is taken back, from the documents as they are
+/// now. Nothing is written.
+///
+/// # Errors
+///
+/// A storage failure.
+///
+/// # Examples
+///
+/// ```text
+/// let plan = build(repo, ctx, &change).await?;
+/// ```
+pub(super) async fn build(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    change: &Change<'_>,
+) -> Result<Plan, DataError> {
+    let mut builder = Builder {
+        repo,
+        ctx,
+        change,
+        plan: Plan {
+            groups: Vec::new(),
+            needs: Vec::new(),
+            notes: Vec::new(),
+            files: Vec::new(),
+        },
+        index: HashMap::new(),
+        returning: HashSet::new(),
+        leaving: HashSet::new(),
+    };
+    builder.return_deleted().await?;
+    builder.move_back().await?;
+    builder.put_values_back().await?;
+    builder.take_created_away().await?;
+    Ok(builder.plan)
+}
+
+/// `documents` with each one after the document it lies in, and each once.
+///
+/// # Examples
+///
+/// ```text
+/// for doc in parents_first(&deleted) { … }
+/// ```
+fn parents_first<'a>(documents: &[&'a Document]) -> Vec<&'a Document> {
+    let by_id: HashMap<Uuid, &'a Document> = documents.iter().map(|doc| (doc.id, *doc)).collect();
+    let mut placed = HashSet::new();
+    let mut out = Vec::with_capacity(documents.len());
+    for doc in documents {
+        // The way up from the document to the first one that is placed or not in the list.
+        let mut way = Vec::new();
+        let mut next = Some(*doc);
+        while let Some(doc) = next.filter(|doc| placed.insert(doc.id)) {
+            way.push(doc);
+            next = doc.parent_id.and_then(|parent| by_id.get(&parent).copied());
+        }
+        out.extend(way.into_iter().rev());
+    }
+    out
+}
+
+impl Builder<'_> {
+    /// Adds an operation to its document's group.
+    fn add(&mut self, doc: Uuid, doc_type: &str, op: Operation) {
+        let at = *self.index.entry(doc).or_insert_with(|| {
+            self.plan.groups.push(Group {
+                doc,
+                doc_type: doc_type.to_string(),
+                ops: Vec::new(),
+            });
+            self.plan.groups.len() - 1
+        });
+        self.plan.groups[at].ops.push(op);
+    }
+
+    /// Adds a needed right.
+    fn need(&mut self, right: RightToCheck) {
+        self.plan.needs.push(Need { right, or: None });
+    }
+
+    /// Adds a note about a document or a part of it.
+    fn note(&mut self, kind: UndoWarningKind, doc: Uuid, doc_type: &str, field: Option<&str>) {
+        self.plan.notes.push(UndoWarning {
+            kind,
+            document: doc,
+            doc_type: doc_type.to_string(),
+            field: field.map(str::to_string),
+        });
+    }
+
+    /// Whether a document can lie in `parent` once this is written.
+    async fn has_place(&self, parent: Option<Uuid>) -> Result<bool, DataError> {
+        Ok(match parent {
+            None => true,
+            Some(parent) => {
+                self.returning.contains(&parent) || self.repo.get_document(parent).await?.is_some()
+            }
+        })
+    }
+
+    /// Makes the documents again that the change had deleted.
+    async fn return_deleted(&mut self) -> Result<(), DataError> {
+        let change = self.change;
+        let ops = &change.stored.command.ops;
+        let deleted: Vec<&Document> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Operation::Delete { doc } => Some(doc),
+                _ => None,
+            })
+            .collect();
+        let ids: HashSet<Uuid> = deleted.iter().map(|doc| doc.id).collect();
+        for logged in parents_first(&deleted) {
+            let (id, doc_type) = (logged.id, logged.doc_type.as_str());
+            if self.repo.get_document(id).await?.is_some() {
+                self.note(UndoWarningKind::AlreadyThere, id, doc_type, None);
+                continue;
+            }
+            let mut doc = logged.clone();
+            if !self.has_place(doc.parent_id).await? {
+                if !may_stand_alone(doc_type) {
+                    self.note(UndoWarningKind::NoParent, id, doc_type, None);
+                    continue;
+                }
+                doc.parent_id = None;
+                self.note(UndoWarningKind::MovedToTop, id, doc_type, None);
+            }
+            self.returning.insert(id);
+            self.add(id, doc_type, Operation::Create { doc });
+            // What went along with a deleted document comes back along with it.
+            let went_along = logged.parent_id.is_some_and(|parent| ids.contains(&parent));
+            if !went_along && !change.by_server.contains(&id) {
+                self.plan.needs.push(Need {
+                    right: RightToCheck::Delete(logged.clone()),
+                    or: change
+                        .is_redo()
+                        .then(|| RightToCheck::Create(logged.clone())),
+                });
+            }
+        }
+        let files = change.record.files.iter();
+        self.plan.files = files
+            .filter(|moved| self.returning.contains(&moved.folder))
+            .cloned()
+            .collect();
+        Ok(())
+    }
+
+    /// Moves the documents back that the change had put under another parent.
+    async fn move_back(&mut self) -> Result<(), DataError> {
+        let change = self.change;
+        let ops = &change.stored.command.ops;
+        let deleted: HashSet<Uuid> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Operation::Delete { doc } => Some(doc.id),
+                _ => None,
+            })
+            .collect();
+        let mut seen = HashSet::new();
+        for op in ops {
+            let Operation::Move {
+                doc_id,
+                parent_id: put_under,
+                old_parent_id: old,
+            } = op
+            else {
+                continue;
+            };
+            // The logged copy of a deleted document names the parent it is to go back to.
+            if deleted.contains(doc_id) || !seen.insert(*doc_id) {
+                continue;
+            }
+            let Some(doc) = self.repo.get_document(*doc_id).await? else {
+                let doc_type = change.type_of(*doc_id);
+                self.note(UndoWarningKind::Gone, *doc_id, &doc_type, None);
+                continue;
+            };
+            if doc.parent_id == *old {
+                continue;
+            }
+            if !self.has_place(*old).await? {
+                self.note(UndoWarningKind::NoParent, *doc_id, &doc.doc_type, None);
+                continue;
+            }
+            if doc.parent_id != *put_under {
+                let field = Some("/parent_id");
+                self.note(UndoWarningKind::ChangedSince, *doc_id, &doc.doc_type, field);
+            }
+            self.leaving.insert(*doc_id);
+            let back = Operation::Move {
+                doc_id: *doc_id,
+                parent_id: *old,
+                old_parent_id: doc.parent_id,
+            };
+            self.add(*doc_id, &doc.doc_type, back);
+            if !change.by_server.contains(doc_id) {
+                self.need(RightToCheck::Reparent(*doc_id));
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts the values back that the change had replaced.
+    async fn put_values_back(&mut self) -> Result<(), DataError> {
+        let change = self.change;
+        for DocTrace {
+            doc: id, fields, ..
+        } in &change.record.docs
+        {
+            let Some(doc) = self.repo.get_document(*id).await? else {
+                let doc_type = change.type_of(*id);
+                self.note(UndoWarningKind::Gone, *id, &doc_type, None);
+                continue;
+            };
+            let present = serde_json::to_value(&doc)?;
+            let mut wanted = present.clone();
+            let (added, others): (Vec<_>, Vec<_>) =
+                fields.iter().partition(|field| field.before.is_none());
+            for field in added.into_iter().chain(others) {
+                let kind = match put_back(&mut wanted, field) {
+                    Found::AsLeft => continue,
+                    Found::Changed => UndoWarningKind::ChangedSince,
+                    Found::Gone => UndoWarningKind::Gone,
+                    Found::AlreadyThere => UndoWarningKind::AlreadyThere,
+                };
+                self.note(kind, *id, &doc.doc_type, Some(&field.path));
+            }
+            let changes = changes_between(&present, &wanted);
+            if changes.is_empty() {
+                continue;
+            }
+            if !change.by_server.contains(id) {
+                self.need(RightToCheck::Update {
+                    doc: *id,
+                    changes: changes.clone(),
+                });
+            }
+            let op = Operation::Update {
+                doc_id: *id,
+                changes,
+            };
+            self.add(*id, &doc.doc_type, op);
+        }
+        Ok(())
+    }
+
+    /// The document and everything that goes when it is deleted, each after the document it lies
+    /// in. A table outlives its folder, and a document that goes back to its old parent is left out.
+    async fn with_contents(
+        &self,
+        doc: &Document,
+        created: &HashSet<Uuid>,
+    ) -> Result<Vec<Document>, DataError> {
+        let mut out = vec![doc.clone()];
+        let mut next = 0;
+        while next < out.len() {
+            let children = self.repo.query_children(out[next].id).await?;
+            out.extend(children.into_iter().filter(|child| {
+                let lifted = child.doc_type == TABLE_DOC_TYPE && !created.contains(&child.id);
+                !lifted && !self.leaving.contains(&child.id)
+            }));
+            next += 1;
+        }
+        Ok(out)
+    }
+
+    /// Notes that `doc` takes with it what other people had put into it, when they had.
+    async fn note_contents_of_others(
+        &mut self,
+        doc: &Document,
+        going: &[Document],
+        created: &HashSet<Uuid>,
+    ) -> Result<(), DataError> {
+        if going.iter().all(|inner| created.contains(&inner.id)) {
+            return Ok(());
+        }
+        let ids: Vec<Uuid> = going.iter().map(|inner| inner.id).collect();
+        let command = &self.change.stored.command;
+        let others = self
+            .repo
+            .changed_by_others(command.world_id, command.author, self.change.root, &ids)
+            .await?;
+        let put_in = |id: &Uuid, parent: &Option<Uuid>| {
+            ids.contains(id) && parent.is_some_and(|parent| ids.contains(&parent))
+        };
+        let theirs = others
+            .iter()
+            .flat_map(|command| &command.ops)
+            .any(|op| match op {
+                Operation::Create { doc } => put_in(&doc.id, &doc.parent_id),
+                Operation::Move {
+                    doc_id, parent_id, ..
+                } => put_in(doc_id, parent_id),
+                _ => false,
+            });
+        if theirs {
+            self.note(UndoWarningKind::RemovedInside, doc.id, &doc.doc_type, None);
+        }
+        Ok(())
+    }
+
+    /// Whether `ctx` may delete all of `documents`.
+    async fn may_delete(&self, documents: &[Document]) -> Result<bool, DataError> {
+        let wanted: Vec<RightToCheck> = documents
+            .iter()
+            .cloned()
+            .map(RightToCheck::Delete)
+            .collect();
+        let world = self.change.stored.command.world_id;
+        match self.repo.check_rights(self.ctx, world, &wanted).await {
+            Ok(()) => Ok(true),
+            Err(DataError::Forbidden) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Whether a person may take back a document they made without the right to delete it: it is
+    /// still theirs, nobody else has changed it or put anything into it, and nothing in it stays.
+    async fn is_untouched(&self, doc: &Document, going: &HashSet<Uuid>) -> Result<bool, DataError> {
+        let command = &self.change.stored.command;
+        if doc.owner != Some(command.author) || self.repo.folder_has_files(doc.id).await? {
+            return Ok(false);
+        }
+        let children = self.repo.query_children(doc.id).await?;
+        let stays =
+            |child: &Document| !going.contains(&child.id) && !self.leaving.contains(&child.id);
+        if children.iter().any(stays) {
+            return Ok(false);
+        }
+        let root = self.change.root;
+        let others = self
+            .repo
+            .changed_by_others(command.world_id, command.author, root, &[doc.id])
+            .await?;
+        Ok(others.is_empty())
+    }
+
+    /// Takes away the documents that the change had made.
+    async fn take_created_away(&mut self) -> Result<(), DataError> {
+        let change = self.change;
+        let made: Vec<&Document> = change
+            .stored
+            .command
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Operation::Create { doc } => Some(doc),
+                _ => None,
+            })
+            .collect();
+        let created: HashSet<Uuid> = made.iter().map(|doc| doc.id).collect();
+        let mut there = Vec::new();
+        for doc in parents_first(&made) {
+            match self.repo.get_document(doc.id).await? {
+                Some(now) => there.push(now),
+                None => self.note(UndoWarningKind::Gone, doc.id, &doc.doc_type, None),
+            }
+        }
+
+        let mut going: HashSet<Uuid> = HashSet::new();
+        let mut taken: Vec<Document> = Vec::new();
+        for doc in &there {
+            if going.contains(&doc.id) {
+                continue;
+            }
+            let contents = self.with_contents(doc, &created).await?;
+            // To delete something again takes the right to; to take back what one made may not.
+            if !change.is_redo() && !self.may_delete(&contents).await? {
+                continue;
+            }
+            self.note_contents_of_others(doc, &contents, &created)
+                .await?;
+            going.extend(contents.iter().map(|inner| inner.id));
+            taken.extend(contents);
+        }
+        if change.is_redo() {
+            for doc in &taken {
+                self.need(RightToCheck::Delete(doc.clone()));
+            }
+        }
+        // From the inside out: a document stays when something in it does.
+        for doc in there.iter().rev() {
+            if going.contains(&doc.id) {
+                continue;
+            }
+            if self.is_untouched(doc, &going).await? {
+                going.insert(doc.id);
+                taken.push(doc.clone());
+            } else {
+                self.note(UndoWarningKind::Kept, doc.id, &doc.doc_type, None);
+            }
+        }
+
+        for doc in taken {
+            // The store deletes what lies in a deleted document along with it, but not a table.
+            let along = doc.parent_id.is_some_and(|parent| going.contains(&parent));
+            if !along || doc.doc_type == TABLE_DOC_TYPE {
+                let (id, doc_type) = (doc.id, doc.doc_type.clone());
+                self.add(id, &doc_type, Operation::Delete { doc });
+            }
+        }
+        Ok(())
+    }
+}

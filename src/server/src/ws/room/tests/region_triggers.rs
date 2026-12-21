@@ -61,7 +61,7 @@ pub(super) async fn place_region(
 
 /// Creates an actor with the given conditions/system band and links `h`'s token to it. The
 /// link Update touches no position field, so it is never a placement-trigger candidate.
-async fn link_actor(
+pub(super) async fn link_actor(
     h: &MovementHandle,
     actor_id: u128,
     conditions: Vec<&str>,

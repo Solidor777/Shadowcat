@@ -28,9 +28,9 @@ use crate::data::permission::{
     gm_only_field_touched, owner_control_in_body_refused, owner_control_refused,
     required_cap_for_path, resolve_access_world, world_owner_token_controls, Access,
 };
-use crate::data::repository::{Repository, WorldMemberRow};
+use crate::data::repository::{Repository, RightToCheck, WorldMemberRow};
 use crate::data::snapshot::{Applied, CommandSnapshot, StoredCommand, WriteTag};
-use crate::data::undo_record::UndoDraft;
+use crate::data::undo_record::{MovedFiles, UndoDraft};
 use crate::data::validation;
 use crate::data::world_bundle::{
     BundleManifest, ExportedAssetRow, ExportedDocumentRow, ExportedEventRow, ExportedFogRow,
@@ -696,9 +696,11 @@ where
     // Create writes the whole body at once, so any declared requirement whose
     // protected path is populated must be authorized — otherwise Create is a
     // wholesale bypass of the declarative gate that Update enforces field-by-field.
+    // A saved document that comes back (`WriteOrigin::keeps_saved_state`) writes
+    // nothing that the world did not hold already.
     let doc_json = serde_json::to_value(doc)?;
     for extra in declared_caps_for_document(&doc_json, world_reqs) {
-        if !access.has(extra) {
+        if !origin.keeps_saved_state() && !access.has(extra) {
             tracing::debug!(
                 user = %ctx.user_id, doc = %doc.id, capability = extra,
                 "create denied: missing declared capability"
@@ -734,6 +736,84 @@ where
         return Err(DataError::Forbidden);
     }
     Ok(access)
+}
+
+/// Whether `ctx` may delete `doc`: the delete capability on the document itself, and for the two
+/// server-authored singletons the config-seed origin. A capability-skipping origin
+/// (`WriteOrigin::skips_capability_gates`) needs no capability. The one statement of the rule, for
+/// the sent deletes, for what lies under them, and for a logged copy that is to come back
+/// (`Repository::check_rights`).
+///
+/// # Errors
+///
+/// `DataError::Forbidden` when the right is missing; a storage failure from the owner's read.
+async fn authorize_delete<'e, E>(
+    executor: E,
+    ctx: &PermissionContext,
+    doc: &Document,
+    origin: WriteOrigin,
+    world_defaults: &crate::data::document::WorldCapDefaults,
+) -> Result<(), DataError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let server_authored =
+        doc.doc_type == SYSTEM_DEFAULTS_DOC_TYPE || doc.doc_type == AUDIO_STATE_DOC_TYPE;
+    if server_authored && origin != WriteOrigin::ConfigSeed {
+        return Err(DataError::Forbidden);
+    }
+    if origin.skips_capability_gates() {
+        return Ok(());
+    }
+    let owner = SqliteRepository::load_effective_owner(executor, doc).await?;
+    let access = resolve_access_world(
+        ctx.user_id,
+        ctx.world_role,
+        doc,
+        &world_defaults.grants_for(&doc.doc_type),
+        owner,
+    );
+    if access.has(cap::DELETE) {
+        Ok(())
+    } else {
+        Err(DataError::Forbidden)
+    }
+}
+
+/// Whether `ctx` may give the stored `doc` another parent. Only a GM may, and only where the GM's
+/// unconditional access holds: a GM whose access to the document is capped by its `gm_role` is
+/// refused like anyone else. A capability-skipping origin needs no right. The one statement of the
+/// rule, for a sent `Move` and for `Repository::check_rights`.
+///
+/// # Errors
+///
+/// `DataError::Forbidden` when the right is missing; a storage failure from the owner's read.
+async fn authorize_reparent<'e, E>(
+    executor: E,
+    ctx: &PermissionContext,
+    doc: &Document,
+    origin: WriteOrigin,
+    world_defaults: &crate::data::document::WorldCapDefaults,
+) -> Result<(), DataError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    if origin.skips_capability_gates() {
+        return Ok(());
+    }
+    let owner = SqliteRepository::load_effective_owner(executor, doc).await?;
+    let access = resolve_access_world(
+        ctx.user_id,
+        ctx.world_role,
+        doc,
+        &world_defaults.grants_for(&doc.doc_type),
+        owner,
+    );
+    if ctx.world_role == WorldRole::Gm && access.all {
+        Ok(())
+    } else {
+        Err(DataError::Forbidden)
+    }
 }
 
 /// The validation pass's stored-type rejections and access resolution for an Update, shared by
@@ -1773,26 +1853,7 @@ impl Repository for SqliteRepository {
                         .await?
                         .ok_or_else(|| DataError::Conflict(format!("document {doc_id} missing")))?;
                     check_command_scope(&cur, world_id)?;
-                    // GM-only, and only where the GM's unconditional
-                    // short-circuit holds: a `gm_role`-capped GM floor-resolves
-                    // through `resolve_access_world` like any other actor and
-                    // is refused. Any capability-skipping origin
-                    // (`WriteOrigin::skips_capability_gates` — the shape every
-                    // other gate site here already uses) skips this capability
-                    // gate — see the Create arm's matching comment above.
-                    if !origin.skips_capability_gates() {
-                        let owner = Self::load_effective_owner(&mut *tx, &cur).await?;
-                        let access = resolve_access_world(
-                            ctx.user_id,
-                            ctx.world_role,
-                            &cur,
-                            &world_defaults.grants_for(&cur.doc_type),
-                            owner,
-                        );
-                        if ctx.world_role != WorldRole::Gm || !access.all {
-                            return Err(DataError::Forbidden);
-                        }
-                    }
+                    authorize_reparent(&mut *tx, ctx, &cur, origin, &world_defaults).await?;
                     // Stored `message` docs refuse every ordinary mutation
                     // path — the same stored-doc_type classification the
                     // Update arm applies below.
@@ -1845,8 +1906,11 @@ impl Repository for SqliteRepository {
                     // Random-variant token art resolves to a concrete visual first, so the
                     // derived `base` snapshot, validation, storage and broadcast all see the
                     // drawn value and no token document ever stores a pool.
-                    drew_picture |=
-                        Self::resolve_token_random_variants(&mut tx, world_id, doc, true).await?;
+                    if !origin.keeps_saved_state() {
+                        drew_picture |=
+                            Self::resolve_token_random_variants(&mut tx, world_id, doc, true)
+                                .await?;
+                    }
                     // `base` is server-owned: derive it from the document's
                     // OWN bands BEFORE any validation runs, so the derived
                     // value is what gets validated, normalized, stored,
@@ -1863,53 +1927,63 @@ impl Repository for SqliteRepository {
                     // deliberately does NOT re-derive: it applies the
                     // already-derived logged op verbatim, and every
                     // production Create reaches storage through this arm.
-                    let template = match &doc.source {
-                        Some(source) => match batch_templates.get(&source.id) {
-                            Some(t) => Some(t.clone()),
-                            None => Self::load_document(&mut *tx, source.id)
-                                .await?
-                                .filter(|t| world_of(t).is_none_or(|w| w == world_id)),
-                        },
-                        None => None,
-                    };
-                    // The instance owner's standing on the template, under
-                    // which egress evaluates the derived snapshot's recorded
-                    // policy: both effective owners through the one
-                    // linked-actor join (`load_effective_owner`) and the
-                    // owner's membership role, resolved by the one
-                    // `permission::owner_standing` the merge writers use.
-                    let owner_standing = match &template {
-                        Some(t) => {
-                            let owner = match Self::load_effective_owner(&mut *tx, doc).await? {
-                                Some(user) => Self::load_member_role(&mut *tx, world_id, user)
+                    // An origin that writes a document as it was saved
+                    // (`WriteOrigin::keeps_saved_state`) keeps the `base` and
+                    // the overrides the logged copy holds.
+                    if !origin.keeps_saved_state() {
+                        let template = match &doc.source {
+                            Some(source) => match batch_templates.get(&source.id) {
+                                Some(t) => Some(t.clone()),
+                                None => Self::load_document(&mut *tx, source.id)
                                     .await?
-                                    .map(|role| (user, role)),
-                                None => None,
-                            };
-                            let template_owner = Self::load_effective_owner(&mut *tx, t).await?;
-                            crate::data::permission::owner_standing(
-                                owner,
-                                t,
-                                &world_defaults.grants_for(&t.doc_type),
-                                template_owner,
-                            )
+                                    .filter(|t| world_of(t).is_none_or(|w| w == world_id)),
+                            },
+                            None => None,
+                        };
+                        // The instance owner's standing on the template, under
+                        // which egress evaluates the derived snapshot's recorded
+                        // policy: both effective owners through the one
+                        // linked-actor join (`load_effective_owner`) and the
+                        // owner's membership role, resolved by the one
+                        // `permission::owner_standing` the merge writers use.
+                        let owner_standing = match &template {
+                            Some(t) => {
+                                let owner = match Self::load_effective_owner(&mut *tx, doc).await? {
+                                    Some(user) => Self::load_member_role(&mut *tx, world_id, user)
+                                        .await?
+                                        .map(|role| (user, role)),
+                                    None => None,
+                                };
+                                let template_owner =
+                                    Self::load_effective_owner(&mut *tx, t).await?;
+                                crate::data::permission::owner_standing(
+                                    owner,
+                                    t,
+                                    &world_defaults.grants_for(&t.doc_type),
+                                    template_owner,
+                                )
+                            }
+                            None => crate::data::document::OwnerStanding::Stranger,
+                        };
+                        crate::merge::bands::derive_create_base(
+                            doc,
+                            template.as_ref(),
+                            owner_standing,
+                        );
+                        // A combatant's stored resource numbers derive from actor
+                        // formulas that may read hidden leaves, so their egress
+                        // defaults to the trusted tier: stamp the override when
+                        // the Create carries none. An explicit entry — any tier,
+                        // `Visibility::All` included — is the author's deliberate
+                        // widening and is left untouched, as are Updates. Stamped
+                        // BEFORE `validate_property_overrides` so the inserted
+                        // entry is validated like an authored one.
+                        if doc.doc_type == COMBATANT_DOC_TYPE {
+                            doc.permissions
+                                .property_overrides
+                                .entry("/engine/resources".to_string())
+                                .or_insert(crate::data::document::Visibility::OwnerOrGm);
                         }
-                        None => crate::data::document::OwnerStanding::Stranger,
-                    };
-                    crate::merge::bands::derive_create_base(doc, template.as_ref(), owner_standing);
-                    // A combatant's stored resource numbers derive from actor
-                    // formulas that may read hidden leaves, so their egress
-                    // defaults to the trusted tier: stamp the override when
-                    // the Create carries none. An explicit entry — any tier,
-                    // `Visibility::All` included — is the author's deliberate
-                    // widening and is left untouched, as are Updates. Stamped
-                    // BEFORE `validate_property_overrides` so the inserted
-                    // entry is validated like an authored one.
-                    if doc.doc_type == COMBATANT_DOC_TYPE {
-                        doc.permissions
-                            .property_overrides
-                            .entry("/engine/resources".to_string())
-                            .or_insert(crate::data::document::Visibility::OwnerOrGm);
                     }
                     validation::validate_document_id_tree(doc)?;
                     validation::validate_system_size(doc)?;
@@ -2049,34 +2123,7 @@ impl Repository for SqliteRepository {
                     // Authorize against the stored doc, scoped to this world, so
                     // a GM of one world cannot delete another world's document.
                     check_command_scope(&cur, world_id)?;
-                    // `system-defaults` deletion is reserved to the server-side
-                    // config-seed path — same rejection the Create arm applies,
-                    // against the authoritative STORED doc_type.
-                    if cur.doc_type == SYSTEM_DEFAULTS_DOC_TYPE && origin != WriteOrigin::ConfigSeed
-                    {
-                        return Err(DataError::Forbidden);
-                    }
-                    // `audio-state` deletion is reserved to the config-seed path, same as
-                    // Create — against the authoritative STORED doc_type.
-                    if cur.doc_type == AUDIO_STATE_DOC_TYPE && origin != WriteOrigin::ConfigSeed {
-                        return Err(DataError::Forbidden);
-                    }
-                    let del_owner = Self::load_effective_owner(&mut *tx, &cur).await?;
-                    // Capability-skipping origins (`WriteOrigin::
-                    // skips_capability_gates`) skip this gate — see the Create
-                    // arm's matching comment above.
-                    if !origin.skips_capability_gates()
-                        && !resolve_access_world(
-                            ctx.user_id,
-                            ctx.world_role,
-                            &cur,
-                            &world_defaults.grants_for(&cur.doc_type),
-                            del_owner,
-                        )
-                        .has(cap::DELETE)
-                    {
-                        return Err(DataError::Forbidden);
-                    }
+                    authorize_delete(&mut *tx, ctx, &cur, origin, &world_defaults).await?;
                 }
                 Operation::Update { doc_id, changes } => {
                     let cur = Self::load_document(&mut *tx, *doc_id)
@@ -2246,6 +2293,15 @@ impl Repository for SqliteRepository {
         // redaction and persist into the authoritative event log).
         let mut authoritative_ops = Vec::with_capacity(ops.len());
         let doomed = Self::deleted_ids(&ops);
+        let destinations: std::collections::HashMap<Uuid, Option<Uuid>> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Operation::Move {
+                    doc_id, parent_id, ..
+                } => Some((*doc_id, *parent_id)),
+                _ => None,
+            })
+            .collect();
         for op in ops {
             match op {
                 Operation::Delete { doc } => {
@@ -2263,29 +2319,29 @@ impl Repository for SqliteRepository {
                     // skips them.
                     let lifted =
                         Self::table_folder_reparent_moves(&mut tx, doc.id, &doomed).await?;
-                    let kept = Self::moved_ids(&lifted);
+                    let mut kept = Self::moved_ids(&lifted);
                     authoritative_ops.extend(lifted);
+                    // A document that this command moves out from under the deleted one stays:
+                    // the walk reads the stored tree, which no op has changed yet.
+                    if !destinations.is_empty() {
+                        let mut under: std::collections::HashSet<Uuid> =
+                            Self::descendants_first(&mut tx, doc.id, &kept)
+                                .await?
+                                .into_iter()
+                                .collect();
+                        under.insert(doc.id);
+                        kept.extend(destinations.iter().filter_map(|(id, to)| {
+                            let leaves =
+                                under.contains(id) && !to.is_some_and(|to| under.contains(&to));
+                            leaves.then_some(*id)
+                        }));
+                    }
                     for desc in Self::descendants_first(&mut tx, doc.id, &kept).await? {
                         let cur = Self::load_document(&mut *tx, desc).await?.ok_or_else(|| {
                             DataError::Conflict(format!("descendant {desc} missing"))
                         })?;
                         check_command_scope(&cur, world_id)?;
-                        let desc_owner = Self::load_effective_owner(&mut *tx, &cur).await?;
-                        // Capability-skipping origins (`WriteOrigin::
-                        // skips_capability_gates`) skip this gate — see the
-                        // Create arm's matching comment above.
-                        if !origin.skips_capability_gates()
-                            && !resolve_access_world(
-                                ctx.user_id,
-                                ctx.world_role,
-                                &cur,
-                                &world_defaults.grants_for(&cur.doc_type),
-                                desc_owner,
-                            )
-                            .has(cap::DELETE)
-                        {
-                            return Err(DataError::Forbidden);
-                        }
+                        authorize_delete(&mut *tx, ctx, &cur, origin, &world_defaults).await?;
                         authoritative_ops.push(Operation::Delete { doc: cur });
                     }
                     let cur = Self::load_document(&mut *tx, doc.id)
@@ -2433,13 +2489,14 @@ impl Repository for SqliteRepository {
                     let wrote_override_visual = changes.iter().any(|ch| {
                         crate::data::permission::paths_overlap(&ch.path, "/engine/overrides/visual")
                     });
-                    let drew_art = Self::resolve_token_random_variants(
-                        &mut tx,
-                        world_id,
-                        &mut doc,
-                        wrote_override_visual,
-                    )
-                    .await?;
+                    let drew_art = !origin.keeps_saved_state()
+                        && Self::resolve_token_random_variants(
+                            &mut tx,
+                            world_id,
+                            &mut doc,
+                            wrote_override_visual,
+                        )
+                        .await?;
                     drew_picture |= drew_art;
                     // Engine band re-validated + normalized post-merge (mutates
                     // `doc.engine` in place to the re-serialized validated
@@ -2615,9 +2672,10 @@ impl Repository for SqliteRepository {
                     // Saving an actor's pool picks again for every token already linked
                     // to it; each rewrite is an explicit Update op so it is logged,
                     // broadcast per recipient and invertible.
-                    if changes.iter().any(|ch| {
+                    let wrote_visual = changes.iter().any(|ch| {
                         crate::data::permission::paths_overlap(&ch.path, "/engine/visual")
-                    }) {
+                    });
+                    if wrote_visual && !origin.keeps_saved_state() {
                         for token in
                             Self::redraw_linked_token_art(&mut tx, world_id, &doc, seq, ts).await?
                         {
@@ -3163,6 +3221,54 @@ impl Repository for SqliteRepository {
     async fn get_asset(&self, id: Uuid) -> Result<Option<crate::data::asset::Asset>, DataError> {
         SqliteRepository::get_asset(self, id).await
     }
+
+    async fn stored_command(
+        &self,
+        world: Uuid,
+        seq: i64,
+    ) -> Result<Option<StoredCommand>, DataError> {
+        SqliteRepository::stored_command(self, world, seq).await
+    }
+
+    async fn own_changes_after(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        seq: i64,
+    ) -> Result<Vec<StoredCommand>, DataError> {
+        SqliteRepository::own_changes_after(self, world, author, seq).await
+    }
+
+    async fn changed_by_others(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        after: i64,
+        documents: &[Uuid],
+    ) -> Result<Vec<Command>, DataError> {
+        SqliteRepository::changed_by_others(self, world, author, after, documents).await
+    }
+
+    async fn folder_has_files(&self, folder: Uuid) -> Result<bool, DataError> {
+        SqliteRepository::folder_has_files(self, folder).await
+    }
+
+    async fn return_files(
+        &self,
+        world: Uuid,
+        moved: &[MovedFiles],
+    ) -> Result<Vec<crate::data::asset::Asset>, DataError> {
+        SqliteRepository::return_files(self, world, moved).await
+    }
+
+    async fn check_rights(
+        &self,
+        ctx: &PermissionContext,
+        world: Uuid,
+        wanted: &[RightToCheck],
+    ) -> Result<(), DataError> {
+        SqliteRepository::check_rights(self, ctx, world, wanted).await
+    }
 }
 
 /// Settings key holding a world's default capability grants (JSON).
@@ -3213,6 +3319,7 @@ mod notes;
 mod tables;
 mod token_art;
 mod ui_state;
+mod undo;
 mod wall_visibility;
 mod worlds;
 

@@ -3270,8 +3270,8 @@ impl SceneEcs {
     /// diff-and-update rule lives in exactly one place: an empty `now` drops the entry
     /// outright, keeping the table bounded to tokens currently inside at least one
     /// trigger-bearing region, and a stale id (a region since deleted or disabled) is
-    /// dropped by the same replacement. Called unconditionally after every move and
-    /// every placement/teleport fire by `Room::fire_region_triggers`.
+    /// dropped by the same replacement. Called after every move and placement/teleport by
+    /// `Room::fire_region_triggers`, and for an undo by `settle_region_membership`.
     pub(crate) fn diff_region_membership(
         &mut self,
         token: Uuid,

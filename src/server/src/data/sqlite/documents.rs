@@ -662,13 +662,14 @@ impl SqliteRepository {
         Ok(())
     }
 
-    /// Apply a document Delete inside `tx`: the row, its FTS entries, and its
-    /// explored-fog rows. SINGLE SOURCE for delete side-effects — BOTH
-    /// authoritative delete paths (`apply_intent`, `apply_command`) call this,
-    /// so they cannot drift (never-fork). The fog purge is unconditional by id:
-    /// only scene documents ever appear as `explored_fog.scene_id`, so it is a
-    /// no-op for every other doc_type and carries no doc_type predicate that
-    /// could drift from the fog writer's keying.
+    /// Apply a document Delete inside `tx`: the row and its FTS entries.
+    /// SINGLE SOURCE for delete side-effects — BOTH authoritative delete paths
+    /// (`apply_intent`, `apply_command`) call this, so they cannot drift
+    /// (never-fork).
+    ///
+    /// The explored areas of a deleted scene stay under the scene's id, so a scene that comes back
+    /// has them. They are too large to log with the delete: about 80 KB per player for a map of
+    /// 100 by 100 cells. They go when a GM resets them, and with their user or their world.
     ///
     /// Returns the files that left the document, when it is an `asset_folder` that held some.
     pub(super) async fn delete_document_tx(
@@ -686,10 +687,6 @@ impl SqliteRepository {
             .execute(&mut *tx)
             .await?;
         Self::delete_document_fts(&mut *tx, id).await?;
-        sqlx::query("DELETE FROM explored_fog WHERE scene_id = ?")
-            .bind(id.to_string())
-            .execute(&mut *tx)
-            .await?;
         Ok(moved)
     }
 

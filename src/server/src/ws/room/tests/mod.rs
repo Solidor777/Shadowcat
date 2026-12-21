@@ -262,6 +262,50 @@ impl Repository for DeleteMidHydration<'_> {
     async fn get_asset(&self, id: Uuid) -> Result<Option<crate::data::asset::Asset>, DataError> {
         self.inner.get_asset(id).await
     }
+    async fn stored_command(
+        &self,
+        world: Uuid,
+        seq: i64,
+    ) -> Result<Option<crate::data::snapshot::StoredCommand>, DataError> {
+        self.inner.stored_command(world, seq).await
+    }
+    async fn own_changes_after(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        seq: i64,
+    ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
+        self.inner.own_changes_after(world, author, seq).await
+    }
+    async fn changed_by_others(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        after: i64,
+        documents: &[Uuid],
+    ) -> Result<Vec<crate::data::command::Command>, DataError> {
+        self.inner
+            .changed_by_others(world, author, after, documents)
+            .await
+    }
+    async fn folder_has_files(&self, folder: Uuid) -> Result<bool, DataError> {
+        self.inner.folder_has_files(folder).await
+    }
+    async fn return_files(
+        &self,
+        world: Uuid,
+        moved: &[crate::data::undo_record::MovedFiles],
+    ) -> Result<Vec<crate::data::asset::Asset>, DataError> {
+        self.inner.return_files(world, moved).await
+    }
+    async fn check_rights(
+        &self,
+        ctx: &PermissionContext,
+        world: Uuid,
+        wanted: &[crate::data::repository::RightToCheck],
+    ) -> Result<(), DataError> {
+        self.inner.check_rights(ctx, world, wanted).await
+    }
 }
 
 #[tokio::test]
@@ -3616,6 +3660,7 @@ mod region_triggers;
 mod rotation_gate;
 mod session_pause;
 mod shared_fog;
+mod undo;
 
 // ---------- Room::disable_faulting_validator_locked ----------
 

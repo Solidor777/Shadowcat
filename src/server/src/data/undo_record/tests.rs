@@ -98,3 +98,45 @@ fn a_value_worked_out_from_others_is_left_out() {
     );
     assert_eq!(trace(&note("old", 1), &note("new", 2)), [source]);
 }
+
+#[test]
+fn changes_between_turns_one_into_the_other() {
+    let item = |id: &str, hp: i32| json!({ "id": id, "updated_at": hp, "system": { "hp": hp } });
+    let doc = |system: Value, items: &[Value]| json!({ "updated_at": items.len(), "system": system, "embedded": { "items": items } });
+    let from = doc(
+        json!({ "a/b": 1, "gone": 2, "list": [1] }),
+        &[item("a", 1), item("b", 1)],
+    );
+    let same_children = doc(
+        json!({ "a/b": 5, "null": null, "list": [] }),
+        &[item("a", 1), item("b", 2)],
+    );
+    let other_children = doc(json!({ "a/b": 1, "gone": 2, "list": [1] }), &[item("b", 1)]);
+    let cases = [
+        (
+            same_children,
+            vec![
+                "/system/a~1b",
+                "/system/gone",
+                "/system/list",
+                "/system/null",
+                "/embedded/items/1/system/hp",
+            ],
+        ),
+        (other_children, vec!["/embedded/items"]),
+        (from.clone(), vec![]),
+    ];
+    for (target, paths) in cases {
+        let changes = changes_between(&from, &target);
+        let mut written: Vec<&str> = changes.iter().map(|change| change.path.as_str()).collect();
+        let mut wanted = paths;
+        written.sort_unstable();
+        wanted.sort_unstable();
+        assert_eq!(written, wanted);
+        let mut result = from.clone();
+        for change in &changes {
+            crate::data::command::apply_field_change(&mut result, change).unwrap();
+        }
+        assert_eq!(changes_between(&result, &target), []);
+    }
+}

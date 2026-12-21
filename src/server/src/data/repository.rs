@@ -9,11 +9,14 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::data::command::UnsequencedCommand;
+use crate::data::command::{Command, FieldChange, UnsequencedCommand};
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, World,
     WorldCapDefaults, WorldRole,
 };
+use crate::data::membership::PermissionContext;
+use crate::data::snapshot::StoredCommand;
+use crate::data::undo_record::MovedFiles;
 use crate::data::DataError;
 
 /// One row from the persisted `link_preview_cache` table
@@ -80,6 +83,34 @@ pub struct WorldMemberRow {
     /// Whether the account has an avatar. The bytes are fetched separately by the avatar route,
     /// never carried in a roster listing.
     pub has_avatar: bool,
+}
+
+/// A right to look up before a write whose origin skips the capability gates
+/// (`Repository::check_rights`).
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::repository::RightToCheck;
+///
+/// let right = RightToCheck::Reparent(uuid::Uuid::nil());
+/// assert!(matches!(right, RightToCheck::Reparent(_)));
+/// ```
+#[derive(Debug, Clone)]
+pub enum RightToCheck {
+    /// To create this document.
+    Create(Document),
+    /// To delete this document. It need not be there: a logged copy is judged as it is.
+    Delete(Document),
+    /// To make these changes to a stored document.
+    Update {
+        /// The document.
+        doc: Uuid,
+        /// The changes.
+        changes: Vec<FieldChange>,
+    },
+    /// To give this stored document another parent.
+    Reparent(Uuid),
 }
 
 /// Storage contract. `SqliteRepository` is the production implementation.
@@ -1015,4 +1046,142 @@ pub trait Repository: Send + Sync {
     /// # }
     /// ```
     async fn get_asset(&self, id: Uuid) -> Result<Option<crate::data::asset::Asset>, DataError>;
+
+    /// The logged change with this number, or `None` when the world has none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(repo.stored_command(uuid::Uuid::nil(), 1).await?.is_none());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn stored_command(
+        &self,
+        world: Uuid,
+        seq: i64,
+    ) -> Result<Option<StoredCommand>, DataError>;
+
+    /// The changes of `author` after number `seq` that keep an undo record, oldest first. It stops
+    /// after as many first changes (neither a `UndoKind::Reversal` nor a `UndoKind::SpentFor`) as a
+    /// person can take back.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let nil = uuid::Uuid::nil();
+    /// assert!(repo.own_changes_after(nil, nil, 0).await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn own_changes_after(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        seq: i64,
+    ) -> Result<Vec<StoredCommand>, DataError>;
+
+    /// The changes by anyone but `author` after number `after` that change, move, delete or make
+    /// one of `documents`, or put a document into one of them; oldest first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let nil = uuid::Uuid::nil();
+    /// assert!(repo.changed_by_others(nil, nil, 0, &[nil]).await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn changed_by_others(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        after: i64,
+        documents: &[Uuid],
+    ) -> Result<Vec<Command>, DataError>;
+
+    /// Whether a file lies in this asset folder itself.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(!repo.folder_has_files(uuid::Uuid::nil()).await?);
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn folder_has_files(&self, folder: Uuid) -> Result<bool, DataError>;
+
+    /// Puts files back into the folders they left when those were deleted. A file goes back only
+    /// from where the deletion had put it, so one that was moved since stays. `moved` is in the
+    /// order of the deletion, and every folder it names is there again. Returns the files that went
+    /// back, as they are now.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(repo.return_files(uuid::Uuid::nil(), &[]).await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn return_files(
+        &self,
+        world: Uuid,
+        moved: &[MovedFiles],
+    ) -> Result<Vec<crate::data::asset::Asset>, DataError>;
+
+    /// Whether `ctx` has every one of these rights in `world` now, judged by the functions that
+    /// judge a sent change.
+    ///
+    /// # Errors
+    ///
+    /// `DataError::Forbidden` for the first right that is missing; `DataError::NotFound` when a
+    /// document that is to be changed is not there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::document::WorldRole;
+    /// use shadowcat::data::membership::PermissionContext;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let nil = uuid::Uuid::nil();
+    /// let ctx = PermissionContext { user_id: nil, world_role: WorldRole::Player };
+    /// repo.check_rights(&ctx, nil, &[]).await?; // nothing is wanted
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn check_rights(
+        &self,
+        ctx: &PermissionContext,
+        world: Uuid,
+        wanted: &[RightToCheck],
+    ) -> Result<(), DataError>;
 }

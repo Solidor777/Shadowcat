@@ -29,6 +29,7 @@ use crate::ws::PingRateLimiter;
 mod agents;
 mod audio_idle;
 mod background_audio;
+mod follow_ups;
 pub(crate) use audio_idle::AudioIdle;
 pub use audio_idle::{spawn_audio_sweep, AUDIO_SWEEP_PERIOD};
 mod movement;
@@ -50,6 +51,7 @@ pub use registry::RoomRegistry;
 mod triggers;
 pub(crate) use triggers::CombatTriggerTail;
 use triggers::{TriggerEffectPlan, TriggerReport, TurnRoundDedup};
+pub mod undo;
 
 /// An in-flight token move retained for the duration of its client-side animation.
 /// Serves two consumers: the per-token moving lock (`end_ms`) and the egress clip, which
@@ -943,26 +945,12 @@ impl Room {
                 }
             }
         }
-        let background_before = self.background_before(repo, &ops).await;
-        let session_before = self.session_before_write(&ops).await;
-        let playlist_writes = crate::audio::transport::playlist_track_writes(&ops);
+        let before = self.before_write(repo, &ops).await;
         let command = self
             .commit_ops_locked(repo, ctx, ops, ts, origin, tag)
             .await?;
+        self.after_write(repo, ctx, before, ts).await;
         if dry_run() {
-            if session_before.is_some() {
-                note_follow_on(
-                    "pause or resume the sounds that play, if the session pause changes",
-                );
-            }
-            if background_before.is_some() {
-                note_follow_on(
-                    "change the background sound, if the active scene or its list changes",
-                );
-            }
-            if !playlist_writes.is_empty() {
-                note_follow_on("pass new playlist settings on to the tracks that play");
-            }
             if !placement_tokens.is_empty() {
                 let count = placement_tokens.len();
                 note_follow_on(&format!(
@@ -970,33 +958,6 @@ impl Room {
                 ));
             }
             return Ok(command);
-        }
-        if let Some(before) = session_before {
-            let after = self.session_state().await;
-            crate::audio::transport::on_session_pause(
-                repo,
-                ctx,
-                self,
-                self.world_id,
-                &before,
-                &after,
-                ts,
-            )
-            .await;
-        }
-        if let Some(before) = background_before {
-            self.background_after(repo, ctx, before, ts).await;
-        }
-        for playlist in playlist_writes {
-            crate::audio::transport::on_playlist_tracks(
-                repo,
-                ctx,
-                self,
-                self.world_id,
-                playlist,
-                ts,
-            )
-            .await;
         }
         if !placement_tokens.is_empty() {
             self.fire_placement_triggers(repo, ctx, placement_tokens, ts)

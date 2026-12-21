@@ -354,6 +354,48 @@ impl Repository for StubRepo {
     async fn asset_id_by_name(&self, _world: Uuid, _name: &str) -> Result<Option<Uuid>, DataError> {
         unimplemented!()
     }
+    async fn stored_command(
+        &self,
+        _world: Uuid,
+        _seq: i64,
+    ) -> Result<Option<crate::data::snapshot::StoredCommand>, DataError> {
+        unimplemented!()
+    }
+    async fn own_changes_after(
+        &self,
+        _world: Uuid,
+        _author: Uuid,
+        _seq: i64,
+    ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
+        unimplemented!()
+    }
+    async fn changed_by_others(
+        &self,
+        _world: Uuid,
+        _author: Uuid,
+        _after: i64,
+        _documents: &[Uuid],
+    ) -> Result<Vec<crate::data::command::Command>, DataError> {
+        unimplemented!()
+    }
+    async fn folder_has_files(&self, _folder: Uuid) -> Result<bool, DataError> {
+        unimplemented!()
+    }
+    async fn return_files(
+        &self,
+        _world: Uuid,
+        _moved: &[crate::data::undo_record::MovedFiles],
+    ) -> Result<Vec<crate::data::asset::Asset>, DataError> {
+        unimplemented!()
+    }
+    async fn check_rights(
+        &self,
+        _ctx: &PermissionContext,
+        _world: Uuid,
+        _wanted: &[crate::data::repository::RightToCheck],
+    ) -> Result<(), DataError> {
+        unimplemented!()
+    }
 }
 
 fn ctx(role: WorldRole) -> PermissionContext {

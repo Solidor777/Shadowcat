@@ -1,0 +1,556 @@
+//! Puts a person's own change back, or does it again: `Room::put_back`.
+//!
+//! Only what the change touched goes back to what it was, so another person's later work on the same
+//! document stays. A redo is the same thing done to the undo. Nothing that a change like it would
+//! set off happens: no region fires, no picture is drawn, no message is posted.
+
+// Ratchet: every item in this module must carry a doc comment, enforced by
+// the two deny attributes below.
+#![deny(missing_docs)]
+#![deny(clippy::missing_docs_in_private_items)]
+
+use std::collections::HashSet;
+
+use uuid::Uuid;
+
+use super::Room;
+use crate::data::command::{Command, Operation, WriteOrigin};
+use crate::data::membership::PermissionContext;
+use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
+use crate::data::repository::Repository;
+use crate::data::snapshot::{StoredCommand, WriteTag};
+use crate::data::undo_record::{MovedFiles, UndoKind, UNDO_KEPT};
+use crate::data::DataError;
+use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarningKind};
+
+mod build;
+mod fields;
+mod lists;
+
+use build::{build, may_stand_alone, Change, Group, Need, Plan};
+
+/// A request to put one change back.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::ChangeRef;
+/// use shadowcat::ws::room::undo::UndoRequest;
+///
+/// let change = ChangeRef { seq: 7, change: uuid::Uuid::new_v4() };
+/// let request = UndoRequest { request_id: uuid::Uuid::new_v4(), change, ts: 0 };
+/// assert_eq!(request.change.seq, 7);
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub struct UndoRequest {
+    /// The request's own id. The command it writes carries it as its `intent_id`.
+    pub request_id: Uuid,
+    /// The change.
+    pub change: ChangeRef,
+    /// The server's time, in milliseconds.
+    pub ts: i64,
+}
+
+/// What putting a change back did.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::room::undo::PutBack;
+///
+/// /// Whether anything was written.
+/// fn wrote(done: &PutBack) -> bool {
+///     done.command.is_some()
+/// }
+/// ```
+#[derive(Debug)]
+pub struct PutBack {
+    /// What was written. `None` when there was nothing left to write, and when the change had
+    /// already been taken back.
+    pub command: Option<Command>,
+    /// The change that puts this one back in its turn. `None` when there was nothing to write.
+    pub now: Option<ChangeRef>,
+    /// What did not go back as it was, about documents the person may not see as well.
+    pub notes: Vec<UndoWarning>,
+}
+
+/// Why a change was not put back.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::room::undo::UndoRefusal;
+///
+/// /// Whether asking again later can work.
+/// fn later(refusal: &UndoRefusal) -> bool {
+///     !matches!(refusal, UndoRefusal::Impossible(_))
+/// }
+/// assert!(later(&UndoRefusal::Forbidden("no".into())));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UndoRefusal {
+    /// It can never be put back.
+    Impossible(String),
+    /// The person lacks a right it takes. They may get it.
+    Forbidden(String),
+    /// Something is in the way now.
+    NotNow(String),
+}
+
+/// The one text for a change that can never be put back, whatever the reason is, so that the
+/// answer tells nothing about a change of someone else.
+fn impossible() -> UndoRefusal {
+    UndoRefusal::Impossible("that change can't be undone".to_string())
+}
+
+/// The refusal for an error that says nothing about the change itself.
+///
+/// # Examples
+///
+/// ```text
+/// let change = repo.stored_command(world, seq).await.map_err(not_now)?;
+/// ```
+fn not_now(error: DataError) -> UndoRefusal {
+    UndoRefusal::NotNow(error.to_string())
+}
+
+/// Whether `error` says that a value in the write is at fault, and not something around it.
+///
+/// # Examples
+///
+/// ```text
+/// assert!(!at_fault(&DataError::Conflict("a combat runs there".into())));
+/// ```
+fn at_fault(error: &DataError) -> bool {
+    matches!(
+        error,
+        DataError::OpFailed(_)
+            | DataError::BadPath(_)
+            | DataError::TooLarge(_)
+            | DataError::BadEngine(_)
+            | DataError::SchemaViolation { .. }
+    )
+}
+
+/// The operations of `groups` in the order in which they can be written: first what comes back,
+/// then what goes back under it, then the values, and what goes away last.
+///
+/// # Examples
+///
+/// ```text
+/// let ops = ops_of(&plan.groups);
+/// ```
+fn ops_of(groups: &[Group]) -> Vec<Operation> {
+    let mut ops: Vec<Operation> = groups.iter().flat_map(|group| group.ops.clone()).collect();
+    ops.sort_by_key(|op| match op {
+        Operation::Create { .. } => 0,
+        Operation::Move { .. } => 1,
+        Operation::Update { .. } => 2,
+        Operation::Delete { .. } => 3,
+    });
+    ops
+}
+
+/// Takes out of `run` what lies under a document that is left out: it goes to the top level when it
+/// can stand alone, and is left out too when it cannot.
+///
+/// # Examples
+///
+/// ```text
+/// without_parents(&mut run, &mut left_out, &mut notes);
+/// ```
+fn without_parents(
+    run: &mut Vec<Group>,
+    left_out: &mut HashSet<Uuid>,
+    notes: &mut Vec<UndoWarning>,
+) {
+    run.retain_mut(|group| {
+        let mut note = |kind| {
+            notes.push(UndoWarning {
+                kind,
+                document: group.doc,
+                doc_type: group.doc_type.clone(),
+                field: None,
+            });
+        };
+        group.ops.retain_mut(|op| match op {
+            Operation::Create { doc } => {
+                if !doc
+                    .parent_id
+                    .is_some_and(|parent| left_out.contains(&parent))
+                {
+                    return true;
+                }
+                if may_stand_alone(&doc.doc_type) {
+                    doc.parent_id = None;
+                    note(UndoWarningKind::MovedToTop);
+                    return true;
+                }
+                left_out.insert(doc.id);
+                note(UndoWarningKind::NoParent);
+                false
+            }
+            Operation::Move { parent_id, .. } => {
+                let there = !parent_id.is_some_and(|parent| left_out.contains(&parent));
+                if !there {
+                    note(UndoWarningKind::NoParent);
+                }
+                there
+            }
+            _ => true,
+        });
+        !group.ops.is_empty()
+    });
+}
+
+impl Room {
+    /// Puts one of the person's own latest changes back, or does it again when the change was
+    /// itself an undo. It is one write, like any other change, and it is logged with a record, so
+    /// it can be put back in its turn.
+    ///
+    /// Values go back also when someone has changed them since; the notes say where. What is gone
+    /// is left out, and so is a document that does not pass the world's checks any more.
+    ///
+    /// # Errors
+    ///
+    /// An `UndoRefusal`. Nothing was written then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::auth::role::ServerRole;
+    /// use shadowcat::data::document::WorldRole;
+    /// use shadowcat::data::membership::PermissionContext;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::ws::protocol::ChangeRef;
+    /// use shadowcat::ws::room::undo::{UndoRefusal, UndoRequest};
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use uuid::Uuid;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
+    /// let world = repo.create_world_owned("MOCK_WORLD", gm, 0).await?;
+    /// let room = RoomRegistry::new().get_or_create(&repo, world.id).await?.unwrap();
+    /// let ctx = PermissionContext { user_id: gm, world_role: WorldRole::Gm };
+    /// let request = UndoRequest {
+    ///     request_id: Uuid::new_v4(),
+    ///     change: ChangeRef { seq: 99, change: Uuid::new_v4() },
+    ///     ts: 0,
+    /// };
+    /// let refusal = room.put_back(&repo, &ctx, request).await.unwrap_err();
+    /// assert!(matches!(refusal, UndoRefusal::Impossible(_))); // there is no such change
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn put_back(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        req: UndoRequest,
+    ) -> Result<PutBack, UndoRefusal> {
+        let _guard = self.publish_guard.lock().await;
+        let (stored, root) = self.own_change(repo, ctx, req.change).await?;
+        let record = stored.undo.as_ref().ok_or_else(impossible)?;
+
+        let later = repo
+            .own_changes_after(self.world_id, ctx.user_id, root.command.seq)
+            .await
+            .map_err(not_now)?;
+        let is_reversal = |change: &StoredCommand| {
+            matches!(change.undo.as_ref().map(|r| r.kind),
+                Some(UndoKind::Reversal { root: of, .. }) if of == root.command.seq)
+        };
+        let first_changes = later.iter().filter(|change| {
+            !matches!(
+                change.undo.as_ref().map(|record| record.kind),
+                Some(UndoKind::Reversal { .. } | UndoKind::SpentFor { .. })
+            )
+        });
+        if first_changes.count() >= UNDO_KEPT {
+            return Err(impossible());
+        }
+        // The undos and redos of one change follow each other, so the next one took this one back.
+        // Naming it makes a request that is sent again after a lost connection harmless.
+        if let Some(next) = later
+            .iter()
+            .find(|change| change.command.seq > req.change.seq && is_reversal(change))
+        {
+            return Ok(PutBack {
+                command: None,
+                now: next.intent_id.map(|change| ChangeRef {
+                    seq: next.command.seq,
+                    change,
+                }),
+                notes: Vec::new(),
+            });
+        }
+
+        let mut by_server: HashSet<Uuid> = record.by_server.iter().copied().collect();
+        by_server.extend(root.undo.iter().flat_map(|record| &record.by_server));
+        let change = Change {
+            stored: &stored,
+            record,
+            root: root.command.seq,
+            by_server,
+        };
+        let plan = build(repo, ctx, &change).await.map_err(not_now)?;
+        self.check_needs(repo, ctx, &plan.needs).await?;
+        let kind = UndoKind::Reversal {
+            root: root.command.seq,
+            undone: !change.is_redo(),
+            spent: None,
+        };
+        self.write_plan(repo, ctx, plan, kind, req).await
+    }
+
+    /// The change that `named` names, and the person's first change it belongs to: itself, or the
+    /// one it took back or did again. Refused when it is not the person's own.
+    async fn own_change(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        named: ChangeRef,
+    ) -> Result<(StoredCommand, StoredCommand), UndoRefusal> {
+        let stored = repo
+            .stored_command(self.world_id, named.seq)
+            .await
+            .map_err(not_now)?
+            .filter(|stored| {
+                stored.command.author == ctx.user_id && stored.intent_id == Some(named.change)
+            })
+            .ok_or_else(impossible)?;
+        let root = match stored.undo.as_ref().map(|record| record.kind) {
+            Some(UndoKind::Own) => stored.clone(),
+            Some(UndoKind::Reversal { root, .. }) => repo
+                .stored_command(self.world_id, root)
+                .await
+                .map_err(not_now)?
+                .ok_or_else(impossible)?,
+            Some(UndoKind::Move | UndoKind::SpentFor { .. }) | None => return Err(impossible()),
+        };
+        Ok((stored, root))
+    }
+
+    /// Checks the rights as they are now.
+    async fn check_needs(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        needs: &[Need],
+    ) -> Result<(), UndoRefusal> {
+        for need in needs {
+            let wanted = std::slice::from_ref(&need.right);
+            let mut verdict = repo.check_rights(ctx, self.world_id, wanted).await;
+            if let (Err(DataError::Forbidden), Some(or)) = (&verdict, &need.or) {
+                let wanted = std::slice::from_ref(or);
+                verdict = repo.check_rights(ctx, self.world_id, wanted).await;
+            }
+            match verdict {
+                Ok(()) => {}
+                Err(DataError::Forbidden) => {
+                    return Err(UndoRefusal::Forbidden(
+                        "you may not change that any more".to_string(),
+                    ));
+                }
+                Err(error) => return Err(not_now(error)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes `plan` as one command. When a value in it is refused, the documents at fault are left
+    /// out and the rest is written.
+    async fn write_plan(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        plan: Plan,
+        kind: UndoKind,
+        req: UndoRequest,
+    ) -> Result<PutBack, UndoRefusal> {
+        let Plan {
+            mut groups,
+            mut notes,
+            files,
+            ..
+        } = plan;
+        if groups.is_empty() {
+            return Ok(PutBack {
+                command: None,
+                now: None,
+                notes,
+            });
+        }
+        let command = match self.write_groups(repo, ctx, &groups, kind, req).await {
+            Ok(command) => command,
+            Err(error) if at_fault(&error) => {
+                groups = self
+                    .without_bad_ones(repo, ctx, groups, req.ts, &mut notes)
+                    .await?;
+                if groups.is_empty() {
+                    return Err(impossible());
+                }
+                self.write_groups(repo, ctx, &groups, kind, req)
+                    .await
+                    .map_err(not_now)?
+            }
+            Err(error) => return Err(not_now(error)),
+        };
+        self.return_files(repo, &command, &files).await;
+        Ok(PutBack {
+            now: Some(ChangeRef {
+                seq: command.seq,
+                change: req.request_id,
+            }),
+            command: Some(command),
+            notes,
+        })
+    }
+
+    /// Commits `groups`, and lets the scene and the sounds follow without setting anything off.
+    async fn write_groups(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        groups: &[Group],
+        kind: UndoKind,
+        req: UndoRequest,
+    ) -> Result<Command, DataError> {
+        let ops = ops_of(groups);
+        let before = self.before_write(repo, &ops).await;
+        let tag = WriteTag {
+            intent_id: Some(req.request_id),
+            preview: false,
+            undo: Some(kind),
+        };
+        let command = self
+            .commit_ops_locked(repo, ctx, ops, req.ts, WriteOrigin::Undo, tag)
+            .await?;
+        for token in self.placed_tokens(&command).await {
+            // The token is where it is to be now, so a glide that still runs ends.
+            self.moving.lock().await.remove(&token);
+            self.settle_region_membership(token).await;
+        }
+        self.after_write(repo, ctx, before, req.ts).await;
+        Ok(command)
+    }
+
+    /// The tokens that `command` made or gave another place.
+    async fn placed_tokens(&self, command: &Command) -> Vec<Uuid> {
+        let scene = self.scene.read().await;
+        let is_place = |path: &str| {
+            ["/engine/x", "/engine/y", "/engine/elevation"]
+                .iter()
+                .any(|place| paths_overlap(path, place))
+        };
+        let placed = command.ops.iter().filter_map(|op| match op {
+            Operation::Create { doc } if doc.doc_type == TOKEN_DOC_TYPE => Some(doc.id),
+            Operation::Update { doc_id, changes }
+                if changes.iter().any(|change| is_place(&change.path)) =>
+            {
+                Some(*doc_id)
+            }
+            Operation::Move { doc_id, .. } => Some(*doc_id),
+            _ => None,
+        });
+        placed
+            .filter(|id| scene.token_position(*id).is_some())
+            .collect()
+    }
+
+    /// The groups that pass the checks together, in their order. The others are named in `notes`.
+    ///
+    /// A run of groups is tried with those accepted so far. When it is refused, each half of it is
+    /// tried in turn, so one bad document among many takes few tries.
+    async fn without_bad_ones(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        groups: Vec<Group>,
+        ts: i64,
+        notes: &mut Vec<UndoWarning>,
+    ) -> Result<Vec<Group>, UndoRefusal> {
+        let preview = WriteTag {
+            preview: true,
+            ..WriteTag::default()
+        };
+        let mut accepted: Vec<Group> = Vec::new();
+        let mut left_out: HashSet<Uuid> = HashSet::new();
+        // The next run to try is the last one.
+        let mut runs = vec![groups];
+        while let Some(mut run) = runs.pop() {
+            without_parents(&mut run, &mut left_out, notes);
+            if run.is_empty() {
+                continue;
+            }
+            let mut tried = accepted.clone();
+            tried.extend(run.iter().cloned());
+            let verdict = repo
+                .apply_correlated_intent(
+                    ctx,
+                    self.world_id,
+                    ops_of(&tried),
+                    ts,
+                    WriteOrigin::Undo,
+                    preview,
+                )
+                .await;
+            match verdict {
+                Ok(_) => accepted = tried,
+                Err(error) if !at_fault(&error) => return Err(not_now(error)),
+                Err(_) if run.len() == 1 => {
+                    for group in run {
+                        left_out.insert(group.doc);
+                        notes.push(UndoWarning {
+                            kind: UndoWarningKind::NotValid,
+                            document: group.doc,
+                            doc_type: group.doc_type,
+                            field: None,
+                        });
+                    }
+                }
+                Err(_) => {
+                    let second = run.split_off(run.len() / 2);
+                    runs.push(second);
+                    runs.push(run);
+                }
+            }
+        }
+        Ok(accepted)
+    }
+
+    /// Brings the files back into the folders that `command` made again, and says so to everyone. A
+    /// failure is logged: the documents are back already.
+    async fn return_files(&self, repo: &dyn Repository, command: &Command, files: &[MovedFiles]) {
+        let is_back = |folder: Uuid| {
+            command
+                .ops
+                .iter()
+                .any(|op| matches!(op, Operation::Create { doc } if doc.id == folder))
+        };
+        let moved: Vec<MovedFiles> = files
+            .iter()
+            .filter(|moved| is_back(moved.folder))
+            .cloned()
+            .collect();
+        if moved.is_empty() {
+            return;
+        }
+        match repo.return_files(self.world_id, &moved).await {
+            Ok(assets) => {
+                for asset in assets {
+                    self.broadcast_aux(ServerMsg::AssetChanged {
+                        uuid: asset.id,
+                        op: AssetOp::Moved,
+                        version: asset.version,
+                    });
+                }
+            }
+            Err(error) => {
+                tracing::error!(%error, "the files of a returned folder stayed where they were");
+            }
+        }
+    }
+}

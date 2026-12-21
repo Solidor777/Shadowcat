@@ -412,6 +412,12 @@ pub enum WriteOrigin {
     /// frame. It creates one `region` document per placement, and deletes a placed region whose
     /// declared duration has passed (`ws::room::Room::expire_due_placements`).
     ModulePlacement,
+    /// Puts a person's own change back, or does it again: per-op capability gates are skipped
+    /// (`ws::room::Room::put_back` has already checked the person's rights on exactly these
+    /// operations); scope, size, engine, containment, singleton, schema and OCC checks all run;
+    /// never derivable from a wire frame. The documents are written as they were saved
+    /// (`keeps_saved_state`).
+    Undo,
 }
 
 impl WriteOrigin {
@@ -429,6 +435,7 @@ impl WriteOrigin {
     /// assert!(WriteOrigin::AudioTransport.is_server_authored());
     /// assert!(WriteOrigin::DoorToggle.is_server_authored());
     /// assert!(WriteOrigin::ModulePlacement.is_server_authored());
+    /// assert!(WriteOrigin::Undo.is_server_authored());
     /// ```
     pub fn is_server_authored(&self) -> bool {
         matches!(
@@ -441,6 +448,7 @@ impl WriteOrigin {
                 | WriteOrigin::AudioTransport
                 | WriteOrigin::DoorToggle
                 | WriteOrigin::ModulePlacement
+                | WriteOrigin::Undo
         )
     }
 
@@ -464,6 +472,7 @@ impl WriteOrigin {
     /// assert!(WriteOrigin::AudioTransport.skips_capability_gates());
     /// assert!(WriteOrigin::DoorToggle.skips_capability_gates());
     /// assert!(WriteOrigin::ModulePlacement.skips_capability_gates());
+    /// assert!(WriteOrigin::Undo.skips_capability_gates());
     /// assert!(!WriteOrigin::ServerMessageRevision.skips_capability_gates());
     /// ```
     pub fn skips_capability_gates(&self) -> bool {
@@ -476,7 +485,24 @@ impl WriteOrigin {
                 | WriteOrigin::AudioTransport
                 | WriteOrigin::DoorToggle
                 | WriteOrigin::ModulePlacement
+                | WriteOrigin::Undo
         )
+    }
+
+    /// Whether this origin writes documents as they were saved. Such a write draws no random
+    /// picture, neither for a token it writes nor for the tokens linked to an actor it writes, and
+    /// a document it makes again keeps its saved `base`, permission overrides and combat resources.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::command::WriteOrigin;
+    ///
+    /// assert!(WriteOrigin::Undo.keeps_saved_state());
+    /// assert!(!WriteOrigin::Client.keeps_saved_state()); // a new token draws its picture
+    /// ```
+    pub fn keeps_saved_state(self) -> bool {
+        matches!(self, WriteOrigin::Undo)
     }
 }
 
@@ -492,7 +518,7 @@ impl WriteOrigin {
 /// ```text
 /// pointer_tokens("/system/a~1b")? == ["system", "a/b"]   // ~1 unescapes to /
 /// ```
-fn pointer_tokens(pointer: &str) -> Result<Vec<String>, DataError> {
+pub(crate) fn pointer_tokens(pointer: &str) -> Result<Vec<String>, DataError> {
     if !pointer.starts_with('/') {
         return Err(DataError::BadPath(pointer.to_string()));
     }

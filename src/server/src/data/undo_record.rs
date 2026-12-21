@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::data::command::{values_semantically_eq, Operation};
+use crate::data::command::{values_semantically_eq, FieldChange, Operation};
 use crate::data::document::Document;
 use crate::data::engine::derived_engine_paths;
 use crate::data::permission::TOKEN_DOC_TYPE;
@@ -26,6 +26,10 @@ use crate::data::DataError;
 /// write sets anew, and the parent, which only an `Operation::Move` changes and which that
 /// operation holds in both directions.
 const UNTRACED: [&str; 2] = ["updated_at", "parent_id"];
+
+/// How many of their changes in a world a person can put back: the latest ones, all their tabs
+/// counted together. An undo or a redo is part of the change it began with.
+pub const UNDO_KEPT: usize = 100;
 
 /// The key that holds a document's embedded collections.
 const EMBEDDED: &str = "embedded";
@@ -242,7 +246,7 @@ fn present<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Value>, D::Error
 /// ```text
 /// assert!(!same(None, Some(&Value::Null)));
 /// ```
-fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
+pub(crate) fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => values_semantically_eq(a, b),
@@ -476,6 +480,122 @@ fn place_of(token: &Value) -> Option<Place> {
         y: number("/engine/y")?,
         elevation: number("/engine/elevation"),
     })
+}
+
+/// The changes that turn `current` into `target`, as one `Operation::Update` writes them. Every
+/// `old` is the present value. `updated_at` and `parent_id` are left alone, as `trace` leaves them.
+///
+/// A list is written whole. An embedded collection is written child by child when both hold the
+/// same children in the same order, else whole.
+///
+/// # Examples
+///
+/// ```text
+/// let changes = changes_between(&serde_json::to_value(&stored)?, &wanted);
+/// ```
+pub(crate) fn changes_between(current: &Value, target: &Value) -> Vec<FieldChange> {
+    let mut out = Vec::new();
+    document_changes("", current, target, &mut out);
+    out
+}
+
+/// `changes_between` for the document at `at`, the root or an embedded child.
+///
+/// # Examples
+///
+/// ```text
+/// document_changes("/embedded/items/0", now, wanted, &mut out);
+/// ```
+fn document_changes(at: &str, current: &Value, target: &Value, out: &mut Vec<FieldChange>) {
+    let (Value::Object(now), Value::Object(wanted)) = (current, target) else {
+        value_changes(at, Some(current), Some(target), out);
+        return;
+    };
+    for key in keys(now, wanted) {
+        if UNTRACED.contains(&key.as_str()) {
+            continue;
+        }
+        let path = format!("{at}/{}", escape_token(key));
+        let (now, wanted) = (now.get(key), wanted.get(key));
+        match (key.as_str(), now, wanted) {
+            (EMBEDDED, Some(Value::Object(now)), Some(Value::Object(wanted))) => {
+                for name in keys(now, wanted) {
+                    let path = format!("{path}/{}", escape_token(name));
+                    children_changes(&path, now.get(name), wanted.get(name), out);
+                }
+            }
+            _ => value_changes(&path, now, wanted, out),
+        }
+    }
+}
+
+/// `changes_between` for one embedded collection.
+///
+/// # Examples
+///
+/// ```text
+/// children_changes("/embedded/items", now.get("items"), wanted.get("items"), &mut out);
+/// ```
+fn children_changes(
+    at: &str,
+    current: Option<&Value>,
+    target: Option<&Value>,
+    out: &mut Vec<FieldChange>,
+) {
+    if let (Some(Value::Array(now)), Some(Value::Array(wanted))) = (current, target) {
+        let ids = child_ids(now);
+        if ids.is_some() && ids == child_ids(wanted) {
+            for (index, (now, wanted)) in now.iter().zip(wanted).enumerate() {
+                document_changes(&format!("{at}/{index}"), now, wanted, out);
+            }
+            return;
+        }
+    }
+    if !same(current, target) {
+        out.push(change(at, current, target));
+    }
+}
+
+/// `changes_between` for one value.
+///
+/// # Examples
+///
+/// ```text
+/// value_changes("/system", now.get("system"), wanted.get("system"), &mut out);
+/// ```
+fn value_changes(
+    at: &str,
+    current: Option<&Value>,
+    target: Option<&Value>,
+    out: &mut Vec<FieldChange>,
+) {
+    if same(current, target) {
+        return;
+    }
+    if let (Some(Value::Object(now)), Some(Value::Object(wanted))) = (current, target) {
+        for key in keys(now, wanted) {
+            let path = format!("{at}/{}", escape_token(key));
+            value_changes(&path, now.get(key), wanted.get(key), out);
+        }
+        return;
+    }
+    out.push(change(at, current, target));
+}
+
+/// The change that puts `target` at `path`, or takes the key away when there is none.
+///
+/// # Examples
+///
+/// ```text
+/// out.push(change("/system/hp", Some(&now), None));
+/// ```
+fn change(path: &str, current: Option<&Value>, target: Option<&Value>) -> FieldChange {
+    FieldChange {
+        path: path.to_string(),
+        old: current.cloned().unwrap_or(Value::Null),
+        new: target.cloned().unwrap_or(Value::Null),
+        remove: target.is_none(),
+    }
 }
 
 /// Gathers a record while a change is written.

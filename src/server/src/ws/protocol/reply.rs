@@ -117,3 +117,87 @@ pub struct MergeResultReply {
     /// What the merge did (or, for a conflicted first call, would need resolved).
     pub outcome: MergeOutcome,
 }
+
+/// Names one change of a person: its place in the world's log and the id of the request that
+/// caused it. Both must match for the change to be put back.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::ChangeRef;
+///
+/// let change = ChangeRef { seq: 7, change: uuid::Uuid::nil() };
+/// assert_eq!(serde_json::to_value(change).unwrap()["seq"], 7);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct ChangeRef {
+    /// The change's number.
+    #[ts(type = "number")]
+    pub seq: i64,
+    /// The id of the request that caused it.
+    pub change: Uuid,
+}
+
+/// What did not go back as it was.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::UndoWarningKind;
+///
+/// let json = serde_json::to_value(UndoWarningKind::MovedToTop).unwrap();
+/// assert_eq!(json, "moved_to_top");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../types/generated/")]
+pub enum UndoWarningKind {
+    /// Someone had changed this value since. It went back all the same.
+    ChangedSince,
+    /// The document, or the part of it, is not there any more. It was left out.
+    Gone,
+    /// The document, or the part of it, is there already. It was left as it is.
+    AlreadyThere,
+    /// What the document belongs under is not there any more. It was left out.
+    NoParent,
+    /// What the document lay under is not there any more. It is at the top level now.
+    MovedToTop,
+    /// What other people had put into the document went with it.
+    RemovedInside,
+    /// The document that the change had made stays.
+    Kept,
+    /// The document as it was does not pass the world's checks any more. It was left out.
+    NotValid,
+    /// Something the document points to is not there any more.
+    LinkGone,
+}
+
+/// One thing that did not go back as it was.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::{UndoWarning, UndoWarningKind};
+///
+/// let warning = UndoWarning {
+///     kind: UndoWarningKind::Gone,
+///     document: uuid::Uuid::nil(),
+///     doc_type: "token".into(),
+///     field: None,
+/// };
+/// assert!(warning.field.is_none()); // it is about the whole document
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct UndoWarning {
+    /// What happened.
+    pub kind: UndoWarningKind,
+    /// The document.
+    pub document: Uuid,
+    /// Its type.
+    pub doc_type: String,
+    /// The part of the document it is about; `null` for the whole document. Inside an embedded
+    /// collection the path holds the child's id in place of its position.
+    pub field: Option<String>,
+}
