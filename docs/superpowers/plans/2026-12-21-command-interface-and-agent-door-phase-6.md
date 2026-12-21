@@ -325,8 +325,9 @@ How `UndoStack` works:
 - Offline, paused, `forbidden` and `conflict` (the reason `"failed"`) leave the item and the point, since the same press may work later. Only `invalid` takes the item out, so older changes can still be undone, and the result says so (`"impossible"`).
 - `jump(index)` calls `undo` or `redo` until `index` items are applied, stops at the first answer that is not ok, and gathers the warnings.
 - `clear` empties the stack and tells the listeners.
+- `dropMovesOf(token)` takes out every item whose `playerMoveOf` is that token, applied and undone ones alike. The current point goes down by the number of applied items taken out. While an undo or redo is under way it waits for the answer first.
 
-**Changes in the session.** `dispatchIntent` keeps its signature, so no caller changes. It makes the label from the confirmed store, sends, and keeps the label by intent id. `moveRequest` picks its own request id and does the same with the label "moved". So do `toggleDoor` (label "changed", the wall), `placeEffect` ("added", a region) and `choosePortal` with a destination ("moved", the token). These three count as answered when their event, a refusal or the silence that means success has come. `#applyCommand` with an id that is waiting pushes the item with the command's number and that id. A refusal, `#undoLostIntents`, a move that did not get anywhere and a stopped session drop the waiting label. The page's own first scene for an empty world is sent through a private `#sendIntent(ops)` that keeps no label. The command an undo causes is no own change, so it gives no item.
+**Changes in the session.** `dispatchIntent` keeps its signature, so no caller changes. It makes the label from the confirmed store, sends, and keeps the label by intent id. `moveRequest` picks its own request id and does the same with the label "moved". So do `toggleDoor` (label "changed", the wall), `placeEffect` ("added", a region) and `choosePortal` with a destination ("moved", the token). These three count as answered when their event, a refusal or the silence that means success has come. `#applyCommand` with an id that is waiting pushes the item with the command's number and that id. A refusal, `#undoLostIntents`, a move that did not get anywhere and a stopped session drop the waiting label. The page's own first scene for an empty world is sent through a private `#sendIntent(ops)` that keeps no label. The command an undo causes is no own change, so it gives no item. For anyone but a GM, the item of a move or a chosen portal carries `playerMoveOf`. When a command by another person writes the position of a token or moves it to another scene, the session calls `dropMovesOf` for it. This is the same test the server makes in `changed_by_others`; the server's refusal (Task 21) stays for an undo pressed before the event has come, and for a move the player was not shown.
 
 **What is on no stack.** File work in the asset browser: uploading, moving, tagging, converting and deleting files, and deleting a folder with what is in it. It goes through web routes, and undo works on documents. Making, renaming and moving a folder is a document change and gives an item. Chat, rolls, combat steps and sound controls give none, as the design says.
 
@@ -351,11 +352,13 @@ How `UndoStack` works:
   - `an undo with nothing to write can be redone without a call`.
   - `jump goes one at a time and stops at the first refusal`: five items, the third is refused; `putBack` was called three times.
   - `undo waits for a change that is under way`.
+  - `moves of a token someone else moved leave the stack`: of the items move A, rename, move B, move A (undone), `dropMovesOf(A)` leaves rename and move B, both applied.
   `undo-label.test.ts`: one changed document has its name; 50 created ones have the count; a deletion has the name from before.
   `worldSession.undo.test.ts`, on the fake socket `worldSession.test.ts` uses:
   - `a confirmed change is one item and a refused one is none`; `a move is one item with its own number`, and one that did not get anywhere is none.
   - `a door, a placed effect and a chosen portal are one item each`; a refused one and a declined portal are none; `a file moved in the asset browser is none`.
   - `undo and redo add no item`; `the first scene of an empty world adds no item`; `another person's change adds no item`.
+  - `a GM's move of the token takes the player's moves of it off the list`: the player's history no longer has them, before any key is pressed, and a change of the token's name by the GM takes nothing off. A GM's own list keeps its moves when a player moves the token.
   - `a reload of the world state keeps the stack`, and an own change confirmed during it is on it.
   `intent_ops_cap.rs`: a GM's intent with 17 operations is stored; with 501 it is refused as `invalid`; a player's with 17 is refused.
   Tool test: `does: 50 documents in one intent`, with one command in the answer.

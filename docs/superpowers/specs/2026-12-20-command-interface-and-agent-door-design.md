@@ -174,6 +174,7 @@ The stack lives in the browser tab and is gone after a reload. It remembers whic
 - One call is one item, however many documents it changes. A token move is one item, with the movement it spent in combat.
 - **Undo restores.** It names the item's change; the server checks that this person made it, and puts back what that change touched, as it was when the change began. Other parts of the same document that someone has changed since stay as they are.
 - **It is not refused because of someone else's work.** When another person has since changed the very same field, it is put back all the same, with a warning. When a document that was changed is gone, that part is skipped, with a warning.
+- **One exception: a player's token that someone else has moved since.** As soon as someone else, such as the GM, moves the token, the player's earlier moves of it leave the player's undo list, redos included. If the player presses undo before their tab knows, the token stays, a message says why, and the item leaves the list. A GM's undo still puts the token back.
 - **In a list, only the entries the change added, removed or altered go back.** Entries that others or the server added since stay.
 - **Undoing a creation** removes the document when the person may delete it, or still owns it and nobody else has changed it or put anything in it. Otherwise it stays, with a warning.
 - **A document that is no longer valid as it was is left out,** with a warning, and the rest goes back. A deleted scene comes back with its explored areas.

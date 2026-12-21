@@ -189,7 +189,7 @@ impl RuntimeCommands {
 export interface UndoLabel { verb: "added" | "deleted" | "changed" | "moved"; docType: string; name: string | null; count: number }
 
 // src/client/core/src/undo-stack.ts (Tasks 23, 24, 34); ChangeRef and UndoWarning are generated types
-export interface UndoItem { id: string; at: number; label: UndoLabel; change: ChangeRef; empty: boolean }   // change: the item's newest command; empty: its undo had nothing to write
+export interface UndoItem { id: string; at: number; label: UndoLabel; change: ChangeRef; empty: boolean; playerMoveOf: string | null }   // change: the item's newest command; empty: its undo had nothing to write; playerMoveOf: the token, when a player moved it
 export type UndoReason = "empty" | "offline" | "paused" | "forbidden" | "failed" | "impossible";   // only "impossible" takes the item out
 export type UndoResult = { ok: true; item: UndoItem; warnings: UndoWarning[] } | { ok: false; reason: UndoReason; detail: string | null; item: UndoItem | null; warnings: UndoWarning[] };   // warnings: of a jump, gathered
 export interface UndoHistory { items: UndoItem[]; current: number }      // oldest first; current = how many are applied
@@ -200,7 +200,7 @@ export interface UndoDeps {
 export class UndoStack {
   constructor(deps: UndoDeps);
   push(item: Omit<UndoItem, "id" | "at" | "empty">): void; undo(): Promise<UndoResult>; redo(): Promise<UndoResult>; jump(index: number): Promise<UndoResult>;
-  history(): UndoHistory; clear(): void; subscribe(listener: () => void): () => void;
+  dropMovesOf(token: string): void; history(): UndoHistory; clear(): void; subscribe(listener: () => void): () => void;
 }
 
 // src/client/ui-kit/src/appContext.ts (Tasks 23, 24, 34)
@@ -261,7 +261,7 @@ Hardest to change later first. "Decided by the user" marks what is settled.
 7. **(Decided by the user.) Undo puts back what the change touched, warns about later changes by others and about broken links, and springs nothing.** This holds for players and GMs, and for redo.
 8. **NEW. For undo, a person needs the right for what will be written now.** Who may delete a document may bring it back. What the server had added needs no right. A player who may not delete can still take back what they made, as long as they own it and nobody else has changed it or put anything into it; else it stays, with a warning.
 9. **NEW. A player takes back moves of one token newest first.** The server checks this, because naming an old move could otherwise carry a token out of a locked room. The undo button always goes in this order, so a player only meets the rule with two tabs open. The item then stays.
-10. **NEW, OPEN: you are being asked. When someone else has moved a player's token after the player's own move, the player's undo does not put it back.** The token stays, a message says why, and the item leaves the stack. A GM's undo still puts the token back. If you want the other answer, one check in Task 21 and its test change.
+10. **Decided by the owner: when someone else moves a player's token, the player's earlier moves of it leave the player's undo list at once** (Task 23). If the player presses undo before their tab knows, the token stays, a message says why, and the item leaves the list (Task 21). A GM's undo still puts the token back. Undo that wins with a warning is acceptable to the owner, but not preferred.
 11. **NEW. A player's undo of a move waits for their turn where moving does, and a locked token is not turned back.** Undo and redo of a turn follow the lock and the scene's rule on turning.
 12. **NEW. A move gives back the amount it spent, and only while that turn lasts.** Redo takes the amount again. After the turn the token still goes back, but the movement does not.
 13. **NEW. The server lets a person name only their latest 100 changes,** counted over all their tabs. With two tabs open, the oldest items of one can be refused.
