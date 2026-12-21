@@ -341,9 +341,81 @@ async fn timed_events_wait_wakes_for_a_new_event() {
     let all = call(&h, &key, "events_wait", json!({ "after_seq": 0 })).await;
     let now = all["data"]["current_seq"].as_i64().unwrap();
     let wait = json!({ "after_seq": now, "wait_ms": 30_000 });
-    let (woken, _) = tokio::join!(
-        call(&h, &key, "events_wait", wait),
-        call(&h, &key, "intent", new_scene(&h, 2)),
-    );
+    // Written late, so that the wait has begun.
+    let write = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        call(&h, &key, "intent", new_scene(&h, 2)).await;
+    };
+    let began = std::time::Instant::now();
+    let (woken, ()) = tokio::join!(call(&h, &key, "events_wait", wait), write);
+    assert!(began.elapsed() < std::time::Duration::from_secs(10));
     assert_eq!(woken["data"]["events"][0]["seq"], now + 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn events_wait_ends_a_page_that_is_long_enough() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let start = call(&h, &key, "events_wait", json!({ "after_seq": 0 })).await;
+    let start = start["data"]["current_seq"].as_i64().unwrap();
+    for id in 1..=3 {
+        let mut op = common::create_doc_op(h.world, id, None, "item");
+        op["doc"]["system"] = json!({ "text": "x".repeat(40_000) });
+        call(&h, &key, "intent", json!({ "ops": [op] })).await;
+    }
+    let mut seqs = Vec::new();
+    let mut pages = 0;
+    while seqs.len() < 3 {
+        let after = start + seqs.len() as i64;
+        let wait = json!({ "after_seq": after });
+        let (_, text) = call_text(&h, &key, "events_wait", wait).await;
+        let page: Value = serde_json::from_str(text.lines().next().unwrap())
+            .expect("the page fits in one answer");
+        assert_eq!(page["data"]["current_seq"], start + 3);
+        let events = page["data"]["events"].as_array().unwrap();
+        assert!(!events.is_empty(), "a page always goes on");
+        seqs.extend(events.iter().map(|e| e["seq"].as_i64().unwrap()));
+        pages += 1;
+    }
+    assert_eq!(seqs, [start + 1, start + 2, start + 3]);
+    assert!(pages > 1, "everything came at once");
+}
+
+/// More sounds than a world plays at once: those that fit start, and the call is refused for the
+/// rest. The refusal must not read as if nothing had happened.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refusal_names_what_was_saved_before_it() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let track = |n: u128| json!({ "asset": common::test_doc_id(1_000 + n), "gain": 1.0, "loop": false, "synced": false });
+    let mut op = common::create_doc_op(h.world, 1, None, "playlist");
+    let tracks: Vec<Value> = (0..200).map(track).collect();
+    op["doc"]["engine"] = json!({ "tracks": tracks, "mode": "soundboard", "channel": "sfx" });
+    call(&h, &key, "intent", json!({ "ops": [op] })).await;
+    let room = h.ws.rooms.get(h.world).unwrap();
+    let before = room.current_seq();
+    let play = json!({ "op": { "type": "play", "playlist": common::test_doc_id(1) } });
+    let refused = refusal(&h, &key, "audio_transport", play).await;
+    assert_eq!(room.current_seq(), before + 1, "{refused}");
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(detail.contains(&(before + 1).to_string()), "{refused}");
+}
+
+/// A move is answered by the frame that every browser gets.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_returns_the_walk() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let token = common::create_owned_token_op(h.world, 2, 1, h.user, 50.0, 50.0);
+    let scene = common::create_doc_op(h.world, 1, None, "scene");
+    call(&h, &key, "intent", json!({ "ops": [scene, token] })).await;
+    let path = json!([[50.0, 50.0], [150.0, 50.0]]);
+    let (scene, token) = (common::test_doc_id(1), common::test_doc_id(2));
+    let input = json!({ "scene": scene, "token_id": token, "path": path });
+    let moved = call(&h, &key, "move_request", input).await;
+    assert_eq!(moved["reply"]["type"], "move_stream", "{moved}");
+    assert_eq!(moved["reply"]["token_id"], json!(token));
+    assert_eq!(moved["commands"].as_array().unwrap().len(), 1);
+    let stored = h.repo.get_document(token).await.unwrap().unwrap();
+    assert_eq!(stored.engine.unwrap()["x"], 150.0);
 }

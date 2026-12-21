@@ -22,6 +22,9 @@ pub(crate) const IDLE_MS: i64 = 10 * 60_000;
 /// How many answers that were too long to send whole a session keeps for `read_rest`.
 const KEPT_ANSWERS: usize = 4;
 
+/// The most bytes of those answers together. The newest one is kept whatever its size.
+const KEPT_BYTES: usize = 16 * 1024 * 1024;
+
 /// How often idle sessions are looked for.
 const SWEEP_PERIOD: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -46,6 +49,8 @@ pub struct AgentSession {
     ended: watch::Sender<bool>,
     /// The last answers that were cut, oldest first: the call and the whole text.
     cut_answers: Mutex<VecDeque<(Uuid, Arc<str>)>>,
+    /// Held by the call that is at work; see `turn`.
+    working: tokio::sync::Mutex<()>,
 }
 
 impl AgentSession {
@@ -58,6 +63,7 @@ impl AgentSession {
             last_call: AtomicI64::new(now),
             ended: watch::Sender::new(false),
             cut_answers: Mutex::default(),
+            working: tokio::sync::Mutex::default(),
         }
     }
 
@@ -76,18 +82,26 @@ impl AgentSession {
         self.ended.send_replace(true);
     }
 
+    /// Waits until the earlier calls of this key are done, and holds the next one back until the guard
+    /// is dropped. A browser's connection handles one message after another as well: a program that
+    /// sends many calls at once must not take the server from the people at the table.
+    pub(crate) async fn turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.working.lock().await
+    }
+
     /// Whether the session has ended.
     pub(crate) fn has_ended(&self) -> bool {
         *self.ended.borrow()
     }
 
-    /// Keeps the whole `text` that the call `call_id` answered, in place of the oldest one kept.
+    /// Keeps the whole `text` that the call `call_id` answered. The oldest ones make room for it.
     pub(crate) fn keep_answer(&self, call_id: Uuid, text: Arc<str>) {
         let mut kept = self.kept();
-        if kept.len() == KEPT_ANSWERS {
-            kept.pop_front();
-        }
         kept.push_back((call_id, text));
+        let mut bytes: usize = kept.iter().map(|(_, text)| text.len()).sum();
+        while kept.len() > KEPT_ANSWERS || (bytes > KEPT_BYTES && kept.len() > 1) {
+            bytes -= kept.pop_front().map_or(0, |(_, text)| text.len());
+        }
     }
 
     /// The whole text that the call `call_id` answered, while it is kept.

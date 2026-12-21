@@ -247,11 +247,12 @@ pub async fn load_current_docs(repo: &dyn Repository, cmd: &Command) -> HashMap<
 }
 
 /// A `CommandSnapshot` for `cmd` whose commit-time state mirrors `current`'s live state, scoped
-/// to the single recipient named by `ctx`. Its sole caller is `http::routes::write_ops`'s
-/// author-read-back-of-their-own-write, which carries no persisted commit-time snapshot: at that
-/// call site "commit time" and "now" are the same instant by construction (an author reading
-/// back the write they just applied), so mirroring the current document loses no information the
-/// commit-time half of `filter_command` would otherwise see. `ws::conn`'s live-broadcast and
+/// to the single recipient named by `ctx`. Its sole caller is `filter_for_caller`, for the changes
+/// that a request has just made: those `http::routes::write_ops` returns, and those the agent door
+/// lists in the answer of a tool call. They carry no persisted commit-time snapshot, and they are
+/// shown by the rights that hold when the answer is written. A tool call can make several changes,
+/// some of them by the server (the effects of a region), so for the earlier ones that is a moment
+/// after they were stored: the caller sees no more than a read of the documents would show now. `ws::conn`'s live-broadcast and
 /// replay paths instead carry the real, persisted commit-time snapshot end to end
 /// (`ws::conn::send_filtered_event` reads `StoredCommand.snapshot` directly) and never call this
 /// function. `world_gm_at_commit` carries exactly the one entry `filter_command` ever looks up

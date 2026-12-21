@@ -26,6 +26,11 @@ const MAX_WAIT_MS: u64 = 30_000;
 /// The most events of one answer.
 const MAX_EVENTS: u32 = 200;
 
+/// The most bytes of stored changes in one answer, unless a single change is larger. A change can hold
+/// megabytes, and a page of them would be read, written and kept whole. Changes of this size fit in an
+/// answer that is sent in one part.
+const PAGE_BYTES: usize = 60_000;
+
 /// The input of `events_wait`.
 ///
 /// # Examples
@@ -44,7 +49,7 @@ pub struct EventsWaitInput {
     /// How long to wait for a change when there is none yet, in ms: up to 30000.
     #[serde(default)]
     pub wait_ms: u64,
-    /// The most changes to return: up to 200.
+    /// The most changes to return: up to 200. Large ones end the answer earlier.
     #[serde(default = "most_events")]
     pub limit: u32,
 }
@@ -119,13 +124,15 @@ async fn read(call: &CallCtx<'_>, after_seq: i64, limit: u32) -> Result<EventsPa
     } = *call;
     // Read before the log: a change is stored first and counted by the room afterwards.
     let counted = room.current_seq();
-    let stored = state
-        .repo
-        .events_after(room.world_id, after_seq, limit)
-        .await?;
-    let newest = stored
-        .last()
-        .map_or(counted, |e| e.command.seq.max(counted));
+    let repo = &state.repo;
+    let stored = repo.events_after(room.world_id, after_seq, limit, PAGE_BYTES);
+    let stored = stored.await?;
+    let newest = match stored.last() {
+        Some(event) => event.command.seq.max(counted),
+        // The caller can know a change that the room has not counted yet.
+        None if after_seq > counted => repo.newest_event(room.world_id).await?.max(counted),
+        None => counted,
+    };
     let next = stored.first().map_or(newest + 1, |e| e.command.seq);
     let mut events = Vec::with_capacity(stored.len());
     for event in &stored {

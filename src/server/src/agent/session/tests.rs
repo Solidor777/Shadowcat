@@ -142,3 +142,20 @@ async fn an_agent_does_not_make_its_gm_online() {
     }
     assert_eq!(told, [true, false]);
 }
+
+#[test]
+fn long_answers_are_kept_up_to_a_total_size() {
+    let session = AgentSession::new(Uuid::nil(), Uuid::nil(), Uuid::nil(), 0);
+    let ids: Vec<Uuid> = (0..6).map(|_| Uuid::new_v4()).collect();
+    let kept = |id: Uuid| session.kept_answer(id).is_some();
+    for id in &ids[..5] {
+        session.keep_answer(*id, "short".into());
+    }
+    assert!(!kept(ids[0]), "only the last four are kept");
+    assert!(kept(ids[1]));
+
+    // The newest is kept whatever its size: the program has just been told to read the rest of it.
+    session.keep_answer(ids[5], "x".repeat(KEPT_BYTES + 1).into());
+    assert!(kept(ids[5]));
+    assert!(!kept(ids[4]));
+}

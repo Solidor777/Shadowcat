@@ -1225,7 +1225,7 @@
         },
         "limit": {
           "default": 200,
-          "description": "The most changes to return: up to 200.",
+          "description": "The most changes to return: up to 200. Large ones end the answer earlier.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"

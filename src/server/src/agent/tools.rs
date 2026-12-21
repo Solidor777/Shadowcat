@@ -18,6 +18,7 @@ use crate::commands::{
     dispatch, entries, tool_input_schema, CallCtx, CommandEntry, EntryKind, Outcome, Refusal,
     RunsOn, CORRELATION_IDS,
 };
+use crate::data::command::Command;
 use crate::data::permission::filter_for_caller;
 use crate::data::DataError;
 use crate::http::error::AppError;
@@ -79,6 +80,7 @@ pub(crate) async fn answer(
 ) -> Result<String, Refusal> {
     // Its answer is a piece of another call's text, so it is no `CallResult`.
     if name == "read_rest" {
+        still_open(session)?;
         return read_rest(session, input);
     }
     let result = call_tool(state, session, name, input).await?;
@@ -121,18 +123,41 @@ pub async fn call_tool(
     };
     let scope = Arc::new(CallScope::new(session.clone()));
     let work = run(state.clone(), scope.clone(), offered, input);
-    let done = tokio::spawn(in_call(scope, work)).await;
+    let done = tokio::spawn(in_call(scope.clone(), work)).await;
     // The rights were read when the call began. They or the key can be gone since, and then the
     // answer is not for this program any more.
-    if session.has_ended() {
-        let why = "The key was revoked or its owner is no longer a GM here. \
-                   A change this call began may have been saved.";
-        return Err(refusal("forbidden", Some(why.into())));
-    }
+    still_open(session)?;
     done.unwrap_or_else(|error| {
         tracing::error!(%error, tool = name, "a tool call failed");
-        Err(refusal("internal", None))
+        let saved = scope.take_report().commands;
+        Err(naming_saved(refusal("internal", None), &saved))
     })
+}
+
+/// Refuses when the session has ended: the key was revoked, or its owner is no longer a GM here.
+fn still_open(session: &AgentSession) -> Result<(), Refusal> {
+    if !session.has_ended() {
+        return Ok(());
+    }
+    let why = "The key was revoked or its owner is no longer a GM here. \
+               A change that a call had begun may have been saved.";
+    Err(refusal("forbidden", Some(why.into())))
+}
+
+/// `refused`, with the numbers of the changes `saved` before it. Some commands save several changes one
+/// after another, and a program that reads only "refused" would make the first ones again.
+fn naming_saved(mut refused: Refusal, saved: &[Command]) -> Refusal {
+    if saved.is_empty() {
+        return refused;
+    }
+    let numbers: Vec<String> = saved.iter().map(|c| c.seq.to_string()).collect();
+    let numbers = numbers.join(", ");
+    let note = format!("Saved before that, and still there: change {numbers}. See events_wait.");
+    refused.detail = Some(match refused.detail {
+        Some(why) => format!("{why} {note}"),
+        None => note,
+    });
+    refused
 }
 
 /// Does the work of one call.
@@ -143,6 +168,12 @@ async fn run(
     input: Value,
 ) -> Result<CallResult, Refusal> {
     let session = &scope.session;
+    // Waiting for news is no work, so it holds up no other call.
+    let waits = offered.entry.name == "events_wait";
+    let _turn = match waits {
+        true => None,
+        false => Some(session.turn().await),
+    };
     let rooms = &state.ws.rooms;
     let room = rooms.get_or_create(state.repo.as_ref(), session.world);
     let room = room.await.map_err(of_the_store)?;
@@ -152,6 +183,8 @@ async fn run(
         AppError::Unauthorized | AppError::Forbidden => refusal("forbidden", None),
         _ => refusal("internal", None),
     })?;
+    // The key was checked when the request began. Its body can come much later, and so can its turn.
+    still_open(session)?;
     let call = CallCtx {
         state: &state,
         room: &room,
@@ -165,21 +198,27 @@ async fn run(
         reply: None,
         data: None,
     };
-    if offered.entry.name == "events_wait" {
+    if waits {
         let page = events::wait(&call, session, parse(input)?).await?;
-        answer.data = serde_json::to_value(page).ok();
+        let page = serde_json::to_value(page).map_err(|error| {
+            tracing::error!(%error, "a page of changes could not be written");
+            refusal("internal", None)
+        })?;
+        answer.data = Some(page);
         return Ok(answer);
     }
     let frame = frame_of(offered, scope.call_id, input)?;
     let msg = parse_client_msg(&frame).map_err(|e| refusal("invalid", Some(e.to_string())))?;
-    let reply = match dispatch(&call, msg).await {
-        Outcome::Done(reply) => reply,
-        Outcome::Refused { refusal, .. } => return Err(refusal),
-    };
+    let outcome = dispatch(&call, msg).await;
     let CallReport { commands, frames } = scope.take_report();
+    let reply = match outcome {
+        Outcome::Done(reply) => reply,
+        Outcome::Refused { refusal, .. } => return Err(naming_saved(refusal, &commands)),
+    };
     for command in &commands {
         let seen = filter_for_caller(state.repo.as_ref(), &room, &ctx, command, None).await;
-        answer.commands.push(seen.map_err(of_the_store)?);
+        let seen = seen.map_err(|e| naming_saved(of_the_store(e), &commands))?;
+        answer.commands.push(seen);
     }
     let shown = || frames.into_iter().find(|f| answers(f, scope.call_id));
     answer.reply = reply.or_else(|| shown().map(|f| Box::new(Arc::unwrap_or_clone(f))));

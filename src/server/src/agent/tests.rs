@@ -1,15 +1,19 @@
 //! Tests of the key form and of a call that loses its caller.
 
+use std::future::Future;
 use std::sync::Arc;
 
-use serde_json::json;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::keys::{matches, mint, parse};
-use super::tools::call_tool;
+use super::session::AgentSession;
+use super::tools::{answer, call_tool};
 use crate::auth::role::ServerRole;
 use crate::data::repository::Repository;
 use crate::data::sqlite::SqliteRepository;
+use crate::http::AppState;
+use crate::ws::room::Room;
 use crate::ws::test_support::app_state;
 
 #[test]
@@ -41,76 +45,168 @@ fn only_the_minted_form_parses() {
     }
 }
 
-/// The room's scene is held by a reader, so the change is stored and the room cannot be told yet. The program
-/// hangs up in that moment.
+/// A program at work in a world.
+struct Fixture {
+    repo: Arc<SqliteRepository>,
+    state: AppState,
+    world: Uuid,
+    key: Uuid,
+    room: Arc<Room>,
+    session: Arc<AgentSession>,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+        let user = ServerRole::User;
+        let gm = repo.create_user("gm", None, user, 0).await.unwrap();
+        let world = repo.create_world_owned("w", gm, 0).await.unwrap().id;
+        let state = app_state(repo.clone());
+        let key = Uuid::new_v4();
+        let rooms = &state.ws.rooms;
+        let entered = rooms.enter_agent(repo.as_ref(), world, key, gm, 0).await;
+        let (room, session, _) = entered.unwrap().unwrap();
+        Self {
+            repo,
+            state,
+            world,
+            key,
+            room,
+            session,
+        }
+    }
+
+    /// The input of an `intent` that makes the document `id`.
+    fn new_item(&self, id: Uuid) -> Value {
+        let doc = json!({
+            "id": id,
+            "scope": { "kind": "world", "world_id": self.world },
+            "doc_type": "item",
+            "schema_version": 1,
+            "system": {},
+            "created_at": 0,
+            "updated_at": 0,
+        });
+        json!({ "ops": [{ "op": "create", "doc": doc }] })
+    }
+
+    /// Runs `call` until the document `id` is stored. The call must not end before. The room's scene
+    /// has to be held by a reader, so that the change is stored and the room cannot be told yet.
+    async fn until_stored(&self, id: Uuid, call: &mut (impl Future + Unpin)) {
+        let stored = async {
+            for _ in 0..10_000 {
+                if self.repo.get_document(id).await.unwrap().is_some() {
+                    return;
+                }
+            }
+            panic!("the change was never stored");
+        };
+        tokio::select! {
+            _ = call => panic!("the call did not wait"),
+            () = stored => {}
+        }
+        assert_eq!(self.room.current_seq(), 0, "the room has not been told");
+    }
+}
+
 #[tokio::test]
 async fn a_change_finishes_after_the_program_hangs_up() {
-    let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
-    let gm = repo.create_user("gm", None, ServerRole::User, 0).await;
-    let gm = gm.unwrap();
-    let world = repo.create_world_owned("w", gm, 0).await.unwrap().id;
-    let state = app_state(repo.clone());
-    let entered = state
-        .ws
-        .rooms
-        .enter_agent(repo.as_ref(), world, Uuid::new_v4(), gm, 0);
-    let (room, session, _) = entered.await.unwrap().unwrap();
-
+    let f = Fixture::new().await;
     let id = Uuid::new_v4();
-    let doc = json!({
-        "id": id,
-        "scope": { "kind": "world", "world_id": world },
-        "doc_type": "item",
-        "schema_version": 1,
-        "system": {},
-        "created_at": 0,
-        "updated_at": 0,
-    });
-    let input = json!({ "ops": [{ "op": "create", "doc": doc }] });
-    let held = room.scene().read().await;
-    let stored = async {
-        for _ in 0..10_000 {
-            if repo.get_document(id).await.unwrap().is_some() {
-                return;
-            }
-        }
-        panic!("the change was never stored");
-    };
-    tokio::select! {
-        _ = call_tool(&state, &session, "intent", input) => panic!("the call did not wait"),
-        () = stored => {}
-    }
-    assert_eq!(room.current_seq(), 0, "the room has not been told");
+    let held = f.room.scene().read().await;
+    let mut call = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
+    f.until_stored(id, &mut call).await;
+    drop(call);
 
-    let (mut events, _) = room.subscribe();
+    let (mut events, _) = f.room.subscribe();
     drop(held);
     for _ in 0..1_000 {
         tokio::task::yield_now().await;
     }
     assert!(events.try_recv().is_ok(), "the change stopped half way");
-    assert_eq!(room.current_seq(), 1);
+    assert_eq!(f.room.current_seq(), 1);
+}
+
+/// The key is checked when a request begins, and its body can arrive much later.
+#[tokio::test]
+async fn a_call_after_the_key_was_revoked_does_nothing() {
+    let f = Fixture::new().await;
+    let kept = Uuid::new_v4();
+    f.session.keep_answer(kept, "a long answer".into());
+    let rest = || json!({ "call_id": kept, "offset": 2 });
+    let read = answer(&f.state, &f.session, "read_rest", rest()).await;
+    assert_eq!(read.unwrap(), "long answer");
+
+    f.state.ws.rooms.end_agent_key(f.key);
+    let id = Uuid::new_v4();
+    let refused = call_tool(&f.state, &f.session, "intent", f.new_item(id)).await;
+    assert_eq!(refused.unwrap_err().reason, "forbidden");
+    assert!(f.repo.get_document(id).await.unwrap().is_none());
+    let read = answer(&f.state, &f.session, "read_rest", rest()).await;
+    assert_eq!(read.unwrap_err().reason, "forbidden");
 }
 
 #[tokio::test]
 async fn a_call_whose_key_was_revoked_meanwhile_gets_no_answer() {
-    let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
-    let gm = repo.create_user("gm", None, ServerRole::User, 0).await;
-    let gm = gm.unwrap();
-    let world = repo.create_world_owned("w", gm, 0).await.unwrap().id;
-    let state = app_state(repo.clone());
-    let key = Uuid::new_v4();
-    let entered = state.ws.rooms.enter_agent(repo.as_ref(), world, key, gm, 0);
-    let (_, session, _) = entered.await.unwrap().unwrap();
+    let f = Fixture::new().await;
+    let id = Uuid::new_v4();
+    let held = f.room.scene().read().await;
+    let mut call = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
+    f.until_stored(id, &mut call).await;
+    f.state.ws.rooms.end_agent_key(f.key);
+    drop(held);
+    assert_eq!(call.await.unwrap_err().reason, "forbidden");
+}
 
-    let search = || {
-        call_tool(
-            &state,
-            &session,
-            "search",
-            json!({ "query": "x", "limit": 5 }),
-        )
+/// A browser's connection handles one message after another, and so does a key.
+#[tokio::test]
+async fn the_calls_of_a_key_run_one_after_another() {
+    let f = Fixture::new().await;
+    let id = Uuid::new_v4();
+    let held = f.room.scene().read().await;
+    let mut first = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
+    f.until_stored(id, &mut first).await;
+
+    let find = json!({ "query": "x", "limit": 5 });
+    let mut second = Box::pin(call_tool(&f.state, &f.session, "search", find));
+    // Waiting for news takes no turn: it begins after the search and is done before it. It asks for
+    // what follows number 1, the stored one: showing that one would wait for the scene.
+    let news = call_tool(
+        &f.state,
+        &f.session,
+        "events_wait",
+        json!({ "after_seq": 1 }),
+    );
+    tokio::select! {
+        biased;
+        _ = &mut second => panic!("two calls ran at once"),
+        news = news => assert!(news.is_ok()),
+    }
+    drop(held);
+    assert!(first.await.is_ok());
+    assert!(second.await.is_ok());
+}
+
+/// A change is stored a moment before the room counts it.
+#[tokio::test]
+async fn a_change_the_room_has_not_counted_yet_is_no_gap() {
+    let f = Fixture::new().await;
+    let id = Uuid::new_v4();
+    let held = f.room.scene().read().await;
+    let mut call = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
+    f.until_stored(id, &mut call).await;
+
+    let after = |seq: i64| {
+        let input = json!({ "after_seq": seq });
+        let page = call_tool(&f.state, &f.session, "events_wait", input);
+        async { page.await.unwrap().data.unwrap() }
     };
-    assert!(search().await.is_ok());
-    state.ws.rooms.end_agent_key(key);
-    assert_eq!(search().await.unwrap_err().reason, "forbidden");
+    let known = after(1).await;
+    assert_eq!(
+        (&known["gap"], &known["current_seq"]),
+        (&json!(false), &json!(1))
+    );
+    assert_eq!(after(2).await["gap"], true);
+    drop(held);
+    assert!(call.await.is_ok());
 }
