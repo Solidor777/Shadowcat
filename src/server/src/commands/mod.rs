@@ -8,7 +8,14 @@ mod shape;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use serde::Serialize;
+
+use crate::data::membership::PermissionContext;
+use crate::http::AppState;
+use crate::ws::protocol::ServerMsg;
+use crate::ws::room::Room;
 
 pub use list::{entries, entry, message_name};
 pub use shape::{described_shape, tool_input_schema};
@@ -69,4 +76,74 @@ pub struct CommandEntry {
     pub kind: EntryKind,
     /// The method and path of each web route the entry stands for; empty for the other kinds.
     pub routes: &'static [(&'static str, &'static str)],
+}
+
+/// What a handler works with: the program's shared state, the world's room and who is calling. It is
+/// the same for a message from a browser and for a call through the agent door.
+#[derive(Clone, Copy)]
+pub struct CallCtx<'a> {
+    /// The program's shared state: the store in `repo`, the budgets in `ws`.
+    pub state: &'a AppState,
+    /// The room of the world the call is for.
+    pub room: &'a Arc<Room>,
+    /// The caller and their role in that world.
+    pub ctx: &'a PermissionContext,
+    /// The server's time when the call came, in ms.
+    pub now: i64,
+}
+
+/// Why a call was refused, for a caller that is a program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    /// A short fixed word, such as `forbidden`, `invalid` or `rate_limited`.
+    pub reason: String,
+    /// The sentence that explains it, when there is one.
+    pub detail: Option<String>,
+}
+
+/// How a call ended.
+#[derive(Debug)]
+pub enum Outcome {
+    /// It was carried out. Holds the reply, when the kind has one; changes to documents reach
+    /// everyone as events.
+    Done(Option<Box<ServerMsg>>),
+    /// It was refused and nothing changed.
+    Refused {
+        /// The reason, for a program.
+        refusal: Refusal,
+        /// What a browser is sent. `None` when a browser is told nothing, so that its user cannot
+        /// find out whether something hidden exists.
+        frame: Option<Box<ServerMsg>>,
+    },
+}
+
+impl Outcome {
+    /// A refusal that a browser is told with `frame`.
+    pub(crate) fn refused(reason: &str, detail: Option<String>, frame: ServerMsg) -> Self {
+        Self::Refused {
+            refusal: Refusal {
+                reason: reason.into(),
+                detail,
+            },
+            frame: Some(Box::new(frame)),
+        }
+    }
+
+    /// A refusal that a browser is not told about.
+    pub(crate) fn dropped(reason: &str) -> Self {
+        Self::Refused {
+            refusal: Refusal {
+                reason: reason.into(),
+                detail: None,
+            },
+            frame: None,
+        }
+    }
+
+    /// The frame a browser is sent, if any.
+    pub(crate) fn into_frame(self) -> Option<Box<ServerMsg>> {
+        match self {
+            Self::Done(frame) | Self::Refused { frame, .. } => frame,
+        }
+    }
 }

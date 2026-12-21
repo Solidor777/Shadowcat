@@ -1,4 +1,7 @@
 use super::*;
+use crate::ws::handlers::query::{handle_pathfind, path_error, PathfindRequest};
+use crate::ws::handlers::relay::handle_reset_explored_fog;
+use crate::ws::protocol::PathErrorReason;
 use crate::ws::protocol::{MoveStreamReply, PathResultReply};
 use serde_json::json;
 use std::future::Future;

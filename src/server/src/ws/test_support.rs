@@ -12,6 +12,38 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use crate::config::Config;
+use crate::data::sqlite::SqliteRepository;
+use crate::http::AppState;
+
+/// The program's shared state over `repo`, with the default settings and no TLS, port forwarding
+/// or trash.
+pub(crate) fn app_state(repo: Arc<SqliteRepository>) -> AppState {
+    let config = Arc::new(Config {
+        trash_retention: crate::trash::TrashRetention::Disabled,
+        ..Config::default()
+    });
+    AppState {
+        repo,
+        trash: Arc::new(crate::trash::Trash::from_config(&config)),
+        config,
+        setup_token: None,
+        initialized: Arc::new(AtomicBool::new(true)),
+        ws: crate::ws::WsState::new(),
+        upload_rate: Arc::new(crate::http::assets::UploadRateLimiter::new()),
+        uploads: Arc::new(crate::http::assets::uploads::UploadSessions::new()),
+        auth_throttle: Arc::new(crate::http::throttle::AuthThrottle::new()),
+        write_barrier: Arc::new(tokio::sync::RwLock::new(())),
+        preview_fetch_locks: Arc::new(dashmap::DashMap::new()),
+        file_permits: Arc::new(crate::http::assets::permits::StreamedFilePermits::production()),
+        tls: crate::tls::TlsRuntime::disabled(),
+        portmap: crate::portmap::PortMapRuntime::disabled(),
+    }
+}
+
 pub(crate) fn ws_engine(mut system: serde_json::Value) -> serde_json::Value {
     if let Some(scene) = system.get_mut("scene").and_then(|s| s.as_object_mut()) {
         scene

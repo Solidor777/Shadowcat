@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 use crate::auth::role::ServerRole;
 use crate::auth::session::AuthUser;
+use crate::commands::{CallCtx, Outcome};
 use crate::data::command::WriteOrigin;
 use crate::data::document::WorldCapDefaults;
 use crate::data::membership::PermissionContext;
@@ -34,18 +35,15 @@ use crate::data::repository::Repository;
 use crate::data::sqlite::SqliteRepository;
 use crate::http::AppState;
 use crate::ws::bounded_sink::CLOSE_SEND_TIMEOUT;
+use crate::ws::handlers::{query, relay};
 use crate::ws::protocol::{
-    AudioListenAsInput, AudioTransportInput, ChoosePortalInput, ClientMsg, DeleteMessageInput,
-    DrawTableInput, EditMessageInput, EmoteInput, HelloInput, IntentInput, MoveRequestInput,
-    MoveStreamReply, OpenPortalInput, PathErrorReason, PathResultReply, PathfindInput,
-    PlaceEffectInput, PlayVfxInput, PresentNoteInput, RecalcRollInput, RejectReason,
-    ResetExploredFogInput, ResyncRequestInput, ReviseAudienceInput, RulerUpdateInput,
-    ScenePingInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply,
-    SendMessageInput, ServerMsg, TimePingInput, ToggleDoorInput, UnsubscribeInput, WsErrorCode,
+    AudioListenAsInput, ChoosePortalInput, ClientMsg, DeleteMessageInput, DrawTableInput,
+    EditMessageInput, HelloInput, IntentInput, MoveRequestInput, MoveStreamReply, OpenPortalInput,
+    PlaceEffectInput, RecalcRollInput, RejectReason, ResyncRequestInput, ReviseAudienceInput,
+    SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply, SendMessageInput,
+    ServerMsg, TimePingInput, ToggleDoorInput, UnsubscribeInput, WsErrorCode,
 };
 use crate::ws::room::Room;
-use crate::ws::ruler::{canonical, origin_admissible, points_admissible, RULER_RATE_PER_MIN};
-use crate::ws::scene_broadcast_permitted;
 use crate::ws::time::now_millis;
 use crate::ws::MESSAGE_RATE_PER_MIN;
 
@@ -531,6 +529,13 @@ where
     }
 }
 
+/// Sends this connection what a handler has for it, if anything.
+async fn send_outcome(etx: &mpsc::Sender<Egress>, outcome: Outcome) {
+    if let Some(frame) = outcome.into_frame() {
+        let _ = etx.send(Egress::Frame(Arc::from(frame))).await;
+    }
+}
+
 /// One connection's lifetime: splits the socket into an ingress task (parses
 /// frames, applies intents through the one write path) and an egress task
 /// (owns the sink + subscription registries). A third task, `read_ahead`, takes frames off the
@@ -650,23 +655,11 @@ async fn handle_socket(
         },
     ));
 
-    // Ingress: parse client frames, forward intents to egress / publish.
-    // Per-user ping budget (shared across this user's connections; survives reconnect).
-    let ping_rate = state.ws.ping_rate.clone();
-    // Per-user emote budget (shared across this user's connections) — a SEPARATE bucket
-    // from `ping_rate`, so neither relay can starve the other.
-    let emote_rate = state.ws.emote_rate.clone();
     // Per-user chat flood budget (shared across this user's connections).
     let message_rate = state.ws.message_rate.clone();
-    // Per-user audio-transport budget (shared across this user's connections) — its own
-    // bucket, so transport spam cannot starve pings/emotes/chat and vice versa.
-    let audio_rate = state.ws.audio_rate.clone();
     // Per-user VFX one-shot budget (shared across this user's connections) — a SEPARATE
     // bucket from ping/emote/message, so a VFX burst cannot starve any other relay.
     let vfx_rate = state.ws.vfx_rate.clone();
-    // Per-user shared-ruler budget (shared across this user's connections) — its own bucket, so
-    // a live ruler drag cannot starve any other relay and vice versa.
-    let ruler_rate = state.ws.ruler_rate.clone();
     // Link-preview fetch client and budget (shared across all connections and worlds) and the
     // outcome cache (keyed by world and URL).
     let preview_client = state.ws.link_preview_client.clone();
@@ -688,6 +681,13 @@ async fn handle_socket(
         room.clone(),
         user_id,
     ));
+    // What a handler works with; the clock is read once per frame.
+    let call = || CallCtx {
+        state: &state,
+        room: &room,
+        ctx: &ctx,
+        now: now_millis(),
+    };
     loop {
         tokio::select! {
                     biased;
@@ -827,17 +827,9 @@ async fn handle_socket(
                                     let _ = etx.send(Egress::Resync(from_seq)).await;
                                 }
                                 Ok(ClientMsg::Search(SearchInput { request_id, query, limit, doc_types })) => {
-                                    if doc_types.len() > crate::data::search::MAX_SEARCH_DOC_TYPES {
-                                        // Checked here, before the repository call, reading the
-                                        // same constant as the repository's own refusal (data::sqlite::SqliteRepository::search)
-                                        // stays as defense in depth rather than the only gate.
-                                        let f = ServerMsg::SearchError { request_id, message: "too many doc types".into() };
-                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
-                                    } else {
-                                        // Subscriptions are owned by the egress task (it has
-                                        // the registry, the broadcast, and the sink).
-                                        let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
-                                    }
+                                    // Subscriptions are owned by the egress task (it has the
+                                    // registry, the broadcast, and the sink).
+                                    let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
                                 }
                                 Ok(ClientMsg::Unsubscribe(UnsubscribeInput { request_id })) => {
                                     let _ = etx.send(Egress::Unsubscribe { request_id }).await;
@@ -865,125 +857,25 @@ async fn handle_socket(
                                         .send(Egress::SceneUnsubscribe { request_id })
                                         .await;
                                 }
-                                Ok(ClientMsg::ScenePing(ScenePingInput { scene, x, y })) => {
-                                    // Out-of-band relay to the world room, stamped with the sender.
-                                    // Membership is already gated (a non-member never reaches here);
-                                    // coordinates are not validated. Guard order: cheap rate check
-                                    // first, then the authz lookup (one doc read per admitted ping,
-                                    // bounded at 30/min/user). Over-budget and unauthorized pings both
-                                    // drop silently — no error frame, so a non-reader never learns
-                                    // whether `scene` exists.
-                                    if ping_rate.check(user_id, now_millis(), 30)
-                                        && scene_broadcast_permitted(scene, &ctx, world_id, repo.as_ref())
-                                            .await
-                                    {
-                                        room.broadcast_aux(ServerMsg::ScenePing {
-                                            scene,
-                                            x,
-                                            y,
-                                            user: user_id,
-                                        });
-                                    }
+                                Ok(ClientMsg::ScenePing(input)) => {
+                                    let outcome = relay::scene_ping(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
-                                Ok(ClientMsg::Emote(EmoteInput { scene, token, emote })) => {
-                                    // Out-of-band relay over a token, same shape as `ScenePing`
-                                    // (silent drop on any denial — no error frame to oracle
-                                    // against), but authorized on the TOKEN: it must be parented
-                                    // to `scene` AND effectively owned by the sender (the same
-                                    // `token_effective_owner` rule the presence gate and
-                                    // write-authz use — never a forked, looser test; a GM is
-                                    // exempt from the ownership half, not the scene-membership
-                                    // half). Guard order mirrors ping: the cheap rate check first
-                                    // (its own bucket, so emotes can't starve pings), then the
-                                    // authz lookup, then the payload bound — 1..=16 bytes covers
-                                    // 1–4 emoji graphemes and caps relay frame size.
-                                    if emote_rate.check(user_id, now_millis(), 30)
-                                        && token_emote_permitted(&room, scene, token, &ctx).await
-                                        && !emote.is_empty()
-                                        && emote.len() <= EMOTE_MAX_BYTES
-                                    {
-                                        room.broadcast_aux(ServerMsg::Emote {
-                                            scene,
-                                            token,
-                                            user: user_id,
-                                            emote,
-                                        });
-                                    }
+                                Ok(ClientMsg::Emote(input)) => {
+                                    let outcome = relay::emote(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
-                                Ok(ClientMsg::RulerUpdate(RulerUpdateInput { scene, points, active, origin })) => {
-                                    // Out-of-band relay, same shape as `ScenePing` (silent drop on
-                                    // any denial — no error frame, so a non-reader never learns
-                                    // whether `scene` exists). Guard order: cheap rate check first
-                                    // (its own bucket), then the payload bounds (no I/O), then the
-                                    // authz lookup (one doc read per admitted frame). The sender is
-                                    // server-stamped; every connection in the room receives the
-                                    // frame in its `canonical` form (no `egress_loop` arm), the
-                                    // sender's own included, and `origin` lets the originating
-                                    // client drop it. An over-cap `points` list or a non-finite
-                                    // coordinate never reaches this arm: it fails to deserialize
-                                    // and takes the generic `BadMessage` reply.
-                                    if ruler_rate.check(user_id, now_millis(), RULER_RATE_PER_MIN)
-                                        && points_admissible(&points)
-                                        && origin_admissible(&origin)
-                                        && scene_broadcast_permitted(scene, &ctx, world_id, repo.as_ref())
-                                            .await
-                                    {
-                                        let (points, active) = canonical(points, active);
-                                        room.broadcast_aux(ServerMsg::Ruler {
-                                            from: user_id,
-                                            scene,
-                                            points,
-                                            active,
-                                            origin,
-                                        });
-                                    }
+                                Ok(ClientMsg::RulerUpdate(input)) => {
+                                    let outcome = relay::ruler_update(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
-                                Ok(ClientMsg::ResetExploredFog(ResetExploredFogInput { scene, user, level })) => {
-                                    // GM-only fog purge: on success no reply is sent to the
-                                    // requester's etx — the room broadcast (delivered to this
-                                    // connection too) is the confirmation, mirroring
-                                    // `handle_move_request`'s broadcast-not-requester shape.
-                                    if let Some(err_frame) = handle_reset_explored_fog(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        world_id,
-                                        scene,
-                                        user,
-                                        level,
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
-                                    }
+                                Ok(ClientMsg::ResetExploredFog(input)) => {
+                                    let outcome = relay::reset_explored_fog(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
-                                Ok(ClientMsg::AudioTransport(AudioTransportInput { op })) => {
-                                    // Fire-and-forget on the wire: no reply frame on success (the
-                                    // broadcast Event echo of the audio-state Update IS the
-                                    // success signal); a refusal is a connection-local AudioError.
-                                    // Rate check first (own budget — see WsState::audio_rate),
-                                    // then the GM/state/op checks inside handle_transport itself.
-                                    if !audio_rate.check(user_id, now_millis(), crate::ws::AUDIO_RATE_PER_MIN) {
-                                        let _ = etx
-                                            .send(Egress::Frame(Arc::new(ServerMsg::AudioError {
-                                                reason: "too many audio commands".into(),
-                                            })))
-                                            .await;
-                                    } else if let Err(e) = crate::audio::transport::handle_transport(
-                                        repo.as_ref(),
-                                        &ctx,
-                                        &room,
-                                        op,
-                                        now_millis(),
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx
-                                            .send(Egress::Frame(Arc::new(ServerMsg::AudioError {
-                                                reason: e.to_string(),
-                                            })))
-                                            .await;
-                                    }
+                                Ok(ClientMsg::AudioTransport(input)) => {
+                                    let outcome = relay::audio_transport(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
                                 Ok(ClientMsg::AudioListenAs(AudioListenAsInput { token })) => {
                                     // GM-only preview seam (see the type's own doc comment):
@@ -996,42 +888,9 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::AudioListenAs { token }).await;
                                     }
                                 }
-                                Ok(ClientMsg::PlayVfx(PlayVfxInput { scene, asset, x, y, scale, rotation, duration_ms, sound, elevation })) => {
-                                    // Out-of-band relay, same shape as `ScenePing`/`Emote`
-                                    // (silent drop on any denial — no error frame, so a
-                                    // non-reader never learns whether `scene` exists).
-                                    // Guard order: cheap rate check first (its own bucket —
-                                    // a VFX burst cannot starve ping/emote/message), then
-                                    // bounds (no I/O), then the authz lookup (one doc read).
-                                    let req = crate::ws::vfx::VfxRequest {
-                                        scene,
-                                        asset: asset.clone(),
-                                        x,
-                                        y,
-                                        scale,
-                                        rotation,
-                                        duration_ms,
-                                        sound: sound.clone(),
-                                        elevation,
-                                    };
-                                    if vfx_rate.check(user_id, now_millis(), crate::ws::VFX_RATE_PER_MIN)
-                                        && crate::ws::vfx::validate_bounds(&req)
-                                        && crate::ws::vfx::vfx_permitted(scene, &ctx, world_id, repo.as_ref()).await
-                                    {
-                                        room.broadcast_aux(ServerMsg::Vfx {
-                                            scene,
-                                            user: user_id,
-                                            asset,
-                                            x,
-                                            y,
-                                            scale,
-                                            rotation,
-                                            duration_ms,
-                                            sound,
-                                            elevation,
-                                            id: Uuid::new_v4(),
-                                        });
-                                    }
+                                Ok(ClientMsg::PlayVfx(input)) => {
+                                    let outcome = relay::play_vfx(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
                                 Ok(ClientMsg::MoveRequest(MoveRequestInput { request_id, scene, token_id, path })) => {
                                     // Server-authoritative move execution. On success, broadcasts
@@ -1409,27 +1268,9 @@ async fn handle_socket(
                                         }
                                     }
                                 }
-                                Ok(ClientMsg::PresentNote(PresentNoteInput { request_id, note_id })) => {
-                                    // Out-of-band focus signal; success is the broadcast
-                                    // `PresentNote` echo, a refusal is a correlated `ChatError`
-                                    // to this connection only (same asymmetric reply protocol as
-                                    // SendMessage). Spends the shared `vfx_rate` bucket.
-                                    if let Err(e) = crate::notes::handle_present_note(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        &vfx_rate,
-                                        note_id,
-                                        now_millis(),
-                                    )
-                                    .await
-                                    {
-                                        tracing::debug!(world = %world_id, user = %user_id, ?e, "present_note rejected");
-                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                            request_id,
-                                            message: e.to_string(),
-                                        }))).await;
-                                    }
+                                Ok(ClientMsg::PresentNote(input)) => {
+                                    let outcome = relay::present_note(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
                                 Ok(
                                     m @ ClientMsg::CombatStart(_)
@@ -1488,13 +1329,9 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     }
                                 }
-                                Ok(ClientMsg::Pathfind(PathfindInput { request_id, scene, start, waypoints, footprint_radius, token })) => {
-                                    // One-shot pathfinding: resolve GM status, fetch explored off the lock for
-                                    // non-GM Revealed, call SceneEcs::pathfind, reply to this connection only.
-                                    // INVARIANT (one-shot-to-requester): reply goes to etx only, never broadcast.
-                                    let req = PathfindRequest { request_id, scene, start, waypoints, footprint_radius, token };
-                                    let frame = handle_pathfind(req, &ctx, &room, repo.as_ref()).await;
-                                    let _ = etx.send(Egress::Frame(Arc::new(frame))).await;
+                                Ok(ClientMsg::Pathfind(input)) => {
+                                    let outcome = query::pathfind(&call(), input).await;
+                                    send_outcome(&etx, outcome).await;
                                 }
                                 Err(_) => {
                                     let _ = etx
@@ -1625,90 +1462,6 @@ fn audio_listen_as_permitted(ctx: &crate::data::membership::PermissionContext) -
     ctx.world_role == crate::data::document::WorldRole::Gm
 }
 
-/// Whether `scene` may be targeted by `ClientMsg::ResetExploredFog`: the doc must exist, be a
-/// `"scene"` document, and belong to THIS room's world — mirrors `scene_broadcast_permitted`'s
-/// scene-ownership check (no `cap::READ` requirement: the caller is already known to be a GM,
-/// who has full authority over the world's own scenes).
-async fn reset_explored_fog_scene_ok(
-    scene: Uuid,
-    world_id: Uuid,
-    repo: &dyn crate::data::repository::Repository,
-) -> bool {
-    let Ok(Some(doc)) = repo.get_document(scene).await else {
-        return false;
-    };
-    doc.doc_type == "scene" && crate::data::document::world_of(&doc) == Some(world_id)
-}
-
-/// Resolve and apply a GM-only explored-fog reset (`ClientMsg::ResetExploredFog`). Refused with
-/// the same generic `ServerMsg::Error { code: Forbidden }` frame for a non-GM sender and for a
-/// scene absent from this world — mirroring the uniform-rejection shape every other GM-only
-/// intent uses, even though a GM's own action naming a scene in their own world discloses
-/// nothing new to them. **A `user`-scoped reset is additionally refused outright, with its own
-/// distinct `BadMessage` (never `Forbidden` — this is a semantic conflict with the scene's
-/// current mode, not an authorization failure) error, when the scene resolves to
-/// `FogPooling::Shared`.** Under Shared pooling there is only ONE explored memory for the whole
-/// scene — a per-user row is never read (`ws::conn::enrich_vision_explored`'s own key derivation
-/// never keys on `user` there), so `Repository::reset_explored_fog(scene, level, Some(user))`
-/// would match zero rows while this function still reported success and broadcast
-/// `ServerMsg::ExploredFogReset`, letting a GM believe they wiped one player's memory when they
-/// changed nothing. The alternative of silently remapping the requested `user` onto the pool
-/// sentinel is REJECTED on purpose: "reset this one player" wiping every player's shared memory
-/// is worse than refusing outright. The UNSCOPED path (`user: None`) is unaffected and stays
-/// exactly as it was — it already deletes every row for the scene regardless of `user_id`,
-/// which already includes the pool's own nil-sentinel row. The mode is resolved through the
-/// SAME `SceneEcs::resolve_scene` the live `\"vision\"` read path folds `fog_pooling` through
-/// (never a second way to learn a scene's mode) — this is GM-gated already (the check above),
-/// so the refusal discloses nothing a GM may not already know about their own scene. On success
-/// the matching `explored_fog` rows are deleted and `ServerMsg::ExploredFogReset` is broadcast
-/// out-of-band to the room via `Room::broadcast_aux` (no seq, mirrors `ScenePing`);
-/// `egress_loop`'s dedicated arm arms every connection's own debounced scene-channel re-eval on
-/// receipt, so the next `"vision"` push (for every affected connection, including the resetting
-/// GM's own) reflects the cleared rows.
-async fn handle_reset_explored_fog(
-    room: &crate::ws::room::Room,
-    repo: &SqliteRepository,
-    ctx: &crate::data::membership::PermissionContext,
-    world_id: Uuid,
-    scene: Uuid,
-    user: Option<Uuid>,
-    level: Option<String>,
-) -> Option<ServerMsg> {
-    let forbidden = ServerMsg::Error {
-        code: WsErrorCode::Forbidden,
-        message: "not authorized to reset explored fog".into(),
-    };
-    if ctx.world_role != crate::data::document::WorldRole::Gm {
-        return Some(forbidden);
-    }
-    if !reset_explored_fog_scene_ok(scene, world_id, repo).await {
-        return Some(forbidden);
-    }
-    if user.is_some() {
-        let pooling = room.scene().read().await.resolve_scene(scene).fog_pooling;
-        if pooling == crate::data::engine::FogPooling::Shared {
-            return Some(ServerMsg::Error {
-                code: WsErrorCode::BadMessage,
-                message: "cannot reset one player's explored fog on a shared-pooling scene; \
-                          reset the whole scene instead"
-                    .into(),
-            });
-        }
-    }
-    if repo
-        .reset_explored_fog(scene, level.as_deref(), user)
-        .await
-        .is_err()
-    {
-        return Some(ServerMsg::Error {
-            code: WsErrorCode::Internal,
-            message: "failed to reset explored fog".into(),
-        });
-    }
-    room.broadcast_aux(ServerMsg::ExploredFogReset { scene, user, level });
-    None
-}
-
 /// Whether `egress_loop` may deliver a `ServerMsg::ScrollingText { gm_only, .. }` frame to a
 /// connection holding `world_role`: `true` for every recipient when the frame is not `gm_only`,
 /// and `true` for a GM recipient regardless — `false` (drop, no error frame) only for a non-GM
@@ -1765,304 +1518,6 @@ fn portal_error_frame(
         message: crate::ws::room::portal_choice_wire_message(&e, ctx.world_role),
         reason: None,
     })
-}
-
-/// The `ClientMsg::Emote` payload's maximum byte length (minimum 1, enforced at the call
-/// site): 16 bytes covers 1–4 emoji graphemes (a 4-byte code point plus variation
-/// selector/ZWJ joiners) while capping the relayed frame size.
-const EMOTE_MAX_BYTES: usize = 16;
-
-/// Whether `ctx` may emote over `token` on `scene`: the token must be known to the room's
-/// scene ECS, parented to `scene`, and effectively owned by the sender (a GM is exempt from
-/// the ownership half, not the scene-membership half). Ownership routes through the SAME
-/// `token_effective_owner` rule `handle_pathfind`'s token gate and the write-authz path use —
-/// never a forked, looser test. Unlike `scene_broadcast_permitted` this reads the room's in-memory
-/// ECS (zero pool reads), and unlike ping a token-less member has NO standing here. Denial is
-/// a SILENT drop at the call site, so a non-owner never learns whether `token` exists.
-async fn token_emote_permitted(
-    room: &Room,
-    scene: Uuid,
-    token: Uuid,
-    ctx: &crate::data::membership::PermissionContext,
-) -> bool {
-    let is_gm = ctx.world_role == crate::data::document::WorldRole::Gm;
-    let s = room.scene().read().await;
-    match s.token_scene_and_effective_owner(token) {
-        Some((t_scene, owner)) => t_scene == scene && (is_gm || owner == Some(ctx.user_id)),
-        None => false,
-    }
-}
-
-/// The `ClientMsg::Pathfind` frame's payload, carried as one value from the ingress match arm
-/// into `handle_pathfind`.
-///
-/// INVARIANT: every field is CLIENT-SUPPLIED and unauthorized at construction. `handle_pathfind`
-/// is where each earns trust: `scene` via the non-GM presence gate
-/// (`SceneEcs::user_owns_token_in_scene`), `token` via the effective-ownership plus
-/// same-scene-parent check, and `footprint_radius` only when no `token` is named — a named token
-/// REPLACES it with `SceneEcs::resolve_token_footprint`'s value, so a route preview and the
-/// authoritative gate cannot disagree about the mover's size.
-///
-/// This is deliberately NOT the same type as `scene::RouteRequester` or the parameters of
-/// `SceneEcs::pathfind`, even though `scene`/`start`/`waypoints`/`footprint_radius` reach that
-/// call: these are the pre-authorization values, and one shared type across the boundary would
-/// let a caller forward the frame straight through, skipping the token-derived footprint override.
-struct PathfindRequest {
-    /// Correlation id echoed on the `PathResult`/`PathError` reply.
-    request_id: Uuid,
-    /// The scene to route in. Not proof of presence — see the struct INVARIANT.
-    scene: Uuid,
-    /// The mover's current position, the route's first point.
-    start: (f64, f64),
-    /// Ordered leg list whose last element is the goal.
-    waypoints: Vec<(f64, f64)>,
-    /// Hypothetical footprint radius in cells; IGNORED when `token` is `Some`.
-    footprint_radius: f64,
-    /// Optional footprint source. Authorized before use, and never a presence proof.
-    token: Option<Uuid>,
-}
-
-/// Builds the `PathError` reply for `reason`, deriving the presentable text from the reason so the
-/// two cannot disagree.
-fn path_error(request_id: Uuid, reason: PathErrorReason) -> ServerMsg {
-    ServerMsg::PathError {
-        request_id,
-        message: reason.message().to_string(),
-        reason,
-    }
-}
-
-impl From<crate::scene::pathfinding::PathFail> for PathErrorReason {
-    /// The one mapping from a pathfinder failure to the wire reason: every `PathFail` reaches the
-    /// wire through it, so the presentable text and the typed reason cannot disagree.
-    fn from(fail: crate::scene::pathfinding::PathFail) -> Self {
-        use crate::scene::pathfinding::PathFail;
-        match fail {
-            PathFail::Invalid => PathErrorReason::Invalid,
-            PathFail::Unreachable => PathErrorReason::Unreachable,
-            PathFail::Exceeded => PathErrorReason::Exceeded,
-        }
-    }
-}
-
-/// Resolve and execute a one-shot grid pathfind request.
-///
-/// INVARIANT (no-lock-across-await): the scene read guard is taken twice — once to read
-/// `movement_restriction` (then dropped), and once to call `pathfind` (then dropped again) —
-/// so `get_explored` can be awaited between them without holding the lock.
-/// INVARIANT (one-shot-to-requester): the reply is placed directly on `etx`; it is never
-/// broadcast to the room.
-/// INVARIANT (scene presence): a non-GM requester must control a token in the named scene. A
-/// `Pathfind` frame MAY name a token (`token`), but that is a footprint source, not a presence
-/// proof — it is separately authorized (owned + parented to this scene) and never substitutes for
-/// this scan. Without the scan a player can route-preview inside a scene they have never entered:
-/// an `unrestricted` scene has no visibility mask to fail closed on, and the returned polyline
-/// discloses that scene's `blocksMove` wall layout.
-async fn handle_pathfind(
-    req: PathfindRequest,
-    ctx: &crate::data::membership::PermissionContext,
-    room: &crate::ws::room::Room,
-    repo: &dyn crate::data::repository::Repository,
-) -> ServerMsg {
-    let PathfindRequest {
-        request_id,
-        scene,
-        start,
-        waypoints,
-        footprint_radius,
-        token,
-    } = req;
-    let is_gm = ctx.world_role == crate::data::document::WorldRole::Gm;
-    // The non-GM presence gate, ahead of any routing work. `user_owns_token_in_scene` is a
-    // document scan routed through `token_effective_owner`, so ownership is the same rule the
-    // write-authz and vision paths enforce (per-token override, else the linked actor's owner) —
-    // and it costs no raycast, which matters because `Pathfind` is unrate-limited and fires
-    // repeatedly during a drag preview. The reply is the same generic `PathError` an out-of-mask
-    // route gets: it discloses nothing about whether the scene exists, is walled, or is merely
-    // unreachable.
-    //
-    // Deliberate asymmetry — do NOT "fix" it by forking a looser ownership test: this gate keys
-    // on effective OWNERSHIP, while the visibility mask additionally unions tokens the requester
-    // holds whole-document `cap::READ` on when `observerVision` is on. A user whose only vision
-    // in a scene comes from that observer tier therefore
-    // has a mask there but is refused a route preview. That is the fail-closed direction (a route
-    // preview is a precursor to moving a token, which observer tier does not grant), and matching
-    // the mask's wider source here would hand route previews — and the wall geometry they
-    // disclose — to a user who controls nothing in the scene. The below authorization of a named
-    // `token` keys on the SAME effective-ownership rule, for the same reason: it is a footprint
-    // source, not a wider presence grant.
-    if !is_gm {
-        let present = {
-            let s = room.scene().read().await;
-            s.user_owns_token_in_scene(ctx.user_id, scene)
-        };
-        if !present {
-            return path_error(request_id, PathErrorReason::Unreachable);
-        }
-    }
-    // The world's capability grants — an input to the movement-budget clamp's `cap::READ`
-    // resolution (`budget_gate_for_token`) and to the mask's observer-vision source admission
-    // (`gather_vision_sources_in_scene` via `RouteRequester`), fetched ahead of any scene read
-    // guard exactly as
-    // `Room::execute_move` fetches it (no await under a guard). Unconditional for the same
-    // reason there: whether a combat is running is only knowable under the guard. Fails closed
-    // like the executor — an unresolvable authority input refuses the preview generically.
-    let world_defaults = match repo.world_cap_defaults(room.world_id).await {
-        Ok(wd) => wd,
-        Err(_) => {
-            return path_error(request_id, PathErrorReason::Unreachable);
-        }
-    };
-    // Check movement_restriction under a short read guard, then drop it. The grid kind is
-    // captured in the SAME guard from the `ResolvedScene` already being resolved, so the decode
-    // below never re-acquires the lock for it. The mover's level is captured here too: explored
-    // memory is keyed per level, and a token-less hypothetical preview routes (and remembers) at
-    // ground.
-    let (need_explored, grid_kind, mover_level, explored_key) = {
-        let s = room.scene().read().await;
-        let resolved = s.resolve_scene(scene);
-        let levels = s.scene_levels(scene);
-        let mover_elevation = match token {
-            Some(t) => s.token_mover_elevation(t),
-            None => crate::scene::elevation::GROUND,
-        };
-        (
-            !is_gm
-                && matches!(
-                    resolved.movement_restriction,
-                    crate::scene::MovementRestriction::Revealed
-                ),
-            resolved.grid_kind,
-            crate::scene::elevation::level_of(&levels, mover_elevation)
-                .map(|l| l.id.clone())
-                .unwrap_or_default(),
-            crate::scene::explored::explored_fog_key(resolved.fog_pooling, ctx.user_id),
-        )
-    };
-    // Fetch explored (if needed) after the lock is dropped.
-    let explored = if need_explored {
-        match repo.get_explored(scene, &mover_level, explored_key).await {
-            Ok(Some(blob)) => Some(crate::scene::explored::ExploredSet::from_bytes(
-                &blob, grid_kind,
-            )),
-            // Fail closed: Revealed degrades to visible-only on any error/miss.
-            _ => None,
-        }
-    } else {
-        None
-    };
-    // Take a fresh read guard to authorize/derive a named token's footprint (if any) and
-    // call pathfind — folded into the SAME guard so the read count is unchanged.
-    //
-    // The named token is authorized before it is used: effective ownership (the same
-    // `token_effective_owner` rule the presence gate and write-authz use — never a forked, looser
-    // test) AND membership in the named scene. A caller-supplied token id that skipped either check
-    // would be a size oracle, and a cross-scene id would source a footprint from a scene the
-    // requester has no presence in. Failure returns the SAME generic PathError an unreachable route
-    // gets, disclosing nothing about the token's existence. A GM is exempt from the ownership half
-    // (they control the scene) but not from the scene-membership half.
-    let s = room.scene().read().await;
-    // The mover's resolved locomotion traits, computed ONCE here from the SAME authorized token
-    // the footprint derives from (a hypothetical-footprint preview names no mover and is
-    // non-exempt; an unauthorized token id fails closed behind the generic error before any
-    // tag resolution happens). The router never re-derives them — `PathInputs.traits`'s doc.
-    let mut traits = crate::scene::pathfinding::MoveTraits::default();
-    let footprint_radius = match token {
-        Some(t) => {
-            let derived = match s.token_scene_and_effective_owner(t) {
-                Some((t_scene, _)) if t_scene != scene => None,
-                Some((_, owner)) if !is_gm && owner != Some(ctx.user_id) => None,
-                Some(_) => s.resolve_token_footprint(t, scene),
-                None => None,
-            };
-            match derived {
-                Some(r) => {
-                    let mover_tags = s.token_movement_tags(t);
-                    traits = crate::scene::pathfinding::MoveTraits {
-                        ignore_terrain: crate::scene::movement_tags::ignores_terrain_cost(
-                            &mover_tags,
-                        ),
-                        tags: mover_tags,
-                    };
-                    r
-                }
-                None => {
-                    return path_error(request_id, PathErrorReason::Unreachable);
-                }
-            }
-        }
-        None => footprint_radius,
-    };
-    // The movement-budget preview clamp, resolved through the SAME gate the executor uses
-    // (`budget_gate_for_token` + `resolve_budget`) for a named, authorized token — a
-    // hypothetical-footprint preview names no combatant identity and is never clamped.
-    // `NotYourTurn`/`Unresolvable` mirror the executor's refusals behind the one generic
-    // wording; `Resolved` yields a ceiling only for an enforced Hard caller, so GM/Warn/
-    // None/exempt previews pass no budget and are untouched. The decrement half of a
-    // resolution is ignored: a preview commits nothing.
-    let mut budget_cells: Option<f64> = None;
-    // The reply value disclosed as `PathResult.budget_cells`: present whenever the caller is
-    // `enforced` on the named combatant (GM included), regardless of enforcement mode — distinct
-    // from `budget_cells` above, which stays the `Hard`-only truncation ceiling `s.pathfind(..)`
-    // consumes. The two locals must never share a binding: reusing `budget_cells` for the reply
-    // would truncate `Warn`/`None` previews that must render in full.
-    let mut reply_budget_cells: Option<f64> = None;
-    if let Some(t) = token {
-        if let Some(bg) = crate::ws::room::budget_gate_for_token(&s, scene, t, ctx, &world_defaults)
-        {
-            let enforced = bg.enforced();
-            match crate::ws::room::resolve_budget(&bg, is_gm) {
-                crate::ws::room::BudgetResolution::NotYourTurn
-                | crate::ws::room::BudgetResolution::Unresolvable => {
-                    return path_error(request_id, PathErrorReason::Unreachable);
-                }
-                crate::ws::room::BudgetResolution::Resolved {
-                    budget_cells: b,
-                    decrement,
-                } => {
-                    budget_cells = b;
-                    if enforced {
-                        reply_budget_cells = decrement.map(|d| d.resource_cells());
-                    }
-                }
-            }
-        }
-    }
-    match s.pathfind(
-        crate::scene::RouteRequester {
-            user: ctx.user_id,
-            is_gm,
-            world_role: ctx.world_role,
-            world_defaults: &world_defaults,
-            explored: explored.as_ref(),
-        },
-        scene,
-        start,
-        &waypoints,
-        crate::scene::RouteMover {
-            footprint_radius,
-            budget_cells,
-            traits,
-            // The mover's floor: resolved off the named token's stored elevation (the same
-            // re-resolution `footprint_radius` gets above), never the wire's claim; a token-less
-            // hypothetical preview routes at ground.
-            elevation: match token {
-                Some(t) => s.token_mover_elevation(t),
-                None => crate::scene::elevation::GROUND,
-            },
-            token,
-        },
-    ) {
-        Ok(outcome) => ServerMsg::PathResult(PathResultReply {
-            request_id,
-            path: outcome.path,
-            cost: outcome.cost,
-            arrested: outcome.arrested,
-            truncated: outcome.truncated,
-            budget_cells: reply_budget_cells,
-        }),
-        Err(e) => path_error(request_id, e.into()),
-    }
 }
 
 /// Resolve and execute a server-authoritative one-shot move request.
@@ -2918,18 +2373,13 @@ async fn egress_loop<S>(
                         let f = ServerMsg::SearchError { request_id, message: "too many subscriptions".into() };
                         if sink.send(text(&f)).await.is_err() { break; }
                     } else {
-                        match repo.search(&ctx, world_id, &query, limit, &doc_types).await {
-                            Ok(hits) => {
-                                let fp = search_fingerprint(&hits);
-                                let f = ServerMsg::SearchResult(SearchResultReply { request_id, hits });
-                                if sink.send(text(&f)).await.is_err() { break; }
-                                subs.insert(request_id, Sub { query, limit, doc_types, fingerprint: fp });
-                            }
-                            Err(e) => {
-                                tracing::debug!(world = %world_id, %request_id, error = %e, "subscribe search failed");
-                                let f = ServerMsg::SearchError { request_id, message: "search failed".into() };
-                                if sink.send(text(&f)).await.is_err() { break; }
-                            }
+                        let input = SearchInput { request_id, query, limit, doc_types };
+                        let outcome = query::run_search(repo.as_ref(), &ctx, world_id, &input).await;
+                        let Some(frame) = outcome.into_frame() else { continue };
+                        if sink.send(text(&frame)).await.is_err() { break; }
+                        if let ServerMsg::SearchResult(SearchResultReply { hits, .. }) = frame.as_ref() {
+                            let fingerprint = search_fingerprint(hits);
+                            subs.insert(request_id, Sub { query: input.query, limit, doc_types: input.doc_types, fingerprint });
                         }
                     }
                 }
