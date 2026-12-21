@@ -77,6 +77,62 @@ async fn a_wrong_key_is_refused() {
     }
 }
 
+/// A key of someone who runs a world of their own and is a player in the harness world.
+async fn key_of_another_gm(h: &Harness) -> String {
+    let (other, login) = h.add_player("second-gm").await;
+    let theirs = h.repo.create_world_owned("other", other, 0).await.unwrap();
+    let key = key_of(h, &login).await;
+    let path = format!("/api/worlds/{}/snapshot", theirs.id);
+    assert_eq!(call(h, Method::GET, &path, &key).await.0, StatusCode::OK);
+    key
+}
+
+/// Checks that the key of the harness GM reads `/api/{kind}/{id}`, and that the key of another GM gets
+/// the same answer for it as for an id that nothing has.
+async fn only_its_own_world(h: &Harness, kind: &str, id: Uuid) {
+    let path = |id: Uuid| format!("/api/{kind}/{id}");
+    let own = key_of(h, &h.cookie).await;
+    assert_eq!(
+        call(h, Method::GET, &path(id), &own).await.0,
+        StatusCode::OK
+    );
+    let foreign = key_of_another_gm(h).await;
+    let refused = call(h, Method::GET, &path(id), &foreign).await;
+    assert_eq!(refused.0, StatusCode::FORBIDDEN);
+    let nothing = call(h, Method::GET, &path(Uuid::new_v4()), &foreign).await;
+    assert_eq!(nothing, refused);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_reads_the_documents_of_its_own_world_only() {
+    let h = common::spawn().await;
+    let id = Uuid::new_v4();
+    let note = serde_json::json!({
+        "id": id,
+        "scope": { "kind": "world", "world_id": h.world },
+        "doc_type": "note",
+        "schema_version": 1,
+        "engine": { "source": "The bridge is out." },
+        "system": {},
+        "permissions": { "default": "observer", "users": {}, "property_overrides": {} },
+        "created_at": 0,
+        "updated_at": 0,
+    });
+    let url = format!("http://{}/api/worlds/{}/documents", h.addr, h.world);
+    let made = answer(h.client.post(url).json(&note)).await;
+    assert_eq!(made.0, StatusCode::OK, "{}", made.1);
+    only_its_own_world(&h, "documents", id).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_reads_the_assets_of_its_own_world_only() {
+    let h = common::spawn().await;
+    let sent = h.upload("map.png", "image/png", common::PNG_1X1.to_vec());
+    let made: serde_json::Value = sent.await.json().await.unwrap();
+    let id = made["id"].as_str().unwrap().parse().unwrap();
+    only_its_own_world(&h, "assets", id).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_revoked_key_is_refused() {
     let h = common::spawn().await;

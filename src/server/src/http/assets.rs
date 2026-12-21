@@ -220,7 +220,7 @@ impl Default for UploadRateLimiter {
     }
 }
 
-use crate::auth::session::AuthUser;
+use crate::agent::auth::Caller;
 use crate::commands::call::budget_owner;
 use crate::data::asset::process::audio::{self, AudioContainers};
 use crate::data::asset::process::{derivative_path, write_derivatives, Variant};
@@ -496,7 +496,7 @@ fn parse_containers_field(value: Option<&str>) -> Result<AudioContainers, AppErr
 /// ```
 pub async fn upload(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(world): Path<uuid::Uuid>,
     multipart: Multipart,
 ) -> Result<Json<Asset>, AppError> {
@@ -655,6 +655,7 @@ pub struct ServeQuery {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -681,9 +682,10 @@ pub struct ServeQuery {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "member-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::serve(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     axum::extract::Query(shadowcat::http::assets::ServeQuery { variant: None }),
 ///     axum::http::Method::GET,
@@ -694,7 +696,7 @@ pub struct ServeQuery {
 /// ```
 pub async fn serve(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<uuid::Uuid>,
     Query(q): Query<ServeQuery>,
     method: Method,
@@ -887,6 +889,7 @@ pub async fn serve(
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -913,9 +916,10 @@ pub async fn serve(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "member-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::meta(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 /// )
 /// .await;
@@ -923,7 +927,7 @@ pub async fn serve(
 /// ```
 pub async fn meta(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<Json<crate::data::asset::Asset>, AppError> {
     let asset = state.repo.get_asset(id).await?.ok_or(AppError::NotFound)?;
@@ -1036,7 +1040,7 @@ async fn ensure_derivative(
 /// ```
 pub async fn replace(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<uuid::Uuid>,
     multipart: Multipart,
 ) -> Result<Json<Asset>, AppError> {
@@ -1232,6 +1236,7 @@ pub(super) async fn delete_asset_files_and_row(
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -1258,9 +1263,10 @@ pub(super) async fn delete_asset_files_and_row(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::delete(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 /// )
 /// .await;
@@ -1268,7 +1274,7 @@ pub(super) async fn delete_asset_files_and_row(
 /// ```
 pub async fn delete(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<StatusCode, AppError> {
     let existing = state.repo.get_asset(id).await?.ok_or(AppError::NotFound)?;

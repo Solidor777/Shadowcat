@@ -34,9 +34,13 @@ pub struct CallReport {
 ///
 /// # Examples
 ///
-/// ```text
-/// let scope = Arc::new(CallScope::new(session));
-/// in_call(scope.clone(), dispatch(&call, msg)).await;
+/// ```
+/// use shadowcat::commands::call::CallScope;
+///
+/// /// The user a call acts for.
+/// fn acts_for(call: &CallScope) -> uuid::Uuid {
+///     call.session.user
+/// }
 /// ```
 pub struct CallScope {
     /// The call's own id.
@@ -78,8 +82,13 @@ tokio::task_local! {
 ///
 /// # Examples
 ///
-/// ```text
-/// in_call(scope, async { assert!(current_call().is_some()) }).await;
+/// ```
+/// use shadowcat::commands::call::{current_call, in_call, CallScope};
+/// use std::sync::Arc;
+///
+/// async fn run(scope: Arc<CallScope>) {
+///     in_call(scope, async { assert!(current_call().is_some()) }).await;
+/// }
 /// ```
 pub async fn in_call<F: Future>(scope: Arc<CallScope>, work: F) -> F::Output {
     CALL.scope(scope, work).await

@@ -5,6 +5,18 @@ use std::sync::Arc;
 use super::{CallCtx, CommandEntry, DryRun, EntryKind, Outcome, RunsOn};
 use crate::agent::events::{EventsPage, EventsWaitInput};
 use crate::agent::result::ReadRestInput;
+use crate::agent::route_tools::{
+    AssetIdInput, AssetReadInput, DocumentIdInput, DocumentList, DocumentListInput, FileContent,
+    NoInput,
+};
+use crate::data::asset::Asset;
+use crate::data::document::{
+    CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, WorldCapDefaults,
+};
+use crate::http::assets::query::{AssetPage, AssetQuery};
+use crate::http::module_routes::InstalledModuleInfo;
+use crate::http::routes::{InviteEntry, MemberEntry, WorldSnapshot};
+use crate::modules::WorldModuleEntry;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
     AudioListenAsInput, AudioTransportInput, ChoosePortalInput, ClientMsg, CombatInput,
@@ -507,7 +519,115 @@ static AGENT_ENTRIES: &[CommandEntry] = &[
     },
 ];
 
-/// Every command: the messages in the order of their declaration, then what only the agent door has.
+/// Writes the entries of the tools that are web requests for a browser, each with its input, its result
+/// and the routes it stands for.
+macro_rules! route_list {
+    ($(
+        $name:literal ($input:ty) -> $result:ty {
+            changes: $changes:literal, routes: [$($method:literal $path:literal),+],
+            about: $about:literal
+        }
+    )+) => {
+        /// The operations a browser does with plain web requests.
+        static ROUTE_ENTRIES: &[CommandEntry] = &[$(
+            CommandEntry {
+                name: $name,
+                about: $about,
+                input: shape_of!($input),
+                result: result_of!($result),
+                changes: $changes,
+                runs_on: RunsOn::Server,
+                dry_run: DryRun::NotApplicable,
+                kind: EntryKind::Route,
+                routes: &[$(($method, $path)),+],
+            },
+        )+];
+    };
+}
+
+route_list! {
+    "document_get" (DocumentIdInput) -> Document {
+        changes: false, routes: ["GET" "/api/documents/{id}"],
+        about: "Returns one document as it is now. Read it before you change it with intent, which \
+                asks for the old values."
+    }
+    "document_list" (DocumentListInput) -> DocumentList {
+        changes: false, routes: ["GET" "/api/worlds/{id}/documents"],
+        about: "Returns the documents of one kind, whole, in the order of their ids. `total` is how \
+                many there are; ask again with a higher `offset` for the next ones. To find documents \
+                by a word in them, use search."
+    }
+    "world_snapshot" (NoInput) -> WorldSnapshot {
+        changes: false, routes: ["GET" "/api/worlds/{id}/snapshot"],
+        about: "Returns every document of the world at once, and as `seq` the number of the newest \
+                change in them, which events_wait goes on from. The answer of a large world is very \
+                long; document_list and search return less."
+    }
+    "asset_list" (AssetQuery) -> AssetPage {
+        changes: false, routes: ["GET" "/api/worlds/{world}/assets"],
+        about: "Lists the stored files (images, sounds, videos, PDFs) that fit every filter given, 50 \
+                at a time unless `limit` says otherwise. When `next_cursor` is set there are more: \
+                call again with the same filters and that text as `cursor`. This returns what is \
+                known of each file; asset_read returns the file."
+    }
+    "asset_get" (AssetIdInput) -> Asset {
+        changes: false, routes: ["GET" "/api/assets/{uuid}/meta"],
+        about: "Returns what is known of one stored file: its name, kind, size, folder and tags, and \
+                the width and height of an image or the length of a sound."
+    }
+    "asset_read" (AssetReadInput) -> FileContent {
+        changes: false, routes: ["GET" "/api/assets/{uuid}"],
+        about: "Returns a stored file as base64, up to 2 MiB. A larger one is refused as `invalid`, \
+                and the refusal names the address to get it from with a plain web request and the same \
+                key. For an image, `variant` `preview` or `thumb` is much shorter."
+    }
+    "asset_read_original" (AssetIdInput) -> FileContent {
+        changes: false, routes: ["GET" "/api/assets/{uuid}/original"],
+        about: "Returns the file that was uploaded, as base64, when the server changed it to another \
+                format and kept it. The limit is the same as for asset_read. Refused as `not_found` \
+                when none was kept; asset_read then returns the only file there is."
+    }
+    "member_list" (NoInput) -> Vec<MemberEntry> {
+        changes: false, routes: ["GET" "/api/worlds/{id}/members"],
+        about: "Lists the people of the world with their ids, names and roles."
+    }
+    "invite_list" (NoInput) -> Vec<InviteEntry> {
+        changes: false, routes: ["GET" "/api/worlds/{id}/invites"],
+        about: "Lists the invites to the world: the role each gives, when it runs out, and whether it \
+                was used or revoked. The codes themselves cannot be read again."
+    }
+    "capability_defaults_get" (NoInput) -> WorldCapDefaults {
+        changes: false, routes: ["GET" "/api/worlds/{id}/capability-defaults"],
+        about: "Returns what the roles of the world may do by default, for all documents and for \
+                single kinds of document."
+    }
+    "capability_requirements_get" (NoInput) -> Vec<CapabilityRequirement> {
+        changes: false, routes: ["GET" "/api/worlds/{id}/capability-requirements"],
+        about: "Returns which rights the world asks for before a field of a document may be changed, \
+                beyond the usual ones."
+    }
+    "contracts_get" (NoInput) -> Vec<ContractDeclaration> {
+        changes: false, routes: ["GET" "/api/worlds/{id}/contracts"],
+        about: "Returns the contracts the modules of the world have declared: what they offer each \
+                other."
+    }
+    "schemas_get" (NoInput) -> Vec<SchemaDeclaration> {
+        changes: false, routes: ["GET" "/api/worlds/{id}/schemas"],
+        about: "Returns the shapes the modules of the world have declared for the `system` part of \
+                documents. A document that does not fit is refused when it is saved."
+    }
+    "module_list" (NoInput) -> Vec<InstalledModuleInfo> {
+        changes: false, routes: ["GET" "/api/modules"],
+        about: "Lists the modules installed on the server, whether or not this world uses them."
+    }
+    "world_modules_get" (NoInput) -> Vec<WorldModuleEntry> {
+        changes: false, routes: ["GET" "/api/worlds/{id}/enabled-modules"],
+        about: "Lists the modules that are switched on in this world."
+    }
+}
+
+/// Every command: the messages in the order of their declaration, then what only the agent door has,
+/// then the web requests.
 ///
 /// # Examples
 ///
@@ -517,7 +637,7 @@ static AGENT_ENTRIES: &[CommandEntry] = &[
 /// assert!(entries().any(|e| e.name == "toggle_door"));
 /// ```
 pub fn entries() -> impl Iterator<Item = &'static CommandEntry> {
-    ENTRIES.iter().chain(AGENT_ENTRIES)
+    ENTRIES.iter().chain(AGENT_ENTRIES).chain(ROUTE_ENTRIES)
 }
 
 /// The command called `name`, or `None` when there is none.

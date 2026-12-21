@@ -262,7 +262,19 @@ impl OwnerStanding {
 /// assert_ne!(role, WorldRole::Gm);
 /// assert!(WorldRole::Gm < WorldRole::Player); // declaration-order Ord
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    TS,
+    schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum WorldRole {
@@ -329,7 +341,7 @@ pub struct CapabilityGrants {
 /// assert!(defaults.all.by_role.is_empty());
 /// assert!(defaults.by_type.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 pub struct WorldCapDefaults {
     /// Per-document grants applied to every doc_type.
     #[serde(default)]
@@ -358,7 +370,7 @@ pub struct WorldCapDefaults {
 ///     .insert("core:create".into());
 /// assert!(caps.all[&WorldRole::Player].contains("core:create"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 pub struct RoleCaps {
     /// World-level capabilities per role, for every doc_type.
     #[serde(default)]
@@ -482,7 +494,7 @@ pub struct RoleCapabilities {
 /// };
 /// assert!(req.caps.contains("core:edit_vision"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CapabilityRequirement {
     /// JSON-pointer prefix the rule applies to (writes at or under it).
@@ -501,7 +513,7 @@ pub struct CapabilityRequirement {
 ///
 /// assert_ne!(Cardinality::Singleton, Cardinality::Multi);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum Cardinality {
@@ -524,7 +536,7 @@ pub enum Cardinality {
 /// };
 /// assert_eq!(provide.contract, "shadowcat.panel");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct ContractProvide {
     /// The surface contract id (e.g. `shadowcat.panel`).
@@ -550,7 +562,7 @@ pub struct ContractProvide {
 /// };
 /// assert_eq!(decl.requires, vec!["shadowcat.panel".to_string()]);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct ContractDeclaration {
     /// Declaring module's id.
@@ -577,7 +589,7 @@ pub struct ContractDeclaration {
 /// let ty = SchemaType::Number;
 /// assert_ne!(ty, SchemaType::String);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum SchemaType {
@@ -615,7 +627,7 @@ pub enum SchemaType {
 /// let parsed: AdditionalProperties = serde_json::from_value(serde_json::json!(false)).unwrap();
 /// assert_eq!(closed, parsed);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum AdditionalProperties {
     /// `false` = closed object; `true` = any extra keys allowed.
@@ -671,7 +683,7 @@ impl<'de> Deserialize<'de> for AdditionalProperties {
 /// assert_eq!(schema.ty, Some(SchemaType::Object));
 /// assert!(schema.properties.is_none()); // absent = any type/shape beneath
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(deny_unknown_fields)]
 pub struct Schema {
@@ -728,7 +740,7 @@ pub struct Schema {
 /// assert_eq!(decl.doc_type, "actor");
 /// assert!(decl.subtree_pointer.starts_with("/system/"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(deny_unknown_fields)]
 pub struct SchemaDeclaration {

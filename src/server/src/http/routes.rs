@@ -1553,7 +1553,7 @@ pub async fn delete_world(
 /// assert_eq!(value["username"], "pl");
 /// assert_eq!(value["colour"], "#336699");
 /// ```
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct MemberEntry {
     /// Member's user id.
     pub user: Uuid,
@@ -1580,6 +1580,7 @@ pub struct MemberEntry {
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -1607,12 +1608,13 @@ pub struct MemberEntry {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let members = list_members(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let members = list_members(caller, State(state), Path(world.id)).await.unwrap();
 /// assert_eq!(members.0.len(), 1);
 /// # }
 /// ```
 pub async fn list_members(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<Vec<MemberEntry>>, AppError> {
@@ -2012,6 +2014,7 @@ pub struct AddMemberRequest {
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::WorldRole;
@@ -2041,13 +2044,14 @@ pub struct AddMemberRequest {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let body = AddMemberRequest { user: pl, role: WorldRole::Player };
-/// let result = add_member(user, State(state), Path(world.id), Json(body)).await;
+/// let result = add_member(caller, State(state), Path(world.id), Json(body)).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
 /// ```
 pub async fn add_member(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(body): Json<AddMemberRequest>,
@@ -2162,7 +2166,7 @@ pub struct MintedInvite {
 /// let value = serde_json::to_value(&entry).unwrap();
 /// assert!(value.get("code").is_none());
 /// ```
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct InviteEntry {
     /// Invite id.
     pub id: Uuid,
@@ -2200,6 +2204,7 @@ impl From<crate::data::sqlite::InviteRecord> for InviteEntry {
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::WorldRole;
@@ -2228,13 +2233,14 @@ impl From<crate::data::sqlite::InviteRecord> for InviteEntry {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let body = CreateInviteRequest { role: WorldRole::Player };
-/// let minted = create_invite(user, State(state), Path(world.id), Json(body)).await.unwrap();
+/// let minted = create_invite(caller, State(state), Path(world.id), Json(body)).await.unwrap();
 /// assert!(!minted.0.code.is_empty());
 /// # }
 /// ```
 pub async fn create_invite(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(body): Json<CreateInviteRequest>,
@@ -2278,6 +2284,7 @@ pub async fn create_invite(
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -2305,12 +2312,13 @@ pub async fn create_invite(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let invites = list_invites(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let invites = list_invites(caller, State(state), Path(world.id)).await.unwrap();
 /// assert!(invites.0.is_empty());
 /// # }
 /// ```
 pub async fn list_invites(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<Vec<InviteEntry>>, AppError> {
@@ -2329,6 +2337,7 @@ pub async fn list_invites(
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -2357,12 +2366,13 @@ pub async fn list_invites(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let result = revoke_invite(user, State(state), Path((world.id, uuid::Uuid::new_v4()))).await;
+/// let caller = Caller { user, agent: None };
+/// let result = revoke_invite(caller, State(state), Path((world.id, uuid::Uuid::new_v4()))).await;
 /// assert!(matches!(result, Err(AppError::NotFound)));
 /// # }
 /// ```
 pub async fn revoke_invite(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path((world, code_id)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, AppError> {
@@ -2552,6 +2562,7 @@ pub async fn accept_invite(
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::WorldRole;
@@ -2582,12 +2593,13 @@ pub async fn accept_invite(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let result = remove_member(user, State(state), Path((world.id, pl))).await;
+/// let caller = Caller { user, agent: None };
+/// let result = remove_member(caller, State(state), Path((world.id, pl))).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
 /// ```
 pub async fn remove_member(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path((world, target)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, AppError> {
@@ -2614,6 +2626,7 @@ pub async fn remove_member(
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::{Document, PermissionSet, Scope};
@@ -2642,6 +2655,7 @@ pub async fn remove_member(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let doc = Document {
 ///     id: uuid::Uuid::new_v4(),
 ///     scope: Scope::World { world_id: world.id },
@@ -2667,12 +2681,12 @@ pub async fn remove_member(
 ///     created_at: 0,
 ///     updated_at: 0,
 /// };
-/// let cmd = create_document(user, State(state), Path(world.id), Json(doc)).await.unwrap();
+/// let cmd = create_document(caller, State(state), Path(world.id), Json(doc)).await.unwrap();
 /// assert_eq!(cmd.0.ops.len(), 1);
 /// # }
 /// ```
 pub async fn create_document(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(doc): Json<Document>,
@@ -2704,6 +2718,7 @@ pub struct DocQuery {
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, Query, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -2731,13 +2746,14 @@ pub struct DocQuery {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let q = DocQuery { r#type: "actor".into() };
-/// let docs = list_documents(user, State(state), Path(world.id), Query(q)).await.unwrap();
+/// let docs = list_documents(caller, State(state), Path(world.id), Query(q)).await.unwrap();
 /// assert!(docs.0.is_empty());
 /// # }
 /// ```
 pub async fn list_documents(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Query(q): Query<DocQuery>,
@@ -2799,7 +2815,7 @@ pub async fn list_documents(
 /// let value = serde_json::to_value(&snapshot).unwrap();
 /// assert_eq!(value["seq"], 0);
 /// ```
-#[derive(Serialize, TS)]
+#[derive(Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct WorldSnapshot {
     /// Every visible document, per-recipient filtered.
@@ -2934,6 +2950,7 @@ fn by_id_not_found(e: crate::data::DataError) -> AppError {
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -2961,12 +2978,13 @@ fn by_id_not_found(e: crate::data::DataError) -> AppError {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let result = get_document(user, State(state), Path(uuid::Uuid::new_v4())).await;
+/// let caller = Caller { user, agent: None };
+/// let result = get_document(caller, State(state), Path(uuid::Uuid::new_v4())).await;
 /// assert!(matches!(result, Err(AppError::NotFound)));
 /// # }
 /// ```
 pub async fn get_document(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Document>, AppError> {
@@ -3036,6 +3054,7 @@ pub struct PatchRequest {
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::command::{FieldChange, Operation, WriteOrigin};
@@ -3096,6 +3115,7 @@ pub struct PatchRequest {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let body = PatchRequest {
 ///     changes: vec![FieldChange {
 ///         path: "/system/hp".into(),
@@ -3104,12 +3124,12 @@ pub struct PatchRequest {
 ///         remove: false,
 ///     }],
 /// };
-/// let cmd = patch_document(user, State(state), Path(doc_id), Json(body)).await.unwrap();
+/// let cmd = patch_document(caller, State(state), Path(doc_id), Json(body)).await.unwrap();
 /// assert_eq!(cmd.0.ops.len(), 1);
 /// # }
 /// ```
 pub async fn patch_document(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Json(body): Json<PatchRequest>,
@@ -3150,6 +3170,7 @@ pub async fn patch_document(
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::command::{Operation, WriteOrigin};
@@ -3210,12 +3231,13 @@ pub async fn patch_document(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let cmd = delete_document(user, State(state), Path(doc_id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let cmd = delete_document(caller, State(state), Path(doc_id)).await.unwrap();
 /// assert_eq!(cmd.0.ops.len(), 1);
 /// # }
 /// ```
 pub async fn delete_document(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Command>, AppError> {
@@ -3286,6 +3308,7 @@ fn validate_grants(defaults: &WorldCapDefaults) -> Result<(), AppError> {
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -3313,12 +3336,13 @@ fn validate_grants(defaults: &WorldCapDefaults) -> Result<(), AppError> {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let defaults = get_world_capability_defaults(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let defaults = get_world_capability_defaults(caller, State(state), Path(world.id)).await.unwrap();
 /// assert!(defaults.0.by_type.is_empty());
 /// # }
 /// ```
 pub async fn get_world_capability_defaults(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<WorldCapDefaults>, AppError> {
@@ -3334,6 +3358,7 @@ pub async fn get_world_capability_defaults(
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::WorldCapDefaults;
@@ -3362,12 +3387,13 @@ pub async fn get_world_capability_defaults(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let result = set_world_capability_defaults(user, State(state), Path(world.id), Json(WorldCapDefaults::default())).await;
+/// let caller = Caller { user, agent: None };
+/// let result = set_world_capability_defaults(caller, State(state), Path(world.id), Json(WorldCapDefaults::default())).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
 /// ```
 pub async fn set_world_capability_defaults(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(defaults): Json<WorldCapDefaults>,
@@ -3390,6 +3416,7 @@ const MAX_CAPABILITY_REQUIREMENTS: usize = 256;
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -3417,12 +3444,13 @@ const MAX_CAPABILITY_REQUIREMENTS: usize = 256;
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let reqs = get_world_capability_requirements(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let reqs = get_world_capability_requirements(caller, State(state), Path(world.id)).await.unwrap();
 /// assert!(reqs.0.is_empty());
 /// # }
 /// ```
 pub async fn get_world_capability_requirements(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<Vec<CapabilityRequirement>>, AppError> {
@@ -3438,6 +3466,7 @@ pub async fn get_world_capability_requirements(
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::CapabilityRequirement;
@@ -3466,16 +3495,17 @@ pub async fn get_world_capability_requirements(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let reqs = vec![CapabilityRequirement {
 ///     path_prefix: "/system".into(),
 ///     caps: ["dnd5e:gm_vision".to_string()].into_iter().collect(),
 /// }];
-/// let result = set_world_capability_requirements(user, State(state), Path(world.id), Json(reqs)).await;
+/// let result = set_world_capability_requirements(caller, State(state), Path(world.id), Json(reqs)).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
 /// ```
 pub async fn set_world_capability_requirements(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(reqs): Json<Vec<CapabilityRequirement>>,
@@ -3615,6 +3645,7 @@ fn validate_contract_declarations(decls: &[ContractDeclaration]) -> Result<(), A
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -3642,12 +3673,13 @@ fn validate_contract_declarations(decls: &[ContractDeclaration]) -> Result<(), A
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let decls = get_world_contract_declarations(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let decls = get_world_contract_declarations(caller, State(state), Path(world.id)).await.unwrap();
 /// assert!(decls.0.is_empty());
 /// # }
 /// ```
 pub async fn get_world_contract_declarations(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<Vec<ContractDeclaration>>, AppError> {
@@ -3663,6 +3695,7 @@ pub async fn get_world_contract_declarations(
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::ContractDeclaration;
@@ -3691,18 +3724,19 @@ pub async fn get_world_contract_declarations(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let decls = vec![ContractDeclaration {
 ///     module_id: "dnd5e".into(),
 ///     version: "1.0.0".into(),
 ///     provides: Vec::new(),
 ///     requires: Vec::new(),
 /// }];
-/// let result = set_world_contract_declarations(user, State(state), Path(world.id), Json(decls)).await;
+/// let result = set_world_contract_declarations(caller, State(state), Path(world.id), Json(decls)).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
 /// ```
 pub async fn set_world_contract_declarations(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(decls): Json<Vec<ContractDeclaration>>,
@@ -3871,6 +3905,7 @@ fn validate_schema_declarations(decls: &[SchemaDeclaration]) -> Result<(), AppEr
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -3898,12 +3933,13 @@ fn validate_schema_declarations(decls: &[SchemaDeclaration]) -> Result<(), AppEr
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let decls = get_world_schema_declarations(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let decls = get_world_schema_declarations(caller, State(state), Path(world.id)).await.unwrap();
 /// assert!(decls.0.is_empty());
 /// # }
 /// ```
 pub async fn get_world_schema_declarations(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<Vec<SchemaDeclaration>>, AppError> {
@@ -3919,6 +3955,7 @@ pub async fn get_world_schema_declarations(
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::document::{Schema, SchemaDeclaration, SchemaType};
@@ -3947,6 +3984,7 @@ pub async fn get_world_schema_declarations(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let decls = vec![SchemaDeclaration {
 ///     module_id: "dnd5e".into(),
 ///     version: "1.0.0".into(),
@@ -3955,12 +3993,12 @@ pub async fn get_world_schema_declarations(
 ///     subtree_pointer: "/system/stats".into(),
 ///     schema: Schema { ty: Some(SchemaType::Object), ..Default::default() },
 /// }];
-/// let result = set_world_schema_declarations(user, State(state), Path(world.id), Json(decls)).await;
+/// let result = set_world_schema_declarations(caller, State(state), Path(world.id), Json(decls)).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
 /// ```
 pub async fn set_world_schema_declarations(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(decls): Json<Vec<SchemaDeclaration>>,

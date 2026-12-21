@@ -1,0 +1,283 @@
+//! The tools that are plain web requests for a browser: reading the world's documents, assets, members
+//! and settings. Each calls the function its route calls, so the same checks hold for both.
+
+#![deny(missing_docs)]
+#![deny(clippy::missing_docs_in_private_items)]
+
+use axum::body::to_bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderMap, Method};
+use axum::response::Response;
+use axum::Json;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::agent::auth::Caller;
+use crate::agent::result::{parse, refusal};
+use crate::agent::world_of::{world_of_item, ItemRef};
+use crate::commands::Refusal;
+use crate::data::document::Document;
+use crate::http::assets::query::{self, AssetQuery};
+use crate::http::assets::{self, mutate, ServeQuery};
+use crate::http::error::AppError;
+use crate::http::{module_routes, routes, AppState};
+
+/// The largest file a tool returns, in bytes.
+const FILE_BYTES: usize = 2 * 1024 * 1024;
+
+/// How many documents or assets a list returns when the call does not say.
+const LIST_DEFAULT: u32 = 50;
+
+/// The most documents `document_list` returns in one call.
+const LIST_MAX: u32 = 200;
+
+/// The input of a tool that asks for nothing.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NoInput {}
+
+/// The input of a tool about one document.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DocumentIdInput {
+    /// The id of the document.
+    id: Uuid,
+}
+
+/// The input of a tool about one asset.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AssetIdInput {
+    /// The id of the asset.
+    id: Uuid,
+}
+
+/// The input of `document_list`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DocumentListInput {
+    /// The kind of document, such as `scene`, `actor` or `note`.
+    r#type: String,
+    /// How many documents to pass over.
+    #[serde(default)]
+    offset: usize,
+    /// The most documents to return, 1 to 200. It is 50 when left out.
+    limit: Option<u32>,
+}
+
+/// Documents of one kind.
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct DocumentList {
+    /// The documents, in the order of their ids.
+    documents: Vec<Document>,
+    /// How many documents of the kind there are.
+    total: usize,
+}
+
+/// The input of `asset_read`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AssetReadInput {
+    /// The id of the asset.
+    id: Uuid,
+    /// A smaller or converted copy in place of the file itself: `thumb` and `preview` of an image,
+    /// `sheet` of an animation, `opus` and `opus-webm` of a sound.
+    variant: Option<String>,
+}
+
+/// A file.
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct FileContent {
+    /// What kind of file it is, such as `image/webp`.
+    content_type: String,
+    /// The file, written as base64.
+    base64: String,
+}
+
+/// Calls the tool `name` for `caller`, who is a GM of `world`, and returns its answer.
+///
+/// An item of another world is refused as one that does not exist, also when the caller is a GM there:
+/// a program works in the world of its address.
+pub(crate) async fn call_route_tool(
+    state: &AppState,
+    caller: Caller,
+    world: Uuid,
+    name: &str,
+    input: Value,
+) -> Result<Value, Refusal> {
+    let app = State(state.clone());
+    let of_world = Path(world);
+    match name {
+        "document_get" => {
+            let DocumentIdInput { id } = parse(input)?;
+            must_be_here(state, world, ItemRef::Document(id)).await?;
+            answer(routes::get_document(caller, app, Path(id)).await)
+        }
+        "document_list" => {
+            let DocumentListInput {
+                r#type,
+                offset,
+                limit,
+            } = parse(input)?;
+            let limit = limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX);
+            let query = Query(routes::DocQuery { r#type });
+            let Json(all) = routes::list_documents(caller, app, of_world, query)
+                .await
+                .map_err(of_the_route)?;
+            let total = all.len();
+            let documents = all.into_iter().skip(offset).take(limit as usize).collect();
+            written(&DocumentList { documents, total })
+        }
+        "world_snapshot" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::world_snapshot(caller, app, of_world).await)
+        }
+        "asset_list" => {
+            let mut wanted: AssetQuery = parse(input)?;
+            wanted.limit.get_or_insert(LIST_DEFAULT);
+            let page = query::page(state, world, wanted).await;
+            written(&page.map_err(of_the_route)?)
+        }
+        "asset_get" => {
+            let AssetIdInput { id } = parse(input)?;
+            must_be_here(state, world, ItemRef::Asset(id)).await?;
+            answer(assets::meta(app, caller, Path(id)).await)
+        }
+        "asset_read" => {
+            let AssetReadInput { id, variant } = parse(input)?;
+            must_be_here(state, world, ItemRef::Asset(id)).await?;
+            let mut address = format!("/api/assets/{id}");
+            if let Some(variant) = &variant {
+                address += &format!("?variant={variant}");
+            }
+            let wanted = Query(ServeQuery { variant });
+            let none = HeaderMap::new();
+            let file = assets::serve(app, caller, Path(id), wanted, Method::GET, none).await;
+            file_content(state, file, &address).await
+        }
+        "asset_read_original" => {
+            let AssetIdInput { id } = parse(input)?;
+            must_be_here(state, world, ItemRef::Asset(id)).await?;
+            let address = format!("/api/assets/{id}/original");
+            let none = HeaderMap::new();
+            let file = mutate::original(app, caller, Path(id), Method::GET, none).await;
+            file_content(state, file, &address).await
+        }
+        "member_list" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::list_members(caller, app, of_world).await)
+        }
+        "invite_list" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::list_invites(caller, app, of_world).await)
+        }
+        "capability_defaults_get" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::get_world_capability_defaults(caller, app, of_world).await)
+        }
+        "capability_requirements_get" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::get_world_capability_requirements(caller, app, of_world).await)
+        }
+        "contracts_get" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::get_world_contract_declarations(caller, app, of_world).await)
+        }
+        "schemas_get" => {
+            let NoInput {} = parse(input)?;
+            answer(routes::get_world_schema_declarations(caller, app, of_world).await)
+        }
+        "module_list" => {
+            let NoInput {} = parse(input)?;
+            written(
+                &module_routes::list_installed_modules(caller.user, app)
+                    .await
+                    .0,
+            )
+        }
+        "world_modules_get" => {
+            let NoInput {} = parse(input)?;
+            answer(module_routes::get_world_enabled_modules(caller, app, of_world).await)
+        }
+        _ => {
+            tracing::error!(tool = name, "a listed tool has no function");
+            Err(refusal("internal", None))
+        }
+    }
+}
+
+/// Refuses an item that is not in `world`.
+async fn must_be_here(state: &AppState, world: Uuid, item: ItemRef) -> Result<(), Refusal> {
+    match world_of_item(state, item).await {
+        Ok(its) if its == world => Ok(()),
+        Ok(_) => Err(of_the_route(AppError::NotFound)),
+        Err(error) => Err(of_the_route(error)),
+    }
+}
+
+/// What a route answered, as the answer of a tool.
+fn answer<T: Serialize>(done: Result<Json<T>, AppError>) -> Result<Value, Refusal> {
+    let Json(value) = done.map_err(of_the_route)?;
+    written(&value)
+}
+
+/// `value` as JSON.
+fn written<T: Serialize>(value: &T) -> Result<Value, Refusal> {
+    serde_json::to_value(value).map_err(|error| {
+        tracing::error!(%error, "the answer of a tool could not be written");
+        refusal("internal", None)
+    })
+}
+
+/// The file a route sends, or a refusal that names `address` when it is too large for a tool.
+async fn file_content(
+    state: &AppState,
+    file: Result<Response, AppError>,
+    address: &str,
+) -> Result<Value, Refusal> {
+    let (head, body) = file.map_err(of_the_route)?.into_parts();
+    let header = |name| head.headers.get(name).and_then(|v| v.to_str().ok());
+    let length = header(CONTENT_LENGTH).and_then(|v| v.parse::<usize>().ok());
+    if let Some(length) = length.filter(|length| *length > FILE_BYTES) {
+        let base = state.config.base_path();
+        let why = format!(
+            "The file has {length} bytes, and a tool returns at most {FILE_BYTES}. Get it with a plain \
+             GET request to {base}{address}, with the key in the Authorization header."
+        );
+        return Err(refusal("invalid", Some(why)));
+    }
+    let content_type = header(CONTENT_TYPE).unwrap_or_default().to_string();
+    let bytes = to_bytes(body, FILE_BYTES).await.map_err(|error| {
+        tracing::warn!(%error, "a file could not be read for a tool");
+        refusal("internal", None)
+    })?;
+    written(&FileContent {
+        content_type,
+        base64: STANDARD.encode(bytes),
+    })
+}
+
+/// The refusal for an error of a route.
+fn of_the_route(error: AppError) -> Refusal {
+    let (reason, detail) = match error {
+        AppError::Unauthorized | AppError::Forbidden => ("forbidden", None),
+        AppError::NotFound => ("not_found", Some("The world has no such thing.".into())),
+        AppError::Conflict(why) => ("conflict", Some(why)),
+        AppError::BadRequest(why)
+        | AppError::Unprocessable(why)
+        | AppError::PayloadTooLarge(why)
+        | AppError::UnprocessableField { message: why, .. } => ("invalid", Some(why)),
+        AppError::TooManyRequests(why) => ("rate_limited", Some(why)),
+        AppError::Unavailable { retry_after_secs } => {
+            let why = format!("The server is busy. Try again in {retry_after_secs} s.");
+            ("unavailable", Some(why))
+        }
+        AppError::Internal => ("internal", None),
+    };
+    refusal(reason, detail)
+}

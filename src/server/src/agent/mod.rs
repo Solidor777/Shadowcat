@@ -6,8 +6,10 @@ pub(crate) mod door;
 pub mod events;
 pub mod keys;
 pub mod result;
+pub(crate) mod route_tools;
 pub mod session;
 pub mod tools;
+pub(crate) mod world_of;
 
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUuid } from "../../uuid";
 import { buildItemDoc } from "../../scene-docs";
 import type { WireCommand } from "../../wire";
-import { startToolWorld, type CallResult, type ToolWorld } from "./support";
+import { startToolWorld, type ToolWorld } from "./support";
 
 let w: ToolWorld;
 beforeAll(async () => {
@@ -30,16 +30,7 @@ describe("tool events_wait", () => {
 describe("tool read_rest", () => {
   it("does: returns the rest of a long answer", async () => {
     const doc = buildItemDoc(w.world, "Saga", { text: "word ".repeat(40_000) });
-    let part = await w.agent.text("intent", { ops: [{ op: "create", doc }] });
-    let whole = "";
-    for (;;) {
-      const cut = part.lastIndexOf("\n");
-      const more = cut < 0 ? null : /"?call_id"?\W+([0-9a-f-]{36})\W+"?offset"?\W+(\d+)/.exec(part.slice(cut));
-      whole += more ? part.slice(0, cut) : part;
-      if (!more) break;
-      part = await w.agent.text("read_rest", { call_id: more[1], offset: Number(more[2]) });
-    }
-    const answer = JSON.parse(whole) as CallResult;
+    const answer = await w.agent.whole("intent", { ops: [{ op: "create", doc }] });
     expect(answer.commands[0].ops[0]).toMatchObject({ op: "create", doc: { id: doc.id, system: doc.system } });
   });
 

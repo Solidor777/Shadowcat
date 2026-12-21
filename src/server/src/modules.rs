@@ -451,7 +451,7 @@ fn shape_center(shape: &crate::data::engine::RegionShape) -> Option<(f64, f64)> 
 /// };
 /// assert!(!e.validators_enabled);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct WorldModuleEntry {
     /// The installed module's folder id (the same key `InstalledModule::id` uses).

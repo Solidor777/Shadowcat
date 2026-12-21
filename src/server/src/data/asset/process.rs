@@ -541,7 +541,7 @@ fn decode_animation_frames(path: &Path, content_type: &str) -> image::ImageResul
 /// let meta = SheetMeta { rows: 2, cols: 2, count: 3, frame_ms: vec![100, 100, 100], width: 8, height: 8 };
 /// assert_eq!(meta.count, 3);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct SheetMeta {
     /// Grid row count.

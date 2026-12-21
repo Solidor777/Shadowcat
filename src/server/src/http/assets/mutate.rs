@@ -11,6 +11,7 @@ use serde::{Deserialize, Deserializer};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::agent::auth::Caller;
 use crate::auth::session::AuthUser;
 use crate::data::asset::process::original_path;
 use crate::data::asset::{process_staged_blocking, Asset};
@@ -55,6 +56,7 @@ async fn gm_asset(state: &AppState, user: &AuthUser, id: Uuid) -> Result<Asset, 
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -81,9 +83,10 @@ async fn gm_asset(state: &AppState, user: &AuthUser, id: Uuid) -> Result<Asset, 
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::mutate::original(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     axum::http::Method::GET,
 ///     axum::http::HeaderMap::new(),
@@ -93,7 +96,7 @@ async fn gm_asset(state: &AppState, user: &AuthUser, id: Uuid) -> Result<Asset, 
 /// ```
 pub async fn original(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<Uuid>,
     method: Method,
     headers: HeaderMap,
@@ -154,6 +157,7 @@ pub(super) fn attachment_disposition(original_name: &str) -> String {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -180,9 +184,10 @@ pub(super) fn attachment_disposition(original_name: &str) -> String {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::mutate::reconvert(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 /// )
 /// .await;
@@ -190,7 +195,7 @@ pub(super) fn attachment_disposition(original_name: &str) -> String {
 /// ```
 pub async fn reconvert(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Asset>, AppError> {
     let existing = gm_asset(&state, &user, id).await?;
@@ -326,6 +331,7 @@ pub struct PatchAssetRequest {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -353,6 +359,7 @@ pub struct PatchAssetRequest {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let body = axum::Json(PatchAssetRequest {
 ///     name: Some("New Name".into()),
 ///     folder_id: None,
@@ -360,7 +367,7 @@ pub struct PatchAssetRequest {
 /// });
 /// let _ = shadowcat::http::assets::mutate::patch(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     body,
 /// )
@@ -369,7 +376,7 @@ pub struct PatchAssetRequest {
 /// ```
 pub async fn patch(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<Uuid>,
     Json(body): Json<PatchAssetRequest>,
 ) -> Result<Json<Asset>, AppError> {
@@ -505,6 +512,7 @@ pub struct BulkAssetRequest {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -532,6 +540,7 @@ pub struct BulkAssetRequest {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let body = axum::Json(BulkAssetRequest {
 ///     ids: vec![Uuid::new_v4()],
 ///     folder_id: None,
@@ -540,7 +549,7 @@ pub struct BulkAssetRequest {
 /// });
 /// let _ = shadowcat::http::assets::mutate::bulk(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     body,
 /// )
@@ -549,7 +558,7 @@ pub struct BulkAssetRequest {
 /// ```
 pub async fn bulk(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(world): Path<Uuid>,
     Json(body): Json<BulkAssetRequest>,
 ) -> Result<Json<Vec<Asset>>, AppError> {
@@ -608,6 +617,7 @@ pub struct FolderDeleteQuery {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -635,9 +645,10 @@ pub struct FolderDeleteQuery {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::mutate::delete_folder(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     axum::extract::Query(FolderDeleteQuery { assets: Some("reparent".into()) }),
 /// )
@@ -646,7 +657,7 @@ pub struct FolderDeleteQuery {
 /// ```
 pub async fn delete_folder(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<Uuid>,
     Query(q): Query<FolderDeleteQuery>,
 ) -> Result<Json<Command>, AppError> {

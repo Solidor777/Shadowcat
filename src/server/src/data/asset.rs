@@ -29,7 +29,7 @@ use uuid::Uuid;
 /// assert_eq!(meta.original_byte_size, 10);
 /// assert!(meta.height.is_none());
 /// ```
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS, PartialEq, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(default)]
 pub struct AssetMeta {
@@ -160,7 +160,7 @@ pub enum Provenance {
 /// assert_eq!(sort_key_of(&asset, AssetSort::Name), "map.png");
 /// assert_eq!(sort_key_of(&asset, AssetSort::Modified), "42");
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct Asset {
     /// Stable identity; survives rename and replace.

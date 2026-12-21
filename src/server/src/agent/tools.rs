@@ -9,9 +9,10 @@ use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::agent::auth::gm_of;
+use crate::agent::auth::{gm_of, Caller};
 use crate::agent::events;
 use crate::agent::result::{answer_text, parse, read_rest, refusal, CallResult};
+use crate::agent::route_tools::call_route_tool;
 use crate::agent::session::AgentSession;
 use crate::commands::call::{in_call, CallReport, CallScope};
 use crate::commands::{
@@ -182,7 +183,7 @@ async fn run(
     let room = room.await.map_err(of_the_store)?;
     let room = room.ok_or_else(|| refusal("forbidden", None))?;
     let rights = gm_of(&state, session.user, Some(session.world)).await;
-    let (_, ctx) = rights.map_err(|e| match e {
+    let (user, ctx) = rights.map_err(|e| match e {
         AppError::Unauthorized | AppError::Forbidden => refusal("forbidden", None),
         _ => refusal("internal", None),
     })?;
@@ -218,14 +219,21 @@ async fn run(
         answer.data = Some(page);
         return Ok(answer);
     }
-    let frame = frame_of(offered, scope.call_id, input)?;
-    let msg = parse_client_msg(&frame).map_err(|e| refusal("invalid", Some(e.to_string())))?;
-    let outcome = dispatch(&call, msg).await;
-    let CallReport { commands, frames } = scope.take_report();
-    let reply = match outcome {
-        Outcome::Done(reply) => reply,
-        Outcome::Refused { refusal, .. } => return Err(naming_saved(refusal, &commands)),
+    let done = if offered.entry.kind == EntryKind::Route {
+        let caller = Caller { user, agent: None };
+        let data = call_route_tool(&state, caller, session.world, offered.entry.name, input).await;
+        data.map(|data| (None, Some(data)))
+    } else {
+        let frame = frame_of(offered, scope.call_id, input)?;
+        let msg = parse_client_msg(&frame).map_err(|e| refusal("invalid", Some(e.to_string())))?;
+        match dispatch(&call, msg).await {
+            Outcome::Done(reply) => Ok((reply, None)),
+            Outcome::Refused { refusal, .. } => Err(refusal),
+        }
     };
+    let CallReport { commands, frames } = scope.take_report();
+    let (reply, data) = done.map_err(|refused| naming_saved(refused, &commands))?;
+    answer.data = data;
     for command in &commands {
         let seen = filter_for_caller(state.repo.as_ref(), &room, &ctx, command, None).await;
         let seen = seen.map_err(|e| naming_saved(of_the_store(e), &commands))?;

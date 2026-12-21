@@ -329,11 +329,13 @@ pub async fn router(state: AppState) -> Router {
         )
         .route(
             "/api/worlds/{id}/members",
-            get(routes::list_members).post(routes::add_member),
+            get(routes::list_members)
+                .post(routes::add_member)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/members/{user}",
-            delete(routes::remove_member),
+            delete(routes::remove_member).layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/members/{user}/avatar",
@@ -341,32 +343,40 @@ pub async fn router(state: AppState) -> Router {
         )
         .route(
             "/api/worlds/{id}/invites",
-            post(routes::create_invite).get(routes::list_invites),
+            post(routes::create_invite)
+                .get(routes::list_invites)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/invites/{code_id}",
-            delete(routes::revoke_invite),
+            delete(routes::revoke_invite).layer(agents_in(WorldFrom::PathId)),
         )
         // The code travels in the BODY: a path segment is recorded by the trace
         // span's `uri`, browser history, `Referer`, and proxy logs.
         .route("/api/invites/accept", post(routes::accept_invite))
         .route(
             "/api/worlds/{id}/capability-defaults",
-            get(routes::get_world_capability_defaults).put(routes::set_world_capability_defaults),
+            get(routes::get_world_capability_defaults)
+                .put(routes::set_world_capability_defaults)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/capability-requirements",
             get(routes::get_world_capability_requirements)
-                .put(routes::set_world_capability_requirements),
+                .put(routes::set_world_capability_requirements)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/contracts",
             get(routes::get_world_contract_declarations)
-                .put(routes::set_world_contract_declarations),
+                .put(routes::set_world_contract_declarations)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/schemas",
-            get(routes::get_world_schema_declarations).put(routes::set_world_schema_declarations),
+            get(routes::get_world_schema_declarations)
+                .put(routes::set_world_schema_declarations)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route("/api/modules", get(module_routes::list_installed_modules))
         .route(
@@ -376,11 +386,14 @@ pub async fn router(state: AppState) -> Router {
         .route(
             "/api/worlds/{id}/enabled-modules",
             get(module_routes::get_world_enabled_modules)
-                .put(module_routes::set_world_enabled_modules),
+                .put(module_routes::set_world_enabled_modules)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/documents",
-            get(routes::list_documents).post(routes::create_document),
+            get(routes::list_documents)
+                .post(routes::create_document)
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/worlds/{id}/snapshot",
@@ -390,54 +403,66 @@ pub async fn router(state: AppState) -> Router {
             "/api/documents/{id}",
             get(routes::get_document)
                 .patch(routes::patch_document)
-                .delete(routes::delete_document),
+                .delete(routes::delete_document)
+                .layer(agents_in(WorldFrom::Document)),
         )
         .route(
             "/api/worlds/{world}/assets",
             post(assets::upload)
                 .get(assets::query::list)
-                .layer(DefaultBodyLimit::disable()),
+                .layer(DefaultBodyLimit::disable())
+                .layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/assets/{uuid}",
             get(assets::serve)
                 .delete(assets::delete)
-                .patch(assets::mutate::patch),
+                .patch(assets::mutate::patch)
+                .layer(agents_in(WorldFrom::Asset)),
         )
-        .route("/api/assets/{uuid}/meta", get(assets::meta))
+        .route(
+            "/api/assets/{uuid}/meta",
+            get(assets::meta).layer(agents_in(WorldFrom::Asset)),
+        )
         .route(
             "/api/assets/{uuid}/replace",
-            post(assets::replace).layer(DefaultBodyLimit::disable()),
+            post(assets::replace)
+                .layer(DefaultBodyLimit::disable())
+                .layer(agents_in(WorldFrom::Asset)),
         )
         .route(
             "/api/worlds/{world}/assets/bulk",
-            post(assets::mutate::bulk),
+            post(assets::mutate::bulk).layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/asset-folders/{id}",
-            delete(assets::mutate::delete_folder),
+            delete(assets::mutate::delete_folder).layer(agents_in(WorldFrom::AssetFolder)),
         )
-        .route("/api/assets/{uuid}/original", get(assets::mutate::original))
+        .route(
+            "/api/assets/{uuid}/original",
+            get(assets::mutate::original).layer(agents_in(WorldFrom::Asset)),
+        )
         .route(
             "/api/assets/{uuid}/reconvert",
-            post(assets::mutate::reconvert),
+            post(assets::mutate::reconvert).layer(agents_in(WorldFrom::Asset)),
         )
         .route(
             "/api/worlds/{world}/assets/uploads",
-            post(assets::uploads::create_session),
+            post(assets::uploads::create_session).layer(agents_in(WorldFrom::PathId)),
         )
         .route(
             "/api/assets/uploads/{id}/{offset}",
             put(assets::uploads::put_chunk)
-                .layer(DefaultBodyLimit::max(assets::uploads::CHUNK_SIZE as usize)),
+                .layer(DefaultBodyLimit::max(assets::uploads::CHUNK_SIZE as usize))
+                .layer(agents_in(WorldFrom::Upload)),
         )
         .route(
             "/api/assets/uploads/{id}/complete",
-            post(assets::uploads::complete_session),
+            post(assets::uploads::complete_session).layer(agents_in(WorldFrom::Upload)),
         )
         .route(
             "/api/assets/uploads/{id}",
-            delete(assets::uploads::abort_session),
+            delete(assets::uploads::abort_session).layer(agents_in(WorldFrom::Upload)),
         )
         .fallback(embed::static_handler);
     // Every route above is written at its root-mount path; a configured prefix wraps the whole

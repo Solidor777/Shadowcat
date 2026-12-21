@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::agent::keys;
 use crate::agent::session::AgentSession;
+use crate::agent::world_of::{world_of_item, ItemRef};
 use crate::auth::session::AuthUser;
 use crate::commands::call::{in_call, CallScope};
 use crate::data::document::WorldRole;
@@ -90,7 +91,8 @@ impl FromRequestParts<AppState> for Caller {
     }
 }
 
-/// Where a route names the world a call is for.
+/// How a route names the world a call is for. Every variant but `Query` reads the first parameter of the
+/// path.
 ///
 /// # Examples
 ///
@@ -101,10 +103,18 @@ impl FromRequestParts<AppState> for Caller {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldFrom {
-    /// The path parameter `id`.
+    /// It is the id of the world.
     PathId,
-    /// The query parameter `world`.
+    /// The query parameter `world` is the id of the world.
     Query,
+    /// It is the id of a document of the world.
+    Document,
+    /// It is the id of an asset of the world.
+    Asset,
+    /// It is the id of an asset folder of the world.
+    AssetFolder,
+    /// It is the id of a file that is being sent to the world in parts.
+    Upload,
 }
 
 /// The key in the request's `Authorization` header, or `None` when the header is missing or holds
@@ -215,7 +225,7 @@ async fn check(
         }
         return Err(AppError::Unauthorized);
     };
-    let world = world_of(from, req).await;
+    let world = world_of(state, from, req).await?;
     let (user, _) = gm_of(state, row.user, world).await?;
     let world = world.ok_or(AppError::Forbidden)?;
 
@@ -288,17 +298,31 @@ async fn note_use(state: &AppState, key: Uuid, now: i64) {
     }
 }
 
-/// The world the request is for, or `None` when it names none.
-async fn world_of(from: WorldFrom, req: &mut Request) -> Option<Uuid> {
-    match from {
-        WorldFrom::PathId => {
-            let params = req.extract_parts::<RawPathParams>().await.ok()?;
-            let (_, value) = params.iter().find(|(key, _)| *key == "id")?;
-            Uuid::try_parse(value).ok()
-        }
-        WorldFrom::Query => {
-            let query = req.extract_parts::<Query<WsQuery>>().await.ok()?;
-            Some(query.world)
-        }
+/// The world the request is for, or `None` when it names none: no id, or the id of nothing.
+async fn world_of(
+    state: &AppState,
+    from: WorldFrom,
+    req: &mut Request,
+) -> Result<Option<Uuid>, AppError> {
+    if from == WorldFrom::Query {
+        let query = req.extract_parts::<Query<WsQuery>>().await;
+        return Ok(query.ok().map(|q| q.world));
+    }
+    let params = req.extract_parts::<RawPathParams>().await.ok();
+    let first = params.as_ref().and_then(|p| p.iter().next());
+    let Some(id) = first.and_then(|(_, value)| Uuid::try_parse(value).ok()) else {
+        return Ok(None);
+    };
+    let item = match from {
+        WorldFrom::PathId | WorldFrom::Query => return Ok(Some(id)),
+        WorldFrom::Document => ItemRef::Document(id),
+        WorldFrom::Asset => ItemRef::Asset(id),
+        WorldFrom::AssetFolder => ItemRef::AssetFolder(id),
+        WorldFrom::Upload => ItemRef::Upload(id),
+    };
+    match world_of_item(state, item).await {
+        Ok(world) => Ok(Some(world)),
+        Err(AppError::NotFound) => Ok(None),
+        Err(error) => Err(error),
     }
 }

@@ -35,9 +35,12 @@ const SWEEP_PERIOD: std::time::Duration = std::time::Duration::from_secs(60);
 ///
 /// # Examples
 ///
-/// ```text
-/// let (session, started) = room.touch_agent(key_id, user, now_millis());
-/// session.ended().await; // until the key is revoked, the user is evicted, or it was idle too long
+/// ```
+/// use shadowcat::agent::session::AgentSession;
+///
+/// fn by_the_same_key(a: &AgentSession, b: &AgentSession) -> bool {
+///     a.key_id == b.key_id
+/// }
 /// ```
 pub struct AgentSession {
     /// The key.
@@ -152,10 +155,15 @@ impl AgentSession {
     ///
     /// # Examples
     ///
-    /// ```text
-    /// tokio::select! {
-    ///     _ = session.ended() => close(socket).await,
-    ///     frame = socket.next() => handle(frame).await,
+    /// ```
+    /// use shadowcat::agent::session::AgentSession;
+    ///
+    /// /// Does `work` unless the session ends first.
+    /// async fn while_it_lasts(session: &AgentSession, work: impl std::future::Future<Output = ()>) {
+    ///     tokio::select! {
+    ///         _ = session.ended() => {}
+    ///         _ = work => {}
+    ///     }
     /// }
     /// ```
     pub async fn ended(&self) {

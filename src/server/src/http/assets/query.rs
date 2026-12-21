@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::auth::session::AuthUser;
+use crate::agent::auth::Caller;
 use crate::data::asset::query::{
     sort_key_of, AssetCursor, AssetFilter, AssetKind, AssetSort, AssetSortDirection, FolderFilter,
 };
@@ -57,7 +57,7 @@ const CURSOR_SEP: char = '\u{1f}';
 /// assert_eq!(q.q.as_deref(), Some("dragon"));
 /// assert!(q.folder.is_none()); // every other field stays absent
 /// ```
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct AssetQuery {
     /// A folder document id, or `root`; absent = whole world.
     pub folder: Option<String>,
@@ -113,7 +113,7 @@ impl AssetQuery {
 /// assert!(page.items.is_empty());
 /// assert_eq!(page.next_cursor, None); // no further page
 /// ```
-#[derive(Debug, Serialize, TS)]
+#[derive(Debug, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct AssetPage {
     /// The page's assets, in query order.
@@ -318,6 +318,7 @@ fn parse(q: AssetQuery) -> Result<Parsed, AppError> {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -345,9 +346,10 @@ fn parse(q: AssetQuery) -> Result<Parsed, AppError> {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "member-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::query::list(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     axum::extract::Query(AssetQuery::default()),
 /// )
@@ -356,7 +358,7 @@ fn parse(q: AssetQuery) -> Result<Parsed, AppError> {
 /// ```
 pub async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(world): Path<Uuid>,
     Query(q): Query<AssetQuery>,
 ) -> Result<Response, AppError> {
@@ -367,6 +369,15 @@ pub async fn list(
     if q.is_bare() {
         return Ok(Json(state.repo.list_assets_by_world(world).await?).into_response());
     }
+    Ok(Json(page(&state, world, q).await?).into_response())
+}
+
+/// One page of the assets of `world` that `q` asks for. The caller checks who may read them.
+pub(crate) async fn page(
+    state: &AppState,
+    world: Uuid,
+    q: AssetQuery,
+) -> Result<AssetPage, AppError> {
     let Parsed {
         filter,
         sort,
@@ -427,11 +438,10 @@ pub async fn list(
             }
         }
     }
-    Ok(Json(AssetPage {
+    Ok(AssetPage {
         items,
         next_cursor: next_cursor.as_ref().map(encode_cursor),
     })
-    .into_response())
 }
 
 #[cfg(test)]

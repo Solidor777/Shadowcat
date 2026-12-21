@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::agent::auth::Caller;
 use crate::auth::session::AuthUser;
 use crate::data::asset::process::audio::AudioContainers;
 use crate::data::asset::tags::{derive, DeriveInput};
@@ -634,6 +635,7 @@ pub struct CreateUploadResponse {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -661,6 +663,7 @@ pub struct CreateUploadResponse {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let body = axum::Json(CreateUploadRequest {
 ///     name: "art.png".into(),
 ///     content_type: "image/png".into(),
@@ -671,7 +674,7 @@ pub struct CreateUploadResponse {
 /// });
 /// let _ = shadowcat::http::assets::uploads::create_session(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 ///     body,
 /// )
@@ -680,7 +683,7 @@ pub struct CreateUploadResponse {
 /// ```
 pub async fn create_session(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(world): Path<Uuid>,
     Json(body): Json<CreateUploadRequest>,
 ) -> Result<(StatusCode, Json<CreateUploadResponse>), AppError> {
@@ -781,6 +784,7 @@ async fn owned_session(
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -807,9 +811,10 @@ async fn owned_session(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::uploads::put_chunk(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path((Uuid::new_v4(), 0u64)),
 ///     axum::body::Bytes::from_static(b"chunk bytes"),
 /// )
@@ -818,7 +823,7 @@ async fn owned_session(
 /// ```
 pub async fn put_chunk(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path((id, offset)): Path<(Uuid, u64)>,
     body: axum::body::Bytes,
 ) -> Result<StatusCode, AppError> {
@@ -890,6 +895,7 @@ pub async fn put_chunk(
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -916,9 +922,10 @@ pub async fn put_chunk(
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::uploads::complete_session(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 /// )
 /// .await;
@@ -926,7 +933,7 @@ pub async fn put_chunk(
 /// ```
 pub async fn complete_session(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Asset>, AppError> {
     let session = owned_session(&state, id, &user).await?;
@@ -1058,6 +1065,7 @@ async fn read_head(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
 ///
 /// ```no_run
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::config::Config;
@@ -1084,9 +1092,10 @@ async fn read_head(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: Uuid::new_v4(), username: "gm-example".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let _ = shadowcat::http::assets::uploads::abort_session(
 ///     axum::extract::State(state),
-///     user,
+///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
 /// )
 /// .await;
@@ -1094,7 +1103,7 @@ async fn read_head(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
 /// ```
 pub async fn abort_session(
     State(state): State<AppState>,
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     owned_session(&state, id, &user).await?;

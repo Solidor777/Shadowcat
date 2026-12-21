@@ -193,9 +193,10 @@ impl SheetFixture {
             username: "gm".into(),
             role: crate::auth::role::ServerRole::User,
         };
+        let caller = crate::agent::auth::Caller { user, agent: None };
         serve(
             State(self.state.clone()),
-            user,
+            caller,
             Path(id),
             Query(ServeQuery {
                 variant: Some("sheet".into()),
@@ -254,9 +255,10 @@ async fn serve_variant_sheet_is_not_found_without_the_sibling() {
         username: "gm".into(),
         role: crate::auth::role::ServerRole::User,
     };
+    let caller = crate::agent::auth::Caller { user, agent: None };
     let bad = serve(
         State(f.state.clone()),
-        user,
+        caller,
         Path(f.asset),
         Query(ServeQuery {
             variant: Some("bogus".into()),
@@ -280,9 +282,10 @@ async fn serve_canonical_sets_no_cache_control_on_200_and_304() {
         username: "gm".into(),
         role: crate::auth::role::ServerRole::User,
     };
+    let caller = crate::agent::auth::Caller { user, agent: None };
     let res = serve(
         State(f.state.clone()),
-        user.clone(),
+        caller.clone(),
         Path(f.asset),
         Query(ServeQuery { variant: None }),
         Method::GET,
@@ -301,7 +304,7 @@ async fn serve_canonical_sets_no_cache_control_on_200_and_304() {
     revalidate.insert(header::IF_NONE_MATCH, etag);
     let res = serve(
         State(f.state.clone()),
-        user,
+        caller,
         Path(f.asset),
         Query(ServeQuery { variant: None }),
         Method::GET,
@@ -349,9 +352,10 @@ async fn serve_attachment_branch_reuses_attachment_disposition_for_filename() {
         username: "gm".into(),
         role: crate::auth::role::ServerRole::User,
     };
+    let caller = crate::agent::auth::Caller { user, agent: None };
     let res = serve(
         State(f.state.clone()),
-        user,
+        caller,
         Path(pdf),
         Query(ServeQuery { variant: None }),
         Method::GET,

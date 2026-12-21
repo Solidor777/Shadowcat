@@ -1,5 +1,715 @@
 [
   {
+    "about": "Returns what is known of one stored file: its name, kind, size, folder and tags, and the width and height of an image or the length of a sound.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool about one asset.",
+      "properties": {
+        "id": {
+          "description": "The id of the asset.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AssetIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_get",
+    "result": {
+      "$defs": {
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+          "type": "boolean"
+        },
+        "byte_size": {
+          "description": "Size of the stored bytes.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "MIME type recorded at upload.",
+          "type": "string"
+        },
+        "conversion_note": {
+          "default": null,
+          "description": "Why the upload was stored pass-through instead of converted, if it was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by": {
+          "description": "NULL when the uploading account has been deleted.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived_tags": {
+          "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "folder_id": {
+          "description": "Containing `asset_folder` document; `None` = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_alpha": {
+          "default": false,
+          "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+          "type": "boolean"
+        },
+        "height": {
+          "default": null,
+          "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identity; survives rename and replace.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "loudness_gain_db": {
+          "default": null,
+          "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "modified_at": {
+          "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_byte_size": {
+          "default": 0,
+          "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_content_type": {
+          "default": "",
+          "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+          "type": "string"
+        },
+        "original_name": {
+          "description": "Filename as uploaded (display only; never a storage path).",
+          "type": "string"
+        },
+        "original_retained": {
+          "default": false,
+          "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "default": null,
+          "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+        },
+        "storage_key": {
+          "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "GM-set tags (client-writable via PATCH).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "default": null,
+          "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world_id": {
+          "description": "Owning world (assets are world-scoped).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "world_id",
+        "storage_key",
+        "original_name",
+        "content_type",
+        "byte_size",
+        "modified_at",
+        "version",
+        "tags",
+        "derived_tags"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the stored files (images, sounds, videos, PDFs) that fit every filter given, 50 at a time unless `limit` says otherwise. When `next_cursor` is set there are more: call again with the same filters and that text as `cursor`. This returns what is known of each file; asset_read returns the file.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Query string of `GET /api/worlds/{world}/assets`. Every field optional;\nwith none present the route answers the bare `Asset[]` listing.",
+      "properties": {
+        "cursor": {
+          "description": "Opaque keyset cursor from a previous page's `next_cursor`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dir": {
+          "description": "`asc` | `desc` (default `asc`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "description": "A folder document id, or `root`; absent = whole world.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ids": {
+          "description": "Comma-separated asset ids, at most `MAX_IDS`; only these assets can match. Present but\nempty matches nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "`image` | `audio` | `pdf` | `video` | `other`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Page size, 1..=`MAX_LIMIT` (default `DEFAULT_LIMIT`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name_regex": {
+          "description": "Rust-syntax regex over the display name (size-capped).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "q": {
+          "description": "Full-text query over the display name and every tag (explicit and\nderived), sanitized by `data::search::build_match`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recursive": {
+          "description": "With `folder=<id>`: include descendant folders.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sort": {
+          "description": "`name` | `modified` | `size` (default `modified`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "description": "Comma-separated tags; every one must be present.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "AssetQuery",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_list",
+    "result": {
+      "$defs": {
+        "Asset": {
+          "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+          "properties": {
+            "animated": {
+              "default": false,
+              "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+              "type": "boolean"
+            },
+            "byte_size": {
+              "description": "Size of the stored bytes.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "content_type": {
+              "description": "MIME type recorded at upload.",
+              "type": "string"
+            },
+            "conversion_note": {
+              "default": null,
+              "description": "Why the upload was stored pass-through instead of converted, if it was.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created_by": {
+              "description": "NULL when the uploading account has been deleted.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "derived_tags": {
+              "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "duration_ms": {
+              "default": null,
+              "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "folder_id": {
+              "description": "Containing `asset_folder` document; `None` = world root.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "has_alpha": {
+              "default": false,
+              "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+              "type": "boolean"
+            },
+            "height": {
+              "default": null,
+              "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Stable identity; survives rename and replace.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "loudness_gain_db": {
+              "default": null,
+              "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "modified_at": {
+              "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "original_byte_size": {
+              "default": 0,
+              "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+              "format": "int64",
+              "type": "integer"
+            },
+            "original_content_type": {
+              "default": "",
+              "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+              "type": "string"
+            },
+            "original_name": {
+              "description": "Filename as uploaded (display only; never a storage path).",
+              "type": "string"
+            },
+            "original_retained": {
+              "default": false,
+              "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+              "type": "boolean"
+            },
+            "sample_rate": {
+              "default": null,
+              "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "sheet": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SheetMeta"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+            },
+            "storage_key": {
+              "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+              "type": "string"
+            },
+            "tags": {
+              "description": "GM-set tags (client-writable via PATCH).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "width": {
+              "default": null,
+              "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "world_id": {
+              "description": "Owning world (assets are world-scoped).",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "world_id",
+            "storage_key",
+            "original_name",
+            "content_type",
+            "byte_size",
+            "modified_at",
+            "version",
+            "tags",
+            "derived_tags"
+          ],
+          "type": "object"
+        },
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One page of query results.",
+      "properties": {
+        "items": {
+          "description": "The page's assets, in query order.",
+          "items": {
+            "$ref": "#/$defs/Asset"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "Pass back as `cursor` for the next page; `None` when this is the last.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "AssetPage",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns a stored file as base64, up to 2 MiB. A larger one is refused as `invalid`, and the refusal names the address to get it from with a plain web request and the same key. For an image, `variant` `preview` or `thumb` is much shorter.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of `asset_read`.",
+      "properties": {
+        "id": {
+          "description": "The id of the asset.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "variant": {
+          "description": "A smaller or converted copy in place of the file itself: `thumb` and `preview` of an image,\n`sheet` of an animation, `opus` and `opus-webm` of a sound.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AssetReadInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_read",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A file.",
+      "properties": {
+        "base64": {
+          "description": "The file, written as base64.",
+          "type": "string"
+        },
+        "content_type": {
+          "description": "What kind of file it is, such as `image/webp`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content_type",
+        "base64"
+      ],
+      "title": "FileContent",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns the file that was uploaded, as base64, when the server changed it to another format and kept it. The limit is the same as for asset_read. Refused as `not_found` when none was kept; asset_read then returns the only file there is.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool about one asset.",
+      "properties": {
+        "id": {
+          "description": "The id of the asset.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AssetIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_read_original",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A file.",
+      "properties": {
+        "base64": {
+          "description": "The file, written as base64.",
+          "type": "string"
+        },
+        "content_type": {
+          "description": "What kind of file it is, such as `image/webp`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content_type",
+        "base64"
+      ],
+      "title": "FileContent",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Makes one browser tab hear the scene from where a token stands, or from the usual place again when no token is named. It changes only what that tab plays. Only a GM may do this.",
     "changes": true,
     "dry_run": "not_applicable",
@@ -286,6 +996,165 @@
     "kind": "message",
     "name": "audio_transport",
     "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns what the roles of the world may do by default, for all documents and for single kinds of document.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "capability_defaults_get",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "RoleCaps": {
+          "description": "World-level capabilities keyed by `WorldRole`, doc-type-scopable. Holds the\n`core:create` policy: a non-GM may create a document of `doc_type` only if\ntheir role is granted `core:create` in `all` or `by_type[doc_type]`.",
+          "properties": {
+            "all": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "World-level capabilities per role, for every doc_type.",
+              "type": "object"
+            },
+            "by_type": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "type": "object"
+              },
+              "default": {},
+              "description": "World-level capabilities per role, scoped to the keyed doc_type.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "World-level capability configuration (one row per world, JSON in settings).\n`all`/`by_type` are additive per-document grants over the `DocRole` floor,\ndoc-type-scoped. `role_caps` carries world-level capabilities keyed by\n`WorldRole` (e.g. `core:create`) — distinct because creation has no document\nand thus no `DocRole`. GM/admin is never keyed here; it holds every capability.",
+      "properties": {
+        "all": {
+          "$ref": "#/$defs/CapabilityGrants",
+          "default": {
+            "by_role": {},
+            "by_user": {}
+          },
+          "description": "Per-document grants applied to every doc_type."
+        },
+        "by_type": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CapabilityGrants"
+          },
+          "default": {},
+          "description": "Per-document grants applied only to the keyed doc_type (unioned with `all`).",
+          "type": "object"
+        },
+        "role_caps": {
+          "$ref": "#/$defs/RoleCaps",
+          "default": {
+            "all": {},
+            "by_type": {}
+          },
+          "description": "World-level (documentless) capabilities keyed by `WorldRole` — e.g. `core:create`."
+        }
+      },
+      "title": "WorldCapDefaults",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns which rights the world asks for before a field of a document may be changed, beyond the usual ones.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "capability_requirements_get",
+    "result": {
+      "$defs": {
+        "CapabilityRequirement": {
+          "description": "A declarative requirement: writing any field under `path_prefix` requires the\nactor to additionally hold every capability in `caps` (on top of the\nstructural base capability for that path). Pure data — the server enforces\npossession and never interprets the meaning of the path or the capabilities.",
+          "properties": {
+            "caps": {
+              "description": "Capabilities the writer must ALL hold, on top of the structural base\ncapability for the path (`required_cap_for_path`).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "path_prefix": {
+              "description": "JSON-pointer prefix the rule applies to (writes at or under it).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path_prefix",
+            "caps"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/CapabilityRequirement"
+      },
+      "title": "Array_of_CapabilityRequirement",
+      "type": "array"
+    },
     "runs_on": "server"
   },
   {
@@ -933,6 +1802,98 @@
     "runs_on": "server"
   },
   {
+    "about": "Returns the contracts the modules of the world have declared: what they offer each other.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "contracts_get",
+    "result": {
+      "$defs": {
+        "Cardinality": {
+          "description": "Cardinality of a UI surface contract: one provider or many.",
+          "oneOf": [
+            {
+              "const": "singleton",
+              "description": "Exactly one active provider renders the surface.",
+              "type": "string"
+            },
+            {
+              "const": "multi",
+              "description": "Any number of providers contribute side by side.",
+              "type": "string"
+            }
+          ]
+        },
+        "ContractDeclaration": {
+          "description": "A module's UI contract declaration: what surface contracts it provides and\nwhich it requires an active provider for. Pure data — the server validates\nand distributes these strings; it never holds components or runs module code.",
+          "properties": {
+            "module_id": {
+              "description": "Declaring module's id.",
+              "type": "string"
+            },
+            "provides": {
+              "default": [],
+              "description": "Contracts this module provides, with cardinality.",
+              "items": {
+                "$ref": "#/$defs/ContractProvide"
+              },
+              "type": "array"
+            },
+            "requires": {
+              "default": [],
+              "description": "Contract ids this module requires an active provider for.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "description": "Declaring module's version.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "module_id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "ContractProvide": {
+          "description": "A UI surface contract a module provides, with its cardinality.",
+          "properties": {
+            "cardinality": {
+              "$ref": "#/$defs/Cardinality",
+              "description": "How many providers the contract admits."
+            },
+            "contract": {
+              "description": "The surface contract id (e.g. `shadowcat.panel`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "contract",
+            "cardinality"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/ContractDeclaration"
+      },
+      "title": "Array_of_ContractDeclaration",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Deletes a chat message: its text goes, and a mark that a message was deleted stays. People may delete their own messages, a GM all of them. Refused for a message that does not exist or that the caller may not delete.",
     "changes": true,
     "dry_run": "supported",
@@ -960,6 +1921,752 @@
     "kind": "message",
     "name": "delete_message",
     "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns one document as it is now. Read it before you change it with intent, which asks for the old values.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool about one document.",
+      "properties": {
+        "id": {
+          "description": "The id of the document.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "DocumentIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "document_get",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The persisted document: typed envelope around an opaque `system` body.",
+      "properties": {
+        "base": {
+          "default": null,
+          "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+        },
+        "created_at": {
+          "description": "Creation time, Unix epoch milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "doc_type": {
+          "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+          "type": "string"
+        },
+        "embedded": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+          "type": "object"
+        },
+        "engine": {
+          "default": null,
+          "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+        },
+        "id": {
+          "description": "Stable identity; immutable after create.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "Universal display name. Redacts to `null` under a `/name` override.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "default": null,
+          "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_id": {
+          "default": null,
+          "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permissions": {
+          "$ref": "#/$defs/PermissionSet",
+          "default": {
+            "capabilities": {
+              "by_role": {},
+              "by_user": {}
+            },
+            "default": "none",
+            "gm_role": null,
+            "property_overrides": {},
+            "users": {}
+          },
+          "description": "Per-document access policy (see `PermissionSet`)."
+        },
+        "schema_version": {
+          "description": "Envelope schema version for forward migration.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope",
+          "description": "World or compendium the document lives in."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+        },
+        "system": {
+          "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+        },
+        "updated_at": {
+          "description": "Last-write time, Unix epoch milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "doc_type",
+        "schema_version",
+        "system",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "Document",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns the documents of one kind, whole, in the order of their ids. `total` is how many there are; ask again with a higher `offset` for the next ones. To find documents by a word in them, use search.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of `document_list`.",
+      "properties": {
+        "limit": {
+          "description": "The most documents to return, 1 to 200. It is 50 when left out.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many documents to pass over.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "description": "The kind of document, such as `scene`, `actor` or `note`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "DocumentListInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "document_list",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "Document": {
+          "additionalProperties": false,
+          "description": "The persisted document: typed envelope around an opaque `system` body.",
+          "properties": {
+            "base": {
+              "default": null,
+              "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+            },
+            "created_at": {
+              "description": "Creation time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "doc_type": {
+              "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+              "type": "string"
+            },
+            "embedded": {
+              "additionalProperties": {
+                "items": {
+                  "$ref": "#/$defs/Document"
+                },
+                "type": "array"
+              },
+              "default": {},
+              "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+              "type": "object"
+            },
+            "engine": {
+              "default": null,
+              "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+            },
+            "id": {
+              "description": "Stable identity; immutable after create.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Universal display name. Redacts to `null` under a `/name` override.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "default": null,
+              "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent_id": {
+              "default": null,
+              "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "permissions": {
+              "$ref": "#/$defs/PermissionSet",
+              "default": {
+                "capabilities": {
+                  "by_role": {},
+                  "by_user": {}
+                },
+                "default": "none",
+                "gm_role": null,
+                "property_overrides": {},
+                "users": {}
+              },
+              "description": "Per-document access policy (see `PermissionSet`)."
+            },
+            "schema_version": {
+              "description": "Envelope schema version for forward migration.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scope": {
+              "$ref": "#/$defs/Scope",
+              "description": "World or compendium the document lives in."
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+            },
+            "system": {
+              "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+            },
+            "updated_at": {
+              "description": "Last-write time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "doc_type",
+            "schema_version",
+            "system",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Documents of one kind.",
+      "properties": {
+        "documents": {
+          "description": "The documents, in the order of their ids.",
+          "items": {
+            "$ref": "#/$defs/Document"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "How many documents of the kind there are.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "documents",
+        "total"
+      ],
+      "title": "DocumentList",
+      "type": "object"
+    },
     "runs_on": "server"
   },
   {
@@ -2293,6 +4000,186 @@
     "runs_on": "server"
   },
   {
+    "about": "Lists the invites to the world: the role each gives, when it runs out, and whether it was used or revoked. The codes themselves cannot be read again.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "invite_list",
+    "result": {
+      "$defs": {
+        "InviteEntry": {
+          "description": "An invite as the minting GM's listing sees it. Carries no credential\nmaterial — neither the code nor its hash is a field here.",
+          "properties": {
+            "consumed_at": {
+              "description": "Set when redeemed (listing context only).",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "created_at": {
+              "description": "Mint time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "expires_at": {
+              "description": "Expiry, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "id": {
+              "description": "Invite id.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "revoked_at": {
+              "description": "Set when revoked (listing context only; the redemption gate lives in\n`consume_invite`'s guarded UPDATE).",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "role": {
+              "$ref": "#/$defs/WorldRole",
+              "description": "Role it seats at."
+            }
+          },
+          "required": [
+            "id",
+            "role",
+            "created_at",
+            "expires_at"
+          ],
+          "type": "object"
+        },
+        "WorldRole": {
+          "description": "Per-world membership role (orthogonal to the server admin/user tier).",
+          "oneOf": [
+            {
+              "const": "gm",
+              "description": "Runs the world: sees everything (unless a doc sets `gm_role`), holds\nevery capability, manages scenes/modules/invites.",
+              "type": "string"
+            },
+            {
+              "const": "player",
+              "description": "Plays in the world under document permissions and capability grants.",
+              "type": "string"
+            },
+            {
+              "const": "spectator",
+              "description": "Read-only presence; no write capabilities.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/InviteEntry"
+      },
+      "title": "Array_of_InviteEntry",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the people of the world with their ids, names and roles.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "member_list",
+    "result": {
+      "$defs": {
+        "MemberEntry": {
+          "description": "A roster row of `GET /api/worlds/{id}/members`.",
+          "properties": {
+            "colour": {
+              "description": "Account colour accent as `#rrggbb`, or `null` when unset.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "has_avatar": {
+              "description": "Whether the account has an avatar; the client builds the avatar URL from this flag, the\nworld and the user, so the roster payload never embeds bytes.",
+              "type": "boolean"
+            },
+            "pronouns": {
+              "description": "Account pronouns, or `null` when unset.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "role": {
+              "$ref": "#/$defs/WorldRole",
+              "description": "Member's world role."
+            },
+            "user": {
+              "description": "Member's user id.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "username": {
+              "description": "Member's username (chat/GM UI name resolution).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "user",
+            "username",
+            "role",
+            "has_avatar"
+          ],
+          "type": "object"
+        },
+        "WorldRole": {
+          "description": "Per-world membership role (orthogonal to the server admin/user tier).",
+          "oneOf": [
+            {
+              "const": "gm",
+              "description": "Runs the world: sees everything (unless a doc sets `gm_role`), holds\nevery capability, manages scenes/modules/invites.",
+              "type": "string"
+            },
+            {
+              "const": "player",
+              "description": "Plays in the world under document permissions and capability grants.",
+              "type": "string"
+            },
+            {
+              "const": "spectator",
+              "description": "Read-only presence; no write capabilities.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/MemberEntry"
+      },
+      "title": "Array_of_MemberEntry",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Brings the latest version of a template into one document that was made from it, and keeps the changes made to that document. Call it first without `resolutions`. When both sides changed the same field, nothing is saved and the answer lists the conflicts; call again with the paths where the template should win, or with an empty list to keep the document's own values. A GM or the document's owner may do this. Refused when the document was not made from a template, or when it changed between the two calls.",
     "changes": true,
     "dry_run": "supported",
@@ -3115,6 +5002,70 @@
       ],
       "title": "MergeResultReply",
       "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the modules installed on the server, whether or not this world uses them.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "module_list",
+    "result": {
+      "$defs": {
+        "InstalledModuleInfo": {
+          "description": "`GET /api/modules` response element: `id` is the canonical install folder\nname (`crate::modules::InstalledModule::id`) — the SAME key\n`set_world_enabled_modules`/`world_enabled_modules` validate and store\nagainst. `manifest` is the raw, author-declared manifest (opaque to the\nserver beyond structural discovery — the client's own Zod schema\nre-validates it) and may declare a DIFFERENT `id`\nthan the folder it's installed under; callers must key enabled-set\nmembership on this `id` field, never `manifest.id`, or toggle state and\nsave requests silently diverge from the server's authoritative key space.",
+          "properties": {
+            "engine_compat_ok": {
+              "description": "The server's own `crate::modules::engine_compat_ok` verdict for this install, computed at\nscan time (fail-closed: no `engines.shadowcat` declaration is `false`). The client reads\nthis and never re-derives it from `engines.shadowcat`: a second semver matcher could\ndisagree with the one `set_world_enabled_modules` enforces on every save.",
+              "type": "boolean"
+            },
+            "entry_url": {
+              "description": "Served entry URL: `/modules/<folder-id>/<entry>`.",
+              "type": "string"
+            },
+            "has_validators": {
+              "description": "Whether this module declares any validators (`InstalledModule.validators` non-empty).",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "The install FOLDER name — the authoritative enablement key.",
+              "type": "string"
+            },
+            "manifest": {
+              "description": "The module manifest (the client's Zod schema reads it)."
+            },
+            "validator_load_error": {
+              "description": "This module's validator compile diagnostic, if any of its declared validators failed\nto load (`sandbox::registry::ValidatorRegistry::load_error_for`) — shown beside the\n\"Run sandboxed validators\" toggle.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "manifest",
+            "entry_url",
+            "has_validators",
+            "engine_compat_ok"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/InstalledModuleInfo"
+      },
+      "title": "Array_of_InstalledModuleInfo",
+      "type": "array"
     },
     "runs_on": "server"
   },
@@ -4298,6 +6249,187 @@
     "runs_on": "server"
   },
   {
+    "about": "Returns the shapes the modules of the world have declared for the `system` part of documents. A document that does not fit is refused when it is saved.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "schemas_get",
+    "result": {
+      "$defs": {
+        "AdditionalProperties": {
+          "anyOf": [
+            {
+              "description": "`false` = closed object; `true` = any extra keys allowed.",
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Schema",
+              "description": "Every non-`properties` key must match this subschema."
+            }
+          ],
+          "description": "`additionalProperties`: a bool (`false` = closed, `true` = any) or a subschema\nevery non-`properties` key must match. Serialized untagged (`boolean | Schema`);\nthe hand-written `Deserialize` routes a JSON object straight into `Schema` via\n`MapAccessDeserializer` so errors name the offending key, and so the inner\nschema's `deny_unknown_fields` enforcement never depends on derive-buffering\nbehavior. (The serde gap this tree works around applies to INTERNALLY-TAGGED\nenums — the injected tag key collides with `deny_unknown_fields`, see\n`TokenVisual`; an untagged derive over newtype-struct variants retains the\ninner check, as `data::engine::RegionGeometry`'s ingress pins witness, but\nreports only the generic variant-mismatch error.)"
+        },
+        "Schema": {
+          "additionalProperties": false,
+          "description": "A structural (shape-only) type-tree node. By construction cannot\nexpress a value rule (no enum/bounds/pattern/combinators), so a schema built\nfrom this type can only ever check shape, never a value.\n`deny_unknown_fields` makes a malformed schema fail to\ndeserialize at the set endpoint. An all-absent node (`{}`) matches any JSON.\nCross-field legality (e.g. `items` only on an array) is not enforced by serde;\n`validate_schema` enforces it at set-time.",
+          "properties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AdditionalProperties"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Policy for object keys not named in `properties`; absent behaves as\n`false` (closed — a deliberate, documented divergence from JSON Schema)."
+            },
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Schema"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Subschema every array element must match."
+            },
+            "nullable": {
+              "description": "When true, JSON `null` also matches regardless of `type`.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "properties": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Schema"
+              },
+              "description": "Per-key subschemas for an object node.",
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "Object keys that must be present.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SchemaType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required JSON type of the node; absent = any type."
+            }
+          },
+          "type": "object"
+        },
+        "SchemaDeclaration": {
+          "additionalProperties": false,
+          "description": "A module's per-`(doc_type, subtree)` structural schema. Pure\ndata — the server stores and interprets it as a shape check, never as code.\n`subtree_pointer` is a strict `/system/…` descendant (enforced at set-time).\n`schema_format` is the engine-owned vocabulary version; `version` is the\nmodule's content version (provenance only).",
+          "properties": {
+            "doc_type": {
+              "description": "The doc_type whose `system` band this schema constrains.",
+              "type": "string"
+            },
+            "module_id": {
+              "description": "Declaring module's id (provenance).",
+              "type": "string"
+            },
+            "schema": {
+              "$ref": "#/$defs/Schema",
+              "description": "The structural type-tree itself."
+            },
+            "schema_format": {
+              "description": "Engine-owned schema-vocabulary version (`SCHEMA_FORMAT_V1`).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "subtree_pointer": {
+              "description": "Strict `/system/…` descendant pointer the schema roots at (set-time enforced).",
+              "type": "string"
+            },
+            "version": {
+              "description": "Declaring module's content version (provenance only).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "module_id",
+            "version",
+            "schema_format",
+            "doc_type",
+            "subtree_pointer",
+            "schema"
+          ],
+          "type": "object"
+        },
+        "SchemaType": {
+          "description": "A single JSON type tag for a schema node. Shape only — never a value\ndiscriminator, keeping schema validation built from this type structural\nrather than semantic.",
+          "oneOf": [
+            {
+              "const": "object",
+              "description": "A JSON object.",
+              "type": "string"
+            },
+            {
+              "const": "array",
+              "description": "A JSON array.",
+              "type": "string"
+            },
+            {
+              "const": "string",
+              "description": "A JSON string.",
+              "type": "string"
+            },
+            {
+              "const": "number",
+              "description": "A JSON number (integer or float — shape only, no bounds).",
+              "type": "string"
+            },
+            {
+              "const": "boolean",
+              "description": "A JSON boolean.",
+              "type": "string"
+            },
+            {
+              "const": "null",
+              "description": "JSON `null`.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/SchemaDeclaration"
+      },
+      "title": "Array_of_SchemaDeclaration",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Finds documents by the words in them: names, texts and system values. Returns the best matches first, each with the whole document and a short excerpt. `limit` sets how many come back, and `doc_types` keeps only the named types, such as `actor` or `note`. Any member may search and finds only what they may read. Refused when too many types are named.",
     "changes": false,
     "dry_run": "not_applicable",
@@ -4981,6 +7113,415 @@
     "kind": "plumbing",
     "name": "unsubscribe",
     "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the modules that are switched on in this world.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "world_modules_get",
+    "result": {
+      "$defs": {
+        "WorldModuleEntry": {
+          "description": "A world's enablement record for one installed module: whether it is enabled at all, and\n(only meaningful when enabled AND the module declares validators) whether the GM has\nadditionally opted this world into running its sandboxed validators.",
+          "properties": {
+            "id": {
+              "description": "The installed module's folder id (the same key `InstalledModule::id` uses).",
+              "type": "string"
+            },
+            "validators_enabled": {
+              "description": "Whether this world has opted into running this module's declared validators. `false`\nfor every entry a legacy bare-string-array setting parses into (back-compat: an\nexisting world's stored enabled set never silently starts running validators).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "validators_enabled"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/WorldModuleEntry"
+      },
+      "title": "Array_of_WorldModuleEntry",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns every document of the world at once, and as `seq` the number of the newest change in them, which events_wait goes on from. The answer of a large world is very long; document_list and search return less.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "world_snapshot",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "Document": {
+          "additionalProperties": false,
+          "description": "The persisted document: typed envelope around an opaque `system` body.",
+          "properties": {
+            "base": {
+              "default": null,
+              "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+            },
+            "created_at": {
+              "description": "Creation time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "doc_type": {
+              "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+              "type": "string"
+            },
+            "embedded": {
+              "additionalProperties": {
+                "items": {
+                  "$ref": "#/$defs/Document"
+                },
+                "type": "array"
+              },
+              "default": {},
+              "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+              "type": "object"
+            },
+            "engine": {
+              "default": null,
+              "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+            },
+            "id": {
+              "description": "Stable identity; immutable after create.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Universal display name. Redacts to `null` under a `/name` override.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "default": null,
+              "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent_id": {
+              "default": null,
+              "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "permissions": {
+              "$ref": "#/$defs/PermissionSet",
+              "default": {
+                "capabilities": {
+                  "by_role": {},
+                  "by_user": {}
+                },
+                "default": "none",
+                "gm_role": null,
+                "property_overrides": {},
+                "users": {}
+              },
+              "description": "Per-document access policy (see `PermissionSet`)."
+            },
+            "schema_version": {
+              "description": "Envelope schema version for forward migration.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scope": {
+              "$ref": "#/$defs/Scope",
+              "description": "World or compendium the document lives in."
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+            },
+            "system": {
+              "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+            },
+            "updated_at": {
+              "description": "Last-write time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "doc_type",
+            "schema_version",
+            "system",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`GET /api/worlds/{id}/snapshot` response: every document the caller can currently see,\nper-recipient filtered exactly like `list_documents`, plus the room's `current_seq` read\njust before the documents — the client uses this to initialize its own sequence watermark\n(`next_expected = seq + 1`) without replaying history it does not need.",
+      "properties": {
+        "documents": {
+          "description": "Every visible document, per-recipient filtered.",
+          "items": {
+            "$ref": "#/$defs/Document"
+          },
+          "type": "array"
+        },
+        "seq": {
+          "description": "A floor: every event up to and including this seq is in `documents`; a later event may\nalso be reflected, and the client applies it again with the same values.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "documents",
+        "seq"
+      ],
+      "title": "WorldSnapshot",
+      "type": "object"
+    },
     "runs_on": "server"
   }
 ]

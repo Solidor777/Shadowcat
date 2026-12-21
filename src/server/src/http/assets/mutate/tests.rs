@@ -108,12 +108,13 @@ impl PairingFixture {
             username: "gm".into(),
             role: crate::auth::role::ServerRole::User,
         };
+        let caller = crate::agent::auth::Caller { user, agent: None };
         let body = Json(PatchAssetRequest {
             name: None,
             folder_id: None,
             tags: Some(tags),
         });
-        patch(State(self.state.clone()), user, Path(id), body)
+        patch(State(self.state.clone()), caller, Path(id), body)
             .await
             .map(|_| ())
     }

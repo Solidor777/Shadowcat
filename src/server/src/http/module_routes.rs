@@ -10,6 +10,7 @@ use axum::Json;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::agent::auth::Caller;
 use crate::auth::session::AuthUser;
 use crate::http::AppState;
 
@@ -40,7 +41,7 @@ use crate::http::AppState;
 /// assert_eq!(value["id"], "dnd5e");
 /// assert_eq!(value["entry_url"], "/modules/dnd5e/index.js");
 /// ```
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct InstalledModuleInfo {
     /// The install FOLDER name — the authoritative enablement key.
@@ -273,6 +274,7 @@ const MAX_ENABLED_MODULES: usize = 256;
 /// ```
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -300,12 +302,13 @@ const MAX_ENABLED_MODULES: usize = 256;
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let ids = get_world_enabled_modules(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let ids = get_world_enabled_modules(caller, State(state), Path(world.id)).await.unwrap();
 /// assert!(ids.0.is_empty());
 /// # }
 /// ```
 pub async fn get_world_enabled_modules(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<Vec<crate::modules::WorldModuleEntry>>, AppError> {
@@ -347,6 +350,7 @@ fn declared_conflicts(m: &crate::modules::InstalledModule) -> Vec<String> {
 /// # #[tokio::main] async fn main() {
 /// use axum::extract::{Path, State};
 /// use axum::Json;
+/// use shadowcat::agent::auth::Caller;
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
 /// use shadowcat::data::repository::Repository;
@@ -374,8 +378,9 @@ fn declared_conflicts(m: &crate::modules::InstalledModule) -> Vec<String> {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// let caller = Caller { user, agent: None };
 /// let result = set_world_enabled_modules(
-///     user,
+///     caller,
 ///     State(state),
 ///     Path(world.id),
 ///     Json(vec![shadowcat::modules::WorldModuleEntry {
@@ -389,7 +394,7 @@ fn declared_conflicts(m: &crate::modules::InstalledModule) -> Vec<String> {
 /// # }
 /// ```
 pub async fn set_world_enabled_modules(
-    user: AuthUser,
+    Caller { user, .. }: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(entries): Json<Vec<crate::modules::WorldModuleEntry>>,

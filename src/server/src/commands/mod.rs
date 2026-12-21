@@ -23,6 +23,14 @@ pub(crate) use shape::CORRELATION_IDS;
 pub use shape::{described_shape, tool_input_schema};
 
 /// Where a command is carried out.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::RunsOn;
+///
+/// assert_eq!(serde_json::to_value(RunsOn::Tab).unwrap(), "tab");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunsOn {
@@ -33,6 +41,15 @@ pub enum RunsOn {
 }
 
 /// Whether a command can be tried without saving anything.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::DryRun;
+///
+/// let word = serde_json::to_value(DryRun::NotApplicable).unwrap();
+/// assert_eq!(word, "not_applicable");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DryRun {
@@ -43,6 +60,14 @@ pub enum DryRun {
 }
 
 /// What kind of operation an entry stands for.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::EntryKind;
+///
+/// assert_eq!(serde_json::to_value(EntryKind::Route).unwrap(), "route");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryKind {
@@ -57,6 +82,17 @@ pub enum EntryKind {
 }
 
 /// One command: what a caller has to know, and what the server has to know about it.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::CommandEntry;
+///
+/// /// Whether a program has to be careful with it.
+/// fn saves(entry: &CommandEntry) -> bool {
+///     entry.changes
+/// }
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct CommandEntry {
     /// The name a caller uses. For a message it is the frame's `type` tag.
@@ -82,6 +118,17 @@ pub struct CommandEntry {
 
 /// What a handler works with: the program's shared state, the world's room and who is calling. It is
 /// the same for a message from a browser and for a call through the agent door.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::CallCtx;
+/// use shadowcat::data::document::WorldRole;
+///
+/// fn by_a_gm(call: &CallCtx<'_>) -> bool {
+///     call.ctx.world_role == WorldRole::Gm
+/// }
+/// ```
 #[derive(Clone, Copy)]
 pub struct CallCtx<'a> {
     /// The program's shared state: the store in `repo`, the budgets in `ws`.
@@ -96,6 +143,18 @@ pub struct CallCtx<'a> {
 
 /// Why a call was refused, for a caller that is a program. The words can name what a player must not
 /// learn, such as a hidden wall, so a refusal is only ever given to a program that acts as a GM.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::Refusal;
+///
+/// let refusal = Refusal {
+///     reason: "rate_limited".into(),
+///     detail: Some("Too many rolls; try again in a minute.".into()),
+/// };
+/// assert_eq!(refusal.reason, "rate_limited");
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Refusal {
     /// A short fixed word, such as `forbidden`, `invalid` or `rate_limited`.
@@ -105,6 +164,17 @@ pub struct Refusal {
 }
 
 /// How a call ended.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::Outcome;
+///
+/// fn went_through(outcome: &Outcome) -> bool {
+///     matches!(outcome, Outcome::Done(_))
+/// }
+/// assert!(went_through(&Outcome::Done(None)));
+/// ```
 #[derive(Debug)]
 pub enum Outcome {
     /// It was carried out. Holds the reply, when the kind has one; changes to documents reach
