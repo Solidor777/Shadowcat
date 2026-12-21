@@ -178,8 +178,8 @@ impl SqliteRepository {
         Ok(())
     }
 
-    /// Updates a user's password hash and revokes every existing session for them in the
-    /// SAME transaction — mirrors `delete_user`'s live-session invalidation for the identical
+    /// Updates a user's password hash and revokes every existing session and agent key of theirs in
+    /// the SAME transaction — mirrors `delete_user`'s live-session invalidation for the identical
     /// reason: `AuthUser` trusts the session record without re-reading `users`, so a
     /// surviving session would let the OLD credential's authenticated state outlive the
     /// reset. Uses the shared `purge_sessions_for` helper (never a second,
@@ -217,6 +217,7 @@ impl SqliteRepository {
         // rather than a second copy of it — in the SAME transaction as the password update
         // above.
         Self::purge_sessions_for(&mut tx, target).await?;
+        Self::delete_agent_keys_of(&mut tx, target).await?;
         tx.commit().await?;
         Ok(())
     }

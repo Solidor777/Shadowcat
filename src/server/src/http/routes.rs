@@ -17,6 +17,7 @@ use tower_sessions::Session;
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::agent::auth::Caller;
 use crate::auth::password::{hash_password, verify_password_async};
 use crate::auth::role::ServerRole;
 use crate::auth::session::{AdminUser, AuthUser, SessionUser};
@@ -2833,6 +2834,7 @@ pub struct WorldSnapshot {
 ///
 /// ```
 /// # #[tokio::main] async fn main() {
+/// use shadowcat::agent::auth::Caller;
 /// use axum::extract::{Path, State};
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::auth::session::AuthUser;
@@ -2861,18 +2863,19 @@ pub struct WorldSnapshot {
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
-/// let snapshot = world_snapshot(user, State(state), Path(world.id)).await.unwrap();
+/// let caller = Caller { user, agent: None };
+/// let snapshot = world_snapshot(caller, State(state), Path(world.id)).await.unwrap();
 /// assert_eq!(snapshot.0.seq, 0);
 /// # }
 /// ```
 pub async fn world_snapshot(
-    user: AuthUser,
+    caller: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
 ) -> Result<Json<WorldSnapshot>, AppError> {
     let ctx = state
         .repo
-        .permission_context(world, user.id, user.role)
+        .permission_context(world, caller.user.id, caller.user.role)
         .await?;
     let world_defaults = state.repo.world_cap_defaults(world).await?;
     let room = state

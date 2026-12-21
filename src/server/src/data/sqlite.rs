@@ -314,12 +314,14 @@ impl SqliteRepository {
                 "realigned stored wall permissions to the wall-visibility rule"
             );
         }
-        Ok(Self {
+        let repo = Self {
             pool,
             connect_options,
             modules_dir: None,
             validator_registry_cache: Default::default(),
-        })
+        };
+        repo.ensure_agent_key_table().await?;
+        Ok(repo)
     }
 
     /// The underlying pool, for callers that run their own queries (tests,
@@ -3172,6 +3174,7 @@ fn world_settings_keys(world: Uuid) -> [String; 5] {
     ]
 }
 
+mod agents;
 mod assets;
 mod documents;
 mod export_import;

@@ -1,8 +1,10 @@
 //! This module is the shared sliding-window throttle for the Argon2-verifying auth endpoints
-//! (`/api/login`, `/api/invites/accept`, `/api/account/password`) and for world creation.
+//! (`/api/login`, `/api/invites/accept`, `/api/account/password`), for world creation and for agent
+//! keys that fail their check.
 //!
 //! Keys are opaque strings composed by the callers (`login:u:<username>`, `login:ip:<ip>`,
-//! `invite:u:<uuid>`, `invite:ip:<ip>`, `password_change:u:<uuid>`, `world_create:u:<uuid>`). INVARIANT (no enumeration
+//! `invite:u:<uuid>`, `invite:ip:<ip>`, `password_change:u:<uuid>`, `world_create:u:<uuid>`, `agent-key:id:<uuid>`,
+//! `agent-key:ip:<ip>`). INVARIANT (no enumeration
 //! oracle): identity keys count attempts against unknown identities exactly like known ones, and
 //! callers return one uniform 429 — the throttle must never behave differently for an identity
 //! that exists.
@@ -115,6 +117,28 @@ impl AuthThrottle {
         }
         v.push(now_ms);
         true
+    }
+
+    /// Whether `key` has no attempt left in the trailing 60 s. Records nothing, so a caller that
+    /// counts only failures can ask first and call `check` when the attempt fails.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::http::throttle::AuthThrottle;
+    ///
+    /// let t = AuthThrottle::new();
+    /// assert!(!t.exhausted("agent-key:ip:192.0.2.1", 0, 1));
+    /// t.check("agent-key:ip:192.0.2.1", 0, 1);
+    /// assert!(t.exhausted("agent-key:ip:192.0.2.1", 1, 1));
+    /// ```
+    pub fn exhausted(&self, key: &str, now_ms: i64, per_min: usize) -> bool {
+        let cutoff = now_ms - WINDOW_MS;
+        let map = self.hits.lock().expect("auth-throttle mutex poisoned");
+        let recent = map
+            .get(key)
+            .map_or(0, |v| v.iter().filter(|&&t| t > cutoff).count());
+        recent >= per_min
     }
 }
 

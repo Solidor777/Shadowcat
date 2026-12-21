@@ -1,5 +1,6 @@
 //! Repository tests, split by subject; shared fixtures live here.
 
+mod agents;
 mod assets;
 mod audio_bundle_roundtrip;
 mod audio_origin;

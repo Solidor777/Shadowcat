@@ -125,14 +125,14 @@ pub fn dummy_phc() -> &'static str {
 /// The plaintext verified against [`dummy_phc`] on the no-such-invite path.
 pub const DUMMY_SECRET: &str = "invite-anti-enumeration-unused";
 
-/// Lowercase hex encoding (verifier-half rendering).
+/// Lowercase hex encoding.
 ///
 /// # Examples
 ///
 /// ```text
 /// hex(&[0xab, 0x01]) == "ab01"
 /// ```
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(String::new(), |mut s, b| {
         // Writing to a String is infallible.

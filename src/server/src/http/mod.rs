@@ -4,6 +4,7 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+pub mod agent_keys;
 pub mod assets;
 pub mod backups;
 pub mod compression;
@@ -27,6 +28,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post, put};
 use axum::Router;
 
+use crate::agent::auth::{accept_agent_key, WorldFrom};
 use crate::config::Config;
 use crate::data::sqlite::SqliteRepository;
 
@@ -190,6 +192,18 @@ pub async fn router(state: AppState) -> Router {
         .await
         .expect("session layer");
 
+    // Put on a route that also takes programs; the route's handler reads the caller as a `Caller`.
+    let agents_in = |from: WorldFrom| {
+        axum::middleware::from_fn_with_state(
+            state.clone(),
+            move |state: axum::extract::State<AppState>,
+                  req: axum::extract::Request,
+                  next: axum::middleware::Next| {
+                accept_agent_key(state, from, req, next)
+            },
+        )
+    };
+
     // Response headers every route gets. `X-Frame-Options`/`Referrer-Policy`/
     // `X-Content-Type-Options` are unconditional; a Content-Security-Policy is deliberately
     // NOT set here. `Strict-Transport-Security` is decided per request by
@@ -269,6 +283,11 @@ pub async fn router(state: AppState) -> Router {
             "/api/me/ui-state",
             get(routes::get_ui_state).put(routes::put_ui_state),
         )
+        .route(
+            "/api/me/agent-keys",
+            get(agent_keys::list).post(agent_keys::create),
+        )
+        .route("/api/me/agent-keys/{id}", delete(agent_keys::revoke))
         .route("/api/account/password", post(routes::change_own_password))
         .route("/api/account/profile", put(routes::put_profile))
         .route(
@@ -354,7 +373,10 @@ pub async fn router(state: AppState) -> Router {
             "/api/worlds/{id}/documents",
             get(routes::list_documents).post(routes::create_document),
         )
-        .route("/api/worlds/{id}/snapshot", get(routes::world_snapshot))
+        .route(
+            "/api/worlds/{id}/snapshot",
+            get(routes::world_snapshot).layer(agents_in(WorldFrom::PathId)),
+        )
         .route(
             "/api/documents/{id}",
             get(routes::get_document)

@@ -7,6 +7,7 @@
 //! opted-in sandboxed validators (`sandbox`) running inside a fuel/memory-limited `wasmi`
 //! interpreter with no host imports beyond a rate-limited debug log.
 
+pub mod agent;
 pub mod audio;
 pub mod audio_monitor;
 pub mod auth;
