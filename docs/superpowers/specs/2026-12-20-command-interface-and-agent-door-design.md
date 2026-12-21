@@ -188,10 +188,13 @@ The stack lives in the browser tab and is gone after a reload. The server has no
 
 Backups are a core job of the server. A person or an agent asks for one and names its scope; the server saves it.
 
-- **Scope:** the whole world, one document, or a group of documents. A document's children come with it.
+- **Scope:** the whole world, all documents of one type (scenes, actors, items and so on), one document, or a group of documents. A document's children come with it.
 - **Kept in the database,** with a name, tags, its scope, who made it, when, its size and whether the server made it by itself. They can be browsed, searched, renamed and tagged, as assets are.
-- **In the page:** a backup browser, a panel like the ones for assets and scenes, not a settings page. It searches and filters by name, tag and scope, and renames, tags, restores and deletes. Restore asks first and says what will be put back. "Back up" and "Restore" also sit in the menu of a document where that document is already listed; "Restore" there opens the browser filtered to that document's backups.
+- **Settings:** a "Backups" section where the GM backs up the whole world or all documents of a chosen type. Admins keep the whole-server backup there, in its own part.
+- **Right-click:** a document's menu has "Back up", wherever that document is listed.
+- **In the page:** a backup browser, a panel like the ones for assets and scenes. It searches and filters by name, tag and scope, and renames, tags, restores and deletes. Restore asks first and says what will be put back. A document's menu also has "Restore", which opens the browser filtered to that document's backups.
 - **Who:** the GM of the world, or the GM's agent. They can see what is inside a backup: the list of its documents, and each document as it was saved, read-only. Nothing is filtered out, whispers included. The owner accepted this; a module may add a view that filters.
+- **Restoring part of a backup:** any document in a backup can be restored alone, or several at once, a world backup included.
 - **Restoring documents** puts each one back as it was saved: a changed one is set back, a deleted one is made again with its children, and everything else in the world is left alone. It reaches open tabs as ordinary changes.
 - **Restoring a world** puts back its documents, chat included, and its settings. It needs no server restart; everyone in the world reloads its data.
 - Every restore first takes a backup of the same scope, so it can itself be taken back.
