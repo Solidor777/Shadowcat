@@ -40,12 +40,11 @@ Routes that take a key from now on, all under a world or an item of one: members
 ### Task 15: The write entries, assets included
 
 **Files:**
-- Modify: `src/server/src/agent/route_tools.rs`, `src/server/src/commands/list.rs`, `src/server/src/http/assets.rs` (split `upload` and `replace`), `src/server/src/agent/session.rs`
+- Modify: `src/server/src/agent/route_tools.rs`, `src/server/src/commands/list.rs`, `src/server/src/http/assets.rs` (split `upload` and `replace`)
 - Test: `src/client/core/src/e2e/tools/{world,assets}.e2e.test.ts`, `src/server/tests/agent_door.rs`
 
 **Interfaces:**
 - Produces: `pub(crate) async fn store_upload(state: &AppState, user: &AuthUser, world: Uuid, file: IncomingFile) -> Result<Asset, AppError>` and `replace_file(state, user, asset: Uuid, file: IncomingFile) -> Result<Asset, AppError>`, with `IncomingFile { name: String, content_type: String, bytes: Bytes, folder_id: Option<Uuid>, tags: Vec<String> }`. The multipart handlers parse and call these, so checks on broken or unknown files hold for both callers.
-- Produces: `AgentSession::note_outside_change` (index file), which adds one to that name in the row's `outside_changes`.
 
 | Tool | Handler or function |
 |---|---|
@@ -57,11 +56,11 @@ Routes that take a key from now on, all under a world or an item of one: members
 
 `asset_upload` and `asset_replace` take the file as base64, at most 2 MiB once decoded. A larger one goes through an upload session: the program calls `asset_upload_start`, sends the chunks with plain `PUT` requests and its key to the address the answer names, and calls `asset_upload_finish`. Chunks do not go through a tool, because each is 8 MiB.
 
-Every entry here has `DryRun::NotApplicable` except `asset_folder_delete`, which deletes a document. A successful call to a `NotApplicable` entry of this table counts in `outside_changes`, because undo cannot reverse it. A key used on a route directly counts the same way.
+Every entry here has `DryRun::NotApplicable` except `asset_folder_delete`, which deletes a document. Their descriptions say so, and also that a backup does not hold assets, members or invites.
 
 - [ ] **Step 1:** Split the two upload handlers. `cargo test -p shadowcat assets` passes with no test edited.
 - [ ] **Step 2:** Add the entries. Run one small and one 10 MiB upload once, by hand, with a key.
-- [ ] **Step 3: Write the tests.** Tool tests: a `does` and a `refuses` per entry (`asset_upload` refuses a file whose bytes do not match its type; `member_remove` refuses the last GM if the route does; `world_modules_set` refuses a module that is not installed). In `agent_door.rs`: `a_large_file_goes_through_an_upload_session_with_a_key`, and `a_change_outside_the_log_is_counted`: after `invite_create` the session row's `outside_changes` is `{"invite_create":1}`.
+- [ ] **Step 3: Write the tests.** Tool tests: a `does` and a `refuses` per entry (`asset_upload` refuses a file whose bytes do not match its type; `member_remove` refuses the last GM if the route does; `world_modules_set` refuses a module that is not installed). In `agent_door.rs`: `a_large_file_goes_through_an_upload_session_with_a_key`.
 - [ ] **Step 4: Verify** as in Task 14, Step 4.
 - [ ] **Step 5: Commit** with subject `feat: programs manage a world's assets, members and settings`.
 

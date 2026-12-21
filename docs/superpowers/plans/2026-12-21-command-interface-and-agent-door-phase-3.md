@@ -1,6 +1,6 @@
 # Phase 3: handlers, keys, the agent door and the first tool tests
 
-Shared types are in the index file's "Interfaces used by more than one task". The two screens of the design (keys, agent sessions) come in Phase 6 as the design says. Until then a key is made with the route from Task 8.
+Shared types are in the index file's "Interfaces used by more than one task". The key screen comes in Phase 6 as the design says. Until then a key is made with the route from Task 8.
 
 ### Task 4: Split room.rs
 
@@ -80,23 +80,18 @@ Tests that cover each group: Intent: `src/server/tests/{intent_ops_cap,chat_ingr
 
 **Interfaces:**
 - Produces: `Caller { user: AuthUser, agent: Option<AgentIdentity> }`, `AgentIdentity { key_id: Uuid, label: String }`, `WorldFrom`, `accept_agent_key` (index file).
-- Produces, on `SqliteRepository`: `ensure_agent_tables(&self)`, `create_agent_key(&self, user: Uuid, label: &str, now: i64) -> Result<MintedAgentKey, DataError>`, `agent_key_by_id(&self, id: Uuid) -> Result<Option<AgentKeyRow>, DataError>`, `list_agent_keys(&self, user: Uuid) -> Result<Vec<AgentKeyView>, DataError>`, `revoke_agent_key(&self, user: Uuid, id: Uuid) -> Result<bool, DataError>`, `touch_agent_key(&self, id: Uuid, now: i64) -> Result<(), DataError>`.
+- Produces, on `SqliteRepository`: `ensure_agent_key_table(&self)`, `create_agent_key(&self, user: Uuid, label: &str, now: i64) -> Result<MintedAgentKey, DataError>`, `agent_key_by_id(&self, id: Uuid) -> Result<Option<AgentKeyRow>, DataError>`, `list_agent_keys(&self, user: Uuid) -> Result<Vec<AgentKeyView>, DataError>`, `revoke_agent_key(&self, user: Uuid, id: Uuid) -> Result<bool, DataError>`, `touch_agent_key(&self, id: Uuid, now: i64) -> Result<(), DataError>`.
 - Produces: `AuthThrottle::exhausted(&self, key: &str, now_ms: i64, per_min: usize) -> bool`, which reads the count and adds nothing.
 
-Tables, made at every start with `CREATE TABLE IF NOT EXISTS` after `sqlx::migrate!()`:
+The table, made at every start with `CREATE TABLE IF NOT EXISTS` after `sqlx::migrate!()`:
 
 ```sql
 CREATE TABLE IF NOT EXISTS agent_keys (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   label TEXT NOT NULL, secret_hash TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER);
-CREATE TABLE IF NOT EXISTS agent_sessions (
-  id TEXT PRIMARY KEY, key_id TEXT NOT NULL, key_label TEXT NOT NULL,
-  user_id TEXT NOT NULL, world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
-  started_at INTEGER NOT NULL, last_call_at INTEGER NOT NULL, ended_at INTEGER,
-  start_seq INTEGER NOT NULL, outside_changes TEXT NOT NULL DEFAULT '{}');
 ```
 
-This is how the login session table `tower_sessions` is made today. It leaves `0001_init.sql` alone, whose checksum the server compares at start, so an existing database still opens. A session row keeps the key's label because the key may be revoked later.
+This is how the login session table `tower_sessions` is made today. It leaves `0001_init.sql` alone, whose checksum the server compares at start, so an existing database still opens.
 
 A key reads `sck_<id as 32 hex>_<64 hex>`. The secret is 32 random bytes from `ring`'s system random source. The row holds the SHA-256 of the secret, compared in constant time with `subtle`. A slow password hash is not needed for 32 random bytes, and it would run on every request.
 
@@ -104,7 +99,7 @@ The check, in this order: read `Authorization: Bearer`; refuse with 429 when the
 
 `Caller` reads the identity that `accept_agent_key` put in the request, else the login cookie. `AuthUser` and `AdminUser` are not changed and never look at a key, so every route that still takes them refuses one.
 
-- [ ] **Step 1:** Write the tables, the store functions and the key format.
+- [ ] **Step 1:** Write the table, the store functions and the key format.
 - [ ] **Step 2:** Write the routes, all on the login cookie (`AuthUser`): `GET /api/me/agent-keys` → `[{ id, label, created_at, last_used_at }]`; `POST /api/me/agent-keys` with `{ label }` (1 to 64 characters) → `{ id, label, key }`, the only time the key is shown; `DELETE /api/me/agent-keys/{id}` → 204, or 404 for a key of someone else. Both routes that set a password (`/api/account/password` and `/api/users/{id}/password`) also delete all of that user's keys, in the same transaction as the new password.
 - [ ] **Step 3:** Write `accept_agent_key` and put it on `GET /api/worlds/{id}/snapshot`, whose handler takes `Caller` from now on. That gives the check a real route before the door exists. Task 14 puts it on the rest.
 - [ ] **Step 4: Run it once.** Start the server, log in, make a key with a request, read the snapshot with it, revoke it, read again and get 401.
@@ -119,41 +114,39 @@ The check, in this order: read `Authorization: Bearer`; refuse with 429 when the
   - `failed_keys_are_rate_limited_per_address`: with the limit set to 3 by config, three wrong keys give 401, the fourth 429, and a good key from the same address 429.
   - `good_calls_do_not_use_up_the_failure_budget`: with the limit at 3, five good calls all give 200.
   - `a_bad_key_does_not_fall_back_to_the_cookie`: a good cookie and a wrong key → 401.
-  In `data/sqlite/tests/agents.rs`: `a_database_without_the_agent_tables_gains_them_at_connect`: connect to a file, drop both tables, close, connect again, `create_agent_key` works and the earlier world still loads. `the_secret_is_never_stored`: no column of the row contains the secret. `deleting_a_user_deletes_their_keys`.
+  In `data/sqlite/tests/agents.rs`: `a_database_without_the_key_table_gains_it_at_connect`: connect to a file, drop the table, close, connect again, `create_agent_key` works and the earlier world still loads. `the_secret_is_never_stored`: no column of the row contains the secret. `deleting_a_user_deletes_their_keys`.
 - [ ] **Step 6: Verify.** `cargo test -p shadowcat agent` and `cargo test -p shadowcat --test agent_keys` pass. `src/types/generated` gains `AgentKeyView.ts` and `MintedAgentKey.ts`.
 - [ ] **Step 7: Commit** with subject `feat: a user can make keys for programs, accepted only in worlds they run`.
 
-### Task 9: Agent sessions, and an id on every command a call causes
+### Task 9: Agent sessions
+
+A session is one key at work in one world. It lives in memory only. It gives an agent its own rate budgets and puts the agent mark on the roster. Undo and backups do not use it, so nothing about it is stored, and stored commands do not change.
 
 **Files:**
 - Create: `src/server/src/commands/call.rs`, `src/server/src/agent/session.rs`, `src/server/src/ws/room/agents.rs`
-- Modify: `src/server/src/data/snapshot.rs`, `src/server/src/data/repository.rs`, `src/server/src/data/sqlite.rs`, `src/server/src/ws/room.rs`, `src/server/src/ws/mod.rs`, `src/server/src/ws/protocol.rs`, `src/server/src/ws/conn.rs` (`Welcome`), `src/server/src/ws/handlers/chat.rs`, `src/server/src/http/assets.rs` (the upload budget), `src/client/core/src/wire.ts`, the fake repository in `src/server/src/ws/vfx/tests.rs`
+- Modify: `src/server/src/ws/room.rs`, `src/server/src/ws/mod.rs`, `src/server/src/ws/protocol.rs`, `src/server/src/ws/conn.rs` (`Welcome`), `src/server/src/agent/auth.rs`, `src/server/src/http/agent_keys.rs`, `src/server/src/http/assets.rs` (the upload budget), `src/client/core/src/wire.ts`
 - Test: `src/server/src/commands/call/tests.rs`, `src/server/src/agent/session/tests.rs`
 
 **Interfaces:**
-- Produces: `WriteTag`, `CallScope`, `CallReport`, `in_call`, `current_call`, `AgentSession`, `AgentSessions` (index file).
-- Changes: `Repository::apply_correlated_intent(.., tag: WriteTag)` in place of `intent_id: Option<Uuid>`.
+- Produces: `CallMode`, `CallScope`, `CallReport`, `in_call`, `current_call`, `AgentSession`, `AgentSessions` (index file).
 - Produces: `ServerMsg::AgentPresence(AgentPresenceMsg { user: Uuid, connected: bool })` and `agent_users: Vec<Uuid>` on `Welcome`.
 
-How the ids reach a stored command. A call's writes pass through many functions, and all of them end in `Room::commit_ops_locked`. `in_call` runs the whole call with a `tokio::task_local!` value set; `commit_ops_locked` reads it and fills the `WriteTag`. So a turn change, a trigger or a sound pause that the call causes gets the ids with no change to the functions between. A task started with `tokio::spawn` does not inherit the value: `spawn_enrichment` takes the current scope and wraps its task in `in_call` itself. That is the only spawn on the path of a call that writes later.
+**The scope of a call.** A call's writes pass through many functions, and all of them end in `Room::commit_ops_locked`. `in_call` runs the whole call with a `tokio::task_local!` value set, and the functions at the end read it. So the door can collect every command a call causes, triggers and turn changes included, and Task 17 can add a dry run, with no change to the functions between. A task started with `tokio::spawn` does not inherit the value. On the path of a call the only such work that writes is fetching link previews, which comes after the answer and belongs to no report.
 
-What a session is. It is one key at work in one world. The first call starts it. It ends when the key is revoked, when the user loses the GM role or is evicted, when the server stops, or after 10 minutes with no call and no open socket. The newest MCP version has no connection to tie a session to: each request stands alone. At start, rows with no `ended_at` are closed with their `last_call_at`.
+**When a session starts and ends.** The first call of a key in a world starts it. It ends when the key is revoked, when the user loses the GM role or is evicted, when the server stops, or after 10 minutes with no call and no open socket. The newest MCP version has no connection to tie a session to: each request stands alone.
 
-Rate budgets: `PingRateLimiter::check` and the upload budget use the session id as their key when `current_call()` has one, else the user id. So an agent has its own budgets of the same size, and no handler changes.
+**Rate budgets.** `PingRateLimiter::check` and the upload budget use the session id as their key when `current_call()` has one, else the user id. So an agent has its own budgets of the same size, and no handler changes.
 
-- [ ] **Step 1:** Add `session_id`, `call_id`, `undoes` to `StoredCommand`, each `Option` with `#[serde(default, skip_serializing_if = "Option::is_none")]`, as `intent_id` has. Add `created: Vec<CreatedKey>`, with `CreatedKey { op: u32, change: u32 }`: the store lists each field change whose path had no value before the write (an old value of `null` does not tell). Undo needs it for every command of a session, so it is recorded from the first one. Old rows load with none and an empty list.
-- [ ] **Step 2:** Make `accept_agent_key` (`src/server/src/agent/auth.rs`) call `AgentSessions::touch` and run the request inside `in_call`, so a web route used with a key is part of the session too. Revoking a key calls `end_for_key`. Write the scope, the session registry (held in `WsState`, so `AppState` keeps its shape) and the presence frames. A session's start and end call `Room::agent_connect(user)` and `Room::agent_disconnect(user)`. Neither touches `presence_connect`, so the GM does not show as online.
+- [ ] **Step 1:** Write the scope and `CallReport`: `commit_ops_locked` adds each command, and `broadcast_aux_shared` adds each frame.
+- [ ] **Step 2:** Write the session registry, held in `WsState` so `AppState` keeps its shape, and the presence frames. Make `accept_agent_key` call `AgentSessions::touch` and run the request inside `in_call`, so a web route used with a key counts for the session too. Revoking a key calls `end_for_key`. A session's start and end call `Room::agent_connect(user)` and `Room::agent_disconnect(user)`. Neither touches `presence_connect`, so the GM does not show as online.
 - [ ] **Step 3: Write the tests.**
-  - `every_command_a_call_causes_carries_its_ids`: inside `in_call`, advance a combat whose turn start fires a region trigger, on a world with both. Every row stored since has `session_id == Some(s)` and `call_id == Some(c)`, and there are at least two rows.
-  - `a_link_preview_written_later_carries_the_session`: a message with a link, against a local server like the one in `src/server/src/chat/post_publish/tests.rs`; the later update row has the session id.
-  - `a_browser_write_has_no_session`: a write outside `in_call` stores no such key in its JSON.
-  - `a_command_row_without_the_new_fields_loads`: a stored JSON text from before.
-  - `a_new_key_is_listed_as_created`: a set on a missing key lists `CreatedKey { op: 0, change: 0 }`; a set on a key that holds `null` lists nothing.
+  - `the_report_holds_every_command_a_call_causes`: inside `in_call`, advance a combat whose turn start fires a region trigger, on a world with both. The report has the advance and the trigger's command, in the order of their numbers.
+  - `a_write_outside_a_call_is_in_no_report`: a second connection writes while a call is open; the report lacks it.
   - `an_agent_has_its_own_message_budget`: use up the user's budget outside a scope; the same check inside a scope still passes.
   - `a_session_ends_after_ten_idle_minutes` on a passed-in clock value, and `revoking_the_key_ends_the_session`: `session.ended()` resolves.
   - `an_agent_does_not_make_its_gm_online`: `presence_online()` lacks the user, `agents_online()` has them, and a second connection got `agent_presence` but no `presence`.
 - [ ] **Step 4: Verify.** `cargo test -p shadowcat`, `pnpm -r typecheck`, `pnpm --filter @shadowcat/core test` pass.
-- [ ] **Step 5: Commit** with subject `feat: a program's work in a world is a session, and each command it causes is marked with it`.
+- [ ] **Step 5: Commit** with subject `feat: a program at work in a world has its own budgets and a mark on the roster`.
 
 ### Task 10: The live stream with a key
 
@@ -164,7 +157,7 @@ Rate budgets: `PingRateLimiter::check` and the upload budget use the session id 
 A socket opened with a key belongs to that key's session. Each message it sends runs inside `in_call` with a new call id. It calls `agent_connect` in place of `presence_connect`. It closes when the session ends, besides the eviction rules that apply to every socket.
 
 - [ ] **Step 1:** Make the change. Opening a socket with a cookie does not change.
-- [ ] **Step 2: Write the tests:** `a_key_opens_the_stream` (`welcome` arrives, then an `event` from the GM's own tab); `an_intent_over_a_key_socket_is_in_the_session` (the stored row has the session id); `a_wrong_key_does_not_open_the_stream` (401 before the upgrade); `revoking_the_key_closes_the_socket`; `demoting_the_gm_closes_the_socket`.
+- [ ] **Step 2: Write the tests:** `a_key_opens_the_stream` (`welcome` arrives, then an `event` from the GM's own tab); `a_key_socket_uses_the_agents_own_budget` (the person's ping budget is used up; a ping over the key's socket still goes out); `a_wrong_key_does_not_open_the_stream` (401 before the upgrade); `revoking_the_key_closes_the_socket`; `demoting_the_gm_closes_the_socket`.
 - [ ] **Step 3: Verify.** `cargo test -p shadowcat --test agent_socket --test ws_convergence` passes.
 - [ ] **Step 4: Commit** with subject `feat: the live stream accepts a key in place of a login`.
 
@@ -185,7 +178,7 @@ The path sits under `/api/`, so the route prefix, the client's `apiPath` and exi
 
 One call, in order: touch the session; get the room; read the eviction count, then the role; refuse with `forbidden` when it is no longer GM; put the call id in as `request_id` or `intent_id`; parse with the same depth check as the socket (`client_frame::parse_client_msg`); run `dispatch` inside `in_call` on its own `tokio::spawn` task and await it. The task means a program that hangs up does not stop a change half way.
 
-The answer is one JSON text: `call_id`, `commands` (filtered for this GM), `reply` when a reply frame or a broadcast frame carries the call's id (a move's `move_stream`), `data` for a read. `commit_ops_locked` adds each command to the `CallReport`, and `broadcast_aux` adds each frame. A refusal is a tool error (`isError`) with `{ reason, detail }`. An answer over 60,000 bytes is cut: the text holds the first 60,000 bytes and ends with a line that names `read_rest`, the call id, the next offset and the full size. The session keeps the last four cut answers for `read_rest { call_id, offset }`.
+The answer is one JSON text: `call_id`, `commands` (filtered for this GM), `reply` when a reply frame or a broadcast frame carries the call's id (a move's `move_stream`), `data` for a read. The commands and frames come from the call's `CallReport` (Task 9). A refusal is a tool error (`isError`) with `{ reason, detail }`. An answer over 60,000 bytes is cut: the text holds the first 60,000 bytes and ends with a line that names `read_rest`, the call id, the next offset and the full size. The session keeps the last four cut answers for `read_rest { call_id, offset }`.
 
 `events_wait { after_seq, wait_ms, limit }`: `wait_ms` up to 30,000 (default 0), `limit` up to 200. It returns `{ events, current_seq, gap }` from `Room::resync_range` through `filter_for_caller`. With none, it waits on `Room::subscribe` until one comes, time runs out or the session ends. `gap` is true when `after_seq` is below `Room::resync_floor` for this user or above `current_seq`.
 

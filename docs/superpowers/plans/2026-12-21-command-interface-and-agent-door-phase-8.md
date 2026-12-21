@@ -2,7 +2,7 @@
 
 Shared types are in the index file's "Interfaces used by more than one task".
 
-### Task 25: Set the turn and set the order
+### Task 31: Set the turn and set the order
 
 **Files:**
 - Modify: `src/server/src/combat/transition.rs`, `src/server/src/combat/mod.rs`, `src/server/src/ws/protocol.rs`, `src/server/src/ws/protocol/input.rs`, `src/server/src/ws/handlers/combat.rs`, `src/server/src/commands/list.rs`, `src/client/core/src/wire.ts`

@@ -44,4 +44,4 @@ Trials A, C and D share one set of temporary edits. Nothing from them is kept: t
 
 - [ ] **Step 7: Fill in the results table and commit.** `git commit -- docs/superpowers/plans/2026-12-21-command-interface-and-agent-door.md` with subject `docs: record the trial results for the agent door`.
 
-Settled by reading, no trial needed: `world_events` rows are never deleted on their own. Only deleting the world removes them. Undo reaches back to the first command of any session.
+Settled by reading, no trial needed: `world_events` rows are never deleted on their own. Only deleting the world removes them.

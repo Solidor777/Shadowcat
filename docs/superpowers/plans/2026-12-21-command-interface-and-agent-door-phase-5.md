@@ -13,11 +13,12 @@ Shared types are in the index file's "Interfaces used by more than one task".
 ### Task 17: The dry-run path for documents, chat, merges and combat
 
 **Files:**
-- Modify: `src/server/src/data/sqlite.rs`, `src/server/src/commands/call.rs`, `src/server/src/ws/room.rs`, `src/server/src/ws/handlers/chat.rs`, `src/server/src/chat/mod.rs` (`enrich`), `src/server/src/agent/tools.rs`
+- Modify: `src/server/src/data/snapshot.rs` (`WriteTag`), `src/server/src/data/repository.rs`, `src/server/src/data/sqlite.rs`, the fake repository in `src/server/src/ws/vfx/tests.rs`, `src/server/src/commands/call.rs`, `src/server/src/ws/room.rs`, `src/server/src/ws/handlers/chat.rs`, `src/server/src/chat/mod.rs` (`enrich`), `src/server/src/agent/tools.rs`
 - Create: `src/server/tests/dry_run.rs`
 
 **Interfaces:**
-- Consumes: `WriteTag.preview`, `CallScope.mode`, `CallReport`.
+- Consumes: `CallScope.mode`, `CallReport`.
+- Produces: `WriteTag` (index file). Changes: `Repository::apply_correlated_intent(.., tag: WriteTag)` in place of `intent_id: Option<Uuid>`.
 - Produces: `pub fn dry_run() -> bool` and `pub fn note_follow_on(what: &str)` in `commands::call`; `DryRunReport` (index file).
 - Produces, in `tests/dry_run.rs`: `async fn assert_untouched<F>(h: &Harness, call: F)`. It opens a second socket and copies every row of `documents`, `world_events`, `assets`, `explored_fog` and `link_preview_cache` and `room.current_seq()`; runs the call; compares all of them; then has the GM send one ping and asserts that it is the first frame the second socket receives.
 
@@ -58,6 +59,6 @@ What each needs beyond the two funnels:
   - `a_portal_choice_leaves_the_offer_open`: the real choice works afterwards.
   - `open_portal`, `toggle_door`, `place_effect`, `audio_transport`: one each, comparing `would_change` with the real call's operations.
   - `a_folder_delete_keeps_its_files`: every file is still on disk and `follow_on` names the count.
-  - `every_changing_command_was_tried`: the names tried in this file equal the names of `entries()` with `DryRun::Supported`, so a command added later without a dry-run test fails here.
+  - `every_changing_command_was_tried`: the names tried in this file equal the names of `entries()` with `DryRun::Supported`, so a command added later without a dry-run test fails here. Tasks 24 and 31 add theirs.
 - [ ] **Step 3: Verify.** `cargo test -p shadowcat --test dry_run` and `cargo test -p shadowcat` pass.
 - [ ] **Step 4: Commit** with subject `feat: moves, doors, effects, portals, sound and folder deletes can be checked without being carried out`.
