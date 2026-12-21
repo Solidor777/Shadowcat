@@ -35,6 +35,7 @@ Each line is the owner's pick or the owner's words from 2026-12-20.
 - Undo is a transaction stack in the browser session. "When we are about to modify something, we start the transaction, mark the object in the transaction, make the change, then mark the object as done transaction. Updating a document should transact automatically." One document changed is one transaction; a bulk call is also one. Undo and redo use the same stack, with a history of the 100 most recent items to jump through. A new change after an undo clears the redos.
 - The stack is each person's own, for players as well as GMs, under their normal permissions. It "doesn't need to persist if you refresh the page".
 - "When an agent is working outside a browser session, and it wants to do something risky, it can use backups instead."
+- Backups are "a core functionality handled by the server. The user (or agent) requests backups and gives the server the scope. The server then saves them." The scope is a world, a document or a group of documents. They "go into the database then so that they can be browsed, named, and tagged, just like assets."
 - A password change revokes the user's agent keys. The key screen's paste line and the setup guide may name Claude Code.
 - The first project includes a new kind of test with no browser. Every tool gets a test as it is built.
 - The interface is built as one list that everything comes from (approach A below).
@@ -52,7 +53,7 @@ Goals:
 - One list of commands. The browser's messages, the agent's tools, the generated TypeScript types and the reference docs all come from it.
 - Adding an operation without its tool is a build error.
 - An agent or script can do GM work in a world with no tab open.
-- A bad agent run is cheap to fix, with a world backup.
+- A bad agent run is cheap to fix, with a backup.
 - Anyone can undo and redo their own changes in the browser.
 - A tool behaves exactly as the same operation does from the browser, because both run the same code.
 - Test-only code leaves shipped builds.
@@ -183,16 +184,21 @@ The stack lives in the browser tab and is gone after a reload. The server has no
 - Three tab tools, `undo`, `redo` and `history`, let an agent use an open tab's stack.
 - What an agent does through the door is not on any stack.
 
-### World backups
+### Backups
 
-Whole-server backups exist, for admins only, and restoring one restarts the server. This adds a backup of one world.
+Backups are a core job of the server. A person or an agent asks for one and names its scope; the server saves it.
 
-- A GM, or a GM's agent, can make, list, restore and delete backups of a world they run. The files stay on the server; nobody downloads them, so a GM does not gain a way to read whispers.
-- Restoring needs no restart. Everyone in the world reloads its data. It first takes a backup of the present state, so a restore can itself be taken back.
-- The server takes one by itself before any single call that changes more than 100 documents.
-- It holds the world's documents, chat included, and its settings. It does not copy asset files. Members and invites are left as they are.
-- Old backups go to the server trash. The number kept follows the existing backup retention setting.
+- **Scope:** the whole world, one document, or a group of documents. A document's children come with it.
+- **Kept in the database,** with a name, tags, its scope, who made it, when, its size and whether the server made it by itself. They can be browsed, searched, renamed and tagged, as assets are.
+- **Who:** the GM of the world, or the GM's agent. A backup's contents are not shown or downloaded, so a GM does not gain a way to read whispers.
+- **Restoring documents** puts each one back as it was saved: a changed one is set back, a deleted one is made again with its children, and everything else in the world is left alone. It reaches open tabs as ordinary changes.
+- **Restoring a world** puts back its documents, chat included, and its settings. It needs no server restart; everyone in the world reloads its data.
+- Every restore first takes a backup of the same scope, so it can itself be taken back.
+- The server takes a world backup by itself before any single call that changes more than 100 documents.
+- Asset files are not copied. Members and invites are left as they are.
+- Backups the server made by itself are kept up to a set number per world, oldest dropped first. A backup a person or an agent asked for stays until it is deleted. A deleted or dropped one goes to the server trash first.
 - The agent door's instructions tell an agent to make a backup before risky work made of many calls.
+- The whole-server backup for admins stays as it is. It copies the database, so it holds these backups too.
 
 ### Agent sessions
 
@@ -237,7 +243,7 @@ An agent must know what a document looks like before it writes one. A "describe 
 ### Documents to change
 
 - `docs/design/ARCHITECTURE.md`: the command list becomes an invariant; the new libraries join the technology table.
-- `docs/site/protocol.md`: the agent door, keys, tab tools, dry run and world backups.
+- `docs/site/protocol.md`: the agent door, keys, tab tools, dry run and backups.
 - A tool reference generated from the list.
 - `docs/TODO.md`: the "MCP commands" section is replaced by what remains.
 - The codebase skills for realtime sync, combat, the client shell and server operations.
@@ -251,7 +257,7 @@ Execution method: native.
 3. Handlers pulled out of the socket loop; keys and the agent door with the server tools; the first tool tests.
 4. Entries for the web-route operations.
 5. Dry run.
-6. Undo and redo in the browser, world backups, and the screens for keys, history and backups.
+6. Undo and redo in the browser, backups by scope, and the screens for keys, history and backups.
 7. Tab tools, module registration, and the token-badges tool.
 8. The two combat commands.
 9. Browser tests move to the tools; test-only code leaves shipped builds; docs and skills.
@@ -306,7 +312,7 @@ Project 3, open-ups and moves:
 12. "Before" hooks for outside programs wait for project 2.
 13. The agent's write tool takes the real operations with old values. There is no simplified write tool in project 1.
 14. A tool call that changes documents returns the commands it caused.
-15. A world backup is taken by itself before a single call that changes more than 100 documents, and before every restore. It leaves out asset files, members and invites.
+15. A world backup is taken by itself before a single call that changes more than 100 documents. A restore first backs up the same scope. Backups leave out asset files, members and invites. Only the ones the server made by itself are dropped with age.
 16. An admin's key works in every world, because the server treats an admin as GM everywhere.
 17. An agent connection has its own rate budgets and does not show the GM as online.
 18. `combat_set_turn` gives no turn to the combatants it passes over, and may pick a hidden or defeated combatant.
