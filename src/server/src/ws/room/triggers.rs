@@ -13,6 +13,15 @@ use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::ws::protocol::ServerMsg;
 
+/// Names, in the report of a dry run, the effect of `trigger` that the real call fires.
+fn name_effect(region: Uuid, trigger: &eng::RegionTrigger, token: Uuid) {
+    let effect = serde_json::to_value(&trigger.effect).unwrap_or_default();
+    let effect = effect["type"].as_str().unwrap_or("of its own");
+    note_follow_on(&format!(
+        "fire the effect {effect} of region {region} on token {token}"
+    ));
+}
+
 /// One firing report: the token that entered, the scene it happened in, the cells it
 /// entered (`MoveOutcome::entered_cells` for a move, the new footprint cells for a
 /// placement), and the arrest stop position when the walk was region-arrested.
@@ -318,7 +327,16 @@ impl Room {
                     .filter(|r| occupancy.iter().any(|c| r.cells.contains(c)))
                     .map(|r| r.region_id)
                     .collect();
-                ecs.diff_region_membership(token, now)
+                if dry_run() {
+                    let inside = ecs.region_membership_of(token);
+                    let left = inside.into_iter().flatten().filter(|id| !now.contains(id));
+                    // The regions the token carries come along, so it does not leave them. They
+                    // still lie at the old place here.
+                    let carried = ecs.attached_regions_of(token);
+                    left.filter(|id| !carried.contains(id)).copied().collect()
+                } else {
+                    ecs.diff_region_membership(token, now)
+                }
             };
             // Stale rows: exited ids the scene/elevation-filtered table no longer selects
             // (a cross-scene portal or an elevation-changing teleport carried the token
@@ -341,6 +359,12 @@ impl Room {
             fired.retain(|(id, _)| only.contains(id) || exited.contains(id));
         }
         fired.extend(regions::fired_triggers(&stale_rows, &[], None, &exited));
+        if dry_run() {
+            for (region, trigger) in &fired {
+                name_effect(*region, trigger, token);
+            }
+            return;
+        }
         // The rows a notice's secrecy forcing searches: the scene table AND the stale
         // exit rows (an Exit-fired notice rides the identical rule).
         let mut secrecy_rows = regions;
@@ -793,7 +817,9 @@ impl Room {
                 // another Teleport (`allow_teleport: false`): one hop per move, so a portal
                 // chain can never loop. The destination's other effects (conditions, resources,
                 // notices) fire exactly as if the token had been placed there.
-                if teleported.is_some() {
+                if teleported.is_some() && dry_run() {
+                    note_follow_on("fire the effects of the regions at the new place");
+                } else if teleported.is_some() {
                     // The hop ends the token's active move stream: its glide no longer
                     // describes where the token is, and the moving lock must not refuse the
                     // next move. Every teleport path (fixed trigger, chosen portal option)
@@ -975,6 +1001,8 @@ impl Room {
         // hop, not two).
         if let Some(asset) = &target.vfx {
             let vfx_admitted = match effective_owner {
+                // A dry run plays nothing, so it takes nothing from the player's budget.
+                Some(_) if dry_run() => true,
                 Some(owner) => self.vfx_rate.check(owner, ts, crate::ws::VFX_RATE_PER_MIN),
                 None => true,
             };
@@ -1094,6 +1122,15 @@ impl Room {
         ts: i64,
         allow_teleport: bool,
     ) {
+        if dry_run() {
+            // The regions still lie at the old place, so who they reach is not known.
+            let ecs = self.scene.read().await;
+            let mut carried = ecs.attached_regions_of(carrier).into_iter();
+            if carried.any(|id| ecs.trigger_region_row(id).is_some()) {
+                note_follow_on("fire the effects of the regions that the token carries");
+            }
+            return;
+        }
         let occupants = self.scene.read().await.attached_occupants(carrier);
         for occ in occupants {
             let entered = if occ.enter_regions.is_empty() {
@@ -1272,11 +1309,7 @@ impl Room {
                     let seen = dedup.get(&snap.combat.id);
                     for (key, (region, trigger)) in candidates {
                         if seen.is_none_or(|seen| !seen.keys.contains(&key)) {
-                            let effect = serde_json::to_value(&trigger.effect).unwrap_or_default();
-                            let effect = effect["type"].as_str().unwrap_or("of its own");
-                            note_follow_on(&format!(
-                                "fire the effect {effect} of region {region} on token {token}"
-                            ));
+                            name_effect(region, &trigger, token);
                         }
                     }
                     continue;

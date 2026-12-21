@@ -5,6 +5,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use super::{ActiveStream, Room, TriggerReport};
+use crate::commands::call::dry_run;
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
@@ -1065,7 +1066,8 @@ impl Room {
         // next request pass immediately; ceil().max(1) guarantees end > now for any real move.
         // Registered BEFORE the region triggers below fire: a teleport trigger ends this
         // token's active stream (`apply_region_trigger_effects`), which removes this entry.
-        {
+        // In a dry run the token does not move, so nothing may hold back its next move.
+        if !dry_run() {
             let mut moving = self.moving.lock().await;
             moving.retain(|_, st| now < st.end_ms);
             moving.insert(

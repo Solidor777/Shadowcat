@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::agent::auth::Caller;
 use crate::auth::session::AuthUser;
+use crate::commands::call::{dry_run, note_follow_on};
 use crate::data::asset::process::original_path;
 use crate::data::asset::{process_staged_blocking, Asset};
 use crate::data::command::{Command, Operation};
@@ -683,8 +684,13 @@ pub async fn delete_folder(
         .await
         .map_err(|_| AppError::NotFound)?;
     if purge {
-        for asset_id in state.repo.assets_in_folder_subtree_of(id).await? {
-            delete_asset_files_and_row(&state, asset_id).await?;
+        let assets = state.repo.assets_in_folder_subtree_of(id).await?;
+        if dry_run() {
+            note_follow_on(&format!("delete {} files", assets.len()));
+        } else {
+            for asset_id in assets {
+                delete_asset_files_and_row(&state, asset_id).await?;
+            }
         }
     }
     write_ops(&state, &user, world, vec![Operation::Delete { doc }]).await

@@ -10,6 +10,7 @@
 use uuid::Uuid;
 
 use super::{Room, TriggerEffectPlan};
+use crate::commands::call::{dry_run, note_follow_on};
 use crate::data::document::{Document, WorldRole};
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
@@ -22,6 +23,7 @@ pub(crate) const PORTAL_OFFER_TTL_MS: i64 = 120_000;
 
 /// One pending offer: what `Room::handle_choose_portal` validates an answer against. Held per
 /// token in `Room::portal_offers`; a newer offer for the token replaces it.
+#[derive(Clone)]
 pub(crate) struct PortalOffer {
     /// The id the answer names (`ClientMsg::ChoosePortal::offer_id`).
     offer_id: Uuid,
@@ -148,7 +150,7 @@ impl Room {
             });
         }
         let offer_id = Uuid::new_v4();
-        {
+        if !dry_run() {
             let mut offers = self.portal_offers.lock().unwrap_or_else(|e| e.into_inner());
             offers.retain(|_, o| o.expires_ts > ts);
             offers.insert(
@@ -221,12 +223,16 @@ impl Room {
                 membership.cloned().unwrap_or_default(),
             )
         };
-        let offer = self
-            .portal_offers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&token)
-            .ok_or(PortalChoiceError::UnknownOffer)?;
+        let offer = {
+            let mut offers = self.portal_offers.lock().unwrap_or_else(|e| e.into_inner());
+            if dry_run() {
+                note_follow_on("close the offer");
+                offers.get(&token).cloned()
+            } else {
+                offers.remove(&token)
+            }
+        };
+        let offer = offer.ok_or(PortalChoiceError::UnknownOffer)?;
         if token_scene != Some(offer.scene) || !stands_in_region.contains(&offer.region_id) {
             return Err(PortalChoiceError::TokenMoved);
         }

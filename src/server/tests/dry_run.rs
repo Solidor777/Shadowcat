@@ -40,6 +40,23 @@ fn with_engine(h: &Harness, id: u128, doc_type: &str, engine: Value) -> Value {
     made
 }
 
+/// A token whose middle is at a point of the scene.
+fn token(h: &Harness, id: u128, x: f64, y: f64) -> Value {
+    let mut made = child(h, id, "token", SCENE);
+    made["engine"]["x"] = json!(x);
+    made["engine"]["y"] = json!(y);
+    made
+}
+
+/// A region that says `text` in the chat when `on` happens in it.
+fn region(h: &Harness, id: u128, corners: [f64; 4], on: &str, text: &str) -> Value {
+    let effect = json!({ "type": "chat_notice", "text": text, "audience": "public" });
+    let mut made = child(h, id, "region", SCENE);
+    made["engine"]["shape"]["points"] = json!(corners);
+    made["engine"]["triggers"] = json!([{ "on": on, "effect": effect }]);
+    made
+}
+
 /// Saves `docs`.
 async fn create(h: &Harness, key: &str, docs: Vec<Value>) -> Value {
     let ops: Vec<Value> = docs
@@ -336,31 +353,32 @@ async fn chat_messages() {
     }
 }
 
-/// The ten combat commands in an order in which each one has something to do. A region under both
-/// tokens has a rule for the start of a turn, so a turn that starts is told in the chat.
-#[tokio::test(flavor = "multi_thread")]
-async fn combat() {
-    let (h, key) = world().await;
+/// Saves a fight that has not begun, between the tokens 4 and 5, along with `more`. The combat is
+/// document 10 and the two fighters are 11 and 12. A region under both tokens has a rule for the start
+/// of a turn, so a turn that starts is told in the chat.
+async fn fight(h: &Harness, key: &str, more: Vec<Value>) {
     let movement = json!({ "movement": { "name": "Movement", "order": 0, "binding": {
         "kind": "tracked", "max": 30,
         "recover": { "turn_start": 0, "turn_end": 0, "round_start": 0, "round_end": 0 },
      } } });
-    configure(&h, &key, "resource-registry", "resources", movement).await;
-    let burns = json!({ "type": "chat_notice", "text": "The ground burns", "audience": "public" });
-    let mut region = child(&h, 2, "region", SCENE);
-    region["engine"]["shape"]["points"] = json!([0.0, 0.0, 500.0, 500.0]);
-    region["engine"]["triggers"] = json!([{ "on": "turn_start", "effect": burns }]);
-    let (first, second) = (test_doc_id(11), test_doc_id(12));
-    let fight = json!({
+    configure(h, key, "resource-registry", "resources", movement).await;
+    let ground = region(
+        h,
+        2,
+        [0.0, 0.0, 500.0, 500.0],
+        "turn_start",
+        "The ground burns",
+    );
+    let combat = json!({
         "scene_id": test_doc_id(SCENE),
         "active": false, "round": 0, "turn": null, "turn_control": "owner_may_end",
-        "order": [second, first],
-        "movement": { "resource": "movement", "interpretation": "spaces", "enforcement": "none" },
+        "order": [test_doc_id(12), test_doc_id(11)],
+        "movement": { "resource": null, "interpretation": "per_cell", "enforcement": "none" },
         "effect_cleanup": true, "rewind_restore": true, "forward_restore": false,
         "effect_lifecycle": {},
     });
     let fighter = |id: u128, token: u128, initiative: f64| {
-        let mut made = child(&h, id, "combatant", 10);
+        let mut made = child(h, id, "combatant", 10);
         made["engine"] = json!({
             "kind": { "type": "actor", "token_id": test_doc_id(token), "actor_id": null },
             "initiative": initiative, "tiebreak": 0.0,
@@ -371,15 +389,24 @@ async fn combat() {
             json!({ "default": "observer", "users": {}, "property_overrides": {} });
         made
     };
-    let docs = vec![
-        region,
-        child(&h, 4, "token", SCENE),
-        child(&h, 5, "token", SCENE),
-        with_engine(&h, 10, "combat", fight),
+    let mut docs = vec![
+        ground,
+        token(h, 4, 50.0, 50.0),
+        token(h, 5, 50.0, 250.0),
+        with_engine(h, 10, "combat", combat),
         fighter(11, 4, 10.0),
         fighter(12, 5, 5.0),
     ];
-    create(&h, &key, docs).await;
+    docs.extend(more);
+    create(h, key, docs).await;
+}
+
+/// The ten combat commands in an order in which each one has something to do.
+#[tokio::test(flavor = "multi_thread")]
+async fn combat() {
+    let (h, key) = world().await;
+    fight(&h, &key, vec![]).await;
+    let first = test_doc_id(11);
 
     let op = json!({ "kind": "delta", "amount": -10.0 });
     let rolls = json!([{ "combatant_id": first, "notation": "1d4+50" }]);
@@ -483,4 +510,190 @@ async fn a_first_dry_run_finds_the_settings_of_the_world() {
         answer["dry_run"]["would_change"].as_array().unwrap().len(),
         1
     );
+}
+
+/// A move takes its token out of one region, through a second one and into the last, and a third
+/// region goes with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_reports_its_route_and_stop() {
+    let (h, key) = world().await;
+    let mut carried = region(&h, 22, [-50.0, -50.0, 50.0, 50.0], "enter", "It glows");
+    carried["engine"]["anchor"] = json!({ "token": test_doc_id(4) });
+    let regions = vec![
+        region(&h, 20, [0.0, 0.0, 100.0, 100.0], "exit", "The door shuts"),
+        region(
+            &h,
+            21,
+            [100.0, 0.0, 200.0, 100.0],
+            "enter",
+            "The floor creaks",
+        ),
+        carried,
+    ];
+    fight(&h, &key, regions).await;
+    call(
+        &h,
+        &key,
+        "combat_start",
+        json!({ "combat_id": test_doc_id(10) }),
+    )
+    .await;
+
+    // A fight takes its rules for movement from the world when it starts.
+    let rules = |resource: Value, interpretation: &str| json!({ "resource": resource, "interpretation": interpretation, "enforcement": "none" });
+    let set = rules(json!("movement"), "spaces");
+    let set = update(10, "/engine/movement", rules(Value::Null, "per_cell"), set);
+    call(&h, &key, "intent", json!({ "ops": [set] })).await;
+
+    let path = json!([[50.0, 50.0], [150.0, 50.0], [250.0, 50.0]]);
+    let walk = json!({ "scene": test_doc_id(SCENE), "token_id": test_doc_id(4), "path": path });
+    let mut checked = walk.clone();
+    checked["dry_run"] = json!(true);
+    let checked = assert_untouched(&h, &key, call(&h, &key, "move_request", checked)).await;
+    let report = &checked["dry_run"];
+    // The new place, and what the walk costs the fighter.
+    assert_eq!(report["would_change"].as_array().unwrap().len(), 2);
+    for (region, tells) in [(20, true), (21, true), (2, false)] {
+        let line = format!("chat_notice of region {} on", test_doc_id(region));
+        assert_eq!(says(report, "follow_on", &line), tells, "{report}");
+    }
+    assert!(says(report, "follow_on", "that the token carries"));
+
+    let (_, made) = tried(&h, &key, "move_request", walk).await;
+    assert_eq!(checked["reply"]["type"], "move_stream");
+    for field in ["stop", "cost", "truncated"] {
+        assert_eq!(checked["reply"][field], made["reply"][field], "{field}");
+    }
+    assert_eq!(made["reply"]["stop"], json!([250.0, 50.0]));
+    let made = made["commands"].to_string();
+    assert!(made.contains("The door shuts") && made.contains("The floor creaks"));
+}
+
+/// A GM's tab, a token that stands in a portal and the answer to its offer: the second destination,
+/// which plays an effect at both ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_portal_choice_leaves_the_offer_open() {
+    let (h, key) = world().await;
+    let mut portal = region(&h, 2, [0.0, 0.0, 100.0, 100.0], "enter", "");
+    portal["engine"]["triggers"][0]["effect"] = json!({
+        "type": "portal_choice", "prompt": "Where to?",
+        "options": [
+            { "label": "Back room", "target": { "x": 450.0, "y": 450.0 } },
+            { "label": "Attic", "target": { "x": 550.0, "y": 450.0, "vfx": test_doc_id(9) } },
+        ],
+    });
+    create(&h, &key, vec![portal, token(&h, 3, 50.0, 50.0)]).await;
+
+    let ask_again = json!({ "token": test_doc_id(3) });
+    let report = dry(&h, &key, "open_portal", &ask_again).await;
+    assert_eq!(report["would_send"], json!(["portal_offer"]));
+    assert_eq!(report["would_change"], Value::Null);
+    let mut tab = h.connect().await;
+    call(&h, &key, "open_portal", ask_again.clone()).await;
+    let offer = loop {
+        let frame = next_frame(&mut tab).await;
+        if frame["type"] == "portal_offer" {
+            break frame["offer_id"].clone();
+        }
+    };
+
+    // Neither a second offer nor a choice that is only checked takes the place of the first offer.
+    dry(&h, &key, "open_portal", &ask_again).await;
+    let choice = json!({ "offer_id": offer, "choice": 1 });
+    let (report, made) = tried(&h, &key, "choose_portal", choice).await;
+    assert!(says(&report, "follow_on", "close the offer"));
+    assert!(says(&report, "follow_on", "regions at the new place"));
+    assert_eq!(report["would_send"], json!(["vfx", "vfx"]));
+    assert!(made["commands"].to_string().contains("550.0"), "{made}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doors_effects_and_sound() {
+    let modules = tempfile::tempdir().unwrap();
+    let offers = json!({
+        "id": "spells", "version": "1.0.0",
+        "engines": { "shadowcat": format!("^{}", env!("CARGO_PKG_VERSION")) },
+        "placements": [{ "id": "web", "who": "gm", "shapes": ["circle"], "maxExtent": 500 }],
+    });
+    std::fs::create_dir(modules.path().join("spells")).unwrap();
+    let manifest = modules.path().join("spells").join("module.json");
+    std::fs::write(manifest, offers.to_string()).unwrap();
+    let folder = modules.path().to_string_lossy().into_owned();
+    let h = common::spawn_with(|config| config.modules_dir = Some(folder)).await;
+    let key = key_of(&h, &h.cookie).await;
+    let enabled = format!("http://{}/api/worlds/{}/enabled-modules", h.addr, h.world);
+    let enabled = h.client.put(enabled);
+    let enabled = enabled.json(&json!([{ "id": "spells", "validators_enabled": false }]));
+    assert_eq!(enabled.send().await.unwrap().status(), 204);
+
+    let mut door = child(&h, 2, "wall", SCENE);
+    door["engine"]["door"] = json!("closed");
+    let track = json!({ "asset": test_doc_id(9), "gain": 1.0, "loop": false, "synced": false });
+    let list = json!({ "tracks": [track], "mode": "sequential", "channel": "music" });
+    let list = with_engine(&h, 3, "playlist", list);
+    create(&h, &key, vec![doc(&h, SCENE, "scene"), door, list]).await;
+
+    let circle = json!({ "kind": "circle", "points": [500.0, 500.0, 100.0] });
+    let scene = test_doc_id(SCENE);
+    for (name, input) in [
+        (
+            "toggle_door",
+            json!({ "scene_id": scene, "wall_id": test_doc_id(2), "to": "open" }),
+        ),
+        (
+            "place_effect",
+            json!({ "module": "spells", "placement": "web", "scene_id": scene, "shape": circle }),
+        ),
+        (
+            "audio_transport",
+            json!({ "op": { "type": "play", "playlist": test_doc_id(3) } }),
+        ),
+        ("audio_transport", json!({ "op": { "type": "stop_all" } })),
+    ] {
+        tried(&h, &key, name, input).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_delete_keeps_its_files() {
+    let (h, key) = world().await;
+    let folder = |id: u128| with_engine(&h, id, "asset_folder", json!({ "sort": 0 }));
+    let mut inner = folder(3);
+    inner["parent_id"] = json!(test_doc_id(2));
+    create(&h, &key, vec![folder(2), inner]).await;
+    for (name, folder) in [("a.png", 2), ("b.png", 3)] {
+        let picture = h.upload(name, "image/png", PNG_1X1.to_vec()).await;
+        let picture: Value = picture.json().await.unwrap();
+        let id = picture["id"].as_str().unwrap();
+        let place = h.client.patch(format!("http://{}/api/assets/{id}", h.addr));
+        let place = place.json(&json!({ "folder_id": test_doc_id(folder) }));
+        assert!(place.send().await.unwrap().status().is_success());
+    }
+    let kept = || {
+        let files = std::fs::read_dir(h.assets_dir.join(h.world.to_string())).unwrap();
+        let mut names: Vec<_> = files.map(|file| file.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    let before = kept();
+    assert!(before.len() >= 2, "{before:?}");
+
+    let input = json!({ "id": test_doc_id(2), "assets": "delete" });
+    let report = dry(&h, &key, "asset_folder_delete", &input).await;
+    assert_eq!(report["follow_on"], json!(["delete 2 files"]));
+    assert_eq!(kept(), before);
+    tried(&h, &key, "asset_folder_delete", input).await;
+    assert!(kept().is_empty(), "{:?}", kept());
+}
+
+/// A command that is offered with a dry run and is not tried in this file fails here.
+#[test]
+fn every_changing_command_was_tried() {
+    let this_file = include_str!("dry_run.rs");
+    let with_dry_run = entries().filter(|entry| entry.dry_run == DryRun::Supported);
+    let untried: Vec<&str> = with_dry_run
+        .map(|entry| entry.name)
+        .filter(|name| !this_file.contains(&format!("\"{name}\"")))
+        .collect();
+    assert_eq!(untried, [""; 0]);
 }
