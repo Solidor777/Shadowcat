@@ -15,7 +15,7 @@ A shape can only be generated from a named type, so each `ClientMsg` kind's fiel
 **Interfaces:**
 - Produces: `ClientMsg::<Kind>(<Kind>Input)` for every kind with fields; `Pong` stays without fields. The eight combat kinds that carry only `request_id` and `combat_id` share `CombatInput { request_id: Uuid, combat_id: Uuid }`. Field names, types, serde attributes and doc comments move unchanged.
 - Produces: `ServerMsg::{CombatResult, PathResult, SearchResult, MergeResult, MoveStream}` in the same newtype form, with `CombatResultReply`, `PathResultReply`, `SearchResultReply`, `MergeResultReply`, `MoveStreamReply`.
-- Each new type derives `JsonSchema` beside the derives its enum has now. So does every type it reaches.
+- Each new type derives `JsonSchema` beside the derives its enum has now, and is exported to its own file with `#[ts(export, export_to = "../../types/generated/")]`; `src/types/index.ts` exports it. So does every type it reaches.
 
 - [ ] **Step 1: Pin the wire form before changing it.** In `protocol_tests.rs` add `every_client_message_kind_keeps_its_wire_form`. It holds one JSON sample per kind (42) as text and asserts, for each: `let msg: ClientMsg = serde_json::from_str(sample)?; assert_eq!(serde_json::to_value(&msg)?, serde_json::from_str::<Value>(sample)?)`. Add the same for the five replies. Run `cargo test -p shadowcat protocol`: it passes on the old code. This test guards the move, so it passes before and after.
 - [ ] **Step 2: Move the fields.** Do the plain requests first, then chat, combat, merge, scene and audio. Compile after each group. Keep the `deserialize_with` on the ruler points and add `#[schemars(with = "Vec<[f64; 2]>")]` to it.
@@ -57,7 +57,7 @@ pub fn tool_input_schema(entry: &CommandEntry) -> serde_json::Value; // shape.rs
 
 One macro, `command_list!`, holds the only declaration. For message kinds it also writes `message_name` as a `match` on `ClientMsg` with one arm per entry and no catch-all, so a kind with no entry does not compile. Later tasks add `Route` and `Agent` entries to the same call of the macro.
 
-`tool_input_schema` takes `request_id` and `intent_id` out of the shape, because the server fills both with the call's id. It adds an optional `dry_run` boolean when `changes` is true.
+`tool_input_schema` takes `request_id` and `intent_id` out of the shape, because the server fills both with the call's id. It adds an optional `dry_run` boolean when `changes` is true. It cuts every description at its `# Examples` heading, since the Rust examples help no caller.
 
 - [ ] **Step 1: Write the macro and the 42 entries.** Each name is the message's serde tag. Seven are `Plumbing`: `hello`, `resync_request`, `time_ping`, `pong`, `unsubscribe`, `scene_subscribe`, `scene_unsubscribe`. `audio_listen_as` has `RunsOn::Tab`, because it sets which token one tab's own sound follows and an agent connection plays no sound. `search` and `pathfind` have `changes: false`; all other offered kinds have `true`. `DryRun::NotApplicable` goes to `search`, `pathfind`, `scene_ping`, `emote`, `ruler_update`, `play_vfx`, `present_note`, `reset_explored_fog` and `audio_listen_as`. All others are `Supported`.
 - [ ] **Step 2: Write the descriptions.** One paragraph each, for a reader who knows game tables but not this code: what the command does, who may call it, what comes back, and the most likely refusal. Take the facts from the kind's doc comment and its handler, not from memory.

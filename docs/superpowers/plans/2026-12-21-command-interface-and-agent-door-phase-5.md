@@ -60,6 +60,6 @@ What each needs beyond the two funnels:
   - `a_portal_choice_leaves_the_offer_open`: the real choice works afterwards.
   - `open_portal`, `toggle_door`, `place_effect`, `audio_transport`: one each, comparing `would_change` with the real call's operations.
   - `a_folder_delete_keeps_its_files`: every file is still on disk and `follow_on` names the count.
-  - `every_changing_command_was_tried`: the names tried in this file equal the names of `entries()` with `DryRun::Supported`, so a command added later without a dry-run test fails here. Tasks 27 and 34 add theirs.
+  - `every_changing_command_was_tried`: the names tried in this file equal the names of `entries()` with `DryRun::Supported`, so a command added later without a dry-run test fails here. Tasks 28 and 35 add theirs.
 - [ ] **Step 3: Verify.** `cargo test -p shadowcat --test dry_run` and `cargo test -p shadowcat` pass.
 - [ ] **Step 4: Commit** with subject `feat: moves, doors, effects, portals, sound and folder deletes can be checked without being carried out`.

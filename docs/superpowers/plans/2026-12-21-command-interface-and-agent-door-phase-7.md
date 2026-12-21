@@ -4,7 +4,7 @@ Shared types are in the index file's "Interfaces used by more than one task".
 
 **The run-time part of the list.** `RuntimeCommands` holds entries that are added while the server runs. An entry has the same fields as a built-in one, and a provider that carries out the call. In this project the only provider is a browser tab. The next project adds a provider for its module server and registers module commands through the same three functions, so nothing in the list, the door or "call a command" changes for it.
 
-### Task 31: Run-time entries and the relay to a tab
+### Task 32: Run-time entries and the relay to a tab
 
 **Files:**
 - Create: `src/server/src/commands/runtime.rs`, `src/server/src/ws/tabs.rs`
@@ -38,7 +38,7 @@ The server never starts a `tab_call` itself. Each one carries a call an agent or
 - [ ] **Step 3: Verify.** `cargo test -p shadowcat --test tab_tools`, `pnpm --filter @shadowcat/core test:e2e`, `pnpm lint:command-tests`, `pnpm --filter @shadowcat/core test wire` pass.
 - [ ] **Step 4: Commit** with subject `feat: an agent's call can be passed to an open tab of its user`.
 
-### Task 32: Tab tools in the client and for modules
+### Task 33: Tab tools in the client and for modules
 
 **Files:**
 - Create: `src/client/core/src/tab-tools.ts`, `src/client/core/src/tab-tools.test.ts`
@@ -76,7 +76,7 @@ The session registers after each `welcome` (so also after a reconnect), again wh
 - [ ] **Step 4: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm docs:check-examples` pass.
 - [ ] **Step 5: Commit** with subject `feat: the client and its modules offer tab tools`.
 
-### Task 33: The first tab tools, with the token badges
+### Task 34: The first tab tools, with the token badges
 
 **Files:**
 - Create: `src/client/shell/src/lib/coreTabTools.ts`, `src/client/shell/src/lib/coreTabTools.test.ts`

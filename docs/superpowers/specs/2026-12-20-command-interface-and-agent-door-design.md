@@ -170,20 +170,23 @@ Any command that changes documents can be called in a check-only mode. The serve
 
 The stack lives in the browser tab and is gone after a reload. It remembers which changes were the person's own, in order. The server does the putting back, because it already keeps the old values of every change and a full copy of everything deleted.
 
-- Every document change a person makes in the tab goes through one function (`dispatchIntent` on the world session), and moves go through `moveRequest`. Each becomes one item once the server confirms it. Callers do nothing. A refused change leaves no item.
+- Every change to documents that a person makes in the tab is one item once the server confirms it: ordinary changes (`dispatchIntent` on the world session), moves (`moveRequest`), opening a door, placing a module's effect, and accepting a portal. Callers do nothing. A refused change leaves no item.
 - One call is one item, however many documents it changes. A token move is one item, with the movement it spent in combat.
 - **Undo restores.** It names the item's change; the server checks that this person made it, and puts back what that change touched, as it was when the change began. Other parts of the same document that someone has changed since stay as they are.
 - **It is not refused because of someone else's work.** When another person has since changed the very same field, it is put back all the same, with a warning. When a document that was changed is gone, that part is skipped, with a warning.
+- **In a list, only the entries the change added, removed or altered go back.** Entries that others or the server added since stay.
+- **Undoing a creation** removes the document when the person may delete it, or still owns it and nobody else has changed it or put anything in it. Otherwise it stays, with a warning.
+- **A document that is no longer valid as it was is left out,** with a warning, and the rest goes back. A deleted scene comes back with its explored areas.
 - **Then it checks that the data is valid.** A link in a restored document that points to something gone gives a warning, and the undo stands. Warnings name nothing the person may not see.
 - **Redo** takes back the undo in the same way, so it too brings back exactly what was there.
-- Undo and redo spring no trap and fire no other region trigger. Undoing a move gives back the movement it spent; redoing it spends that again. This holds for players and GMs alike. A player's token can only go back to where that player's own move began, so undo is no way through a wall.
+- Undo and redo spring no trap and fire no other region trigger. Undoing a move gives back the movement it spent; redoing it spends that again. This holds for players and GMs alike. A player's token can only go back to where that player's own move began, so undo is no way through a wall. It waits for the player's turn wherever moving does, and it follows the lock on turning. Movement is given back only while the turn it was spent in lasts.
 - What the server did because of a change, such as trap damage, is not the person's change and stays.
-- The person's rights are those of the moment. Undo is refused when they may no longer make such a change, or while the session is paused, and the item stays.
+- The person's rights are those of the moment. Undo is refused when they may no longer make such a change, or while the session is paused, and the item stays. A passing fault leaves the item too. The server lets a person name only their latest 100 changes.
 - Neither undo nor redo adds an item. A new change after an undo clears the redos.
 - The history holds the 100 most recent items; the oldest drops off. It lists them with a short name ("Moved Goblin", "Added 50 effects") and marks the current point. Choosing an item undoes or redoes, one at a time, up to it, and stops at the first refusal.
 - Editors that save on every key press (level names and heights, lights, sounds) save once, when the person leaves the field, so an edit is one item.
 - Changes the page makes on its own, such as creating a first scene, do not enter the stack.
-- Chat, dice, the combat clock, sounds and template merges stay off the stack. Combat keeps its rewind and merges keep their revert.
+- Chat, dice, the combat clock, sounds and template merges stay off the stack, and so does work on files in the asset browser. Combat keeps its rewind and merges keep their revert.
 - Undo and redo have the usual shortcuts (Ctrl or Cmd with Z, Shift with Z, and Y), buttons that work by touch, and the history list. Text fields keep their own undo.
 - Three tab tools, `undo`, `redo` and `history`, let an agent use an open tab's stack. What an agent does through the door is on no stack; it uses backups.
 - Restoring a whole world empties every stack.
