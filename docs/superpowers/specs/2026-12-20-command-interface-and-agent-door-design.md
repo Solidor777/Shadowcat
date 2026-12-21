@@ -31,7 +31,11 @@ Each line is the owner's pick or the owner's words from 2026-12-20.
 - People can connect and change a world from a terminal, with no browser tab open.
 - "The hooks and tools should be exposed for other things, like python scripts as well, so people can make tools and tests with them."
 - An outside program with a GM key may answer a "before" hook, under a time limit. A program that keeps missing the limit is switched off.
-- Safety is a dry run and an undo. There are no approval prompts.
+- Safety for an agent is a dry run and a backup. There are no approval prompts.
+- Undo is a transaction stack in the browser session. "When we are about to modify something, we start the transaction, mark the object in the transaction, make the change, then mark the object as done transaction. Updating a document should transact automatically." One document changed is one transaction; a bulk call is also one. Undo and redo use the same stack, with a history of the 100 most recent items to jump through. A new change after an undo clears the redos.
+- The stack is each person's own, for players as well as GMs, under their normal permissions. It "doesn't need to persist if you refresh the page".
+- "When an agent is working outside a browser session, and it wants to do something risky, it can use backups instead."
+- A password change revokes the user's agent keys. The key screen's paste line and the setup guide may name Claude Code.
 - The first project includes a new kind of test with no browser. Every tool gets a test as it is built.
 - The interface is built as one list that everything comes from (approach A below).
 - Passing a call along is inside the rule that Rust does not call JavaScript commands: an agent's call to a tab tool, and later a browser's call to a module command. A client made the call and Rust only carries it. Rust never starts such a call itself.
@@ -48,7 +52,8 @@ Goals:
 - One list of commands. The browser's messages, the agent's tools, the generated TypeScript types and the reference docs all come from it.
 - Adding an operation without its tool is a build error.
 - An agent or script can do GM work in a world with no tab open.
-- A bad agent run is cheap to fix.
+- A bad agent run is cheap to fix, with a world backup.
+- Anyone can undo and redo their own changes in the browser.
 - A tool behaves exactly as the same operation does from the browser, because both run the same code.
 - Test-only code leaves shipped builds.
 
@@ -70,7 +75,7 @@ Anti-goals:
 - **B. A hand-written tool layer on top of the existing messages and routes,** with a check for gaps. Quickest. Turned down: two lists to keep in step, and module tools would need a second mechanism.
 - **C. A few general tools** (read, write, search, send a raw message). Turned down: an agent must know the internals, nothing describes what an operation needs, and modules have nowhere to add tools.
 
-For who the agent is, three choices were offered: the agent acts as an existing user (picked), the agent is its own seated member, or any local program is trusted as GM. For safety, three were offered: nothing extra, dry run and undo (picked), or approval prompts in the browser.
+For who the agent is, three choices were offered: the agent acts as an existing user (picked), the agent is its own seated member, or any local program is trusted as GM. For safety, three were offered: nothing extra, dry run and undo (picked), or approval prompts in the browser. The owner later moved undo into the browser session and gave agents backups in its place.
 
 ## How things work today (read in the code)
 
@@ -114,7 +119,7 @@ The list is also open at run time. An entry can be added while the server runs, 
 
 ### Results and errors
 
-Every tool call has an id. The server records that id on each stored command the call causes, as it records `intent_id` for a browser intent today. A call that changes documents returns the commands it caused: their sequence numbers and operations. A call that has a matching reply today returns that reply too. A read returns its data. A refusal comes back as a tool error that carries the typed reason the server already uses (`forbidden`, `conflict`, `invalid`, `paused` and the per-feature error kinds). Large results are cut to a stated size with a way to ask for the rest; the builder sets the size.
+Every tool call has an id. While it runs, the server collects each command it causes. A call that changes documents returns the commands it caused: their sequence numbers and operations. A call that has a matching reply today returns that reply too. A read returns its data. A refusal comes back as a tool error that carries the typed reason the server already uses (`forbidden`, `conflict`, `invalid`, `paused` and the per-feature error kinds). Large results are cut to a stated size with a way to ask for the rest; the builder sets the size.
 
 ### The agent door
 
@@ -160,17 +165,38 @@ Any command that changes documents can be called in a check-only mode. The serve
 - A dry run of a move returns the route and where it would stop.
 - Follow-on work is named in the report, not started.
 
-### Sessions and undo
+### Undo and redo
 
-- Each agent connection is a session with an id. Every stored command a session causes records that id, including changes the server makes on its behalf (a turn change, a trigger).
-- Tools list a session's changes and reverse them: the whole session, or back to a chosen point. The GM gets the same in the browser: a list of agent sessions with an undo action. That screen is a module surface like any other.
-- Undo is for the GM only. It applies the reverse of each change, newest first, through `Repository::apply_command`, the path the code keeps for this purpose. A normal GM write cannot reverse a chat message, a turn change or a sound state, because those are written under server-only origins.
-- Undo covers every document change the session caused, chat messages and turn changes included.
-- A change is reversed only if the fields it would restore still hold the values the session wrote. If someone has changed one since, that change is skipped and reported, and the rest go on. A reverse that fails a check that path still runs is skipped and reported the same way.
-- `Operation::invert` must reverse a set that created a new key by removing the key, before undo ships.
-- `apply_command` does not run the rule that keeps a wall's visibility in step with its scene. Undo must leave walls correct.
-- Asset uploads and deletes are outside the log. Undo says so when a session touched assets. Deleted files already go to the server trash.
-- The roster shows when an agent is connected for a GM.
+The stack lives in the browser tab and is gone after a reload. The server has no undo of its own.
+
+- Every document change a person makes in the tab already goes through one function (`dispatchIntent` on the world session). It opens a transaction, records each document it is about to change, sends the change, and closes the transaction when the server confirms it. Callers do nothing. A refused change leaves no item.
+- One call is one item, however many documents it changes. A token move is one item too.
+- Undo sends the reverse as an ordinary change: same path, same permission checks, same refusals. Redo sends the change again. Neither adds an item.
+- A new change after an undo clears the redos.
+- The history holds the 100 most recent items; the oldest drops off. It lists them with a short name ("Moved Goblin", "Import: 50 effects") and marks the current point. Choosing an item undoes or redoes, one at a time, up to it, and stops at the first refusal.
+- An item is undone whole or not at all. If someone else has since changed the same field, the server's old-value check refuses it. The person is told, and the item leaves the stack so older ones can still be reached. A refusal that may pass (offline, session paused) leaves the item in place.
+- A GM's move is undone by setting the token back. A player cannot set a position directly, so a player's move is undone by an ordinary move back along the same path. It costs movement and can spring a trap, as any move does.
+- Only the person's own change is reversed. What the server did because of it (trap damage, spent movement) stays.
+- Changes the page makes on its own, such as creating a first scene, do not enter the stack.
+- Chat, dice, the combat clock, sounds and template merges are not document changes sent through that function, so they stay off the stack. Combat keeps its rewind and merges keep their revert.
+- Undo and redo have the usual shortcuts (Ctrl or Cmd with Z, Shift with Z, and Y), buttons that work by touch, and the history list. Text fields keep their own undo.
+- Three tab tools, `undo`, `redo` and `history`, let an agent use an open tab's stack.
+- What an agent does through the door is not on any stack.
+
+### World backups
+
+Whole-server backups exist, for admins only, and restoring one restarts the server. This adds a backup of one world.
+
+- A GM, or a GM's agent, can make, list, restore and delete backups of a world they run. The files stay on the server; nobody downloads them, so a GM does not gain a way to read whispers.
+- Restoring needs no restart. Everyone in the world reloads its data. It first takes a backup of the present state, so a restore can itself be taken back.
+- The server takes one by itself before any single call that changes more than 100 documents.
+- It holds the world's documents, chat included, and its settings. It does not copy asset files. Members and invites are left as they are.
+- Old backups go to the server trash. The number kept follows the existing backup retention setting.
+- The agent door's instructions tell an agent to make a backup before risky work made of many calls.
+
+### Agent sessions
+
+A session is one key at work in one world. It ends when the key is revoked, the user loses the GM role, or after 10 minutes without a call. It exists in memory only. It holds the agent's own rate budgets and the agent mark on the roster. The roster shows when an agent is connected for a GM.
 
 ### Events for outside programs
 
@@ -211,7 +237,7 @@ An agent must know what a document looks like before it writes one. A "describe 
 ### Documents to change
 
 - `docs/design/ARCHITECTURE.md`: the command list becomes an invariant; the new libraries join the technology table.
-- `docs/site/protocol.md`: the agent door, keys, tab tools, dry run, sessions and undo.
+- `docs/site/protocol.md`: the agent door, keys, tab tools, dry run and world backups.
 - A tool reference generated from the list.
 - `docs/TODO.md`: the "MCP commands" section is replaced by what remains.
 - The codebase skills for realtime sync, combat, the client shell and server operations.
@@ -225,7 +251,7 @@ Execution method: native.
 3. Handlers pulled out of the socket loop; keys and the agent door with the server tools; the first tool tests.
 4. Entries for the web-route operations.
 5. Dry run.
-6. Sessions and undo, with the two screens.
+6. Undo and redo in the browser, world backups, and the screens for keys, history and backups.
 7. Tab tools, module registration, and the token-badges tool.
 8. The two combat commands.
 9. Browser tests move to the tools; test-only code leaves shipped builds; docs and skills.
@@ -238,7 +264,6 @@ Each is a short trial whose result can change the plan.
 - A terminal agent connects with a key in a header. Some users report a client dropping a configured header; that report concerned servers that also offer the optional sign-in flow, which this server does not.
 - Shapes generate for the existing message types, including ids and the tagged enum.
 - The release binary stays under the 60 MiB gate with the new libraries. It is 26.2 MiB today.
-- Whether `world_events` rows are ever pruned. Undo reaches back only as far as the rows do.
 - How long the existing no-browser suite takes on a developer machine, before it joins the push gate.
 
 ### Libraries
@@ -272,7 +297,7 @@ Project 3, open-ups and moves:
 3. A key works over plain HTTP from any address, as logins do.
 4. (Confirmed by the owner.) A tab tool call is a relay of the agent's call, and so is the browser's "call a command" for a module command in project 2. Neither is Rust calling JavaScript on its own.
 5. With several tabs open, a tab tool goes to the most recently focused one.
-6. Undo skips a change that someone else has since overwritten, and reports it.
+6. An undo item that someone else has since overwritten is refused whole, reported, and leaves the stack.
 7. Outside programs follow events through a tool and through the WebSocket with a key.
 8. (Approved by the owner.) A new gate script checks that every command has a test.
 9. One Python example runs beside the no-browser suite.
@@ -281,7 +306,7 @@ Project 3, open-ups and moves:
 12. "Before" hooks for outside programs wait for project 2.
 13. The agent's write tool takes the real operations with old values. There is no simplified write tool in project 1.
 14. A tool call that changes documents returns the commands it caused.
-15. Undo reverses everything the session wrote to documents, chat messages and turn changes included, through the trusted path, for the GM only.
+15. A world backup is taken by itself before a single call that changes more than 100 documents, and before every restore. It leaves out asset files, members and invites.
 16. An admin's key works in every world, because the server treats an admin as GM everywhere.
 17. An agent connection has its own rate budgets and does not show the GM as online.
 18. `combat_set_turn` gives no turn to the combatants it passes over, and may pick a hidden or defeated combatant.
@@ -292,7 +317,6 @@ Project 3, open-ups and moves:
 - How an entry is declared in Rust and how the build error is produced.
 - Names of the tools, kept in step with the message names.
 - How the dry run is carried out inside the save path.
-- Where the session id is stored on a command.
 - The size limits for results and inline assets, and the tab tool time limit.
 - The layout of the two screens, within the existing settings surfaces.
 - The build switch for test-only server code.
