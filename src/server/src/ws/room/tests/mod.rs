@@ -1,5 +1,7 @@
 use super::*;
 use crate::auth::role::ServerRole;
+use crate::data::command::FieldChange;
+use crate::data::document::Document;
 use crate::data::document::{WorldCapDefaults, WorldRole};
 use crate::data::membership::PermissionContext;
 use crate::data::sqlite::SqliteRepository;
