@@ -30,6 +30,8 @@ node_modules/
 /dist/
 # Worked-example lib builds (rebuilt by CI; guides code-import the sources)
 examples/*/dist/
+# The Python example's own environment
+examples/agent-python/.venv/
 
 # TS incremental build info
 *.tsbuildinfo

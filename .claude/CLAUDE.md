@@ -39,7 +39,7 @@ pnpm gate:push
 | `cargo clippy --all-targets -- -D missing-docs -D clippy::missing-docs-in-private-items` | a Rust item, public or private, has no doc |
 | `cargo test --all -- --skip timed_`, `pnpm -r test`, `pnpm run test:scripts` | a test fails. The wide run covers every server test except the ones named `timed_*` (those whose result depends on real elapsed time) |
 | `cargo test --all --tests -- timed_ --skip timed_recorded_` and the recorded timing gates (`h2_send_buf_gate`, `asset_open_handle`, the `egress_stall` family) | a timed test fails. `gate:push` runs these last and alone, once the PC has been at least 80% idle for 10 seconds; after 10 minutes without that it stops, says the timed tests did not run, and the push gate stays red. `pnpm gate:timed` reruns only this group on the same clean tree. CI runs the same split with no wait |
-| `pnpm --filter @shadowcat/core test:e2e` | a test that drives a real server with no browser fails, the tool tests among them |
+| `pnpm --filter @shadowcat/core test:e2e` | a test that drives a real server with no browser fails, the tool tests among them. It needs the Python environment of `examples/agent-python` (step 1 of its README) and fails without it |
 | `pnpm -r typecheck` | a TypeScript type error |
 | `pnpm lint` | an ESLint error |
 | `pnpm lint:docs` | a function, method or class lacks a doc comment with description, params and an `@example` |

@@ -16,6 +16,8 @@ export default [
     // under `--target-dir target/nightly-doc`. `**/target/` is what covers a Cargo output
     // directory at any depth.
     ignores: ["dist/", "node_modules/", "**/target/", "**/*.svelte", "src/types/generated/", ".claude/worktrees/",
+      // The Python example's own environment holds other people's packages, some with .js files.
+      "examples/agent-python/.venv/",
       // Git-ignored plan workspace: briefs, reports, diffs and throwaway probe scripts, none of
       // which ship or are tracked. Linting it turns any scratch script into a repo-wide gate
       // failure that CI cannot reproduce, because CI never checks the directory out — a local-only

@@ -169,6 +169,8 @@ jobs:
       - run: pnpm build
       # Pre-build the server so the in-test spawn does not pay the compile cost.
       - run: cargo build -p shadowcat --bin test_server
+      - name: Install what the Python example needs
+        run: python3 -m venv examples/agent-python/.venv && examples/agent-python/.venv/bin/python -m pip install -r examples/agent-python/requirements.txt
       - run: pnpm --filter @shadowcat/core test:e2e
 
   # Browser end-to-end: the built `shadowcat` binary serves the embedded SPA + /api

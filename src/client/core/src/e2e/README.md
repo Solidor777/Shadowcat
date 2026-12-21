@@ -9,6 +9,8 @@ across the runtime boundary.
 - The **Rust toolchain** (`cargo`) — the harness spawns
   `cargo build -p shadowcat --bin test_server` and starts the binary.
 - Node 22+ (for `fetch` / `getSetCookie`).
+- **Python 3.10+** with the environment of `examples/agent-python` installed
+  (step 1 of its README), for the test that runs the example.
 
 ## Running
 

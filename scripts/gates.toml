@@ -219,6 +219,13 @@ tier = "push"
 [[gate]]
 workflow = "ci.yml"
 job = "e2e"
+command = "python3 -m venv examples/agent-python/.venv && examples/agent-python/.venv/bin/python -m pip install -r examples/agent-python/requirements.txt"
+tier = "setup"
+reason = "Installs the package the Python example imports, in the example's own environment; a developer makes the same environment once, as the example's README says."
+
+[[gate]]
+workflow = "ci.yml"
+job = "e2e"
 command = "pnpm --filter @shadowcat/core test:e2e"
 tier = "push"
 
