@@ -90,6 +90,21 @@ impl NoiseRng {
         NoiseRng { seed, index: 0 }
     }
 
+    /// Whether a number was drawn from this generator.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::dice::rng::{NoiseRng, RngSource};
+    /// let mut rng = NoiseRng::from_seed(7);
+    /// assert!(!rng.has_drawn());
+    /// rng.next_u32();
+    /// assert!(rng.has_drawn());
+    /// ```
+    pub fn has_drawn(&self) -> bool {
+        self.index > 0
+    }
+
     /// Pure, deterministic function of `(seed, index)` — for schemes that derive a die
     /// directly by explicit index, never through a stateful `next_u32()` sequence.
     /// WARNING: does NOT reproduce the k-th draw of a `next_u32()`/`roll_uniform()`

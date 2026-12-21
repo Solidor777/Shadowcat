@@ -276,13 +276,20 @@ async fn chat_messages() {
     assert!(says(&report, "follow_on", "link previews"), "{report}");
     assert_eq!(fetched().await, 1);
     let message = sent["commands"][0]["ops"][0]["doc"]["id"].clone();
-    let rolled = call(&h, &key, "send_message", say("/roll 1d6")).await;
-    let rolled = &rolled["commands"][0]["ops"][0]["doc"];
-    let parts = rolled["engine"]["content"].as_array().unwrap();
-    let roll = parts.iter().find(|part| part["kind"] == "roll_embed");
-    let roll = roll.unwrap();
+    let recalc = async |notation: &str, kind: &str| {
+        let rolled = call(&h, &key, "send_message", say(notation)).await;
+        let rolled = &rolled["commands"][0]["ops"][0]["doc"];
+        let parts = rolled["engine"]["content"].as_array().unwrap();
+        let roll = parts.iter().find(|part| part["kind"] == "roll_embed");
+        let roll = roll.unwrap();
+        let die = &roll["raw"]["records"][0]["id"];
+        let op = match kind {
+            "reroll_dice" => json!({ "kind": kind, "ids": [die] }),
+            _ => json!({ "kind": kind, "id": die, "natural": 6 }),
+        };
+        json!({ "message_id": rolled["id"], "roll_id": roll["roll_id"], "ops": [op] })
+    };
 
-    let again = json!([{ "kind": "reroll_dice", "ids": [roll["raw"]["records"][0]["id"]] }]);
     for (name, input, dice) in [
         ("send_message", say("/roll 1d6"), true),
         ("send_message", say("No link and no dice."), false),
@@ -299,7 +306,18 @@ async fn chat_messages() {
         ("delete_message", json!({ "message_id": message }), false),
         (
             "recalc_roll",
-            json!({ "message_id": rolled["id"], "roll_id": roll["roll_id"], "ops": again }),
+            recalc("/roll 1d6", "reroll_dice").await,
+            true,
+        ),
+        (
+            "recalc_roll",
+            recalc("/roll 1d6", "replace_die").await,
+            false,
+        ),
+        // A six explodes, so the server rolls once more.
+        (
+            "recalc_roll",
+            recalc("/roll 1d6!", "replace_die").await,
             true,
         ),
         (
@@ -447,4 +465,22 @@ async fn commands_that_change_no_document_say_so() {
     };
     assert_untouched(&h, &key, all).await;
     assert!(tried > 20, "{tried}");
+}
+
+/// A world last opened by an older server can lack settings that a command reads. The first call of a
+/// program makes them, also when that call is a dry run, so both are answered alike.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_dry_run_finds_the_settings_of_the_world() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    // The world of a test is made without them.
+    let kept = h.repo.query_documents(h.world, "channel-registry").await;
+    assert!(kept.unwrap().is_empty());
+    let say = json!({ "channel": "general", "content": "Hello", "dry_run": true });
+    let answer = call(&h, &key, "send_message", say).await;
+    assert_eq!(answer["dry_run"]["applies"], true);
+    assert_eq!(
+        answer["dry_run"]["would_change"].as_array().unwrap().len(),
+        1
+    );
 }

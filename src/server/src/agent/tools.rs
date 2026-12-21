@@ -192,14 +192,6 @@ async fn run(
     // The key was checked when the request began. Its body can come much later, and so can its turn.
     still_open(session)?;
     let dry_run = scope.mode == CallMode::DryRun;
-    if !waits && !dry_run {
-        let modules = state.config.modules_path();
-        session
-            .complete_settings(&room, state.repo.as_ref(), &modules)
-            .await;
-        // The program did not ask for these changes, so its answer does not name them.
-        scope.take_report();
-    }
     let call = CallCtx {
         state: &state,
         room: &room,
@@ -217,6 +209,14 @@ async fn run(
     if dry_run && offered.entry.dry_run == DryRun::NotApplicable {
         answer.dry_run = Some(DryRunReport::default());
         return Ok(answer);
+    }
+    if !waits {
+        let modules = state.config.modules_path();
+        let made = session.complete_settings(&room, state.repo.as_ref(), &modules);
+        // The program did not ask for these changes: they are in no answer, and a dry run makes them
+        // too, as a read does. Without them it could be refused where the real call is not.
+        let own = CallScope::new(session.clone(), CallMode::Commit);
+        in_call(Arc::new(own), made).await;
     }
     if waits {
         let page = events::wait(&call, session, parse(input.into())?).await?;
@@ -264,9 +264,10 @@ async fn run(
         let seen = seen.map_err(|e| naming_saved(of_the_store(e), saved))?;
         answer.commands.push(seen);
     }
-    let (mut shown, sent): (Vec<_>, Vec<_>) =
+    let (shown, sent): (Vec<_>, Vec<_>) =
         frames.into_iter().partition(|f| answers(f, scope.call_id));
-    answer.reply = reply.or_else(|| shown.pop().map(|f| Box::new(Arc::unwrap_or_clone(f))));
+    let mut shown = shown.into_iter();
+    answer.reply = reply.or_else(|| shown.next().map(|f| Box::new(Arc::unwrap_or_clone(f))));
     if dry_run {
         let changes = std::mem::take(&mut answer.commands).into_iter();
         answer.dry_run = Some(DryRunReport {
@@ -280,8 +281,8 @@ async fn run(
     Ok(answer)
 }
 
-/// The fields of a tool's input without `dry_run`, and what that one asks for. The tools that are web requests refuse a field they
-/// do not have, since their input types would pass over a misspelt one.
+/// The fields of a tool's input without `dry_run`, and what that one asks for. The tools that are web
+/// requests refuse a field they do not have, since their input types would pass over a misspelt one.
 fn fields_of(offered: &Offered, input: Value) -> Result<(Map<String, Value>, CallMode), Refusal> {
     let Value::Object(mut fields) = input else {
         let why = "The input must be an object.";

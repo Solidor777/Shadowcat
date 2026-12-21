@@ -254,7 +254,7 @@ async fn cached_or_fetch(
 /// caller's clock but are deliberately separate types/precisions, matching each dependency's own
 /// clock source.
 ///
-/// A dry run fetches nothing: the call's report names the fetch when there is something to fetch.
+/// A dry run fetches nothing: the call's report says so when the message has a link.
 ///
 /// Returns any `PendingEnrichment` jobs the caller must run AFTER its own
 /// synchronous publish returns -- an extracted `og:image` candidate not yet
@@ -289,9 +289,12 @@ pub async fn enrich(
         },
     } = deps;
     if dry_run() {
-        let links = |seg: &Segment| matches!(seg, Segment::Html { sanitized_html } if !extract_href_urls(sanitized_html).is_empty());
+        let links = |seg: &Segment| match seg {
+            Segment::Html { sanitized_html } => !extract_href_urls(sanitized_html).is_empty(),
+            _ => false,
+        };
         if !image_urls.is_empty() || (scan_previews && segments.iter().any(links)) {
-            note_follow_on("fetch link previews");
+            note_follow_on("add link previews, and fetch the ones it does not have yet");
         }
         return Vec::new();
     }
