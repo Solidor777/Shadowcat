@@ -171,6 +171,7 @@ async fn run(
     offered: &'static Offered,
     input: Value,
 ) -> Result<CallResult, Refusal> {
+    let input = fields_of(offered, input)?;
     let session = &scope.session;
     // Waiting for news can take long, so it holds up no other call.
     let waits = offered.entry.name == "events_wait";
@@ -211,7 +212,7 @@ async fn run(
         data: None,
     };
     if waits {
-        let page = events::wait(&call, session, parse(input)?).await?;
+        let page = events::wait(&call, session, parse(input.into())?).await?;
         let page = serde_json::to_value(page).map_err(|error| {
             tracing::error!(%error, "a page of changes could not be written");
             refusal("internal", None)
@@ -221,10 +222,17 @@ async fn run(
     }
     let done = if offered.entry.kind == EntryKind::Route {
         let caller = Caller { user, agent: None };
-        let data = call_route_tool(&state, caller, session.world, offered.entry.name, input).await;
-        data.map(|data| (None, Some(data)))
+        let data = call_route_tool(
+            &state,
+            caller,
+            session.world,
+            offered.entry.name,
+            input.into(),
+        )
+        .await;
+        data.map(|data| (None, data))
     } else {
-        let frame = frame_of(offered, scope.call_id, input)?;
+        let frame = frame_of(offered, scope.call_id, input);
         let msg = parse_client_msg(&frame).map_err(|e| refusal("invalid", Some(e.to_string())))?;
         match dispatch(&call, msg).await {
             Outcome::Done(reply) => Ok((reply, None)),
@@ -244,14 +252,14 @@ async fn run(
     Ok(answer)
 }
 
-/// Writes the message of a call as the frame a browser would send. It goes through the same parser,
-/// so the same limits on its size and depth hold.
-fn frame_of(offered: &Offered, call_id: Uuid, input: Value) -> Result<String, Refusal> {
-    let Value::Object(mut frame) = input else {
+/// The fields of a tool's input, without `dry_run`. The tools that are web requests refuse a field they
+/// do not have, since their input types would pass over a misspelt one.
+fn fields_of(offered: &Offered, input: Value) -> Result<Map<String, Value>, Refusal> {
+    let Value::Object(mut fields) = input else {
         let why = "The input must be an object.";
         return Err(refusal("invalid", Some(why.into())));
     };
-    match frame.remove("dry_run") {
+    match fields.remove("dry_run") {
         None | Some(Value::Bool(false)) => {}
         Some(Value::Bool(true)) => {
             let why = "This command cannot be tried without saving. Nothing was changed.";
@@ -262,11 +270,26 @@ fn frame_of(offered: &Offered, call_id: Uuid, input: Value) -> Result<String, Re
             return Err(refusal("invalid", Some(why.into())));
         }
     }
+    if offered.entry.kind == EntryKind::Route {
+        let known = offered.tool.input_schema.get("properties");
+        let known = known.and_then(Value::as_object);
+        let unknown = |name: &&String| known.is_none_or(|known| !known.contains_key(*name));
+        if let Some(name) = fields.keys().find(unknown) {
+            let why = format!("There is no field called {name}.");
+            return Err(refusal("invalid", Some(why)));
+        }
+    }
+    Ok(fields)
+}
+
+/// The frame a browser would send for this call, with the call's own id where the message has one. It
+/// goes through the same parser, so the same limits on its size and depth hold.
+fn frame_of(offered: &Offered, call_id: Uuid, mut frame: Map<String, Value>) -> String {
     frame.insert("type".into(), offered.entry.name.into());
     if let Some(id) = offered.id_field {
         frame.insert(id.into(), call_id.to_string().into());
     }
-    Ok(Value::Object(frame).to_string())
+    Value::Object(frame).to_string()
 }
 
 /// Whether `frame`, which was sent to the whole room, answers the call `call_id`.

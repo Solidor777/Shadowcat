@@ -221,6 +221,7 @@ impl Default for UploadRateLimiter {
 }
 
 use crate::agent::auth::Caller;
+use crate::auth::session::AuthUser;
 use crate::commands::call::budget_owner;
 use crate::data::asset::process::audio::{self, AudioContainers};
 use crate::data::asset::process::{derivative_path, write_derivatives, Variant};
@@ -1044,8 +1045,62 @@ pub async fn replace(
     Path(id): Path<uuid::Uuid>,
     multipart: Multipart,
 ) -> Result<Json<Asset>, AppError> {
+    let asset = replace_file(&state, &user, id, NewFile::Form(multipart)).await?;
+    Ok(Json(asset))
+}
+
+/// A file that takes the place of a stored one.
+pub(crate) enum NewFile {
+    /// The body of an upload form, which is still arriving.
+    Form(Multipart),
+    /// A file that has arrived whole.
+    Whole(IncomingFile),
+}
+
+/// A file that has arrived whole.
+pub(crate) struct IncomingFile {
+    /// What kind of file the sender says it is. Its bytes decide.
+    pub(crate) content_type: String,
+    /// The file.
+    pub(crate) bytes: axum::body::Bytes,
+    /// Which converted copies of a sound to make; the ones the stored file has when `None`.
+    pub(crate) containers: Option<AudioContainers>,
+}
+
+/// Writes a file that has arrived whole to `dest`, under the same size limit and with the same answer
+/// as [`store_streamed`]: its type and its size.
+async fn store_whole(
+    file: &IncomingFile,
+    dest: &std::path::Path,
+    max_bytes: u64,
+    trash: &Trash,
+) -> Result<(String, i64), AppError> {
+    let bytes = &file.bytes;
+    if bytes.len() as u64 > max_bytes {
+        let why = format!("file exceeds {max_bytes} bytes");
+        return Err(AppError::PayloadTooLarge(why));
+    }
+    if tokio::fs::write(dest, bytes).await.is_err() {
+        let _ = trash.discard(dest).await;
+        return Err(AppError::Internal);
+    }
+    let content_type = label_content_type(
+        detect_image_type(bytes),
+        detect_audio_type(bytes),
+        Some(&file.content_type),
+    );
+    Ok((content_type, bytes.len() as i64))
+}
+
+/// Puts `file` in the place of the asset `id`, for a `user` who is a GM of its world.
+pub(crate) async fn replace_file(
+    state: &AppState,
+    user: &AuthUser,
+    id: uuid::Uuid,
+    file: NewFile,
+) -> Result<Asset, AppError> {
     let existing = state.repo.get_asset(id).await?.ok_or(AppError::NotFound)?;
-    let ctx = require_gm(&state, &user, existing.world_id).await?;
+    let ctx = require_gm(state, user, existing.world_id).await?;
     // Replace streams a full file like upload, so it shares the per-user tiered
     // rate limit — the cap is on total write volume, not per-endpoint.
     let now = crate::ws::time::now_millis();
@@ -1070,23 +1125,32 @@ pub async fn replace(
     // recorded — a rejected replace must not burn quota.
     let retain = state.config.retain_originals;
     let outcome: Result<Asset, AppError> = async {
-        let (arrived_type, arrived_size, _name, containers_field) =
-            store_streamed(multipart, &tmp_path, max, &state.trash).await?;
+        let (arrived_type, arrived_size, chosen) = match file {
+            NewFile::Form(form) => {
+                let (content_type, size, _name, field) =
+                    store_streamed(form, &tmp_path, max, &state.trash).await?;
+                let chosen = field.as_deref().map(|f| parse_containers_field(Some(f)));
+                match chosen.transpose() {
+                    Ok(chosen) => (content_type, size, chosen),
+                    Err(e) => {
+                        remove_asset_files(&tmp_path, &state.trash).await;
+                        return Err(e);
+                    }
+                }
+            }
+            NewFile::Whole(file) => {
+                let (content_type, size) = store_whole(&file, &tmp_path, max, &state.trash).await?;
+                (content_type, size, file.containers)
+            }
+        };
         // No explicit selection on a replace re-emits the derivative set the asset already
         // has (`audio::effective_reencode_selection`), never silently widening or narrowing it.
-        let containers = match containers_field.as_deref() {
-            Some(_) => match parse_containers_field(containers_field.as_deref()) {
-                Ok(c) => c,
-                Err(e) => {
-                    remove_asset_files(&tmp_path, &state.trash).await;
-                    return Err(e);
-                }
-            },
-            None => audio::effective_reencode_selection(
+        let containers = chosen.unwrap_or_else(|| {
+            audio::effective_reencode_selection(
                 audio::has_sibling(&final_path, audio::OPUS_SUFFIX),
                 audio::has_sibling(&final_path, audio::WEBM_SUFFIX),
-            ),
-        };
+            )
+        });
         let processed = process_staged_blocking(
             tmp_path.clone(),
             arrived_type,
@@ -1098,7 +1162,7 @@ pub async fn replace(
         )
         .await?;
         let replaced =
-            commit_replacement(&state, &existing, &tmp_path, &final_path, processed).await?;
+            commit_replacement(state, &existing, &tmp_path, &final_path, processed).await?;
         // Only an upload or a file replace moves the date; `commit_replacement` is shared with
         // reconvert, which re-encodes the same upload and keeps it.
         let modified_at = crate::ws::time::now_millis();
@@ -1110,13 +1174,10 @@ pub async fn replace(
     }
     .await;
 
-    match outcome {
-        Ok(asset) => Ok(Json(asset)),
-        Err(e) => {
-            state.upload_rate.refund(user.id, now);
-            Err(e)
-        }
+    if outcome.is_err() {
+        state.upload_rate.refund(user.id, now);
     }
+    outcome
 }
 
 /// The shared tail of every byte-swap behind a stable id (`replace`,

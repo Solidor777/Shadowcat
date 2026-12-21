@@ -64,7 +64,9 @@ pub(crate) mod upgrade;
 ///
 /// assert_eq!(AudioContainers::default(), AudioContainers::Both);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum AudioContainers {

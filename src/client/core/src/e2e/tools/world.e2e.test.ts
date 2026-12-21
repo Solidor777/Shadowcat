@@ -1,9 +1,11 @@
-// The tools that read a world: its documents, people, rights and modules.
+// The tools that read a world, and those that change its people, rights and modules.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildItemDoc } from "../../scene-docs";
+import { randomUuid } from "../../uuid";
+import { login } from "../server-process";
 import { plainDoc, startToolWorld, type Elsewhere, type ToolWorld } from "./support";
 
 let w: ToolWorld;
@@ -153,4 +155,144 @@ describe("tool world_modules_get", () => {
   });
 
   it("refuses: a field it does not know", () => refusesExtra("world_modules_get"));
+});
+
+/** Returns the member of the world with the login `username`. */
+async function member(username: string): Promise<{ user: string; role: string } | undefined> {
+  const { data } = await w.agent.call("member_list", {});
+  return (data as unknown as { user: string; role: string; username: string }[]).find((m) => m.username === username);
+}
+
+describe("tool member_add", () => {
+  it("does: changes the role of a member", async () => {
+    await w.agent.call("member_add", { user: w.player, role: "spectator" });
+    expect((await member("pl"))!.role).toBe("spectator");
+  });
+
+  it("refuses: a role there is not", async () => {
+    const refused = await w.agent.refuse("member_add", { user: w.player, role: "captain" });
+    expect(refused.reason).toBe("invalid");
+  });
+});
+
+describe("tool member_remove", () => {
+  it("does: takes someone out of the world", async () => {
+    await w.agent.call("member_remove", { user: w.player });
+    expect(await member("pl")).toBeUndefined();
+    await w.agent.call("member_add", { user: w.player, role: "player" });
+  });
+
+  it("refuses: the only GM", async () => {
+    const { user } = (await member("gm"))!;
+    expect((await w.agent.refuse("member_remove", { user })).reason).toBe("conflict");
+  });
+});
+
+describe("tool invite_create", () => {
+  it("does: makes a code that lets someone in", async () => {
+    await w.agent.call("member_remove", { user: w.player });
+    const { data } = await w.agent.call("invite_create", { role: "spectator" });
+    const body = JSON.stringify({ code: data!.code });
+    const cookie = await login(w.baseUrl, "pl", "pw");
+    const headers = { "content-type": "application/json", cookie };
+    const joined = await fetch(`${w.baseUrl}/api/invites/accept`, { method: "POST", headers, body });
+    expect(joined.status, await joined.text()).toBe(200);
+    expect((await member("pl"))!.role).toBe("spectator");
+  });
+
+  it("refuses: a role there is not", async () => {
+    expect((await w.agent.refuse("invite_create", { role: "captain" })).reason).toBe("invalid");
+  });
+});
+
+describe("tool invite_revoke", () => {
+  it("does: marks the invite as revoked", async () => {
+    const { data } = await w.agent.call("invite_create", { role: "player" });
+    await w.agent.call("invite_revoke", { id: data!.id });
+    expect((await w.agent.refuse("invite_revoke", { id: data!.id })).reason).toBe("not_found");
+  });
+
+  it("refuses: an invite there is not", async () => {
+    expect((await w.agent.refuse("invite_revoke", { id: randomUuid() })).reason).toBe("not_found");
+  });
+});
+
+describe("tool capability_defaults_set", () => {
+  it("does: sets what the roles may do", async () => {
+    const defaults = { by_type: {}, all: { by_role: { observer: ["core:edit_vision"] }, by_user: {} } };
+    await w.agent.call("capability_defaults_set", defaults);
+    expect((await w.agent.call("capability_defaults_get", {})).data).toMatchObject(defaults);
+  });
+
+  it("refuses: a right that is not written as one", async () => {
+    const defaults = { by_type: {}, all: { by_role: { observer: ["everything"] }, by_user: {} } };
+    expect((await w.agent.refuse("capability_defaults_set", defaults)).reason).toBe("invalid");
+  });
+});
+
+describe("tool capability_requirements_set", () => {
+  it("does: sets the rights a field needs", async () => {
+    const requirements = [{ path_prefix: "/engine/light", caps: ["mock:gm_light"] }];
+    await w.agent.call("capability_requirements_set", { requirements });
+    expect((await w.agent.call("capability_requirements_get", {})).data).toEqual(requirements);
+  });
+
+  it("refuses: a right that is not written as one", async () => {
+    const requirements = [{ path_prefix: "/engine/light", caps: ["everything"] }];
+    expect((await w.agent.refuse("capability_requirements_set", { requirements })).reason).toBe("invalid");
+  });
+});
+
+describe("tool contracts_set", () => {
+  it("does: sets what modules offer each other", async () => {
+    const contracts = [{ module_id: "lanterns", version: "1.3.0", provides: [], requires: [] }];
+    await w.agent.call("contracts_set", { contracts });
+    expect((await w.agent.call("contracts_get", {})).data).toEqual(contracts);
+  });
+
+  it("refuses: a contract with no namespace", async () => {
+    const contracts = [{ module_id: "lanterns", version: "1.3.0", provides: [], requires: ["oil"] }];
+    expect((await w.agent.refuse("contracts_set", { contracts })).reason).toBe("invalid");
+  });
+});
+
+describe("tool schemas_set", () => {
+  /** A declaration about `subtree` of items. */
+  const about = (subtree: string): object => ({
+    module_id: "lanterns",
+    version: "1.3.0",
+    schema_format: 1,
+    doc_type: "item",
+    subtree_pointer: subtree,
+    schema: { type: "object" },
+  });
+
+  it("does: sets the shapes modules declared", async () => {
+    const schemas = [about("/system/wicks")];
+    await w.agent.call("schemas_set", { schemas });
+    expect((await w.agent.call("schemas_get", {})).data).toEqual(schemas);
+  });
+
+  it("refuses: a shape for a part that is not the module's", async () => {
+    const refused = await w.agent.refuse("schemas_set", { schemas: [about("/engine")] });
+    expect(refused.reason).toBe("invalid");
+  });
+});
+
+describe("tool world_modules_set", () => {
+  it("does: switches modules on, and off by leaving them out", async () => {
+    const lanterns = { id: "lanterns", validators_enabled: false };
+    const on = (): Promise<unknown> => w.agent.call("world_modules_get", {}).then((answer) => answer.data);
+    await w.agent.call("world_modules_set", { modules: [lanterns] });
+    expect(await on()).toEqual([expect.objectContaining({ id: "lanterns" })]);
+    await w.agent.call("world_modules_set", { modules: [] });
+    expect(await on()).toEqual([]);
+  });
+
+  it("refuses: a module that is not installed", async () => {
+    const modules = [{ id: "nowhere", validators_enabled: false }];
+    const refused = await w.agent.refuse("world_modules_set", { modules });
+    expect(refused.reason).toBe("invalid");
+    expect(refused.detail).toContain("nowhere");
+  });
 });

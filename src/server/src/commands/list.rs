@@ -6,16 +6,22 @@ use super::{CallCtx, CommandEntry, DryRun, EntryKind, Outcome, RunsOn};
 use crate::agent::events::{EventsPage, EventsWaitInput};
 use crate::agent::result::ReadRestInput;
 use crate::agent::route_tools::{
-    AssetIdInput, AssetReadInput, DocumentIdInput, DocumentList, DocumentListInput, FileContent,
-    NoInput,
+    AssetIdInput, AssetReadInput, AssetReplaceInput, AssetUpdateInput, AssetUploadInput,
+    CapabilityRequirementsInput, ContractsInput, DocumentIdInput, DocumentList, DocumentListInput,
+    FileContent, FolderDeleteInput, InviteIdInput, MemberIdInput, NoInput, SchemasInput,
+    UploadIdInput, UploadStarted, WorldModulesInput,
 };
 use crate::data::asset::Asset;
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, WorldCapDefaults,
 };
+use crate::http::assets::mutate::BulkAssetRequest;
 use crate::http::assets::query::{AssetPage, AssetQuery};
+use crate::http::assets::uploads::CreateUploadRequest;
 use crate::http::module_routes::InstalledModuleInfo;
-use crate::http::routes::{InviteEntry, MemberEntry, WorldSnapshot};
+use crate::http::routes::{
+    AddMemberRequest, CreateInviteRequest, InviteEntry, MemberEntry, MintedInvite, WorldSnapshot,
+};
 use crate::modules::WorldModuleEntry;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
@@ -523,8 +529,8 @@ static AGENT_ENTRIES: &[CommandEntry] = &[
 /// and the routes it stands for.
 macro_rules! route_list {
     ($(
-        $name:literal ($input:ty) -> $result:ty {
-            changes: $changes:literal, routes: [$($method:literal $path:literal),+],
+        $name:literal ($input:ty) $(-> $result:ty)? {
+            changes: $changes:literal, dry_run: $dry:ident, routes: [$($method:literal $path:literal),+],
             about: $about:literal
         }
     )+) => {
@@ -534,10 +540,10 @@ macro_rules! route_list {
                 name: $name,
                 about: $about,
                 input: shape_of!($input),
-                result: result_of!($result),
+                result: result_of!($($result)?),
                 changes: $changes,
                 runs_on: RunsOn::Server,
-                dry_run: DryRun::NotApplicable,
+                dry_run: DryRun::$dry,
                 kind: EntryKind::Route,
                 routes: &[$(($method, $path)),+],
             },
@@ -547,82 +553,202 @@ macro_rules! route_list {
 
 route_list! {
     "document_get" (DocumentIdInput) -> Document {
-        changes: false, routes: ["GET" "/api/documents/{id}"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/documents/{id}"],
         about: "Returns one document as it is now. Read it before you change it with intent, which \
                 asks for the old values."
     }
     "document_list" (DocumentListInput) -> DocumentList {
-        changes: false, routes: ["GET" "/api/worlds/{id}/documents"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/documents"],
         about: "Returns the documents of one kind, whole, in the order of their ids. `total` is how \
                 many there are; ask again with a higher `offset` for the next ones. To find documents \
                 by a word in them, use search."
     }
     "world_snapshot" (NoInput) -> WorldSnapshot {
-        changes: false, routes: ["GET" "/api/worlds/{id}/snapshot"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/snapshot"],
         about: "Returns every document of the world at once, and as `seq` the number of the newest \
                 change in them, which events_wait goes on from. The answer of a large world is very \
                 long; document_list and search return less."
     }
     "asset_list" (AssetQuery) -> AssetPage {
-        changes: false, routes: ["GET" "/api/worlds/{world}/assets"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{world}/assets"],
         about: "Lists the stored files (images, sounds, videos, PDFs) that fit every filter given, 50 \
                 at a time unless `limit` says otherwise. When `next_cursor` is set there are more: \
                 call again with the same filters and that text as `cursor`. This returns what is \
                 known of each file; asset_read returns the file."
     }
     "asset_get" (AssetIdInput) -> Asset {
-        changes: false, routes: ["GET" "/api/assets/{uuid}/meta"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/assets/{uuid}/meta"],
         about: "Returns what is known of one stored file: its name, kind, size, folder and tags, and \
                 the width and height of an image or the length of a sound."
     }
     "asset_read" (AssetReadInput) -> FileContent {
-        changes: false, routes: ["GET" "/api/assets/{uuid}"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/assets/{uuid}"],
         about: "Returns a stored file as base64, up to 2 MiB. A larger one is refused as `invalid`, \
                 and the refusal names the address to get it from with a plain web request and the same \
                 key. For an image, `variant` `preview` or `thumb` is much shorter."
     }
     "asset_read_original" (AssetIdInput) -> FileContent {
-        changes: false, routes: ["GET" "/api/assets/{uuid}/original"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/assets/{uuid}/original"],
         about: "Returns the file that was uploaded, as base64, when the server changed it to another \
                 format and kept it. The limit is the same as for asset_read. Refused as `not_found` \
                 when none was kept; asset_read then returns the only file there is."
     }
     "member_list" (NoInput) -> Vec<MemberEntry> {
-        changes: false, routes: ["GET" "/api/worlds/{id}/members"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/members"],
         about: "Lists the people of the world with their ids, names and roles."
     }
     "invite_list" (NoInput) -> Vec<InviteEntry> {
-        changes: false, routes: ["GET" "/api/worlds/{id}/invites"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/invites"],
         about: "Lists the invites to the world: the role each gives, when it runs out, and whether it \
                 was used or revoked. The codes themselves cannot be read again."
     }
     "capability_defaults_get" (NoInput) -> WorldCapDefaults {
-        changes: false, routes: ["GET" "/api/worlds/{id}/capability-defaults"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/capability-defaults"],
         about: "Returns what the roles of the world may do by default, for all documents and for \
                 single kinds of document."
     }
     "capability_requirements_get" (NoInput) -> Vec<CapabilityRequirement> {
-        changes: false, routes: ["GET" "/api/worlds/{id}/capability-requirements"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/capability-requirements"],
         about: "Returns which rights the world asks for before a field of a document may be changed, \
                 beyond the usual ones."
     }
     "contracts_get" (NoInput) -> Vec<ContractDeclaration> {
-        changes: false, routes: ["GET" "/api/worlds/{id}/contracts"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/contracts"],
         about: "Returns the contracts the modules of the world have declared: what they offer each \
                 other."
     }
     "schemas_get" (NoInput) -> Vec<SchemaDeclaration> {
-        changes: false, routes: ["GET" "/api/worlds/{id}/schemas"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/schemas"],
         about: "Returns the shapes the modules of the world have declared for the `system` part of \
                 documents. A document that does not fit is refused when it is saved."
     }
     "module_list" (NoInput) -> Vec<InstalledModuleInfo> {
-        changes: false, routes: ["GET" "/api/modules"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/modules"],
         about: "Lists the modules installed on the server, whether or not this world uses them."
     }
     "world_modules_get" (NoInput) -> Vec<WorldModuleEntry> {
-        changes: false, routes: ["GET" "/api/worlds/{id}/enabled-modules"],
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/enabled-modules"],
         about: "Lists the modules that are switched on in this world."
+    }
+    "asset_upload" (AssetUploadInput) -> Asset {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{world}/assets"],
+        about: "Stores a file of up to 2 MiB in the world. Images and sounds are converted; a \
+                file that is damaged or of an unknown kind is refused as `invalid`. For a larger \
+                file use asset_upload_start. A dry run does not apply, undo does not take the \
+                file away again, and a backup does not hold it."
+    }
+    "asset_upload_start" (CreateUploadRequest) -> UploadStarted {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{world}/assets/uploads"],
+        about: "Begins to send a file of any size in parts. The answer has an id, an address and \
+                the size of a part. Send the parts in order with plain PUT requests to that \
+                address, with the same key in the Authorization header and the bytes as the body, \
+                and put the position of the part's first byte in place of {offset}. Then call \
+                asset_upload_finish. A dry run does not apply."
+    }
+    "asset_upload_finish" (UploadIdInput) -> Asset {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/assets/uploads/{id}/complete"],
+        about: "Stores the file whose parts were all sent, after the same checks as asset_upload. \
+                Refused as `conflict` while bytes are missing. A dry run does not apply, undo \
+                does not take the file away again, and a backup does not hold it."
+    }
+    "asset_upload_cancel" (UploadIdInput) {
+        changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/assets/uploads/{id}"],
+        about: "Gives up a file that is being sent in parts and drops what has arrived. A dry run \
+                does not apply."
+    }
+    "asset_replace" (AssetReplaceInput) -> Asset {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/assets/{uuid}/replace"],
+        about: "Puts another file, of up to 2 MiB, in the place of a stored one. Everything that \
+                uses it shows the new file. A dry run does not apply, undo does not bring the old \
+                file back, and a backup does not hold it."
+    }
+    "asset_update" (AssetUpdateInput) -> Asset {
+        changes: true, dry_run: NotApplicable, routes: ["PATCH" "/api/assets/{uuid}"],
+        about: "Renames a stored file, moves it to another folder or sets its tags. What is left \
+                out stays; `folder_id` null moves it out of every folder. A dry run and undo do \
+                not apply, and a backup does not hold it."
+    }
+    "asset_bulk" (BulkAssetRequest) -> Vec<Asset> {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{world}/assets/bulk"],
+        about: "Moves many stored files to one folder and adds or removes tags on them, all of \
+                them or none. `folder_id` null moves them out of every folder; leave it out to \
+                move nothing. A dry run and undo do not apply, and a backup does not hold it."
+    }
+    "asset_reconvert" (AssetIdInput) -> Asset {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/assets/{uuid}/reconvert"],
+        about: "Converts a stored image again from the file that was uploaded, and refuses as \
+                `not_found` when that file was not kept. A sound is converted again from the \
+                stored file. A dry run and undo do not apply."
+    }
+    "asset_delete" (AssetIdInput) {
+        changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/assets/{uuid}"],
+        about: "Deletes a stored file. What uses it, such as a scene or a token, then shows no \
+                picture or plays no sound. A dry run does not apply, undo does not bring the file \
+                back, and a backup does not hold it."
+    }
+    "asset_folder_delete" (FolderDeleteInput) {
+        changes: true, dry_run: Supported, routes: ["DELETE" "/api/asset-folders/{id}"],
+        about: "Deletes a folder of stored files with the folders in it. The files move out of \
+                every folder, or are deleted too when `assets` is `delete`. The answer lists the \
+                change that was saved. Undo and a backup bring back the folder, and never a \
+                deleted file."
+    }
+    "member_add" (AddMemberRequest) {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{id}/members"],
+        about: "Gives someone who has an account on this server a role in the world, or changes \
+                the role of a member. A member whose role changes is disconnected and joins again \
+                with the new one. For someone whose id you do not know, use invite_create. A dry \
+                run and undo do not apply, and a backup does not hold members."
+    }
+    "member_remove" (MemberIdInput) {
+        changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/worlds/{id}/members/{user}"],
+        about: "Takes someone out of the world and disconnects them. Their account and what they \
+                made stay. Refused as `conflict` for the only GM. A dry run and undo do not \
+                apply, and a backup does not hold members."
+    }
+    "invite_create" (CreateInviteRequest) -> MintedInvite {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{id}/invites"],
+        about: "Makes a code that lets one person join the world with the given role, once, until \
+                it runs out. The code is shown only in this answer. A dry run and undo do not \
+                apply, and a backup does not hold invites."
+    }
+    "invite_revoke" (InviteIdInput) {
+        changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/worlds/{id}/invites/{code_id}"],
+        about: "Makes an unused invite worthless. Refused as `not_found` when it was used or \
+                revoked already. A dry run and undo do not apply, and a backup does not hold \
+                invites."
+    }
+    "capability_defaults_set" (WorldCapDefaults) {
+        changes: true, dry_run: NotApplicable, routes: ["PUT" "/api/worlds/{id}/capability-defaults"],
+        about: "Sets what the roles of the world may do by default. It takes the place of \
+                everything set before, so read capability_defaults_get first and send it back \
+                with your change. A dry run and undo do not apply."
+    }
+    "capability_requirements_set" (CapabilityRequirementsInput) {
+        changes: true, dry_run: NotApplicable, routes: ["PUT" "/api/worlds/{id}/capability-requirements"],
+        about: "Sets which rights the world asks for before a field of a document may be changed. \
+                It takes the place of the whole list, so read capability_requirements_get first \
+                and send it back with your change. A dry run and undo do not apply."
+    }
+    "contracts_set" (ContractsInput) {
+        changes: true, dry_run: NotApplicable, routes: ["PUT" "/api/worlds/{id}/contracts"],
+        about: "Sets the contracts that modules have declared in the world: what they offer each other. \
+                It takes the place of the whole list, so read contracts_get first and send it \
+                back with your change. A dry run and undo do not apply."
+    }
+    "schemas_set" (SchemasInput) {
+        changes: true, dry_run: NotApplicable, routes: ["PUT" "/api/worlds/{id}/schemas"],
+        about: "Sets the shapes that modules have declared for the `system` part of documents. It takes \
+                the place of the whole list, so read schemas_get first and send it back with \
+                your change. A dry run and undo do not apply."
+    }
+    "world_modules_set" (WorldModulesInput) {
+        changes: true, dry_run: NotApplicable, routes: ["PUT" "/api/worlds/{id}/enabled-modules"],
+        about: "Sets which installed modules are switched on in the world; every module you leave \
+                out is switched off. Read world_modules_get first. Open browser tabs load the \
+                change at once. Refused as `invalid`, with every reason, when a module is not \
+                installed, does not fit this server or cannot be used beside another one. A dry \
+                run and undo do not apply."
     }
 }
 

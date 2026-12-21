@@ -29,7 +29,7 @@ use super::{commit_replacement, delete_asset_files_and_row, detect_audio_type};
 
 /// Tri-state deserializer: a missing key is `None` (leave unchanged), an
 /// explicit `null` is `Some(None)` (set to root), a value is `Some(Some(v))`.
-fn double_option<'de, D>(de: D) -> Result<Option<Option<Uuid>>, D::Error>
+pub(crate) fn double_option<'de, D>(de: D) -> Result<Option<Option<Uuid>>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -487,7 +487,7 @@ async fn validate_sheet_pairing(
 /// assert_eq!(body.add_tags, vec!["npc".to_string()]);
 /// assert!(body.remove_tags.is_empty()); // omitted key defaults to empty
 /// ```
-#[derive(Debug, Deserialize, TS)]
+#[derive(Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct BulkAssetRequest {
     /// The assets to edit; every one must belong to the world.

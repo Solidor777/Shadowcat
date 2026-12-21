@@ -1994,7 +1994,7 @@ pub async fn get_member_avatar(
 /// .unwrap();
 /// assert_eq!(body.user, uuid::Uuid::nil());
 /// ```
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct AddMemberRequest {
     /// The account to seat.
     pub user: Uuid,
@@ -2108,7 +2108,7 @@ const MAX_ACTIVE_INVITES_PER_WORLD: i64 = 64;
 /// let body: CreateInviteRequest = serde_json::from_str(r#"{"role":"player"}"#).unwrap();
 /// assert_eq!(body.role, shadowcat::data::document::WorldRole::Player);
 /// ```
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct CreateInviteRequest {
     /// The world role the redeemer is seated at. A [`WorldRole`], so no
     /// server tier is representable — an invite can never confer a `ServerRole`.
@@ -2134,7 +2134,7 @@ pub struct CreateInviteRequest {
 /// let value = serde_json::to_value(&invite).unwrap();
 /// assert_eq!(value["code"], "abc123");
 /// ```
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct MintedInvite {
     /// Invite id (the code's selector half).
     pub id: Uuid,

@@ -163,6 +163,8 @@ export interface Elsewhere {
 export interface ToolWorld {
   /** The program. */
   agent: Agent;
+  /** The address of the server. */
+  baseUrl: string;
   /** The world's id. */
   world: string;
   /** The user id of the fixture's player. */
@@ -200,10 +202,11 @@ export interface ToolWorld {
    * @param init What to send.
    * @returns The response. */
   fetch(path: string, init?: RequestInit): Promise<Response>;
-  /** Sends a plain GET request with the program's key.
+  /** Sends a plain request with the program's key.
    * @param path The path on the server.
+   * @param init What to send.
    * @returns The response. */
-  asProgram(path: string): Promise<Response>;
+  asProgram(path: string, init?: RequestInit): Promise<Response>;
   /** Stores a file, as the browser's upload does.
    * @param name The file's name.
    * @param content The file.
@@ -299,6 +302,7 @@ export async function startToolWorld(opts: Parameters<typeof startTestServer>[0]
   const first = await (await open("gm")).next((f) => f.type === "welcome");
   return {
     agent,
+    baseUrl: server.baseUrl,
     world,
     player: server.fixture.player,
     version: String(first.server_version),
@@ -313,7 +317,8 @@ export async function startToolWorld(opts: Parameters<typeof startTestServer>[0]
     all: async (docType) => (await documents()).filter((d) => d.doc_type === docType),
     watch: () => open("pl"),
     fetch: ask,
-    asProgram: (path) => fetch(`${server.baseUrl}${path}`, { headers: { authorization: `Bearer ${key}` } }),
+    asProgram: (path, init = {}) =>
+      fetch(`${server.baseUrl}${path}`, { ...init, headers: { authorization: `Bearer ${key}` } }),
     upload,
     elsewhere: async () => {
       const made = await ask("/api/worlds", { method: "POST", body: JSON.stringify({ name: "Second" }) });

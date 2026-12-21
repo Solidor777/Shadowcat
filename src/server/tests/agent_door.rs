@@ -420,3 +420,35 @@ async fn a_move_returns_the_walk() {
     let stored = h.repo.get_document(token).await.unwrap().unwrap();
     assert_eq!(stored.engine.unwrap()["x"], 150.0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_file_goes_through_an_upload_session_with_a_key() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let file = json!({ "text": "x".repeat(10 * 1024 * 1024) }).to_string();
+    let about = json!({
+        "name": "atlas.json",
+        "content_type": "application/json",
+        "byte_size": file.len(),
+    });
+    let begun = call(&h, &key, "asset_upload_start", about).await;
+    let size = begun["data"]["chunk_size"].as_u64().unwrap() as usize;
+    let address = begun["data"]["chunk_address"].as_str().unwrap();
+
+    for (i, part) in file.as_bytes().chunks(size).enumerate() {
+        let path = address.replace("{offset}", &(i * size).to_string());
+        let sent = Client::new()
+            .put(format!("http://{}{path}", h.addr))
+            .bearer_auth(&key)
+            .body(part.to_vec());
+        assert_eq!(sent.send().await.unwrap().status(), 204);
+    }
+    let id = json!({ "id": begun["data"]["upload_id"] });
+    let stored = call(&h, &key, "asset_upload_finish", id).await;
+    assert_eq!(stored["data"]["byte_size"], file.len());
+
+    let path = stored["data"]["id"].as_str().unwrap();
+    let served = Client::new().get(format!("http://{}/api/assets/{path}", h.addr));
+    let served = served.bearer_auth(&key).send().await.unwrap();
+    assert!(served.text().await.unwrap() == file, "the file came back");
+}

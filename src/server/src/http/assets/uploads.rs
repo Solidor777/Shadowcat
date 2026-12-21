@@ -581,7 +581,7 @@ pub(crate) async fn validate_folder(
 /// assert_eq!(body.name, "art.png");
 /// assert!(body.folder_id.is_none()); // omitted key = world root
 /// ```
-#[derive(Debug, Deserialize, TS)]
+#[derive(Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CreateUploadRequest {
     /// Display filename.

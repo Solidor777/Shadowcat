@@ -1,11 +1,389 @@
 [
   {
+    "about": "Moves many stored files to one folder and adds or removes tags on them, all of them or none. `folder_id` null moves them out of every folder; leave it out to move nothing. A dry run and undo do not apply, and a backup does not hold it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`POST /api/worlds/{world}/assets/bulk` body.",
+      "properties": {
+        "add_tags": {
+          "default": [],
+          "description": "Explicit tags to add to every asset.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "folder_id": {
+          "default": null,
+          "description": "Move them all here (`null` = root); absent = leave folders alone.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ids": {
+          "description": "The assets to edit; every one must belong to the world.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_tags": {
+          "default": [],
+          "description": "Explicit tags to remove from every asset.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "title": "BulkAssetRequest",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_bulk",
+    "result": {
+      "$defs": {
+        "Asset": {
+          "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+          "properties": {
+            "animated": {
+              "default": false,
+              "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+              "type": "boolean"
+            },
+            "byte_size": {
+              "description": "Size of the stored bytes.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "content_type": {
+              "description": "MIME type recorded at upload.",
+              "type": "string"
+            },
+            "conversion_note": {
+              "default": null,
+              "description": "Why the upload was stored pass-through instead of converted, if it was.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created_by": {
+              "description": "NULL when the uploading account has been deleted.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "derived_tags": {
+              "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "duration_ms": {
+              "default": null,
+              "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "folder_id": {
+              "description": "Containing `asset_folder` document; `None` = world root.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "has_alpha": {
+              "default": false,
+              "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+              "type": "boolean"
+            },
+            "height": {
+              "default": null,
+              "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Stable identity; survives rename and replace.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "loudness_gain_db": {
+              "default": null,
+              "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "modified_at": {
+              "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "original_byte_size": {
+              "default": 0,
+              "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+              "format": "int64",
+              "type": "integer"
+            },
+            "original_content_type": {
+              "default": "",
+              "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+              "type": "string"
+            },
+            "original_name": {
+              "description": "Filename as uploaded (display only; never a storage path).",
+              "type": "string"
+            },
+            "original_retained": {
+              "default": false,
+              "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+              "type": "boolean"
+            },
+            "sample_rate": {
+              "default": null,
+              "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "sheet": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SheetMeta"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+            },
+            "storage_key": {
+              "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+              "type": "string"
+            },
+            "tags": {
+              "description": "GM-set tags (client-writable via PATCH).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "width": {
+              "default": null,
+              "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "world_id": {
+              "description": "Owning world (assets are world-scoped).",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "world_id",
+            "storage_key",
+            "original_name",
+            "content_type",
+            "byte_size",
+            "modified_at",
+            "version",
+            "tags",
+            "derived_tags"
+          ],
+          "type": "object"
+        },
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/Asset"
+      },
+      "title": "Array_of_Asset",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Deletes a stored file. What uses it, such as a scene or a token, then shows no picture or plays no sound. A dry run does not apply, undo does not bring the file back, and a backup does not hold it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of a tool about one asset.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The id of the asset.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AssetIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_delete",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Deletes a folder of stored files with the folders in it. The files move out of every folder, or are deleted too when `assets` is `delete`. The answer lists the change that was saved. Undo and a backup bring back the folder, and never a deleted file.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "FolderAssets": {
+          "description": "What happens to the files of a folder that is deleted.",
+          "oneOf": [
+            {
+              "const": "reparent",
+              "description": "They stay and are in no folder.",
+              "type": "string"
+            },
+            {
+              "const": "delete",
+              "description": "They are deleted too.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `asset_folder_delete`.",
+      "properties": {
+        "assets": {
+          "$ref": "#/$defs/FolderAssets",
+          "description": "What happens to the files in it and in its folders."
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The id of the folder.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "FolderDeleteInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_folder_delete",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Returns what is known of one stored file: its name, kind, size, folder and tags, and the width and height of an image or the length of a sound.",
     "changes": false,
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool about one asset.",
       "properties": {
         "id": {
@@ -618,7 +996,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of `asset_read`.",
       "properties": {
         "id": {
@@ -670,7 +1047,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool about one asset.",
       "properties": {
         "id": {
@@ -705,6 +1081,1607 @@
         "base64"
       ],
       "title": "FileContent",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Converts a stored image again from the file that was uploaded, and refuses as `not_found` when that file was not kept. A sound is converted again from the stored file. A dry run and undo do not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of a tool about one asset.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The id of the asset.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AssetIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_reconvert",
+    "result": {
+      "$defs": {
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+          "type": "boolean"
+        },
+        "byte_size": {
+          "description": "Size of the stored bytes.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "MIME type recorded at upload.",
+          "type": "string"
+        },
+        "conversion_note": {
+          "default": null,
+          "description": "Why the upload was stored pass-through instead of converted, if it was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by": {
+          "description": "NULL when the uploading account has been deleted.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived_tags": {
+          "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "folder_id": {
+          "description": "Containing `asset_folder` document; `None` = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_alpha": {
+          "default": false,
+          "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+          "type": "boolean"
+        },
+        "height": {
+          "default": null,
+          "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identity; survives rename and replace.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "loudness_gain_db": {
+          "default": null,
+          "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "modified_at": {
+          "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_byte_size": {
+          "default": 0,
+          "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_content_type": {
+          "default": "",
+          "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+          "type": "string"
+        },
+        "original_name": {
+          "description": "Filename as uploaded (display only; never a storage path).",
+          "type": "string"
+        },
+        "original_retained": {
+          "default": false,
+          "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "default": null,
+          "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+        },
+        "storage_key": {
+          "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "GM-set tags (client-writable via PATCH).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "default": null,
+          "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world_id": {
+          "description": "Owning world (assets are world-scoped).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "world_id",
+        "storage_key",
+        "original_name",
+        "content_type",
+        "byte_size",
+        "modified_at",
+        "version",
+        "tags",
+        "derived_tags"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Puts another file, of up to 2 MiB, in the place of a stored one. Everything that uses it shows the new file. A dry run does not apply, undo does not bring the old file back, and a backup does not hold it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "AudioContainers": {
+          "description": "Which Opus derivative container(s) an audio import emits. Selected at import time\n(`CreateUploadRequest.audio_containers` / the multipart `containers` field); `Both` is the\ndefault because any file may be looped (a loop prefers the Ogg derivative for gapless\ndecode) while a WebKit client needs the WebM one (its `canPlayType` for Ogg/Opus is empty).",
+          "oneOf": [
+            {
+              "const": "ogg",
+              "description": "The Ogg sibling (`OPUS_SUFFIX`) only.",
+              "type": "string"
+            },
+            {
+              "const": "webm",
+              "description": "The WebM sibling (`WEBM_SUFFIX`) only.",
+              "type": "string"
+            },
+            {
+              "const": "both",
+              "description": "Both derivatives (the import default).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `asset_replace`.",
+      "properties": {
+        "audio_containers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioContainers"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which converted copies of a sound to make; the same ones as before when left out."
+        },
+        "base64": {
+          "description": "The new file, written as base64.",
+          "type": "string"
+        },
+        "content_type": {
+          "description": "What kind of file the new one is, such as `image/png`.",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The id of the asset whose file is replaced.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "content_type",
+        "base64"
+      ],
+      "title": "AssetReplaceInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_replace",
+    "result": {
+      "$defs": {
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+          "type": "boolean"
+        },
+        "byte_size": {
+          "description": "Size of the stored bytes.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "MIME type recorded at upload.",
+          "type": "string"
+        },
+        "conversion_note": {
+          "default": null,
+          "description": "Why the upload was stored pass-through instead of converted, if it was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by": {
+          "description": "NULL when the uploading account has been deleted.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived_tags": {
+          "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "folder_id": {
+          "description": "Containing `asset_folder` document; `None` = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_alpha": {
+          "default": false,
+          "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+          "type": "boolean"
+        },
+        "height": {
+          "default": null,
+          "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identity; survives rename and replace.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "loudness_gain_db": {
+          "default": null,
+          "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "modified_at": {
+          "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_byte_size": {
+          "default": 0,
+          "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_content_type": {
+          "default": "",
+          "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+          "type": "string"
+        },
+        "original_name": {
+          "description": "Filename as uploaded (display only; never a storage path).",
+          "type": "string"
+        },
+        "original_retained": {
+          "default": false,
+          "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "default": null,
+          "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+        },
+        "storage_key": {
+          "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "GM-set tags (client-writable via PATCH).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "default": null,
+          "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world_id": {
+          "description": "Owning world (assets are world-scoped).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "world_id",
+        "storage_key",
+        "original_name",
+        "content_type",
+        "byte_size",
+        "modified_at",
+        "version",
+        "tags",
+        "derived_tags"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Renames a stored file, moves it to another folder or sets its tags. What is left out stays; `folder_id` null moves it out of every folder. A dry run and undo do not apply, and a backup does not hold it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `asset_update`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "folder_id": {
+          "default": null,
+          "description": "The folder to move it to; null for none.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The id of the asset.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "Its new name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "default": null,
+          "description": "All its tags from now on.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AssetUpdateInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_update",
+    "result": {
+      "$defs": {
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+          "type": "boolean"
+        },
+        "byte_size": {
+          "description": "Size of the stored bytes.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "MIME type recorded at upload.",
+          "type": "string"
+        },
+        "conversion_note": {
+          "default": null,
+          "description": "Why the upload was stored pass-through instead of converted, if it was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by": {
+          "description": "NULL when the uploading account has been deleted.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived_tags": {
+          "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "folder_id": {
+          "description": "Containing `asset_folder` document; `None` = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_alpha": {
+          "default": false,
+          "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+          "type": "boolean"
+        },
+        "height": {
+          "default": null,
+          "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identity; survives rename and replace.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "loudness_gain_db": {
+          "default": null,
+          "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "modified_at": {
+          "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_byte_size": {
+          "default": 0,
+          "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_content_type": {
+          "default": "",
+          "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+          "type": "string"
+        },
+        "original_name": {
+          "description": "Filename as uploaded (display only; never a storage path).",
+          "type": "string"
+        },
+        "original_retained": {
+          "default": false,
+          "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "default": null,
+          "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+        },
+        "storage_key": {
+          "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "GM-set tags (client-writable via PATCH).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "default": null,
+          "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world_id": {
+          "description": "Owning world (assets are world-scoped).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "world_id",
+        "storage_key",
+        "original_name",
+        "content_type",
+        "byte_size",
+        "modified_at",
+        "version",
+        "tags",
+        "derived_tags"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Stores a file of up to 2 MiB in the world. Images and sounds are converted; a file that is damaged or of an unknown kind is refused as `invalid`. For a larger file use asset_upload_start. A dry run does not apply, undo does not take the file away again, and a backup does not hold it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "AudioContainers": {
+          "description": "Which Opus derivative container(s) an audio import emits. Selected at import time\n(`CreateUploadRequest.audio_containers` / the multipart `containers` field); `Both` is the\ndefault because any file may be looped (a loop prefers the Ogg derivative for gapless\ndecode) while a WebKit client needs the WebM one (its `canPlayType` for Ogg/Opus is empty).",
+          "oneOf": [
+            {
+              "const": "ogg",
+              "description": "The Ogg sibling (`OPUS_SUFFIX`) only.",
+              "type": "string"
+            },
+            {
+              "const": "webm",
+              "description": "The WebM sibling (`WEBM_SUFFIX`) only.",
+              "type": "string"
+            },
+            {
+              "const": "both",
+              "description": "Both derivatives (the import default).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `asset_upload`.",
+      "properties": {
+        "audio_containers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioContainers"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which converted copies of a sound to make; both when left out."
+        },
+        "base64": {
+          "description": "The file, written as base64.",
+          "type": "string"
+        },
+        "content_type": {
+          "description": "What kind of file it is, such as `image/png`.",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "folder_id": {
+          "default": null,
+          "description": "The folder to put it in; none when left out.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The name of the file, such as `cave.png`.",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "description": "Its tags.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "content_type",
+        "base64"
+      ],
+      "title": "AssetUploadInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_upload",
+    "result": {
+      "$defs": {
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+          "type": "boolean"
+        },
+        "byte_size": {
+          "description": "Size of the stored bytes.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "MIME type recorded at upload.",
+          "type": "string"
+        },
+        "conversion_note": {
+          "default": null,
+          "description": "Why the upload was stored pass-through instead of converted, if it was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by": {
+          "description": "NULL when the uploading account has been deleted.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived_tags": {
+          "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "folder_id": {
+          "description": "Containing `asset_folder` document; `None` = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_alpha": {
+          "default": false,
+          "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+          "type": "boolean"
+        },
+        "height": {
+          "default": null,
+          "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identity; survives rename and replace.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "loudness_gain_db": {
+          "default": null,
+          "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "modified_at": {
+          "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_byte_size": {
+          "default": 0,
+          "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_content_type": {
+          "default": "",
+          "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+          "type": "string"
+        },
+        "original_name": {
+          "description": "Filename as uploaded (display only; never a storage path).",
+          "type": "string"
+        },
+        "original_retained": {
+          "default": false,
+          "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "default": null,
+          "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+        },
+        "storage_key": {
+          "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "GM-set tags (client-writable via PATCH).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "default": null,
+          "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world_id": {
+          "description": "Owning world (assets are world-scoped).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "world_id",
+        "storage_key",
+        "original_name",
+        "content_type",
+        "byte_size",
+        "modified_at",
+        "version",
+        "tags",
+        "derived_tags"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Gives up a file that is being sent in parts and drops what has arrived. A dry run does not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of a tool about a file that is being sent in parts.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The `upload_id` that asset_upload_start gave.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "UploadIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_upload_cancel",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Stores the file whose parts were all sent, after the same checks as asset_upload. Refused as `conflict` while bytes are missing. A dry run does not apply, undo does not take the file away again, and a backup does not hold it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of a tool about a file that is being sent in parts.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The `upload_id` that asset_upload_start gave.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "UploadIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_upload_finish",
+    "result": {
+      "$defs": {
+        "SheetMeta": {
+          "description": "Server-derived grid-sheet geometry + per-frame timing, recorded on `AssetMeta.sheet` and\nmirrored verbatim into the `.sheet.json` sidecar. `width`/`height` are the PER-FRAME pixel\ndimensions after any downscale (never the full tiled sheet's dimensions) — the render\nclient already derives per-frame size by dividing the loaded sheet texture by\n`cols`/`rows`, so this pair exists for tooling/documentation, not client consumption.",
+          "properties": {
+            "cols": {
+              "description": "Grid column count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "count": {
+              "description": "Frame count (`<= rows*cols`; the tiling is near-square, so the last row/col may be\npartially empty).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frame_ms": {
+              "description": "Per-frame display duration in milliseconds, in playback order.",
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "height": {
+              "description": "Per-frame pixel height, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "Grid row count.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Per-frame pixel width, after any uniform downscale.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "cols",
+            "count",
+            "frame_ms",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Metadata for one stored asset. Bytes live on disk at `storage_key`\n(relative to `assets_dir`); identity (`id`) is stable across rename/replace.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "description": "Whether the source is an animation (served pass-through; never re-encoded).",
+          "type": "boolean"
+        },
+        "byte_size": {
+          "description": "Size of the stored bytes.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "MIME type recorded at upload.",
+          "type": "string"
+        },
+        "conversion_note": {
+          "default": null,
+          "description": "Why the upload was stored pass-through instead of converted, if it was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by": {
+          "description": "NULL when the uploading account has been deleted.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived_tags": {
+          "description": "Recomputed by `data::asset::tags::derive` on every commit/rename/move/reconvert; never client-writable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that\nis not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not\na sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is\nconsumed only by `AssetResolver`/display code, never round-tripped through a\nclient-authored write.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "folder_id": {
+          "description": "Containing `asset_folder` document; `None` = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_alpha": {
+          "default": false,
+          "description": "Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).",
+          "type": "boolean"
+        },
+        "height": {
+          "default": null,
+          "description": "Canonical pixel height; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identity; survives rename and replace.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "loudness_gain_db": {
+          "default": null,
+          "description": "Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128\nintegrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the\nsound's peak); the file itself is never changed. `None` for a non-audio asset or audio not\nmeasured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "modified_at": {
+          "description": "Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and\nfavourites do not change it.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_byte_size": {
+          "default": 0,
+          "description": "Size of the bytes that arrived (vs `Asset.byte_size`, the served canonical).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "original_content_type": {
+          "default": "",
+          "description": "MIME type of the bytes that ARRIVED (vs `Asset.content_type`, the served canonical).",
+          "type": "string"
+        },
+        "original_name": {
+          "description": "Filename as uploaded (display only; never a storage path).",
+          "type": "string"
+        },
+        "original_retained": {
+          "default": false,
+          "description": "Whether `<uuid>.orig` exists on disk (`Config.retain_originals` AND the upload was converted).",
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "default": null,
+          "description": "Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus\nresample); `None` for a non-audio asset or stored audio that is not converted.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetMeta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Server-derived grid-sheet geometry/timing for an animated source, or `None` for a\nnon-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded\nframes, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`\nconsumers fall back to the PixiJS-spritesheet pairing path (`vfx:sheet=` tag) or fail\nclosed to no playback."
+        },
+        "storage_key": {
+          "description": "`\"<world_id>/<uuid>\"`, relative to the configured assets_dir.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "GM-set tags (client-writable via PATCH).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Bumped on every replace; backs the ETag and the resync source of truth.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "default": null,
+          "description": "Canonical pixel width; `None` for a non-image or an image over the decode bound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world_id": {
+          "description": "Owning world (assets are world-scoped).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "world_id",
+        "storage_key",
+        "original_name",
+        "content_type",
+        "byte_size",
+        "modified_at",
+        "version",
+        "tags",
+        "derived_tags"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Begins to send a file of any size in parts. The answer has an id, an address and the size of a part. Send the parts in order with plain PUT requests to that address, with the same key in the Authorization header and the bytes as the body, and put the position of the part's first byte in place of {offset}. Then call asset_upload_finish. A dry run does not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "AudioContainers": {
+          "description": "Which Opus derivative container(s) an audio import emits. Selected at import time\n(`CreateUploadRequest.audio_containers` / the multipart `containers` field); `Both` is the\ndefault because any file may be looped (a loop prefers the Ogg derivative for gapless\ndecode) while a WebKit client needs the WebM one (its `canPlayType` for Ogg/Opus is empty).",
+          "oneOf": [
+            {
+              "const": "ogg",
+              "description": "The Ogg sibling (`OPUS_SUFFIX`) only.",
+              "type": "string"
+            },
+            {
+              "const": "webm",
+              "description": "The WebM sibling (`WEBM_SUFFIX`) only.",
+              "type": "string"
+            },
+            {
+              "const": "both",
+              "description": "Both derivatives (the import default).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`POST /api/worlds/{world}/assets/uploads` body.",
+      "properties": {
+        "audio_containers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioContainers"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which Opus derivative container(s) an audio upload emits; omitted = the default\n(`AudioContainers::Both`). Ignored for a non-audio upload."
+        },
+        "byte_size": {
+          "description": "Total size the client will send.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "Declared MIME type (label only; the bytes decide for images).",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "folder_id": {
+          "default": null,
+          "description": "Destination folder; omitted/null = world root.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display filename.",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "description": "Explicit tags to record.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "content_type",
+        "byte_size"
+      ],
+      "title": "CreateUploadRequest",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "asset_upload_start",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "How to send a file in parts.",
+      "properties": {
+        "chunk_address": {
+          "description": "The address for the PUT requests, on the same server. `{offset}` stands for the position of the\npart's first byte.",
+          "type": "string"
+        },
+        "chunk_size": {
+          "description": "The most bytes a part may have. Every part but the last should have this many.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "upload_id": {
+          "description": "The id for asset_upload_finish and asset_upload_cancel.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id",
+        "chunk_size",
+        "chunk_address"
+      ],
+      "title": "UploadStarted",
       "type": "object"
     },
     "runs_on": "server"
@@ -1004,7 +2981,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -1111,12 +3087,122 @@
     "runs_on": "server"
   },
   {
+    "about": "Sets what the roles of the world may do by default. It takes the place of everything set before, so read capability_defaults_get first and send it back with your change. A dry run and undo do not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "RoleCaps": {
+          "description": "World-level capabilities keyed by `WorldRole`, doc-type-scopable. Holds the\n`core:create` policy: a non-GM may create a document of `doc_type` only if\ntheir role is granted `core:create` in `all` or `by_type[doc_type]`.",
+          "properties": {
+            "all": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "World-level capabilities per role, for every doc_type.",
+              "type": "object"
+            },
+            "by_type": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "type": "object"
+              },
+              "default": {},
+              "description": "World-level capabilities per role, scoped to the keyed doc_type.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "World-level capability configuration (one row per world, JSON in settings).\n`all`/`by_type` are additive per-document grants over the `DocRole` floor,\ndoc-type-scoped. `role_caps` carries world-level capabilities keyed by\n`WorldRole` (e.g. `core:create`) — distinct because creation has no document\nand thus no `DocRole`. GM/admin is never keyed here; it holds every capability.",
+      "properties": {
+        "all": {
+          "$ref": "#/$defs/CapabilityGrants",
+          "default": {
+            "by_role": {},
+            "by_user": {}
+          },
+          "description": "Per-document grants applied to every doc_type."
+        },
+        "by_type": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CapabilityGrants"
+          },
+          "default": {},
+          "description": "Per-document grants applied only to the keyed doc_type (unioned with `all`).",
+          "type": "object"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "role_caps": {
+          "$ref": "#/$defs/RoleCaps",
+          "default": {
+            "all": {},
+            "by_type": {}
+          },
+          "description": "World-level (documentless) capabilities keyed by `WorldRole` — e.g. `core:create`."
+        }
+      },
+      "title": "WorldCapDefaults",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "capability_defaults_set",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Returns which rights the world asks for before a field of a document may be changed, beyond the usual ones.",
     "changes": false,
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -1155,6 +3241,62 @@
       "title": "Array_of_CapabilityRequirement",
       "type": "array"
     },
+    "runs_on": "server"
+  },
+  {
+    "about": "Sets which rights the world asks for before a field of a document may be changed. It takes the place of the whole list, so read capability_requirements_get first and send it back with your change. A dry run and undo do not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "CapabilityRequirement": {
+          "description": "A declarative requirement: writing any field under `path_prefix` requires the\nactor to additionally hold every capability in `caps` (on top of the\nstructural base capability for that path). Pure data — the server enforces\npossession and never interprets the meaning of the path or the capabilities.",
+          "properties": {
+            "caps": {
+              "description": "Capabilities the writer must ALL hold, on top of the structural base\ncapability for the path (`required_cap_for_path`).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "path_prefix": {
+              "description": "JSON-pointer prefix the rule applies to (writes at or under it).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path_prefix",
+            "caps"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `capability_requirements_set`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "requirements": {
+          "description": "All requirements from now on.",
+          "items": {
+            "$ref": "#/$defs/CapabilityRequirement"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "requirements"
+      ],
+      "title": "CapabilityRequirementsInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "capability_requirements_set",
+    "result": null,
     "runs_on": "server"
   },
   {
@@ -1807,7 +3949,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -1894,6 +4035,107 @@
     "runs_on": "server"
   },
   {
+    "about": "Sets the contracts that modules have declared in the world: what they offer each other. It takes the place of the whole list, so read contracts_get first and send it back with your change. A dry run and undo do not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "Cardinality": {
+          "description": "Cardinality of a UI surface contract: one provider or many.",
+          "oneOf": [
+            {
+              "const": "singleton",
+              "description": "Exactly one active provider renders the surface.",
+              "type": "string"
+            },
+            {
+              "const": "multi",
+              "description": "Any number of providers contribute side by side.",
+              "type": "string"
+            }
+          ]
+        },
+        "ContractDeclaration": {
+          "description": "A module's UI contract declaration: what surface contracts it provides and\nwhich it requires an active provider for. Pure data — the server validates\nand distributes these strings; it never holds components or runs module code.",
+          "properties": {
+            "module_id": {
+              "description": "Declaring module's id.",
+              "type": "string"
+            },
+            "provides": {
+              "default": [],
+              "description": "Contracts this module provides, with cardinality.",
+              "items": {
+                "$ref": "#/$defs/ContractProvide"
+              },
+              "type": "array"
+            },
+            "requires": {
+              "default": [],
+              "description": "Contract ids this module requires an active provider for.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "description": "Declaring module's version.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "module_id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "ContractProvide": {
+          "description": "A UI surface contract a module provides, with its cardinality.",
+          "properties": {
+            "cardinality": {
+              "$ref": "#/$defs/Cardinality",
+              "description": "How many providers the contract admits."
+            },
+            "contract": {
+              "description": "The surface contract id (e.g. `shadowcat.panel`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "contract",
+            "cardinality"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `contracts_set`.",
+      "properties": {
+        "contracts": {
+          "description": "All declarations from now on.",
+          "items": {
+            "$ref": "#/$defs/ContractDeclaration"
+          },
+          "type": "array"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "contracts"
+      ],
+      "title": "ContractsInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "contracts_set",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Deletes a chat message: its text goes, and a mark that a message was deleted stays. People may delete their own messages, a GM all of them. Refused for a message that does not exist or that the caller may not delete.",
     "changes": true,
     "dry_run": "supported",
@@ -1929,7 +4171,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool about one document.",
       "properties": {
         "id": {
@@ -2283,7 +4524,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of `document_list`.",
       "properties": {
         "limit": {
@@ -4000,12 +6240,115 @@
     "runs_on": "server"
   },
   {
+    "about": "Makes a code that lets one person join the world with the given role, once, until it runs out. The code is shown only in this answer. A dry run and undo do not apply, and a backup does not hold invites.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "WorldRole": {
+          "description": "Per-world membership role (orthogonal to the server admin/user tier).",
+          "oneOf": [
+            {
+              "const": "gm",
+              "description": "Runs the world: sees everything (unless a doc sets `gm_role`), holds\nevery capability, manages scenes/modules/invites.",
+              "type": "string"
+            },
+            {
+              "const": "player",
+              "description": "Plays in the world under document permissions and capability grants.",
+              "type": "string"
+            },
+            {
+              "const": "spectator",
+              "description": "Read-only presence; no write capabilities.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`POST /api/worlds/{id}/invites` body (GM-only route).",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "role": {
+          "$ref": "#/$defs/WorldRole",
+          "description": "The world role the redeemer is seated at. A [`WorldRole`], so no\nserver tier is representable — an invite can never confer a `ServerRole`."
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "CreateInviteRequest",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "invite_create",
+    "result": {
+      "$defs": {
+        "WorldRole": {
+          "description": "Per-world membership role (orthogonal to the server admin/user tier).",
+          "oneOf": [
+            {
+              "const": "gm",
+              "description": "Runs the world: sees everything (unless a doc sets `gm_role`), holds\nevery capability, manages scenes/modules/invites.",
+              "type": "string"
+            },
+            {
+              "const": "player",
+              "description": "Plays in the world under document permissions and capability grants.",
+              "type": "string"
+            },
+            {
+              "const": "spectator",
+              "description": "Read-only presence; no write capabilities.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A freshly minted invite. `code` is the bearer credential and appears here\nonce and nowhere else: the server stores only a hash of its secret half, so\nit cannot be re-read from the listing or recovered from the database.",
+      "properties": {
+        "code": {
+          "description": "The bearer code — shown once here, stored only as a hash.",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "Expiry, Unix epoch milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "id": {
+          "description": "Invite id (the code's selector half).",
+          "format": "uuid",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/WorldRole",
+          "description": "Role the redeemer is seated at."
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "role",
+        "expires_at"
+      ],
+      "title": "MintedInvite",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Lists the invites to the world: the role each gives, when it runs out, and whether it was used or revoked. The codes themselves cannot be read again.",
     "changes": false,
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -4092,12 +6435,98 @@
     "runs_on": "server"
   },
   {
+    "about": "Makes an unused invite worthless. Refused as `not_found` when it was used or revoked already. A dry run and undo do not apply, and a backup does not hold invites.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `invite_revoke`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The id of the invite, as invite_list gives it.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "InviteIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "invite_revoke",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Gives someone who has an account on this server a role in the world, or changes the role of a member. A member whose role changes is disconnected and joins again with the new one. For someone whose id you do not know, use invite_create. A dry run and undo do not apply, and a backup does not hold members.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "WorldRole": {
+          "description": "Per-world membership role (orthogonal to the server admin/user tier).",
+          "oneOf": [
+            {
+              "const": "gm",
+              "description": "Runs the world: sees everything (unless a doc sets `gm_role`), holds\nevery capability, manages scenes/modules/invites.",
+              "type": "string"
+            },
+            {
+              "const": "player",
+              "description": "Plays in the world under document permissions and capability grants.",
+              "type": "string"
+            },
+            {
+              "const": "spectator",
+              "description": "Read-only presence; no write capabilities.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Identifies the target of a membership write.\n\nThe target is a user id the caller already holds — there is deliberately no\nby-name form. Naming an arbitrary account would make this route a\nusername-existence oracle (seating on a hit is observable through\n`list_members`), and `create_world` is open to every authenticated account,\nso \"GM-only\" would bound nothing. Seating a stranger goes through\n`create_invite`/`accept_invite`, where the invited user redeems from their\nown session.\n\n`role` is a [`WorldRole`] — a closed enum of `gm`/`player`/`spectator`. No\nserver-tier value is representable here, so this GM-reachable route cannot\nexpress, let alone grant, a `ServerRole`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "role": {
+          "$ref": "#/$defs/WorldRole",
+          "description": "Their world role (a `WorldRole` — no server tier is representable)."
+        },
+        "user": {
+          "description": "The account to seat.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "role"
+      ],
+      "title": "AddMemberRequest",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "member_add",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Lists the people of the world with their ids, names and roles.",
     "changes": false,
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -4177,6 +6606,36 @@
       "title": "Array_of_MemberEntry",
       "type": "array"
     },
+    "runs_on": "server"
+  },
+  {
+    "about": "Takes someone out of the world and disconnects them. Their account and what they made stay. Refused as `conflict` for the only GM. A dry run and undo do not apply, and a backup does not hold members.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `member_remove`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "user": {
+          "description": "The id of the member, as member_list gives it.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "title": "MemberIdInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "member_remove",
+    "result": null,
     "runs_on": "server"
   },
   {
@@ -5011,7 +7470,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -6254,7 +8712,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -6427,6 +8884,196 @@
       "title": "Array_of_SchemaDeclaration",
       "type": "array"
     },
+    "runs_on": "server"
+  },
+  {
+    "about": "Sets the shapes that modules have declared for the `system` part of documents. It takes the place of the whole list, so read schemas_get first and send it back with your change. A dry run and undo do not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "AdditionalProperties": {
+          "anyOf": [
+            {
+              "description": "`false` = closed object; `true` = any extra keys allowed.",
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Schema",
+              "description": "Every non-`properties` key must match this subschema."
+            }
+          ],
+          "description": "`additionalProperties`: a bool (`false` = closed, `true` = any) or a subschema\nevery non-`properties` key must match. Serialized untagged (`boolean | Schema`);\nthe hand-written `Deserialize` routes a JSON object straight into `Schema` via\n`MapAccessDeserializer` so errors name the offending key, and so the inner\nschema's `deny_unknown_fields` enforcement never depends on derive-buffering\nbehavior. (The serde gap this tree works around applies to INTERNALLY-TAGGED\nenums — the injected tag key collides with `deny_unknown_fields`, see\n`TokenVisual`; an untagged derive over newtype-struct variants retains the\ninner check, as `data::engine::RegionGeometry`'s ingress pins witness, but\nreports only the generic variant-mismatch error.)"
+        },
+        "Schema": {
+          "additionalProperties": false,
+          "description": "A structural (shape-only) type-tree node. By construction cannot\nexpress a value rule (no enum/bounds/pattern/combinators), so a schema built\nfrom this type can only ever check shape, never a value.\n`deny_unknown_fields` makes a malformed schema fail to\ndeserialize at the set endpoint. An all-absent node (`{}`) matches any JSON.\nCross-field legality (e.g. `items` only on an array) is not enforced by serde;\n`validate_schema` enforces it at set-time.",
+          "properties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AdditionalProperties"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Policy for object keys not named in `properties`; absent behaves as\n`false` (closed — a deliberate, documented divergence from JSON Schema)."
+            },
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Schema"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Subschema every array element must match."
+            },
+            "nullable": {
+              "description": "When true, JSON `null` also matches regardless of `type`.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "properties": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Schema"
+              },
+              "description": "Per-key subschemas for an object node.",
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "Object keys that must be present.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SchemaType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required JSON type of the node; absent = any type."
+            }
+          },
+          "type": "object"
+        },
+        "SchemaDeclaration": {
+          "additionalProperties": false,
+          "description": "A module's per-`(doc_type, subtree)` structural schema. Pure\ndata — the server stores and interprets it as a shape check, never as code.\n`subtree_pointer` is a strict `/system/…` descendant (enforced at set-time).\n`schema_format` is the engine-owned vocabulary version; `version` is the\nmodule's content version (provenance only).",
+          "properties": {
+            "doc_type": {
+              "description": "The doc_type whose `system` band this schema constrains.",
+              "type": "string"
+            },
+            "module_id": {
+              "description": "Declaring module's id (provenance).",
+              "type": "string"
+            },
+            "schema": {
+              "$ref": "#/$defs/Schema",
+              "description": "The structural type-tree itself."
+            },
+            "schema_format": {
+              "description": "Engine-owned schema-vocabulary version (`SCHEMA_FORMAT_V1`).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "subtree_pointer": {
+              "description": "Strict `/system/…` descendant pointer the schema roots at (set-time enforced).",
+              "type": "string"
+            },
+            "version": {
+              "description": "Declaring module's content version (provenance only).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "module_id",
+            "version",
+            "schema_format",
+            "doc_type",
+            "subtree_pointer",
+            "schema"
+          ],
+          "type": "object"
+        },
+        "SchemaType": {
+          "description": "A single JSON type tag for a schema node. Shape only — never a value\ndiscriminator, keeping schema validation built from this type structural\nrather than semantic.",
+          "oneOf": [
+            {
+              "const": "object",
+              "description": "A JSON object.",
+              "type": "string"
+            },
+            {
+              "const": "array",
+              "description": "A JSON array.",
+              "type": "string"
+            },
+            {
+              "const": "string",
+              "description": "A JSON string.",
+              "type": "string"
+            },
+            {
+              "const": "number",
+              "description": "A JSON number (integer or float — shape only, no bounds).",
+              "type": "string"
+            },
+            {
+              "const": "boolean",
+              "description": "A JSON boolean.",
+              "type": "string"
+            },
+            {
+              "const": "null",
+              "description": "JSON `null`.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `schemas_set`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "schemas": {
+          "description": "All declarations from now on.",
+          "items": {
+            "$ref": "#/$defs/SchemaDeclaration"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemas"
+      ],
+      "title": "SchemasInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "schemas_set",
+    "result": null,
     "runs_on": "server"
   },
   {
@@ -7121,7 +9768,6 @@
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
@@ -7159,12 +9805,63 @@
     "runs_on": "server"
   },
   {
+    "about": "Sets which installed modules are switched on in the world; every module you leave out is switched off. Read world_modules_get first. Open browser tabs load the change at once. Refused as `invalid`, with every reason, when a module is not installed, does not fit this server or cannot be used beside another one. A dry run and undo do not apply.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "WorldModuleEntry": {
+          "description": "A world's enablement record for one installed module: whether it is enabled at all, and\n(only meaningful when enabled AND the module declares validators) whether the GM has\nadditionally opted this world into running its sandboxed validators.",
+          "properties": {
+            "id": {
+              "description": "The installed module's folder id (the same key `InstalledModule::id` uses).",
+              "type": "string"
+            },
+            "validators_enabled": {
+              "description": "Whether this world has opted into running this module's declared validators. `false`\nfor every entry a legacy bare-string-array setting parses into (back-compat: an\nexisting world's stored enabled set never silently starts running validators).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "validators_enabled"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `world_modules_set`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "modules": {
+          "description": "All modules that are switched on from now on.",
+          "items": {
+            "$ref": "#/$defs/WorldModuleEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "modules"
+      ],
+      "title": "WorldModulesInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "world_modules_set",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Returns every document of the world at once, and as `seq` the number of the newest change in them, which events_wait goes on from. The answer of a large world is very long; document_list and search return less.",
     "changes": false,
     "dry_run": "not_applicable",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "The input of a tool that asks for nothing.",
       "title": "NoInput",
       "type": "object"
