@@ -25,8 +25,10 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+use crate::agent::auth::Caller;
+use crate::agent::session::AgentSession;
 use crate::auth::role::ServerRole;
-use crate::auth::session::AuthUser;
+use crate::commands::call::{current_call, in_call, CallScope};
 use crate::commands::{dispatch, CallCtx, Outcome};
 use crate::data::command::WriteOrigin;
 use crate::data::document::WorldCapDefaults;
@@ -76,6 +78,8 @@ enum Egress {
     },
     /// Run a resync replay from this seq.
     Resync(i64),
+    /// Close the connection and end the egress task.
+    Close,
     /// Register a live search subscription (the egress task owns the registry).
     Subscribe {
         /// Subscription correlation token.
@@ -193,8 +197,8 @@ fn search_fingerprint(hits: &[crate::data::search::SearchHit]) -> Vec<(Uuid, u64
         .collect()
 }
 
-/// Session-gated upgrade. `AuthUser` enforces authentication (401 without a
-/// session) before the socket is established.
+/// Opens the live stream for a person with a login cookie or a program with a key. `Caller` refuses
+/// anybody else with 401 before the socket is established.
 ///
 /// # Examples
 ///
@@ -232,7 +236,7 @@ fn search_fingerprint(hits: &[crate::data::search::SearchHit]) -> Vec<(Uuid, u64
 ///     .build(router(state).await)
 ///     .unwrap();
 ///
-/// // `AuthUser` runs after the upgrade headers parse, so a well-formed-but-
+/// // `Caller` runs after the upgrade headers parse, so a well-formed-but-
 /// // unauthenticated upgrade attempt is refused with 401 before any socket
 /// // is established.
 /// let resp = server
@@ -247,7 +251,7 @@ fn search_fingerprint(hits: &[crate::data::search::SearchHit]) -> Vec<(Uuid, u64
 /// ```
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
-    user: AuthUser,
+    caller: Caller,
     State(state): State<AppState>,
     Query(q): Query<WsQuery>,
     lease: Option<Extension<crate::http::conn_serve::ConnLease>>,
@@ -271,20 +275,17 @@ pub async fn ws_handler(
     // `handle_socket` holds it for the connection's whole lifetime; `handle_socket` must never
     // acquire a second one.
     let connection_guard = state.ws.connection_guard();
+    let who = Joining {
+        user: caller.user.id,
+        role: caller.user.role,
+        // Read here: the task `on_upgrade` starts is not part of the call.
+        program: current_call().map(|call| call.session.clone()),
+    };
     ws.max_message_size(WS_MAX_MESSAGE_BYTES)
         .max_frame_size(WS_MAX_MESSAGE_BYTES)
         .on_upgrade(move |socket| async move {
             let _lease = lease;
-            handle_socket(
-                socket,
-                state,
-                user.id,
-                user.role,
-                q.world,
-                connection_guard,
-                tunnel,
-            )
-            .await
+            handle_socket(socket, state, who, q.world, connection_guard, tunnel).await
         })
 }
 
@@ -510,6 +511,25 @@ async fn send_outcome(etx: &mpsc::Sender<Egress>, outcome: Outcome) {
     }
 }
 
+/// Who opens a connection.
+struct Joining {
+    /// The user whose rights apply.
+    user: Uuid,
+    /// Their role on the server.
+    role: ServerRole,
+    /// The session of the program that opens it with a key; `None` for a person. The connection
+    /// holds it, so it does not end as idle, and closes when it ends.
+    program: Option<Arc<AgentSession>>,
+}
+
+/// Waits until the session of `program` ends; for a person, forever.
+async fn program_ended(program: Option<&AgentSession>) {
+    match program {
+        Some(session) => session.ended().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// One connection's lifetime: splits the socket into an ingress task (parses
 /// frames, applies intents through the one write path) and an egress task
 /// (owns the sink + subscription registries). A third task, `read_ahead`, takes frames off the
@@ -526,8 +546,7 @@ async fn send_outcome(etx: &mpsc::Sender<Egress>, outcome: Outcome) {
 async fn handle_socket(
     socket: WebSocket,
     state: AppState,
-    user_id: Uuid,
-    user_role: ServerRole,
+    who: Joining,
     world_id: Uuid,
     _connection_guard: crate::ws::ConnectionGuard,
     tunnel: Option<crate::http::conn_serve::TunnelProbe>,
@@ -538,6 +557,11 @@ async fn handle_socket(
     // (`ws_handler`), synchronously, before `on_upgrade` ever spawns this task — see
     // `ws_handler`'s own doc for why acquiring it in here instead would leave a window where
     // `wait_for_drain` can return before this task has run its first line.
+    let Joining {
+        user: user_id,
+        role: user_role,
+        program,
+    } = who;
     let repo = state.repo.clone();
     let shutdown = state.ws.shutdown.clone();
     let room = match state.ws.rooms.get_or_create(repo.as_ref(), world_id).await {
@@ -583,8 +607,9 @@ async fn handle_socket(
     room.stats.connections.fetch_add(1, Ordering::AcqRel);
     tracing::info!(world = %world_id, user = %user_id, "ws connected");
     let (rx, current_seq) = room.subscribe();
-    // Subscribed before the announce so the opening connection receives its own online frame.
-    if room.presence_connect(user_id) {
+    // Subscribed before the announce so the opening connection receives its own online frame. A
+    // program is not its user being there: its session has the mark on the roster.
+    if program.is_none() && room.presence_connect(user_id) {
         room.broadcast_aux(ServerMsg::Presence {
             user: user_id,
             online: true,
@@ -673,6 +698,15 @@ async fn handle_socket(
                 );
                 reader.abort();
             }
+            // The key was revoked, or its user evicted: what the program sent and is not handled
+            // yet is dropped.
+            () = program_ended(program.as_deref()) => {
+                if !egress_ended {
+                    let _ = etx.send(Egress::Close).await;
+                    let _ = (&mut egress).await;
+                }
+                break;
+            }
             frame = irx.recv() => {
                 // `_queued` returns the frame's bytes to the queue limit once it is handled.
                 let Some((frame, _queued)) = frame else { break };
@@ -745,7 +779,18 @@ async fn handle_socket(
                                 let _ = etx.send(Egress::AudioListenAs { token }).await;
                             }
                         }
-                        Ok(msg) => send_outcome(&etx, dispatch(&call(), msg).await).await,
+                        Ok(msg) => {
+                            let call = call();
+                            let work = dispatch(&call, msg);
+                            let outcome = match &program {
+                                Some(session) => {
+                                    let scope = CallScope::new(session.clone());
+                                    in_call(Arc::new(scope), work).await
+                                }
+                                None => work.await,
+                            };
+                            send_outcome(&etx, outcome).await;
+                        }
                         Err(_) => {
                             let _ = etx
                                 .send(Egress::Frame(Arc::new(ServerMsg::Error {
@@ -766,7 +811,7 @@ async fn handle_socket(
     egress.abort();
     reader.abort();
     room.stats.connections.fetch_sub(1, Ordering::AcqRel);
-    if room.presence_disconnect(user_id) {
+    if program.is_none() && room.presence_disconnect(user_id) {
         room.broadcast_aux(ServerMsg::Presence {
             user: user_id,
             online: false,
@@ -1613,6 +1658,10 @@ async fn egress_loop<S>(
                 }
                 Some(Egress::TimePong { client_t0, server_t }) => {
                     if sink.send(text(&ServerMsg::TimePong { client_t0, server_t })).await.is_err() { break; }
+                }
+                Some(Egress::Close) => {
+                    let _ = send_close(&mut sink).await;
+                    break;
                 }
                 Some(Egress::Resync(from)) => {
                     // Clamp an EXPLICIT client-driven resync against this user's floor —

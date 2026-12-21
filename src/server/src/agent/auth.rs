@@ -7,7 +7,7 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
-use axum::extract::{FromRequestParts, RawPathParams, Request, State};
+use axum::extract::{FromRequestParts, Query, RawPathParams, Request, State};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::middleware::Next;
@@ -27,6 +27,7 @@ use crate::data::DataError;
 use crate::http::error::AppError;
 use crate::http::throttle::{ClientIp, LOGIN_PER_MIN_PER_IDENTITY, LOGIN_PER_MIN_PER_IP};
 use crate::http::AppState;
+use crate::ws::conn::WsQuery;
 use crate::ws::time::now_millis;
 
 /// The least time between two writes of a key's last use, in ms. A program can call many times a
@@ -101,6 +102,8 @@ impl FromRequestParts<AppState> for Caller {
 pub enum WorldFrom {
     /// The path parameter `id`.
     PathId,
+    /// The query parameter `world`.
+    Query,
 }
 
 /// The key in the request's `Authorization` header, or `None` when the header is missing or holds
@@ -280,10 +283,15 @@ async fn note_use(state: &AppState, key: Uuid, now: i64) {
 
 /// The world the request is for, or `None` when it names none.
 async fn world_of(from: WorldFrom, req: &mut Request) -> Option<Uuid> {
-    let params = req.extract_parts::<RawPathParams>().await.ok()?;
-    let name = match from {
-        WorldFrom::PathId => "id",
-    };
-    let (_, value) = params.iter().find(|(key, _)| *key == name)?;
-    Uuid::try_parse(value).ok()
+    match from {
+        WorldFrom::PathId => {
+            let params = req.extract_parts::<RawPathParams>().await.ok()?;
+            let (_, value) = params.iter().find(|(key, _)| *key == "id")?;
+            Uuid::try_parse(value).ok()
+        }
+        WorldFrom::Query => {
+            let query = req.extract_parts::<Query<WsQuery>>().await.ok()?;
+            Some(query.world)
+        }
+    }
 }

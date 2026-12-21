@@ -66,8 +66,11 @@ pub(super) async fn upgrade(
         handle_socket(
             socket,
             seat.state,
-            seat.user,
-            ServerRole::User,
+            Joining {
+                user: seat.user,
+                role: ServerRole::User,
+                program: None,
+            },
             seat.world,
             guard,
             None,

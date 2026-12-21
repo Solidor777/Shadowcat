@@ -252,7 +252,9 @@ pub async fn router(state: AppState) -> Router {
         // protocol on its HTTP/2 connections).
         .route(
             "/ws",
-            get(crate::ws::conn::ws_handler).connect(crate::ws::conn::ws_handler),
+            get(crate::ws::conn::ws_handler)
+                .connect(crate::ws::conn::ws_handler)
+                .layer(agents_in(WorldFrom::Query)),
         )
         .route("/api/debug/rooms", get(routes::debug_rooms))
         .route("/api/admin/backup", post(backups::admin_backup))
