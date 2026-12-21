@@ -277,7 +277,9 @@ impl WireRecalcOp {
 /// let json = serde_json::to_value(MessageKind::Emote).unwrap();
 /// assert_eq!(json, "emote");
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageKind {
     /// Ordinary chat message.
@@ -309,7 +311,7 @@ pub enum MessageKind {
 /// assert_eq!(json["kind"], "text");
 /// assert_eq!(json["text"], "hello");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Segment {
     /// Literal text. Rendered as a DOM text node by the client (never innerHTML),
@@ -526,7 +528,7 @@ pub enum Segment {
 /// assert_eq!(draw.table_name, "Loot");
 /// assert!(draw.row.is_none()); // no matching row
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TableDrawSegment {
     /// The table drawn from.
     pub table_id: Uuid,
@@ -571,7 +573,7 @@ pub struct TableDrawSegment {
 /// assert_eq!(row.index, 2);
 /// assert!(row.nested.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DrawnRow {
     /// The matched row's index into `TableEngine.rows` at draw time.
     pub index: usize,
@@ -610,7 +612,7 @@ pub const MAX_IMAGE_ALT_CHARS: usize = 200;
 /// let json = serde_json::to_value(&target).unwrap();
 /// assert_eq!(json["kind"], "token");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DocLinkTarget {
@@ -662,7 +664,7 @@ pub enum DocLinkTarget {
 /// };
 /// assert_eq!(entry.recalculated_at, 0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecalcEntry {
     /// The targeted mutation(s) applied this recalculation.
     pub ops: Vec<RecalcOp>,
@@ -944,7 +946,7 @@ pub(crate) fn plain_text_content(raw: &str) -> Vec<Segment> {
 /// let round_tripped: MessageEngine = serde_json::from_value(json).unwrap();
 /// assert_eq!(round_tripped, engine);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MessageEngine {
     /// Client-chosen channel label (never validated; audience never derives

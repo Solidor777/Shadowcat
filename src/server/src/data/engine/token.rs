@@ -45,13 +45,17 @@ use crate::data::engine::scene::LightEmission;
 /// };
 /// assert_eq!(token.w, 50.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TokenEngine {
     /// Token CENTER x, scene units.
+    /// At most `MAX_GATE_WALK_COORD` from 0.
+    #[schemars(range(min = -crate::scene::move_exec::MAX_GATE_WALK_COORD, max = crate::scene::move_exec::MAX_GATE_WALK_COORD))]
     pub x: f64,
     /// Token CENTER y, scene units.
+    /// At most `MAX_GATE_WALK_COORD` from 0.
+    #[schemars(range(min = -crate::scene::move_exec::MAX_GATE_WALK_COORD, max = crate::scene::move_exec::MAX_GATE_WALK_COORD))]
     pub y: f64,
     /// Width, scene units.
     pub w: f64,
@@ -176,7 +180,7 @@ mod tests;
 ///
 /// assert_ne!(VfxAnchor::Above, VfxAnchor::Below);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum VfxAnchor {
@@ -203,7 +207,7 @@ pub enum VfxAnchor {
 /// let aura = AuraEmission { color: "#ff00ff".to_string(), opacity: 0.5, radius: 2.0, enabled: true };
 /// assert_eq!(aura.radius, 2.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct AuraEmission {
@@ -214,6 +218,8 @@ pub struct AuraEmission {
     pub opacity: f64,
     /// Disc radius in GRID CELLS (never scene units — the client converts at
     /// the render boundary).
+    /// 0 to `MAX_FOOTPRINT_CELLS`.
+    #[schemars(range(min = 0.0, max = crate::scene::pathfinding::MAX_FOOTPRINT_CELLS))]
     pub radius: f64,
     /// Master switch; `false` suppresses the emission without dropping the
     /// payload.
@@ -250,13 +256,15 @@ impl AuraEmission {
 /// };
 /// assert!(sound.loop_);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct SoundEmission {
     /// Asset id of the audio to play.
     pub asset: String,
     /// Audible radius in GRID CELLS.
+    /// 0 to `MAX_FOOTPRINT_CELLS`.
+    #[schemars(range(min = 0.0, max = crate::scene::pathfinding::MAX_FOOTPRINT_CELLS))]
     pub radius: f64,
     /// Playback volume; the presentation range `0..=1` is clamped read-side
     /// where consumed, so ingress validates finiteness only.
@@ -298,7 +306,7 @@ impl SoundEmission {
 /// };
 /// assert_eq!(vfx.anchor, VfxAnchor::Above);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct VfxEmission {
@@ -382,7 +390,7 @@ fn validate_emission_asset(asset: &str) -> Result<(), String> {
 /// };
 /// assert_eq!(overrides.name.as_deref(), Some("Goblin Scout"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TokenOverrides {
@@ -449,6 +457,7 @@ pub struct TokenOverrides {
     /// merged); at most `MAX_BAR_ATTRIBUTES` entries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    #[schemars(length(max = super::bars::MAX_BAR_ATTRIBUTES))]
     pub bars: Option<Vec<BarAttribute>>,
     /// Per-token nameplate delivery override, replacing the actor's `nameplate_mode` when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -500,7 +509,7 @@ impl TokenOverrides {
 /// let size = Size { w: 2.0, h: 2.0 };
 /// assert_eq!(size.w, 2.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Size {
@@ -531,7 +540,7 @@ pub struct Size {
 /// let assignment = VisionAssignment { mode: "darkvision".to_string(), range: Some(12.0) };
 /// assert_eq!(assignment.range, Some(12.0));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct VisionAssignment {
@@ -560,7 +569,7 @@ pub struct VisionAssignment {
 /// assert!(guard.validate().is_ok());
 /// assert!(FacingVision { arc: 0.0, near: 0.0 }.validate().is_err());
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct FacingVision {
@@ -616,7 +625,7 @@ fn is_false(flag: &bool) -> bool {
 /// assert_eq!(json["asset"], "token-goblin.png");
 /// assert_eq!(serde_json::from_value::<TokenVisual>(json).unwrap(), visual);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum TokenVisual {
@@ -711,7 +720,7 @@ pub enum TokenVisual {
 /// let filter = TokenArtFilter::default();
 /// assert!(filter.folder.is_none() && filter.tags.is_empty());
 /// ```
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct TokenArtFilter {
@@ -793,7 +802,7 @@ impl TokenVisual {
 /// let nested = serde_json::json!({ "kind": "faces", "faces": [] });
 /// assert!(serde_json::from_value::<RenderVisual>(nested).is_err());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum RenderVisual {
@@ -888,7 +897,7 @@ impl RenderVisual {
 ///
 /// assert_ne!(GeneratedCrop::Circle, GeneratedCrop::Square);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "lowercase")]
 pub enum GeneratedCrop {
@@ -909,7 +918,7 @@ pub enum GeneratedCrop {
 /// let border = GeneratedBorder { color: "#000000".to_string(), width: 0.1 };
 /// assert_eq!(border.width, 0.1);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct GeneratedBorder {
@@ -941,7 +950,7 @@ impl GeneratedBorder {
 /// let background = GeneratedBackground { color: "#ffffff".to_string() };
 /// assert_eq!(background.color, "#ffffff");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct GeneratedBackground {
@@ -968,7 +977,7 @@ impl GeneratedBackground {
 /// let anchor = TransformAnchor { x: 0.5, y: 0.75 };
 /// assert_eq!(anchor.y, 0.75);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TransformAnchor {
@@ -996,7 +1005,7 @@ pub struct TransformAnchor {
 /// };
 /// assert_eq!(transform.scale, 1.25);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct VisualTransform {
@@ -1070,7 +1079,7 @@ fn validate_transform(transform: &Option<VisualTransform>) -> Result<(), String>
 /// assert_eq!(json["count"], 12);
 /// assert_eq!(serde_json::from_value::<AnimatedSource>(json).unwrap(), source);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum AnimatedSource {
@@ -1143,7 +1152,7 @@ impl AnimatedSource {
 /// };
 /// assert_eq!(actor.display_name, "Goblin Scout");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ActorEngine {
@@ -1220,6 +1229,7 @@ pub struct ActorEngine {
     /// as this authored form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    #[schemars(length(max = super::bars::MAX_BAR_ATTRIBUTES))]
     pub bars: Option<Vec<BarAttribute>>,
     /// Who receives the nameplate of this actor's tokens; absent means `BarDisplayMode::Hover`
     /// (a per-token `TokenOverrides.nameplate_mode` replaces it).

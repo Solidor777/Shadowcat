@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 /// assert_eq!(new_raws.records[0].value, 6);
 /// assert_eq!(outcome.total, 6);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum RecalcOp {
     /// Draw a fresh natural (via `rng`) for each targeted die.
     RerollDice(Vec<DieId>),

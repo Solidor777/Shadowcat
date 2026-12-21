@@ -20,10 +20,12 @@ export type PortalTarget = {
 scene: string | null, 
 /**
  * Destination x, destination scene units.
+ * At most `MAX_GATE_WALK_COORD` from 0.
  */
 x: number, 
 /**
  * Destination y, destination scene units.
+ * At most `MAX_GATE_WALK_COORD` from 0.
  */
 y: number, 
 /**

@@ -90,6 +90,7 @@ combat: CombatDefaults | null,
  * from via `scene::elevation::level_of`. Empty = one implicit ground
  * level (a level-less scene). Levels are data on the scene, never
  * separate scene documents.
+ * At most `MAX_SCENE_LEVELS`, and their bands do not overlap.
  */
 levels: Array<SceneLevel>, 
 /**

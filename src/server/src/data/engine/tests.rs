@@ -2178,6 +2178,27 @@ fn region_engine_validate_bounds_scrolling_text_length() {
     assert!(validate_engine("region", Some(&base(&long_text))).is_err());
 }
 
+#[test]
+fn every_engine_type_has_a_shape() {
+    for t in ENGINE_DOC_TYPES {
+        assert!(engine_shape(t).is_some(), "{t}");
+    }
+}
+
+#[test]
+fn a_shape_states_the_limits_the_server_checks() {
+    let table = engine_shape("table").unwrap().to_value();
+    assert_eq!(
+        table["properties"]["rows"]["maxItems"],
+        table::MAX_TABLE_ROWS
+    );
+    let origin = engine_shape("effect").unwrap().to_value()["$defs"]["EffectOrigin"].clone();
+    assert_eq!(
+        origin["properties"]["label"]["maxLength"],
+        combat::MAX_ORIGIN_LABEL_CHARS
+    );
+}
+
 // --- search_text: the engine-aware index projection ---
 
 #[test]

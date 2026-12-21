@@ -33,6 +33,7 @@ opacity: number, } | { "kind": "outline",
 color: string, } | { "kind": "none" } | { "kind": "custom", 
 /**
  * The registered treatment name.
+ * 1 to `MAX_RENDER_TREATMENT_CHARS` characters.
  */
 treatment: string, 
 /**

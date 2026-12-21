@@ -27,6 +27,7 @@ opacity: number,
 /**
  * Disc radius in GRID CELLS (never scene units — the client converts at
  * the render boundary).
+ * 0 to `MAX_FOOTPRINT_CELLS`.
  */
 radius: number, 
 /**

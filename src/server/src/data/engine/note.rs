@@ -49,7 +49,9 @@ pub const MAX_NOTE_SPANS: usize = 64;
 ///
 /// assert_eq!(NotePageKind::default(), NotePageKind::Text);
 /// ```
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NotePageKind {
@@ -89,12 +91,13 @@ pub enum NotePageKind {
 /// assert_eq!(note.source, "# Session recap");
 /// assert!(note.body.is_empty()); // server-derived; overwritten by derive_body
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct NoteEngine {
     /// The author's markdown (≤ `MAX_NOTE_SOURCE_CHARS`). Never rendered as
     /// HTML by any client -- only `body` (below) is ever rendered.
+    #[schemars(length(max = MAX_NOTE_SOURCE_CHARS))]
     pub source: String,
     /// SERVER-DERIVED from `source` by `normalize_engine`'s `"note"` arm on
     /// every Create/Update post-image. Whatever a client sends here is

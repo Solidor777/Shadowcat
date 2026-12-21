@@ -22,10 +22,12 @@ export type TableRow = {
 weight: number, 
 /**
  * Inclusive total range under `DrawRule::Formula`; must be `None` under `Weighted`.
+ * Every row has one under `Formula`.
  */
 range: RowRange | null, 
 /**
  * Short plain-text headline for the chat card (≤ `MAX_ROW_LABEL_CHARS`).
+ * Not empty.
  */
 label: string, 
 /**

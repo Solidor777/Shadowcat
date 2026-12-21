@@ -18,5 +18,6 @@ import type { Channel } from "./Channel";
 export type ChannelRegistryEngine = { 
 /**
  * Channels keyed by channel id (message docs reference the key).
+ * At least one; a key has at most `MAX_CHANNEL_CHARS` characters.
  */
 channels: { [key in string]: Channel }, };

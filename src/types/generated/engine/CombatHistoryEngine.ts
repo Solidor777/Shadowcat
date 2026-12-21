@@ -23,6 +23,7 @@ import type { TurnRecord } from "./TurnRecord";
 export type CombatHistoryEngine = { 
 /**
  * Oldest first.
+ * At most `MAX_TURN_HISTORY`.
  */
 records: Array<TurnRecord>, 
 /**

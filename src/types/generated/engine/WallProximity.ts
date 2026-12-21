@@ -33,5 +33,6 @@ senses: Array<WallSense>,
 /**
  * Gain a sound keeps once it passes this wall while open, `0..=1`; meaningful only when
  * `senses` names `Sound`. Absent = `1.0` (fully open).
+ * Refused when `senses` does not name `Sound`.
  */
 soundGain: number | null, };

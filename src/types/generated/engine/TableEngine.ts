@@ -27,6 +27,8 @@ draw: DrawRule,
 /**
  * The rows, in display order. Whole-array replaced on edit (`set_pointer`
  * cannot grow arrays), same as every other engine array.
+ * At most `MAX_TABLE_ROWS`. Under `DrawRule::Weighted` their weights add up to at most
+ * `MAX_DIE_SIDES`; under `Formula` their ranges do not overlap.
  */
 rows: Array<TableRow>, 
 /**

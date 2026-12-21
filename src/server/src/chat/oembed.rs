@@ -122,7 +122,7 @@ pub struct OEmbedResponse {
 /// earlier. The posted `url` remains the click-through target; the client
 /// renders a first-party-templated card (provider name, title, thumbnail,
 /// "open on `<provider_name>`" link), never any provider markup.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize, schemars::JsonSchema)]
 pub struct OEmbedSegment {
     /// The candidate URL `enrich` extracted from the message.
     pub url: String,

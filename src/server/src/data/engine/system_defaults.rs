@@ -28,7 +28,7 @@ use super::scene::{
 /// assert_eq!(overlay.fog, Some(true));
 /// assert!(overlay.light_mode.is_none()); // absent: falls through to the next layer
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct SceneDefaultsOverlay {
@@ -83,7 +83,9 @@ pub struct SceneDefaultsOverlay {
 /// let overlay = PathfindingOverlay::default();
 /// assert!(overlay.diagonal_rule.is_none()); // falls through to the enclosing layer
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct PathfindingOverlay {
@@ -102,7 +104,9 @@ pub struct PathfindingOverlay {
 /// let overlay = AnimationOverlay { speed_cells_per_sec: Some(4.0), easing: None };
 /// assert!(overlay.speed_cells_per_sec.unwrap() > 0.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct AnimationOverlay {
@@ -132,7 +136,7 @@ pub struct AnimationOverlay {
 /// assert!(engine.animation.is_some());
 /// assert!(engine.combat.is_none()); // no combat-rule overlay declared
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct SystemDefaultsEngine {

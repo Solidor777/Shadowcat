@@ -21,9 +21,12 @@
 export type EffectOrigin = { 
 /**
  * The document the effect came from (an item, actor, region or spell item).
+ * Needed when there is no `label`.
  */
 source?: string | null, 
 /**
  * Display text naming the origin.
+ * 1 to `MAX_ORIGIN_LABEL_CHARS` characters, no control characters. Needed when there is no
+ * `source`.
  */
 label?: string | null, };

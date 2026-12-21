@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::agent::auth::{gm_of, Caller};
+use crate::agent::describe::describe;
 use crate::agent::events;
 use crate::agent::result::{answer_text, parse, read_rest, refusal, CallResult};
 use crate::agent::route_tools::call_route_tool;
@@ -218,6 +219,10 @@ async fn run(
             refusal("internal", None)
         })?;
         answer.data = Some(page);
+        return Ok(answer);
+    }
+    if offered.entry.name == "describe_shapes" {
+        answer.data = Some(describe(&call, input.into()).await?);
         return Ok(answer);
     }
     let done = if offered.entry.kind == EntryKind::Route {

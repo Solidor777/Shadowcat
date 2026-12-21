@@ -27,6 +27,7 @@ export type SoundEmission = {
 asset: string, 
 /**
  * Audible radius in GRID CELLS.
+ * 0 to `MAX_FOOTPRINT_CELLS`.
  */
 radius: number, 
 /**

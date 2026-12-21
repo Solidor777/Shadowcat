@@ -21,7 +21,7 @@ use ts_rs::TS;
 /// let second_child = AssetFolderEngine { sort: 1 };
 /// assert!(root_children.sort < second_child.sort);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct AssetFolderEngine {

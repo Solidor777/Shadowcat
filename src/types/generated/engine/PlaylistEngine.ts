@@ -26,6 +26,7 @@ export type PlaylistEngine = {
 /**
  * The tracks, in authored order. Whole-array replaced on edit (`set_pointer` cannot grow
  * arrays), same as every other engine array (`TableEngine.rows`, `NoteEngine`'s siblings).
+ * At most `MAX_PLAYLIST_TRACKS`.
  */
 tracks: Array<PlaylistTrack>, 
 /**
@@ -39,11 +40,13 @@ channel: AudioChannel,
 /**
  * The fade in of every track that sets none of its own, ms. `None` = the channel's default
  * (`DEFAULT_PLAYLIST_FADE_MS` on music and ambience, `0` on effects).
+ * At most `MAX_PLAYLIST_FADE_MS`.
  */
 fadeInMs?: number | null, 
 /**
  * The fade out of every track that sets none of its own, ms. `None` = the channel's default, as
  * for `fade_in_ms`.
+ * At most `MAX_PLAYLIST_FADE_MS`.
  */
 fadeOutMs?: number | null, 
 /**

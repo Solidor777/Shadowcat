@@ -4166,6 +4166,38 @@
     "runs_on": "server"
   },
   {
+    "about": "Tells what a document or a command looks like, as JSON Schema. With `doc_type` it returns the shape of the whole document as `document`, of its `engine` part as `engine`, and what the modules of this world declared for its `system` part as `system`. With `command` it returns the shape of the input and of the result. With neither it returns the names there are. Use it before you create a kind of document for the first time.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of `describe_shapes`.",
+      "properties": {
+        "command": {
+          "description": "The command to describe, such as `intent`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doc_type": {
+          "description": "The kind of document to describe, such as `token`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "DescribeInput",
+      "type": "object"
+    },
+    "kind": "agent",
+    "name": "describe_shapes",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Returns one document as it is now. Read it before you change it with intent, which asks for the old values.",
     "changes": false,
     "dry_run": "not_applicable",

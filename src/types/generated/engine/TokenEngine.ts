@@ -35,10 +35,12 @@ import type { TokenVisual } from "./TokenVisual";
 export type TokenEngine = { 
 /**
  * Token CENTER x, scene units.
+ * At most `MAX_GATE_WALK_COORD` from 0.
  */
 x: number, 
 /**
  * Token CENTER y, scene units.
+ * At most `MAX_GATE_WALK_COORD` from 0.
  */
 y: number, 
 /**

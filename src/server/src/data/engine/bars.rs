@@ -40,7 +40,9 @@ pub const MAX_BAR_LABEL_CHARS: usize = 64;
 /// assert!(BarDisplayMode::Owner.delivered_to(true));
 /// assert!(!BarDisplayMode::None.delivered_to(true));
 /// ```
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum BarDisplayMode {
@@ -95,11 +97,12 @@ impl BarDisplayMode {
 /// };
 /// assert!(bar.validate("bars[0]").is_ok());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct BarAttribute {
     /// Display label; non-empty, at most `MAX_BAR_LABEL_CHARS` characters.
+    #[schemars(length(min = 1, max = MAX_BAR_LABEL_CHARS))]
     pub label: String,
     /// The filled amount: a number, or formula source evaluated over the token's host document.
     pub current: Formula,

@@ -39,10 +39,12 @@ color: string,
 intensity: number, 
 /**
  * Full-brightness radius, grid cells.
+ * 0 to `MAX_FOOTPRINT_CELLS`.
  */
 brightRadius: number, 
 /**
  * Dim-light outer radius, grid cells.
+ * 0 to `MAX_FOOTPRINT_CELLS`.
  */
 dimRadius: number, 
 /**

@@ -55,6 +55,7 @@ active: boolean,
 round: number, 
 /**
  * The current combatant's document id, or `None` when not running.
+ * It must be in `order`.
  */
 turn: string | null, 
 /**
@@ -64,6 +65,7 @@ turn_control: TurnControl,
 /**
  * Turn order: combatant document ids. The single authority on sequence —
  * nothing re-derives it from `CombatantEngine.initiative` at read time.
+ * No id is in it twice.
  */
 order: Array<string>, 
 /**

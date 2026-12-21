@@ -43,6 +43,7 @@ export type RegionEngine = {
  * set): a single shape (the legacy wire form,
  * still emitted by the default authoring gesture) or a compound list of
  * parts with per-part hole flags — see `RegionGeometry`.
+ * A compound list has 1 to `MAX_REGION_SHAPE_PARTS` parts.
  */
 shape: RegionGeometry, 
 /**
@@ -95,6 +96,7 @@ elevation: ElevationBand | null,
  * behavior-conditional-field precedent `cost` sets for `"terrain"`.
  * Absent on documents written before ambient-light regions existed
  * (serde default).
+ * Refused with any other behavior.
  */
 ambient_override: AmbientLightOverride | null, 
 /**
@@ -102,6 +104,7 @@ ambient_override: AmbientLightOverride | null,
  * `SceneEcs::region_occluder_entries` for the sight, light and sound wall collectors
  * alongside whatever `behavior` the region carries. Movement is never affected. Absent =
  * the region occludes nothing (serde default).
+ * When present, it names at least one sense.
  */
 occludes: RegionOcclusion | null, 
 /**

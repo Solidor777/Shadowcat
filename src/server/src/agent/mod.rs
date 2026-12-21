@@ -2,6 +2,7 @@
 //! works with.
 
 pub mod auth;
+pub(crate) mod describe;
 pub(crate) mod door;
 pub mod events;
 pub mod keys;

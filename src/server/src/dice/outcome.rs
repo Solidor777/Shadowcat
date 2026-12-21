@@ -25,7 +25,7 @@ use crate::dice::spec::{ConstTerm, DieId, DieKind, Symbol};
 /// assert_eq!(die.id, id);
 /// assert_eq!(die.natural, 4);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RawDie {
     /// Stable per-roll die id.
     pub id: DieId,
@@ -48,7 +48,7 @@ pub struct RawDie {
 /// assert!(raws.records.is_empty());
 /// assert_eq!(raws.next_id, 0);
 /// ```
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RawRoll {
     /// Natural-face log, in roll order.
     pub dice: Vec<RawDie>,
@@ -121,7 +121,7 @@ impl RawRoll {
 /// assert!(record.kept);
 /// assert_eq!(record.group_index, 0);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DieRecord {
     /// The die's stable id (matches its `RawDie`).
     pub id: DieId,
@@ -209,7 +209,7 @@ fn default_ordered() -> bool {
 /// assert_eq!(outcome.pass, None);
 /// assert_eq!(outcome.successes, None); // Total mode never reports successes
 /// ```
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RollOutcome {
     /// Total-mode fold result; in SuccessCount mode, the reference sum of
     /// kept-die values (see the struct doc), never a fold.

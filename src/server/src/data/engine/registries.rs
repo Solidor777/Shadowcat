@@ -34,11 +34,12 @@ use super::MAX_CHANNEL_CHARS;
 /// let channel = Channel { name: "Out of Character".into() };
 /// assert_eq!(channel.name, "Out of Character");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Channel {
     /// Display name shown on the channel tab.
+    /// Not empty.
     pub name: String,
 }
 
@@ -54,11 +55,12 @@ pub struct Channel {
 /// let registry = ChannelRegistryEngine::seed();
 /// assert!(registry.channels.contains_key("general"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ChannelRegistryEngine {
     /// Channels keyed by channel id (message docs reference the key).
+    /// At least one; a key has at most `MAX_CHANNEL_CHARS` characters.
     pub channels: BTreeMap<String, Channel>,
 }
 
@@ -129,7 +131,7 @@ impl ChannelRegistryEngine {
 /// let stance = FactionStance::Hostile;
 /// assert_ne!(stance, FactionStance::Friendly);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "lowercase")]
 pub enum FactionStance {
@@ -157,7 +159,7 @@ pub enum FactionStance {
 /// };
 /// assert_eq!(faction.stance, FactionStance::Neutral);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Faction {
@@ -194,7 +196,7 @@ impl Faction {
 /// let registry = FactionRegistryEngine::seed();
 /// assert!(registry.factions.contains_key("hostile"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct FactionRegistryEngine {
@@ -271,7 +273,7 @@ impl FactionRegistryEngine {
 /// assert!(condition.fx.is_none()); // no built-in token-art effect declared
 /// assert!(!condition.overlay); // renders as a badge chip only
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
@@ -321,7 +323,7 @@ impl Condition {
 /// let fx = ConditionFx { tint: Some("#f85149".into()), desaturate: Some(true), highlight: None };
 /// assert!(fx.desaturate.unwrap());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ConditionFx {
@@ -352,7 +354,7 @@ pub struct ConditionFx {
 /// assert!(registry.conditions.contains_key("unconscious"));
 /// assert_eq!(registry.conditions.len(), 9);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ConditionRegistryEngine {
@@ -429,7 +431,9 @@ impl ConditionRegistryEngine {
 /// // deny_unknown_fields: a smuggled key is rejected, fail-closed.
 /// assert!(serde_json::from_value::<ModuleSettingsEngine>(serde_json::json!({ "x": 1 })).is_err());
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ModuleSettingsEngine {}
@@ -446,7 +450,9 @@ pub struct ModuleSettingsEngine {}
 /// assert_eq!(policy.markdown, Some(true));
 /// assert!(policy.html.is_none()); // absent-safe: falls through to server default
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, default)]
 pub struct ChatSettingsEngine {
@@ -484,7 +490,9 @@ pub struct ChatSettingsEngine {
 ///
 /// assert_eq!(DiceModeSetting::default(), DiceModeSetting::Total);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum DiceModeSetting {
@@ -504,7 +512,9 @@ pub enum DiceModeSetting {
 ///
 /// assert_eq!(DiceDirectionSetting::default(), DiceDirectionSetting::HighWins);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum DiceDirectionSetting {
@@ -534,7 +544,7 @@ pub enum DiceDirectionSetting {
 /// };
 /// assert_eq!(over.mode, DiceModeSetting::SuccessCount);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ChannelDiceOverride {
@@ -557,7 +567,9 @@ pub struct ChannelDiceOverride {
 /// let settings = DiceSettingsEngine::default();
 /// assert!(settings.channel_overrides.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, default)]
 pub struct DiceSettingsEngine {

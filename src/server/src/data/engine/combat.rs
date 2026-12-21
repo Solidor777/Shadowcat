@@ -33,7 +33,9 @@ use uuid::Uuid;
 /// assert_eq!(cells, 6.0);
 /// assert_eq!(Interpretation::default(), Interpretation::PerCell);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum Interpretation {
@@ -54,7 +56,9 @@ pub enum Interpretation {
 /// assert_eq!(Enforcement::default(), Enforcement::None);
 /// assert_ne!(Enforcement::Hard, Enforcement::Warn);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum Enforcement {
@@ -77,7 +81,9 @@ pub enum Enforcement {
 /// assert_eq!(TurnControl::default(), TurnControl::OwnerMayEnd);
 /// assert_ne!(TurnControl::OwnerMayEnd, TurnControl::GmOnly);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum TurnControl {
@@ -98,7 +104,9 @@ pub enum TurnControl {
 /// assert_eq!(ExpiryNotice::default(), ExpiryNotice::Visible);
 /// assert_ne!(ExpiryNotice::Visible, ExpiryNotice::GmOnly);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum ExpiryNotice {
@@ -127,7 +135,7 @@ pub enum ExpiryNotice {
 /// let round_tripped: MovementRules = serde_json::from_value(json).unwrap();
 /// assert_eq!(round_tripped, rules);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct MovementRules {
@@ -163,7 +171,7 @@ pub struct MovementRules {
 /// let round_tripped: CombatDefaults = serde_json::from_value(json).unwrap();
 /// assert_eq!(round_tripped.enforcement, Some(Enforcement::Warn));
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct CombatDefaults {
@@ -394,7 +402,7 @@ pub fn resolve_combat_rules(
 /// assert_eq!(engine.order, vec![combatant]);
 /// assert_eq!(engine.turn, Some(combatant));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CombatEngine {
@@ -405,11 +413,13 @@ pub struct CombatEngine {
     /// Current round; `0` = created, not started.
     pub round: u32,
     /// The current combatant's document id, or `None` when not running.
+    /// It must be in `order`.
     pub turn: Option<Uuid>,
     /// Who may end a turn (snapshot of the resolved chain at start).
     pub turn_control: TurnControl,
     /// Turn order: combatant document ids. The single authority on sequence —
     /// nothing re-derives it from `CombatantEngine.initiative` at read time.
+    /// No id is in it twice.
     pub order: Vec<Uuid>,
     /// Movement rules (snapshot of the resolved chain at start).
     pub movement: MovementRules,
@@ -465,7 +475,7 @@ impl CombatEngine {
 /// let round_tripped: CombatantKind = serde_json::from_value(json).unwrap();
 /// assert_eq!(round_tripped, kind);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CombatantKind {
@@ -501,7 +511,7 @@ pub enum CombatantKind {
 /// let round_tripped: CombatantResource = serde_json::from_value(json).unwrap();
 /// assert_eq!(round_tripped.current, 12.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CombatantResource {
@@ -533,7 +543,7 @@ pub struct CombatantResource {
 /// };
 /// assert_eq!(engine.initiative, Some(14.0));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CombatantEngine {
@@ -603,7 +613,7 @@ impl CombatantEngine {
 /// };
 /// assert_eq!(group.name, "Rat swarm");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CombatantGroupEngine {
@@ -641,7 +651,7 @@ impl CombatantGroupEngine {
 /// assert_eq!(serde_json::to_value(&t).unwrap(), serde_json::json!("1"));
 /// assert_ne!(n, t);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(untagged)]
 pub enum Formula {
@@ -678,7 +688,7 @@ impl Formula {
 /// assert_eq!(recovery.turn_start, Formula::Number(0.0));
 /// assert_eq!(recovery.round_end, Formula::Number(0.0));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, default)]
 pub struct Recovery {
@@ -719,7 +729,7 @@ impl Default for Recovery {
 /// let round_tripped: ResourceBinding = serde_json::from_value(json).unwrap();
 /// assert_eq!(round_tripped, binding);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ResourceBinding {
@@ -755,7 +765,7 @@ pub enum ResourceBinding {
 /// };
 /// assert_eq!(resource.name, "Movement");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Resource {
@@ -780,7 +790,7 @@ pub struct Resource {
 /// let registry = ResourceRegistryEngine::default();
 /// assert!(registry.resources.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ResourceRegistryEngine {
@@ -827,7 +837,7 @@ impl ResourceRegistryEngine {
 /// let json = serde_json::to_value(DurationUnit::Turns).unwrap();
 /// assert_eq!(json, serde_json::json!("turns"));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum DurationUnit {
@@ -848,7 +858,7 @@ pub enum DurationUnit {
 /// assert_eq!(json, serde_json::json!("turn_start"));
 /// assert_ne!(ExpiryPoint::TurnStart, ExpiryPoint::TurnEnd);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum ExpiryPoint {
@@ -879,7 +889,7 @@ pub enum ExpiryPoint {
 /// assert!(duration.remaining.is_none());
 /// assert_eq!(duration.expires, ExpiryPoint::RoundEnd);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Duration {
@@ -913,7 +923,7 @@ pub struct Duration {
 /// assert!(lifecycle.on_combat_end.is_none());
 /// assert!(lifecycle.on_advance.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, default)]
 pub struct EffectLifecycle {
@@ -942,7 +952,7 @@ pub struct EffectLifecycle {
 /// assert_eq!(defaults.on_combat_end, Some(Formula::Number(1.0)));
 /// assert!(defaults.on_advance.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct EffectLifecycleDefaults {
@@ -995,7 +1005,7 @@ impl EffectLifecycleDefaults {
 /// assert!(effect.active);
 /// assert!(!effect.transfer);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct EffectEngine {
@@ -1037,17 +1047,21 @@ pub const MAX_ORIGIN_LABEL_CHARS: usize = 120;
 /// assert!(origin.validate().is_ok());
 /// assert!(EffectOrigin { source: None, label: None }.validate().is_err());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct EffectOrigin {
     /// The document the effect came from (an item, actor, region or spell item).
+    /// Needed when there is no `label`.
     #[serde(default)]
     #[ts(optional = nullable)]
     pub source: Option<Uuid>,
     /// Display text naming the origin.
+    /// 1 to `MAX_ORIGIN_LABEL_CHARS` characters, no control characters. Needed when there is no
+    /// `source`.
     #[serde(default)]
     #[ts(optional = nullable)]
+    #[schemars(length(min = 1, max = MAX_ORIGIN_LABEL_CHARS))]
     pub label: Option<String>,
 }
 
@@ -1138,7 +1152,7 @@ pub const MAX_TURN_HISTORY: usize = 200;
 /// };
 /// assert_eq!(snapshot.path, "/embedded/effect/0");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct EffectSnapshot {
@@ -1193,7 +1207,7 @@ pub struct EffectSnapshot {
 /// };
 /// assert_eq!(captured.name.as_deref(), Some("Goblin"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CapturedCombatant {
@@ -1233,7 +1247,7 @@ pub struct CapturedCombatant {
 /// assert_eq!(record.turn, turn);
 /// assert!(record.combatants.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TurnRecord {
@@ -1270,11 +1284,13 @@ pub struct TurnRecord {
 /// assert_eq!(history.cursor, 0);
 /// assert_eq!(history.dropped, 0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CombatHistoryEngine {
     /// Oldest first.
+    /// At most `MAX_TURN_HISTORY`.
+    #[schemars(length(max = MAX_TURN_HISTORY))]
     pub records: Vec<TurnRecord>,
     /// Index of the record describing the current turn (`0` when empty).
     pub cursor: u32,

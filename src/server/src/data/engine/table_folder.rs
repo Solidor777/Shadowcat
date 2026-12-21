@@ -22,7 +22,7 @@ use ts_rs::TS;
 /// let second = TableFolderEngine { sort: 1 };
 /// assert!(first.sort < second.sort);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TableFolderEngine {

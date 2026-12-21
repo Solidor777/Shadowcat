@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::{CallCtx, CommandEntry, DryRun, EntryKind, Outcome, RunsOn};
+use crate::agent::describe::DescribeInput;
 use crate::agent::events::{EventsPage, EventsWaitInput};
 use crate::agent::result::ReadRestInput;
 use crate::agent::route_tools::{
@@ -516,6 +517,22 @@ static AGENT_ENTRIES: &[CommandEntry] = &[
                 answers of a key, and fewer when they are very large: read the rest before you \
                 call other tools.",
         input: shape_of!(ReadRestInput),
+        result: None,
+        changes: false,
+        runs_on: RunsOn::Server,
+        dry_run: DryRun::NotApplicable,
+        kind: EntryKind::Agent,
+        routes: &[],
+    },
+    CommandEntry {
+        name: "describe_shapes",
+        about: "Tells what a document or a command looks like, as JSON Schema. With `doc_type` it \
+                returns the shape of the whole document as `document`, of its `engine` part as \
+                `engine`, and what the modules of this world declared for its `system` part as \
+                `system`. With `command` it returns the shape of the input and of the result. With \
+                neither it returns the names there are. Use it before you create a kind of document \
+                for the first time.",
+        input: shape_of!(DescribeInput),
         result: None,
         changes: false,
         runs_on: RunsOn::Server,

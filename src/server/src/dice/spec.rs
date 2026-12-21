@@ -25,7 +25,7 @@ pub type DieId = u32;
 /// let symbolic = Face { value: None, symbols: vec!["triumph".to_string()] };
 /// assert_eq!(symbolic.value, None);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Face {
     /// Numeric worth, or `None` for a symbols-only face (makes the die
     /// unordered — see `DieKind::is_ordered`).
@@ -55,7 +55,7 @@ pub type Symbol = String;
 /// };
 /// assert!(coin.validate().is_ok());
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum DieKind {
     /// An ordered inclusive integer range.
     Numeric {
@@ -152,7 +152,9 @@ impl DieKind {
 /// assert!(Comparator::Gt.test(10, 5));
 /// assert!(!Comparator::Lt.test(10, 5));
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default, schemars::JsonSchema,
+)]
 pub enum Comparator {
     /// `value == target`.
     Eq,
@@ -201,7 +203,7 @@ impl Comparator {
 /// assert!(!Parity::Even.test(3));
 /// assert!(Parity::Odd.test(3));
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Parity {
     /// The value is even.
     Even,
@@ -241,7 +243,7 @@ impl Parity {
 /// assert_eq!(kind, ExplodeKind::Penetrate);
 /// assert_ne!(kind, ExplodeKind::Standard);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum ExplodeKind {
     /// Roll an extra die per trigger; each extra can itself trigger.
     Standard,
@@ -261,7 +263,7 @@ pub enum ExplodeKind {
 /// let modifier = GroupModifier::KeepHighest(3);
 /// assert!(matches!(modifier, GroupModifier::KeepHighest(n) if n == 3));
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum GroupModifier {
     /// Keep only the N highest dice.
     KeepHighest(u32),
@@ -317,7 +319,7 @@ pub enum GroupModifier {
 /// assert_eq!(group.count, 4);
 /// assert_eq!(group.modifiers.len(), 1);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DiceGroup {
     /// Number of base dice rolled.
     pub count: u32,
@@ -342,7 +344,7 @@ pub struct DiceGroup {
 /// assert_eq!(op, BinOp::Add);
 /// assert_ne!(BinOp::Add, BinOp::Sub);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum BinOp {
     /// `lhs + rhs`.
     Add,
@@ -369,7 +371,7 @@ pub enum BinOp {
 /// assert_eq!(FnName::Max.arity(), 2);
 /// assert!(FnName::Max.accepts_arg_count(4));
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum FnName {
     /// Round toward negative infinity.
     Floor,
@@ -444,7 +446,7 @@ impl FnName {
 /// assert_eq!(term.value, 3);
 /// assert_eq!(term.label.as_deref(), Some("dex"));
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ConstTerm {
     /// The constant's numeric value.
     pub value: i32,
@@ -464,7 +466,7 @@ pub struct ConstTerm {
 /// let spec = parse("1d6+2", ParseContext::default()).unwrap();
 /// assert!(matches!(spec.expr, Expr::Bin { .. }));
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Expr {
     /// A rolled dice group.
     Dice(DiceGroup),
@@ -518,7 +520,7 @@ pub enum Expr {
 /// let symbolic = SuccessRule::HasSymbol("success".to_string());
 /// assert_ne!(symbolic, SuccessRule::default());
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum SuccessRule {
     /// A die succeeds when its value passes the comparison.
     Numeric {
@@ -556,7 +558,9 @@ impl Default for SuccessRule {
 /// assert_eq!(Direction::default(), Direction::HighWins);
 /// assert_eq!(oriented_margin(Direction::LowWins, 3, 10), 7);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default, schemars::JsonSchema,
+)]
 pub enum Direction {
     /// Higher totals/success counts are better (the default).
     #[default]
@@ -577,7 +581,7 @@ pub enum Direction {
 /// let c = classify(2, &tiers);
 /// assert_eq!(c.tier_label.as_deref(), Some("hit"));
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Tier {
     /// Oriented-margin threshold this rung requires. Unique per ladder
     /// (`validate_tiers` refuses duplicates — a tie would be nondeterministic).
@@ -603,7 +607,7 @@ pub struct Tier {
 /// let symbol_trigger = CritTrigger::HasSymbol("triumph".to_string());
 /// assert_ne!(symbol_trigger, trigger);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum CritTrigger {
     /// Fires at-or-past this die value (orientation-flipped under `LowWins`).
     AtLeast(i32),
@@ -634,7 +638,7 @@ pub enum CritTrigger {
 /// };
 /// assert!(score_die(Direction::HighWins, 6, &[], &cfg).is_success);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CritSuccess {
     /// What fires the event.
     pub trigger: CritTrigger,
@@ -668,7 +672,7 @@ pub struct CritSuccess {
 /// };
 /// assert!(score_die(Direction::HighWins, 1, &[], &cfg).is_fail);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CritFail {
     /// What fires the event.
     pub trigger: CritTrigger,
@@ -690,7 +694,7 @@ pub struct CritFail {
 /// assert_eq!(cfg.difficulty, Some(15));
 /// assert!(cfg.tiers.is_empty()); // empty tiers => default 2-rung pass/fail
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TotalConfig {
     /// Margin reference; `None` => report the bare total, no classification.
     #[serde(default)]
@@ -715,7 +719,7 @@ pub struct TotalConfig {
 /// };
 /// assert_eq!(cfg.required_successes, Some(2));
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SuccessConfig {
     /// Per-die target (comparator + threshold) — REQUIRED in this mode.
     pub success: SuccessRule,
@@ -746,7 +750,7 @@ pub struct SuccessConfig {
 /// let spec = parse("1d20", ParseContext::default()).unwrap();
 /// assert!(matches!(spec.mode, Mode::Total(_)));
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Mode {
     /// Fold the expression arithmetic to a total.
     Total(TotalConfig),
@@ -764,7 +768,7 @@ pub enum Mode {
 /// let spec = parse("1d20+5", ParseContext::default()).unwrap();
 /// assert_eq!(spec.direction, Direction::HighWins);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RollSpec {
     /// The roll expression AST.
     pub expr: Expr,

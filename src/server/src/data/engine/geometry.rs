@@ -29,7 +29,7 @@ mod tests;
 /// let len = ((seg.x2 - seg.x1).powi(2) + (seg.y2 - seg.y1).powi(2)).sqrt();
 /// assert_eq!(len, 5.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Seg {
@@ -66,7 +66,7 @@ pub struct Seg {
 /// let band = ElevationBand { bottom: Some(0.0), top: Some(10.0) };
 /// assert_eq!(band.top, Some(10.0));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct ElevationBand {
@@ -128,7 +128,7 @@ pub enum DoorState {
 /// let dir: WallDirection = serde_json::from_value(json).unwrap();
 /// assert_eq!(dir.blocking_side, 1.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct WallDirection {
@@ -155,7 +155,7 @@ pub struct WallDirection {
 /// assert_eq!(json, serde_json::json!("limited"));
 /// assert_eq!(serde_json::from_value::<WallSightTier>(json).unwrap(), WallSightTier::Limited);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum WallSightTier {
@@ -176,7 +176,7 @@ pub enum WallSightTier {
 /// assert_eq!(json, serde_json::json!("sound"));
 /// assert_eq!(serde_json::from_value::<WallSense>(json).unwrap(), WallSense::Sound);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum WallSense {
@@ -209,18 +209,20 @@ pub const MAX_PROXIMITY_CELLS: f64 = 1000.0;
 /// assert_eq!(json["soundGain"], serde_json::Value::Null);
 /// assert_eq!(serde_json::from_value::<WallProximity>(json).unwrap(), tier);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct WallProximity {
     /// Open distance in grid cells (like `VisionAssignment::range`): finite, positive and at
     /// most `MAX_PROXIMITY_CELLS`, enforced by `WallEngine::validate`. Converted to scene units
     /// at the collectors through `GridShape::world_units_per_cell`.
+    #[schemars(range(max = MAX_PROXIMITY_CELLS))]
     pub within: f64,
     /// The senses the tier applies to: non-empty, no duplicates (`WallEngine::validate`).
     pub senses: Vec<WallSense>,
     /// Gain a sound keeps once it passes this wall while open, `0..=1`; meaningful only when
     /// `senses` names `Sound`. Absent = `1.0` (fully open).
+    /// Refused when `senses` does not name `Sound`.
     #[serde(default)]
     pub sound_gain: Option<f64>,
 }
@@ -287,7 +289,7 @@ pub struct EffectiveWallFlags {
 /// };
 /// assert_eq!(wall.blocks_move, Some(true));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct WallEngine {
@@ -503,7 +505,7 @@ pub const MAX_REGION_SHAPE_PARTS: usize = 32;
 /// .unwrap();
 /// assert!(!bare.hole);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct CompoundShapePart {
@@ -548,7 +550,7 @@ pub struct CompoundShapePart {
 /// .unwrap();
 /// assert!(matches!(compound, RegionGeometry::Compound(ref parts) if parts.len() == 2));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(untagged)]
 pub enum RegionGeometry {
@@ -631,7 +633,20 @@ pub const MAX_TRIGGER_ID_CHARS: usize = 128;
 ///     serde_json::json!("round_end")
 /// );
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    TS,
+    schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum TriggerEvent {
@@ -675,7 +690,7 @@ pub enum TriggerEvent {
 /// assert_eq!(audience, NoticeAudience::Owner);
 /// assert_ne!(audience, NoticeAudience::Public);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum NoticeAudience {
@@ -705,18 +720,20 @@ pub enum NoticeAudience {
 /// assert_eq!(json["condition"], "prone");
 /// assert_eq!(serde_json::from_value::<TriggerEffect>(json).unwrap(), effect);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TriggerEffect {
     /// Add a condition id to the token's actor host (no-op when present).
     ConditionAdd {
         /// The condition id (non-empty, `MAX_TRIGGER_ID_CHARS`-bounded).
+        #[schemars(length(min = 1, max = MAX_TRIGGER_ID_CHARS))]
         condition: String,
     },
     /// Remove a condition id from the token's actor host (no-op when absent).
     ConditionRemove {
         /// The condition id (non-empty, `MAX_TRIGGER_ID_CHARS`-bounded).
+        #[schemars(length(min = 1, max = MAX_TRIGGER_ID_CHARS))]
         condition: String,
     },
     /// Adjust a tracked resource of the token's combatant in the scene's
@@ -725,6 +742,7 @@ pub enum TriggerEffect {
     /// notice.
     ResourceDelta {
         /// The resource-registry key (non-empty, `MAX_TRIGGER_ID_CHARS`-bounded).
+        #[schemars(length(min = 1, max = MAX_TRIGGER_ID_CHARS))]
         resource: String,
         /// The signed amount, evaluated against the token's actor host.
         amount: crate::data::engine::combat::Formula,
@@ -732,6 +750,7 @@ pub enum TriggerEffect {
     /// Post a chat notice.
     ChatNotice {
         /// Notice body (`chat::MAX_MESSAGE_CHARS`-bounded).
+        #[schemars(length(max = crate::chat::MAX_MESSAGE_CHARS))]
         text: String,
         /// Intended readership; forced to `GmOnly` for a region not visible
         /// to all.
@@ -764,6 +783,7 @@ pub enum TriggerEffect {
     ScrollingText {
         /// Overlay text (`chat::MAX_MESSAGE_CHARS`-bounded at ingress; the client
         /// display-truncates further — see `EmoteView`'s doc).
+        #[schemars(length(max = crate::chat::MAX_MESSAGE_CHARS))]
         text: String,
     },
     /// Offer the entering token's owner (or a GM) a list of destinations instead of moving the
@@ -774,8 +794,10 @@ pub enum TriggerEffect {
         /// Heading shown above the options (`chat::MAX_MESSAGE_CHARS`-bounded); `None` shows
         /// none.
         #[serde(default)]
+        #[schemars(length(max = crate::chat::MAX_MESSAGE_CHARS))]
         prompt: Option<String>,
         /// The destinations, `1..=MAX_PORTAL_OPTIONS` of them, in display order.
+        #[schemars(length(min = 1, max = MAX_PORTAL_OPTIONS))]
         options: Vec<PortalOption>,
     },
 }
@@ -800,11 +822,12 @@ pub const MAX_PORTAL_LABEL_CHARS: usize = 120;
 /// };
 /// assert!(!option.reveal_scene);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct PortalOption {
     /// What the chooser shows (non-empty, `MAX_PORTAL_LABEL_CHARS`-bounded).
+    #[schemars(length(min = 1, max = MAX_PORTAL_LABEL_CHARS))]
     pub label: String,
     /// Where choosing this option sends the token.
     pub target: PortalTarget,
@@ -825,7 +848,7 @@ pub struct PortalOption {
 /// let target = PortalTarget { scene: None, x: 10.0, y: 10.0, elevation: None, vfx: None };
 /// assert!(target.scene.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct PortalTarget {
@@ -833,8 +856,12 @@ pub struct PortalTarget {
     #[serde(default)]
     pub scene: Option<uuid::Uuid>,
     /// Destination x, destination scene units.
+    /// At most `MAX_GATE_WALK_COORD` from 0.
+    #[schemars(range(min = -crate::scene::move_exec::MAX_GATE_WALK_COORD, max = crate::scene::move_exec::MAX_GATE_WALK_COORD))]
     pub x: f64,
     /// Destination y, destination scene units.
+    /// At most `MAX_GATE_WALK_COORD` from 0.
+    #[schemars(range(min = -crate::scene::move_exec::MAX_GATE_WALK_COORD, max = crate::scene::move_exec::MAX_GATE_WALK_COORD))]
     pub y: f64,
     /// Destination elevation; `None` leaves the token's current elevation
     /// unchanged.
@@ -890,7 +917,7 @@ impl PortalTarget {
 /// };
 /// assert_eq!(trigger.on, TriggerEvent::Enter);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct RegionTrigger {
@@ -921,7 +948,7 @@ pub struct RegionTrigger {
 ///     AmbientLightMode::Darken
 /// );
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum AmbientLightMode {
@@ -956,7 +983,7 @@ pub enum AmbientLightMode {
 /// assert_eq!(json, serde_json::json!({ "mode": "darken", "level": 0.5 }));
 /// assert_eq!(serde_json::from_value::<AmbientLightOverride>(json).unwrap(), zone);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct AmbientLightOverride {
@@ -985,7 +1012,7 @@ pub struct AmbientLightOverride {
 /// let json = serde_json::to_value(fog).unwrap();
 /// assert_eq!(json, serde_json::json!({ "sight": true, "light": false, "sound": false }));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct RegionOcclusion {
@@ -1039,7 +1066,7 @@ impl RegionOcclusion {
 /// assert_eq!(anchor.token, carrier);
 /// assert!(!anchor.include_carrier && !anchor.follow_rotation);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct RegionAnchor {
@@ -1086,7 +1113,7 @@ pub struct RegionAnchor {
 /// };
 /// assert!(region.validate().is_ok());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct RegionEngine {
@@ -1094,6 +1121,7 @@ pub struct RegionEngine {
     /// set): a single shape (the legacy wire form,
     /// still emitted by the default authoring gesture) or a compound list of
     /// parts with per-part hole flags — see `RegionGeometry`.
+    /// A compound list has 1 to `MAX_REGION_SHAPE_PARTS` parts.
     pub shape: RegionGeometry,
     /// "terrain" | "impassable" | "arrest" | "ambient_light". Ingress accepts any string within
     /// the engine band's `MAX_SYSTEM_BYTES` cap, except that `RegionEngine::validate` requires
@@ -1135,12 +1163,14 @@ pub struct RegionEngine {
     /// behavior-conditional-field precedent `cost` sets for `"terrain"`.
     /// Absent on documents written before ambient-light regions existed
     /// (serde default).
+    /// Refused with any other behavior.
     #[serde(default)]
     pub ambient_override: Option<AmbientLightOverride>,
     /// The senses this region's boundary occludes (`RegionOcclusion`), read by
     /// `SceneEcs::region_occluder_entries` for the sight, light and sound wall collectors
     /// alongside whatever `behavior` the region carries. Movement is never affected. Absent =
     /// the region occludes nothing (serde default).
+    /// When present, it names at least one sense.
     #[serde(default)]
     pub occludes: Option<RegionOcclusion>,
     /// The token this region follows (`RegionAnchor`). When set, `shape`'s coordinates are
@@ -1331,7 +1361,7 @@ fn validate_trigger_id(id: &str, what: &str) -> Result<(), String> {
 /// let shape = DrawingShape { kind: "rect".to_string(), points: vec![0.0, 0.0, 4.0, 4.0] };
 /// assert_eq!(shape.kind, "rect");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct DrawingShape {
@@ -1399,7 +1429,7 @@ pub fn validate_asset_ref(asset: &str) -> Result<(), String> {
 /// let stroke = Stroke { color: "#ff0000".to_string(), width: 2.0 };
 /// assert_eq!(stroke.width, 2.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Stroke {
@@ -1430,7 +1460,7 @@ impl Stroke {
 /// let fill = Fill { color: "#00ff00".to_string(), alpha: Some(0.5) };
 /// assert_eq!(fill.alpha, Some(0.5));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Fill {
@@ -1475,7 +1505,7 @@ impl Fill {
 /// };
 /// assert!(drawing.stroke.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct DrawingEngine {
@@ -1519,7 +1549,7 @@ impl DrawingEngine {
 /// let shape = TemplateShape { kind: "cone".to_string(), x: 0.0, y: 0.0, size: 15.0, direction: 90.0, angle: None, width: None };
 /// assert_eq!(shape.size, 15.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TemplateShape {
@@ -1573,7 +1603,7 @@ pub struct TemplateShape {
 /// };
 /// assert_eq!(template.color, "#ffaa00");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TemplateEngine {

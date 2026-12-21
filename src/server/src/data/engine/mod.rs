@@ -16,6 +16,7 @@ pub mod geometry;
 pub mod note;
 pub mod registries;
 pub mod scene;
+pub mod shapes;
 pub mod system_defaults;
 pub mod table;
 pub mod table_folder;
@@ -61,6 +62,7 @@ pub use scene::{
     DEFAULT_LATE_SOUND_WAIT_SECS, MAX_LEVEL_ID_CHARS, MAX_RENDER_TREATMENT_CHARS, MAX_SCENE_LEVELS,
     MAX_SCENE_PADDING_CELLS, MAX_SESSION_MESSAGE_CHARS,
 };
+pub use shapes::engine_shape;
 pub use system_defaults::{
     AnimationOverlay, PathfindingOverlay, SceneDefaultsOverlay, SystemDefaultsEngine,
 };

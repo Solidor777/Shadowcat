@@ -46,7 +46,7 @@ pub const MAX_NESTED_DRAW_COUNT: u32 = 10;
 /// assert_eq!(table.rows.len(), 1);
 /// assert!(table.validate().is_ok());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TableEngine {
@@ -54,9 +54,13 @@ pub struct TableEngine {
     pub draw: DrawRule,
     /// The rows, in display order. Whole-array replaced on edit (`set_pointer`
     /// cannot grow arrays), same as every other engine array.
+    /// At most `MAX_TABLE_ROWS`. Under `DrawRule::Weighted` their weights add up to at most
+    /// `MAX_DIE_SIDES`; under `Formula` their ranges do not overlap.
+    #[schemars(length(max = MAX_TABLE_ROWS))]
     pub rows: Vec<TableRow>,
     /// Plain-text description shown on the sheet (never rendered as markup).
     #[serde(default)]
+    #[schemars(length(max = MAX_TABLE_DESCRIPTION_CHARS))]
     pub description: String,
 }
 
@@ -70,7 +74,7 @@ pub struct TableEngine {
 /// let rule = DrawRule::Formula { notation: "1d20".into() };
 /// assert_ne!(rule, DrawRule::Weighted);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DrawRule {
@@ -97,16 +101,20 @@ pub enum DrawRule {
 /// assert_eq!(row.weight, 3);
 /// assert!(row.results.is_empty()); // a "nothing happens" row is legal
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct TableRow {
     /// ≥ 1. Used by `DrawRule::Weighted`; must still be ≥ 1 under `Formula`.
+    #[schemars(range(min = 1))]
     pub weight: u32,
     /// Inclusive total range under `DrawRule::Formula`; must be `None` under `Weighted`.
+    /// Every row has one under `Formula`.
     #[serde(default)]
     pub range: Option<RowRange>,
     /// Short plain-text headline for the chat card (≤ `MAX_ROW_LABEL_CHARS`).
+    /// Not empty.
+    #[schemars(length(min = 1, max = MAX_ROW_LABEL_CHARS))]
     pub label: String,
     /// What the row yields, in order. May be empty (a "nothing happens" row).
     #[serde(default)]
@@ -129,11 +137,12 @@ pub struct TableRow {
 /// let range = RowRange { lo: 1, hi: 10 };
 /// assert!(range.lo <= range.hi);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct RowRange {
     /// Inclusive lower bound.
+    /// At most `hi`.
     pub lo: i32,
     /// Inclusive upper bound.
     pub hi: i32,
@@ -151,13 +160,14 @@ pub struct RowRange {
 /// let TableEntry::Text { text } = &entry else { unreachable!() };
 /// assert_eq!(text, "You find a rusty key.");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TableEntry {
     /// Markdown; sanitized AT DRAW TIME under the world's chat policy.
     Text {
         /// ≤ `MAX_ROW_TEXT_CHARS`.
+        #[schemars(length(max = MAX_ROW_TEXT_CHARS))]
         text: String,
     },
     /// Resolves to a `Segment::DocLink` (reuses `chat::DocLinkTarget`).
@@ -173,6 +183,7 @@ pub enum TableEntry {
         /// The asset to render.
         asset_id: Uuid,
         /// ≤ `MAX_IMAGE_ALT_CHARS`.
+        #[schemars(length(max = MAX_IMAGE_ALT_CHARS))]
         alt: String,
     },
     /// Nested draw: `count` draws from `table_id`, each its own roll.
@@ -180,6 +191,7 @@ pub enum TableEntry {
         /// The nested table to draw from.
         table_id: Uuid,
         /// `1..=MAX_NESTED_DRAW_COUNT`.
+        #[schemars(range(min = 1, max = MAX_NESTED_DRAW_COUNT))]
         count: u32,
     },
 }

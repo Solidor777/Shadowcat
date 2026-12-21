@@ -15,5 +15,6 @@
 export type Channel = { 
 /**
  * Display name shown on the channel tab.
+ * Not empty.
  */
 name: string, };

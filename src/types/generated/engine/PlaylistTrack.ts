@@ -40,10 +40,12 @@ synced: boolean,
 /**
  * How long this track takes to reach its volume when it starts, ms; `0` starts at once. `None` =
  * the playlist's `fade_in_ms`, also when that changes.
+ * At most `MAX_PLAYLIST_FADE_MS`.
  */
 fadeInMs?: number | null, 
 /**
  * How long this track takes to fall silent when it ends, stops or is replaced, ms; `0` cuts.
  * `None` = the playlist's `fade_out_ms`, also when that changes.
+ * At most `MAX_PLAYLIST_FADE_MS`.
  */
 fadeOutMs?: number | null, };

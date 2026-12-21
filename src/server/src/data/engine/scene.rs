@@ -28,7 +28,7 @@ use uuid::Uuid;
 ///
 /// assert_ne!(MovementModel::GridStepped, MovementModel::Continuous);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "kebab-case")]
 pub enum MovementModel {
@@ -52,7 +52,7 @@ pub enum MovementModel {
 /// assert_eq!(restriction, MovementRestriction::Visible);
 /// assert_ne!(restriction, MovementRestriction::Unrestricted);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "lowercase")]
 pub enum MovementRestriction {
@@ -73,7 +73,7 @@ pub enum MovementRestriction {
 ///
 /// assert_ne!(LightMode::GlobalIllumination, LightMode::EnvironmentLight);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 pub enum LightMode {
     /// Everything fully lit; placed lights are cosmetic.
@@ -95,7 +95,7 @@ pub enum LightMode {
 /// let rule = DiagonalRule::Euclidean;
 /// assert_eq!(rule, DiagonalRule::Euclidean);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "lowercase")]
 pub enum DiagonalRule {
@@ -131,7 +131,7 @@ pub enum DiagonalRule {
 ///
 /// assert_ne!(EasingMode::EaseInOut, EasingMode::Linear);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 pub enum EasingMode {
     /// Accelerate then decelerate.
@@ -152,7 +152,7 @@ pub enum EasingMode {
 /// let light = EnvironmentLight { color: "#0a0e1a".to_string(), intensity: 0.2 };
 /// assert_eq!(light.intensity, 0.2);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentLight {
@@ -181,7 +181,7 @@ impl EnvironmentLight {
 /// let dims = SceneDimensions { width: 30.0, height: 20.0 };
 /// assert_eq!(dims.width * dims.height, 600.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct SceneDimensions {
@@ -202,7 +202,7 @@ pub struct SceneDimensions {
 /// let distance = GridDistance { per_cell: 5.0, unit: "ft".to_string() };
 /// assert_eq!(distance.per_cell, 5.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GridDistance {
@@ -224,7 +224,7 @@ pub struct GridDistance {
 /// let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None };
 /// assert!(grid.distance.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
@@ -256,7 +256,7 @@ pub struct Grid {
 /// let v = Vec2 { x: 20.0, y: 10.0 };
 /// assert_eq!(v.x, 20.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Vec2 {
@@ -285,7 +285,7 @@ pub const MAX_BACKGROUND_SCALE: f32 = 10.0;
 ///
 /// assert_ne!(FogPooling::Individual, FogPooling::Shared);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum FogPooling {
@@ -307,7 +307,9 @@ pub enum FogPooling {
 ///
 /// assert_eq!(FacingTurnRule::default(), FacingTurnRule::Free);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum FacingTurnRule {
@@ -342,7 +344,7 @@ pub enum FacingTurnRule {
 /// };
 /// assert_eq!(overrides.los_restriction, Some(true));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SceneVisionOverrides {
@@ -389,7 +391,7 @@ pub struct SceneVisionOverrides {
 /// let overrides = SceneLightingOverrides { enabled: Some(false), mode: None, environment: None };
 /// assert_eq!(overrides.enabled, Some(false));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SceneLightingOverrides {
@@ -425,13 +427,14 @@ pub const MAX_LEVEL_ID_CHARS: usize = 64;
 /// };
 /// assert_eq!(ground.bottom, 0.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct SceneLevel {
     /// Stable id, non-empty, `MAX_LEVEL_ID_CHARS`-bounded, unique within the
     /// scene. Named by scene-authoring (scene-tools, `LevelsEditor`) and by
     /// `AppContext.viewedLevel`.
+    #[schemars(length(min = 1, max = MAX_LEVEL_ID_CHARS))]
     pub id: String,
     /// Display name.
     pub name: String,
@@ -478,7 +481,7 @@ pub const MAX_SCENE_PADDING_CELLS: f64 = 100.0;
 /// };
 /// assert_eq!(scene.grid.size, 50.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SceneEngine {
@@ -500,6 +503,7 @@ pub struct SceneEngine {
     /// positive margin widens what a player is told they can see. Ingress admits finite values in
     /// `0..=MAX_SCENE_PADDING_CELLS`.
     #[serde(default)]
+    #[schemars(range(min = 0.0, max = MAX_SCENE_PADDING_CELLS))]
     pub padding: Option<f64>,
     /// Scene-level snap-to-grid toggle, independent of `movementModel`.
     /// Absent ⇒ derived default resolved at read time (false for a
@@ -522,7 +526,9 @@ pub struct SceneEngine {
     /// from via `scene::elevation::level_of`. Empty = one implicit ground
     /// level (a level-less scene). Levels are data on the scene, never
     /// separate scene documents.
+    /// At most `MAX_SCENE_LEVELS`, and their bands do not overlap.
     #[serde(default)]
+    #[schemars(length(max = MAX_SCENE_LEVELS))]
     pub levels: Vec<SceneLevel>,
     /// The sounds and playlists that play while this scene is the active scene, in list order;
     /// empty = nothing plays for this scene. See `BackgroundAudioItem`.
@@ -548,6 +554,7 @@ pub struct SceneEngine {
     /// `MIN_BACKGROUND_SCALE..=MAX_BACKGROUND_SCALE`.
     #[serde(default)]
     #[ts(optional = nullable)]
+    #[schemars(range(min = MIN_BACKGROUND_SCALE, max = MAX_BACKGROUND_SCALE))]
     pub background_scale: Option<f32>,
 }
 
@@ -562,7 +569,7 @@ pub struct SceneEngine {
 /// let defaults = WorldSceneDefaults::default();
 /// assert!(defaults.los_restriction);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct WorldSceneDefaults {
@@ -616,7 +623,7 @@ pub struct WorldSceneDefaults {
 /// let item = BackgroundAudioItem::Playlist { playlist: uuid::Uuid::new_v4(), gain: 0.6 };
 /// assert_eq!(item.gain(), 0.6);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum BackgroundAudioItem {
@@ -666,7 +673,7 @@ impl BackgroundAudioItem {
 /// let pf = Pathfinding::default();
 /// assert_eq!(pf.diagonal_rule, DiagonalRule::Chebyshev);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Pathfinding {
@@ -684,7 +691,7 @@ pub struct Pathfinding {
 /// let anim = AnimationSettings::default();
 /// assert_eq!(anim.speed_cells_per_sec, 6.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct AnimationSettings {
@@ -783,7 +790,7 @@ impl SceneEngine {
 ///
 /// assert_ne!(Occlusion::Walls, Occlusion::None);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "camelCase")]
 pub enum Occlusion {
@@ -810,7 +817,9 @@ pub const DEFAULT_LATE_SOUND_WAIT_SECS: f64 = 5.0;
 /// let overlay = AudioOverlay::default();
 /// assert!(overlay.spatial.is_none());
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct AudioOverlay {
@@ -889,7 +898,7 @@ pub const MAX_SESSION_MESSAGE_CHARS: usize = 280;
 /// assert!(!s.pause_audio);
 /// assert!(s.validate().is_ok());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct SessionState {
@@ -898,6 +907,7 @@ pub struct SessionState {
     /// Plain text shown to every member while paused, at most `MAX_SESSION_MESSAGE_CHARS`
     /// characters with no control characters. Clients render it as a text node, never HTML.
     #[ts(optional = nullable)]
+    #[schemars(length(max = MAX_SESSION_MESSAGE_CHARS))]
     pub message: Option<String>,
     /// `true` pauses the world's playing audio when the session pauses and resumes it when the
     /// session resumes. Absent or `false` leaves audio playing.
@@ -949,7 +959,7 @@ impl SessionState {
 /// let off = OwnerTokenControls { vision: Some(false), ..controls };
 /// assert!(!off.vision_allowed());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct OwnerTokenControls {
@@ -1039,7 +1049,7 @@ impl OwnerTokenControls {
 /// assert!(overlay.active_scene.is_none());
 /// assert!(overlay.audio.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct WorldSettingsEngine {
@@ -1170,7 +1180,7 @@ impl Default for AnimationSettings {
 /// };
 /// assert_eq!(light.emission.bright_radius, 5.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LightEngine {
@@ -1212,7 +1222,7 @@ pub struct LightEngine {
 /// };
 /// assert!(emission.enabled);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LightEmission {
@@ -1221,8 +1231,12 @@ pub struct LightEmission {
     /// Emission strength 0..=1 at the source.
     pub intensity: f64,
     /// Full-brightness radius, grid cells.
+    /// 0 to `MAX_FOOTPRINT_CELLS`.
+    #[schemars(range(min = 0.0, max = crate::scene::pathfinding::MAX_FOOTPRINT_CELLS))]
     pub bright_radius: f64,
     /// Dim-light outer radius, grid cells.
+    /// 0 to `MAX_FOOTPRINT_CELLS`.
+    #[schemars(range(min = 0.0, max = crate::scene::pathfinding::MAX_FOOTPRINT_CELLS))]
     pub dim_radius: f64,
     /// Brightness falloff curve; absent = linear (read-side default).
     #[serde(default)]
@@ -1333,7 +1347,7 @@ impl LightEngine {
 /// let falloff = Falloff { curve: FalloffCurve::Quadratic };
 /// assert_eq!(falloff.curve, FalloffCurve::Quadratic);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct Falloff {
@@ -1378,7 +1392,9 @@ pub enum FalloffCurve {
 ///
 /// assert_eq!(Perception::default(), Perception::Terrain);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "lowercase")]
 pub enum Perception {
@@ -1417,7 +1433,7 @@ fn default_requires_los() -> bool {
 /// };
 /// assert_eq!(mode.perceives, Perception::Terrain);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct VisionMode {
@@ -1464,7 +1480,7 @@ pub const MAX_RENDER_TREATMENT_CHARS: usize = 64;
 /// assert!(wash.validate().is_ok());
 /// assert_eq!(serde_json::to_value(&RenderHint::Desaturate).unwrap()["kind"], "desaturate");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum RenderHint {
@@ -1490,6 +1506,8 @@ pub enum RenderHint {
     /// engine and only size-checked.
     Custom {
         /// The registered treatment name.
+        /// 1 to `MAX_RENDER_TREATMENT_CHARS` characters.
+        #[schemars(length(min = 1, max = MAX_RENDER_TREATMENT_CHARS))]
         treatment: String,
         /// Opaque payload the registering module interprets.
         #[ts(type = "unknown")]
@@ -1573,7 +1591,7 @@ impl VisionMode {
 /// let engine = VisionModesEngine::seed();
 /// assert!(engine.modes.contains_key("normal"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct VisionModesEngine {
@@ -1665,7 +1683,7 @@ impl VisionModesEngine {
 /// let band = GradationBand { name: "bright".to_string(), min_illumination: 0.67 };
 /// assert_eq!(band.min_illumination, 0.67);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GradationBand {
@@ -1685,7 +1703,7 @@ pub struct GradationBand {
 /// let engine = LightGradationEngine::seed();
 /// assert_eq!(engine.bands[0].name, "bright");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct LightGradationEngine {

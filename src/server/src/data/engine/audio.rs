@@ -44,7 +44,7 @@ pub const MAX_FINISHED_TRACKS: usize = 64;
 ///
 /// assert_ne!(PlaylistMode::Sequential, PlaylistMode::Shuffle);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum PlaylistMode {
@@ -93,7 +93,7 @@ pub enum AudioChannel {
 /// let track = PlaylistTrack { asset: "11111111-1111-1111-1111-111111111111".into(), name: None, gain: 0.8, loop_: true, synced: false, fade_in_ms: None, fade_out_ms: None };
 /// assert!(track.loop_);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PlaylistTrack {
@@ -116,13 +116,17 @@ pub struct PlaylistTrack {
     pub synced: bool,
     /// How long this track takes to reach its volume when it starts, ms; `0` starts at once. `None` =
     /// the playlist's `fade_in_ms`, also when that changes.
+    /// At most `MAX_PLAYLIST_FADE_MS`.
     #[serde(default, rename = "fadeInMs")]
     #[ts(optional = nullable)]
+    #[schemars(range(max = MAX_PLAYLIST_FADE_MS))]
     pub fade_in_ms: Option<u32>,
     /// How long this track takes to fall silent when it ends, stops or is replaced, ms; `0` cuts.
     /// `None` = the playlist's `fade_out_ms`, also when that changes.
+    /// At most `MAX_PLAYLIST_FADE_MS`.
     #[serde(default, rename = "fadeOutMs")]
     #[ts(optional = nullable)]
+    #[schemars(range(max = MAX_PLAYLIST_FADE_MS))]
     pub fade_out_ms: Option<u32>,
 }
 
@@ -143,12 +147,14 @@ pub struct PlaylistTrack {
 /// };
 /// assert!(playlist.validate().is_ok());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PlaylistEngine {
     /// The tracks, in authored order. Whole-array replaced on edit (`set_pointer` cannot grow
     /// arrays), same as every other engine array (`TableEngine.rows`, `NoteEngine`'s siblings).
+    /// At most `MAX_PLAYLIST_TRACKS`.
+    #[schemars(length(max = MAX_PLAYLIST_TRACKS))]
     pub tracks: Vec<PlaylistTrack>,
     /// How the playlist advances between tracks.
     pub mode: PlaylistMode,
@@ -156,13 +162,17 @@ pub struct PlaylistEngine {
     pub channel: AudioChannel,
     /// The fade in of every track that sets none of its own, ms. `None` = the channel's default
     /// (`DEFAULT_PLAYLIST_FADE_MS` on music and ambience, `0` on effects).
+    /// At most `MAX_PLAYLIST_FADE_MS`.
     #[serde(default, rename = "fadeInMs")]
     #[ts(optional = nullable)]
+    #[schemars(range(max = MAX_PLAYLIST_FADE_MS))]
     pub fade_in_ms: Option<u32>,
     /// The fade out of every track that sets none of its own, ms. `None` = the channel's default, as
     /// for `fade_in_ms`.
+    /// At most `MAX_PLAYLIST_FADE_MS`.
     #[serde(default, rename = "fadeOutMs")]
     #[ts(optional = nullable)]
+    #[schemars(range(max = MAX_PLAYLIST_FADE_MS))]
     pub fade_out_ms: Option<u32>,
     /// The starting volume, `0..=1`: the gain a track gets when it is added. Changing it leaves the
     /// tracks already there as they are. `None` = the world's starting volume for the channel
@@ -263,7 +273,7 @@ impl PlaylistEngine {
 /// };
 /// assert!(entry.paused_at.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PlayingTrack {
@@ -380,7 +390,7 @@ impl PlayingTrack {
 /// };
 /// assert!(finished.next.is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct FinishedTrack {
@@ -407,16 +417,18 @@ pub struct FinishedTrack {
 /// let state = AudioStateEngine::default();
 /// assert!(state.playing.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 pub struct AudioStateEngine {
     /// Currently playing/paused entries, at most `MAX_PLAYING_TRACKS`.
+    #[schemars(length(max = MAX_PLAYING_TRACKS))]
     pub playing: Vec<PlayingTrack>,
     /// Sounds that ended by themselves, oldest first, at most `MAX_FINISHED_TRACKS`. A Stop all, and
     /// a Stop, a skip, a Seek or a newly set Synced on the entry that follows one, removes it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<FinishedTrack>>", optional)]
+    #[schemars(length(max = MAX_FINISHED_TRACKS))]
     pub finished: Vec<FinishedTrack>,
     /// Deterministic shuffle order seed — every client reproduces the same "up next" order for
     /// `PlaylistMode::Shuffle` from this seed, never a client-local `Math.random()`. `u32`, not

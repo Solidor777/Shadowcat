@@ -21,6 +21,7 @@
 export type RowRange = { 
 /**
  * Inclusive lower bound.
+ * At most `hi`.
  */
 lo: number, 
 /**
