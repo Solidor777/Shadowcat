@@ -300,6 +300,7 @@ async fn timed_egress_lag_resends_the_presence_changes_it_dropped() {
         if n == 1 {
             assert!(room.presence_disconnect(leaver));
             assert!(room.presence_connect(joiner));
+            room.touch_agent(joiner, joiner, 0);
             for (user, online) in [(leaver, false), (joiner, true)] {
                 room.broadcast_aux(ServerMsg::Presence { user, online });
             }
@@ -323,12 +324,14 @@ async fn timed_egress_lag_resends_the_presence_changes_it_dropped() {
     credits.add_permits(10_000);
 
     let mut presence = std::collections::HashMap::new();
-    while presence.len() < 2 {
+    let mut agent = false;
+    while presence.len() < 2 || !agent {
         let m = tokio::time::timeout(std::time::Duration::from_secs(5), out_rx.recv())
             .await
             .expect("the dropped presence changes were never resent")
             .expect("egress sink closed before the presence catch-up");
         let v: serde_json::Value = serde_json::from_str(msg_text(&m)).unwrap();
+        agent |= v["type"] == "agent_presence" && v["connected"] == true;
         if v["type"] == "presence" {
             presence.insert(
                 v["user"].as_str().unwrap().to_string(),

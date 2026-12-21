@@ -92,6 +92,7 @@ class WelcomingSocket {
           contract_declarations: [],
           schema_declarations: [],
           online_users: [],
+          agent_users: [],
         }),
       });
     };

@@ -13,10 +13,14 @@ use axum::http::request::Parts;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::RequestExt;
+use std::sync::Arc;
+
 use uuid::Uuid;
 
 use crate::agent::keys;
+use crate::agent::session::AgentSession;
 use crate::auth::session::AuthUser;
+use crate::commands::call::{in_call, CallScope};
 use crate::data::document::WorldRole;
 use crate::data::repository::Repository;
 use crate::data::DataError;
@@ -154,21 +158,21 @@ pub async fn accept_agent_key(
     };
     let given = String::from_utf8_lossy(given).into_owned();
     match check(&state, &given, from, &mut req).await {
-        Ok(caller) => {
+        Ok((caller, session)) => {
             req.extensions_mut().insert(caller);
-            next.run(req).await
+            in_call(Arc::new(CallScope::new(session)), next.run(req)).await
         }
         Err(refusal) => refusal.into_response(),
     }
 }
 
-/// The caller behind the key `given`, or the refusal.
+/// The caller behind the key `given` and its session in the world, or the refusal.
 async fn check(
     state: &AppState,
     given: &str,
     from: WorldFrom,
     req: &mut Request,
-) -> Result<Caller, AppError> {
+) -> Result<(Caller, Arc<AgentSession>), AppError> {
     let now = now_millis();
     let ClientIp(address) = match req.extract_parts_with_state(state).await {
         Ok(ip) => ip,
@@ -206,11 +210,46 @@ async fn check(
         }
         return Err(AppError::Unauthorized);
     };
-    // The key's row goes with its user's, so a missing user is a deletion between the two reads.
-    let owner = state.repo.user_by_id(row.user).await?;
-    let owner = owner.ok_or(AppError::Unauthorized)?;
+    let world = world_of(from, req).await;
+    let user = gm_of(state, row.user, world).await?;
+    let world = world.ok_or(AppError::Forbidden)?;
 
-    let world = world_of(from, req).await.ok_or(AppError::Forbidden)?;
+    let rooms = &state.ws.rooms;
+    let entered = rooms
+        .enter_agent(state.repo.as_ref(), world, row.id, user.id, now)
+        .await?;
+    let (_, session, started) = entered.ok_or(AppError::Forbidden)?;
+    // A revocation or a lost role ends the sessions there are, and this one may have started after
+    // that. So what was checked is read again now that the session can be found.
+    if started {
+        let known = state.repo.agent_key_by_id(row.id).await?.is_some();
+        let still = if known {
+            gm_of(state, row.user, Some(world)).await.map(|_| ())
+        } else {
+            Err(AppError::Unauthorized)
+        };
+        if let Err(refusal) = still {
+            rooms.end_agent_key(row.id);
+            return Err(refusal);
+        }
+    }
+
+    if row.last_used_at.is_none_or(|t| now - t >= TOUCH_EVERY_MS) {
+        note_use(state, row.id, now).await;
+    }
+    let agent = Some(AgentIdentity {
+        key_id: row.id,
+        label: row.label,
+    });
+    Ok((Caller { user, agent }, session))
+}
+
+/// The user `id`, when they are a GM of `world`; else the refusal.
+async fn gm_of(state: &AppState, id: Uuid, world: Option<Uuid>) -> Result<AuthUser, AppError> {
+    // The key's row goes with its user's, so a missing user is a deletion between the two reads.
+    let owner = state.repo.user_by_id(id).await?;
+    let owner = owner.ok_or(AppError::Unauthorized)?;
+    let world = world.ok_or(AppError::Forbidden)?;
     // `permission_context` makes a server admin a GM of any id, so the world is looked up first.
     if state.repo.get_world(world).await?.is_none() {
         return Err(AppError::Forbidden);
@@ -223,19 +262,10 @@ async fn check(
         return Err(AppError::Forbidden);
     }
 
-    if row.last_used_at.is_none_or(|t| now - t >= TOUCH_EVERY_MS) {
-        note_use(state, row.id, now).await;
-    }
-    Ok(Caller {
-        user: AuthUser {
-            id: owner.id,
-            username: owner.username,
-            role: owner.server_role,
-        },
-        agent: Some(AgentIdentity {
-            key_id: row.id,
-            label: row.label,
-        }),
+    Ok(AuthUser {
+        id: owner.id,
+        username: owner.username,
+        role: owner.server_role,
     })
 }
 

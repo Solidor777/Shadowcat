@@ -1,0 +1,101 @@
+//! The scope of one call of a program.
+//!
+//! What a call writes passes through many functions, and all of them end in `Room::commit_ops_locked`
+//! and `Room::broadcast_aux_shared`. The scope is a value of the running task, so those two can add to
+//! the call's report without every function between passing it on. A task started with `tokio::spawn`
+//! does not inherit it.
+
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+
+use uuid::Uuid;
+
+use crate::agent::session::AgentSession;
+use crate::data::command::Command;
+use crate::ws::protocol::ServerMsg;
+
+/// What a call has caused so far.
+///
+/// # Examples
+///
+/// ```
+/// assert!(shadowcat::commands::call::CallReport::default().commands.is_empty());
+/// ```
+#[derive(Default)]
+pub struct CallReport {
+    /// Every change the call made, in the order of their numbers: its own, then what followed from it,
+    /// such as the effects of a region.
+    pub commands: Vec<Command>,
+    /// Every frame the call sent to the room that is no stored change.
+    pub frames: Vec<Arc<ServerMsg>>,
+}
+
+/// One call of a program.
+///
+/// # Examples
+///
+/// ```text
+/// let scope = Arc::new(CallScope::new(session));
+/// in_call(scope.clone(), dispatch(&call, msg)).await;
+/// ```
+pub struct CallScope {
+    /// The call's own id.
+    pub call_id: Uuid,
+    /// The session of the program that calls. Holding it keeps the session from ending as idle while
+    /// a long call runs.
+    pub session: Arc<AgentSession>,
+    /// What the call has caused. The guard is never held across an `.await`.
+    report: Mutex<CallReport>,
+}
+
+impl CallScope {
+    /// A new call of `session`.
+    pub(crate) fn new(session: Arc<AgentSession>) -> Self {
+        Self {
+            call_id: Uuid::new_v4(),
+            session,
+            report: Mutex::default(),
+        }
+    }
+
+    /// Changes the report.
+    pub(crate) fn note(&self, change: impl FnOnce(&mut CallReport)) {
+        change(&mut self.report.lock().unwrap_or_else(|e| e.into_inner()));
+    }
+}
+
+tokio::task_local! {
+    /// The call the running task works for.
+    static CALL: Arc<CallScope>;
+}
+
+/// Runs `work` as part of the call `scope`.
+///
+/// # Examples
+///
+/// ```text
+/// in_call(scope, async { assert!(current_call().is_some()) }).await;
+/// ```
+pub async fn in_call<F: Future>(scope: Arc<CallScope>, work: F) -> F::Output {
+    CALL.scope(scope, work).await
+}
+
+/// The call the running task works for, or `None` for a person's action and the server's own work.
+///
+/// # Examples
+///
+/// ```
+/// assert!(shadowcat::commands::call::current_call().is_none());
+/// ```
+pub fn current_call() -> Option<Arc<CallScope>> {
+    CALL.try_with(Arc::clone).ok()
+}
+
+/// Whose rate budget an action of `user` spends: the key's inside a call, so that a program and the
+/// person who made its key do not use up each other's budget.
+pub(crate) fn budget_owner(user: Uuid) -> Uuid {
+    current_call().map_or(user, |call| call.session.key_id)
+}
+
+#[cfg(test)]
+mod tests;

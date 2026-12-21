@@ -290,3 +290,43 @@ async fn a_key_needs_a_label_of_1_to_64_characters() {
         assert_eq!(answer(request).await.0, status);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_good_call_stores_when_the_key_was_used() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let used = || async { h.repo.list_agent_keys(h.user).await.unwrap()[0].last_used_at };
+    read_world(&h, &with_wrong_secret(&key)).await;
+    assert_eq!(used().await, None);
+    read_world(&h, &key).await;
+    assert!(used().await.is_some());
+}
+
+/// The mark comes with the first call of a key, a late tab finds it in its `welcome`, and it goes
+/// with the key.
+#[tokio::test(flavor = "multi_thread")]
+async fn timed_a_program_at_work_shows_on_the_roster() {
+    let h = common::spawn().await;
+    let (_, player) = h.add_player("p").await;
+    let mut tab = h.connect_as(&player).await;
+    let welcome = common::drain_until_type(&mut tab, "welcome").await;
+    assert_eq!(welcome["agent_users"], serde_json::json!([]));
+
+    let gm = h.user.to_string();
+    let key = key_of(&h, &h.cookie).await;
+    assert_eq!(read_world(&h, &key).await.0, StatusCode::OK);
+    let came = common::drain_until_type(&mut tab, "agent_presence").await;
+    assert_eq!(came["user"], gm.as_str());
+    assert_eq!(came["connected"], true);
+    let mut late = h.connect_as(&player).await;
+    let welcome = common::drain_until_type(&mut late, "welcome").await;
+    assert_eq!(welcome["agent_users"], serde_json::json!([gm]));
+    assert!(!welcome["online_users"].to_string().contains(&gm));
+
+    let id = h.repo.list_agent_keys(h.user).await.unwrap()[0].id;
+    let one = format!("http://{}/api/me/agent-keys/{id}", h.addr);
+    let gone = answer(h.client.delete(one)).await;
+    assert_eq!(gone.0, StatusCode::NO_CONTENT);
+    let left = common::drain_until_type(&mut tab, "agent_presence").await;
+    assert_eq!(left["connected"], false);
+}

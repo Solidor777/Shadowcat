@@ -138,6 +138,7 @@ export type { PatchAssetRequest } from "./generated/PatchAssetRequest";
 export type { BulkAssetRequest } from "./generated/BulkAssetRequest";
 export type { CreateUploadRequest } from "./generated/CreateUploadRequest";
 export type { CreateUploadResponse } from "./generated/CreateUploadResponse";
+export type { AgentPresenceMsg } from "./generated/AgentPresenceMsg";
 export type { AssetOp } from "./generated/AssetOp";
 
 // Engine band (data/engine/*.rs) — server-validated per-doc-type bodies + shared shapes.

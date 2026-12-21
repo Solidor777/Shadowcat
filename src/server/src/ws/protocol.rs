@@ -952,6 +952,28 @@ pub enum MergeErrorKind {
     Internal,
 }
 
+/// The body of `ServerMsg::AgentPresence`.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::{AgentPresenceMsg, ServerMsg};
+///
+/// let user = uuid::Uuid::nil();
+/// let frame = ServerMsg::AgentPresence(AgentPresenceMsg { user, connected: true });
+/// let json = serde_json::to_value(frame).unwrap();
+/// assert_eq!(json["type"], "agent_presence");
+/// assert_eq!(json["connected"], true);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct AgentPresenceMsg {
+    /// The member whose key the program uses.
+    pub user: Uuid,
+    /// `true` when their first program came, `false` when the last one left.
+    pub connected: bool,
+}
+
 /// Server -> client frames.
 ///
 /// # Examples
@@ -1006,6 +1028,9 @@ pub enum ServerMsg {
         /// Includes the receiving user (their own connection is counted before this frame is
         /// built). Sent to every member, the audience the member roster already reaches.
         online_users: Vec<Uuid>,
+        /// The users with a program at work in this world at send time (`Room::agents_online`).
+        /// Later `AgentPresence` frames carry the changes.
+        agent_users: Vec<Uuid>,
     },
     /// A sequenced broadcast carrying the authoritative command. `intent_id` is
     /// the id of the intent that caused the command, sent only to the command's
@@ -1165,6 +1190,10 @@ pub enum ServerMsg {
         /// `true` when the member's first connection opened, `false` when the last one closed.
         online: bool,
     },
+    /// A program of a member came to work in this world, or the last one of theirs left. Out-of-band
+    /// (no seq, never buffered/resynced), mirroring `Presence`, and delivered to every connection in
+    /// the room. It says nothing about whether the member is online.
+    AgentPresence(AgentPresenceMsg),
     /// A member's roster row: sent when they change their account profile (colour, pronouns or
     /// avatar) and when they are seated in a world (`RoomRegistry::announce_member_seated`).
     /// Out-of-band (no seq, never buffered/resynced), mirroring `Presence`, and delivered to

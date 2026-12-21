@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod keys;
+pub mod session;
 
 #[cfg(test)]
 mod tests;

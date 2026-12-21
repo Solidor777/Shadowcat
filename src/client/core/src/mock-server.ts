@@ -118,6 +118,7 @@ export class MockServer {
         contract_declarations: [],
         schema_declarations: [],
         online_users: [],
+        agent_users: [],
         role_capabilities: { all: [], by_type: {} },
       });
       return Promise.resolve(transport);

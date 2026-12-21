@@ -597,6 +597,7 @@ where
         ws_state.shutdown.clone(),
         crate::ws::room::AUDIO_SWEEP_PERIOD,
     );
+    crate::agent::session::spawn_session_sweep(ws_state.rooms.clone(), ws_state.shutdown.clone());
     let app = router(state).await;
     let drain_ws = ws_state.clone();
     let outcome = conn_serve::serve_router(source, app, shutdown_fut, limits, move || {

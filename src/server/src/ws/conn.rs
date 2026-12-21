@@ -38,9 +38,9 @@ use crate::ws::bounded_sink::CLOSE_SEND_TIMEOUT;
 use crate::ws::handlers::documents::MAX_INTENT_DOCS;
 use crate::ws::handlers::query;
 use crate::ws::protocol::{
-    AudioListenAsInput, ClientMsg, HelloInput, MoveStreamReply, ResyncRequestInput,
-    SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply, ServerMsg,
-    TimePingInput, UnsubscribeInput, WsErrorCode,
+    AgentPresenceMsg, AudioListenAsInput, ClientMsg, HelloInput, MoveStreamReply,
+    ResyncRequestInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply,
+    ServerMsg, TimePingInput, UnsubscribeInput, WsErrorCode,
 };
 use crate::ws::room::Room;
 use crate::ws::time::now_millis;
@@ -1495,6 +1495,9 @@ async fn egress_loop<S>(
     // `Presence` frame sent since. A broadcast lag compares it with the room to resend what was lost.
     let online_users = room.presence_online();
     let mut told_online: std::collections::HashSet<Uuid> = online_users.iter().copied().collect();
+    // The same for the users with a program at work.
+    let agent_users = room.agents_online();
+    let mut told_agents: std::collections::HashSet<Uuid> = agent_users.iter().copied().collect();
     if sink
         .send(text(&ServerMsg::Welcome {
             world: world_id,
@@ -1508,6 +1511,7 @@ async fn egress_loop<S>(
             schema_declarations: world_schemas,
             role_capabilities,
             online_users,
+            agent_users,
         }))
         .await
         .is_err()
@@ -1901,6 +1905,14 @@ async fn egress_loop<S>(
                                     false
                                 }
                             }
+                            ServerMsg::AgentPresence(change) => {
+                                if change.connected {
+                                    told_agents.insert(change.user);
+                                } else {
+                                    told_agents.remove(&change.user);
+                                }
+                                send_plain(&mut sink, inner.as_ref()).await.is_err()
+                            }
                             ServerMsg::Presence { user, online } => {
                                 if *online {
                                     told_online.insert(*user);
@@ -1923,17 +1935,28 @@ async fn egress_loop<S>(
                         Ok(to_seq) => next_expected = to_seq + 1,
                         Err(_) => break,
                     }
-                    // The replay covers sequenced events only, so a dropped `Presence` frame is
-                    // made up for here. Frames still in the ring arrive after this in order and
+                    // The replay covers sequenced events only, so a dropped `Presence` or
+                    // `AgentPresence` frame is made up for here. Frames still in the ring arrive after this in order and
                     // end on the room's latest state.
                     let online: std::collections::HashSet<Uuid> =
                         room.presence_online().into_iter().collect();
-                    let mut dead = false;
-                    for user in told_online.symmetric_difference(&online) {
-                        let frame = ServerMsg::Presence {
+                    let agents: std::collections::HashSet<Uuid> =
+                        room.agents_online().into_iter().collect();
+                    let missed: Vec<ServerMsg> = told_online
+                        .symmetric_difference(&online)
+                        .map(|user| ServerMsg::Presence {
                             user: *user,
                             online: online.contains(user),
-                        };
+                        })
+                        .chain(told_agents.symmetric_difference(&agents).map(|user| {
+                            ServerMsg::AgentPresence(AgentPresenceMsg {
+                                user: *user,
+                                connected: agents.contains(user),
+                            })
+                        }))
+                        .collect();
+                    let mut dead = false;
+                    for frame in missed {
                         if send_plain(&mut sink, &frame).await.is_err() {
                             dead = true;
                             break;
@@ -1943,6 +1966,7 @@ async fn egress_loop<S>(
                         break;
                     }
                     told_online = online;
+                    told_agents = agents;
                 }
                 Err(RecvError::Closed) => break,
             },

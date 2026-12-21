@@ -160,7 +160,8 @@ impl UploadRateLimiter {
     }
 
     /// Record an upload at `now_ms` and report whether it is within `per_min`.
-    /// Prunes entries older than the 60s window first.
+    /// Prunes entries older than the 60s window first. Inside the call of a program the budget is
+    /// the one of its key (`budget_owner`).
     ///
     /// # Examples
     ///
@@ -176,7 +177,7 @@ impl UploadRateLimiter {
     /// ```
     pub fn check(&self, user: Uuid, now_ms: i64, per_min: u32) -> bool {
         let mut map = self.hits.lock().expect("rate-limiter mutex poisoned");
-        let v = map.entry(user).or_default();
+        let v = map.entry(budget_owner(user)).or_default();
         let cutoff = now_ms - 60_000;
         v.retain(|&t| t > cutoff);
         if v.len() as u32 >= per_min {
@@ -205,7 +206,7 @@ impl UploadRateLimiter {
     /// ```
     pub fn refund(&self, user: Uuid, now_ms: i64) {
         let mut map = self.hits.lock().expect("rate-limiter mutex poisoned");
-        if let Some(v) = map.get_mut(&user) {
+        if let Some(v) = map.get_mut(&budget_owner(user)) {
             if let Some(pos) = v.iter().rposition(|&t| t == now_ms) {
                 v.remove(pos);
             }
@@ -220,6 +221,7 @@ impl Default for UploadRateLimiter {
 }
 
 use crate::auth::session::AuthUser;
+use crate::commands::call::budget_owner;
 use crate::data::asset::process::audio::{self, AudioContainers};
 use crate::data::asset::process::{derivative_path, write_derivatives, Variant};
 use crate::data::asset::tags::{derive, DeriveInput};

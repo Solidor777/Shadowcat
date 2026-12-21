@@ -30,7 +30,7 @@ use crate::ws::PingRateLimiter;
 /// ```
 pub struct RoomRegistry {
     /// Live rooms by world id.
-    rooms: DashMap<Uuid, Arc<Room>>,
+    pub(super) rooms: DashMap<Uuid, Arc<Room>>,
     /// Worlds mid-deletion. `get_or_create` refuses these so an evicted
     /// client's reconnect (or a racing HTTP document write) cannot re-hydrate
     /// a room between the eviction broadcast and the DB commit that removes
@@ -433,7 +433,8 @@ impl RoomRegistry {
 
     /// Best-effort removal of a room whose last subscriber has left, unless the room is inside its
     /// audio grace period (`Room::audio_holds`): the sweep stops its sounds first and then drops
-    /// it. A racing
+    /// it. A program at work in the room (`Room::agents_online`) keeps it too, as it has no
+    /// connection between two calls. A racing
     /// re-join re-creates the room seeded from the world's current seq, so a
     /// reaped buffer only forces the rejoining client onto the cold tier.
     ///
@@ -460,7 +461,9 @@ impl RoomRegistry {
     /// ```
     pub fn reap_if_empty(&self, world_id: Uuid) {
         self.rooms.remove_if(&world_id, |_, r| {
-            r.stats.connections.load(Ordering::Acquire) <= 0 && !r.audio_holds()
+            r.stats.connections.load(Ordering::Acquire) <= 0
+                && !r.audio_holds()
+                && r.agents_online().is_empty()
         });
     }
 
@@ -559,9 +562,10 @@ impl RoomRegistry {
         for entry in self.rooms.iter() {
             entry.value().revoke(user, None);
         }
+        self.end_agents(|s| s.user == user);
     }
 
-    /// Closes `user`'s live connections to `world` only, with the same targeted `Evicted` frame
+    /// Closes `user`'s live connections to `world` only, and ends the sessions of their programs there, with the same targeted `Evicted` frame
     /// `evict_user` sends, carrying `reason` so the client can say why. Called when the user's membership or role in that world changes, so no
     /// open connection keeps acting on the role it connected with; their connections to other
     /// worlds are untouched. A world with no live room is a no-op.
@@ -595,6 +599,8 @@ impl RoomRegistry {
     pub fn evict_member(&self, world: Uuid, user: Uuid, reason: EvictionReason) {
         if let Some(room) = self.get(world) {
             room.revoke(user, Some(reason));
+            room.end_agents(|s| s.user == user);
+            self.reap_if_empty(world);
         }
     }
 }

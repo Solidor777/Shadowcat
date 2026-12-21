@@ -177,6 +177,7 @@ pub async fn revoke(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     if state.repo.revoke_agent_key(user.id, id).await? {
+        state.ws.rooms.end_agent_key(id);
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound)

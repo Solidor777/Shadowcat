@@ -883,6 +883,9 @@ export type WireWelcome = {
   /** The members with at least one live connection in this world at send time, the receiving
    * user included. Seeds the presence map; later `presence` frames carry the transitions. */
   online_users: string[];
+  /** The users with a program at work in this world at send time. Later `agent_presence` frames
+   * carry the changes. */
+  agent_users: string[];
 };
 
 /** Every frame the server sends, discriminated by `type`. Mirrors
@@ -1081,6 +1084,16 @@ export type ServerMsg =
       user: string;
       /** `true` when the member's first connection opened, `false` when the last one closed. */
       online: boolean;
+    }
+  | {
+      /** A program of a member came to work in this world, or the last one of theirs left.
+       * Out-of-band (no seq, never buffered/resynced), delivered to every connection in the room.
+       * It says nothing about whether the member is online. */
+      type: "agent_presence";
+      /** The member whose key the program uses. */
+      user: string;
+      /** `true` when their first program came, `false` when the last one left. */
+      connected: boolean;
     }
   | {
       /** A member's roster row: sent when they change their account profile and when they are
@@ -1414,6 +1427,7 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     schema_declarations: z.array(SchemaDeclarationSchema),
     role_capabilities: RoleCapabilitiesSchema.default({ all: [], by_type: {} }),
     online_users: z.array(z.string()),
+    agent_users: z.array(z.string()),
   }),
   z.object({
     type: z.literal("event"),
@@ -1505,6 +1519,7 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("modules_changed") }),
   z.object({ type: z.literal("presence"), user: z.string(), online: z.boolean() }),
+  z.object({ type: z.literal("agent_presence"), user: z.string(), connected: z.boolean() }),
   z.object({
     type: z.literal("member_profile"),
     user: z.string(),

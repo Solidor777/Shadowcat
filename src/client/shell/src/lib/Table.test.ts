@@ -45,6 +45,7 @@ const welcomeFrame = {
   contract_declarations: [],
   schema_declarations: [],
   online_users: [],
+  agent_users: [],
 };
 
 function mockConnect(): Connect {

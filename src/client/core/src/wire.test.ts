@@ -143,6 +143,13 @@ describe("wire drift guard — message discriminants", () => {
     type TP = Extract<Ts.ServerMsg, { type: "member_profile" }>;
     expectTypeOf<P>().toEqualTypeOf<TP>();
   });
+  it("Welcome agent_users and the agent_presence frame match ts-rs", () => {
+    type W = Extract<ServerMsg, { type: "welcome" }>;
+    type T = Extract<Ts.ServerMsg, { type: "welcome" }>;
+    expectTypeOf<W["agent_users"]>().toEqualTypeOf<T["agent_users"]>();
+    type A = Extract<ServerMsg, { type: "agent_presence" }>;
+    expectTypeOf<Omit<A, "type">>().toEqualTypeOf<Ts.AgentPresenceMsg>();
+  });
   it("Welcome role_capabilities matches ts-rs", () => {
     type W = Extract<ServerMsg, { type: "welcome" }>;
     type T = Extract<Ts.ServerMsg, { type: "welcome" }>;
@@ -285,6 +292,7 @@ describe("parseServerMsg", () => {
         contract_declarations: [],
         schema_declarations: [],
         online_users: [],
+        agent_users: [],
       }),
     );
     expect(m?.type).toBe("welcome");
@@ -308,6 +316,7 @@ describe("parseServerMsg", () => {
         contract_declarations: [],
         schema_declarations: [],
         online_users: [],
+        agent_users: [],
       }),
     );
     expect(m?.type).toBe("welcome");
@@ -651,6 +660,7 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
       contract_declarations: [],
       schema_declarations: [],
       online_users: [],
+      agent_users: [],
     },
     event: {
       type: "event",
@@ -675,6 +685,7 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
     explored_fog_reset: { type: "explored_fog_reset", scene: "s", user: null, level: null },
     modules_changed: { type: "modules_changed" },
     presence: { type: "presence", user: "u", online: true },
+    agent_presence: { type: "agent_presence", user: "u", connected: true },
     member_profile: { type: "member_profile", user: "u", username: "mock_user", colour: "#336699", pronouns: null, has_avatar: true },
     scrolling_text: { type: "scrolling_text", scene: "s", token: "t", text: "chill", gm_only: false },
     path_result: {

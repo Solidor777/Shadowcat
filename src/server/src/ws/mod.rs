@@ -64,7 +64,8 @@ impl PingRateLimiter {
     }
 
     /// Record a ping for `user` at `now_ms`, returning whether it is within the
-    /// `per_min` budget over the trailing 60 s window.
+    /// `per_min` budget over the trailing 60 s window. Inside the call of a program the budget is
+    /// the one of its key (`budget_owner`).
     ///
     /// # Examples
     ///
@@ -79,7 +80,9 @@ impl PingRateLimiter {
     /// ```
     pub fn check(&self, user: Uuid, now_ms: i64, per_min: usize) -> bool {
         let mut g = self.hits.lock().expect("ping rate-limiter mutex poisoned");
-        let v = g.entry(user).or_default();
+        let v = g
+            .entry(crate::commands::call::budget_owner(user))
+            .or_default();
         v.retain(|&t| t > now_ms - 60_000);
         if v.len() >= per_min {
             return false;

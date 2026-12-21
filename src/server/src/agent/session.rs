@@ -1,0 +1,111 @@
+//! One key at work in one world.
+//!
+//! A program has no connection that shows it is there: each call stands alone. So the first call of a
+//! key in a world starts a session, which the world's `Room` holds, and it ends when the key is
+//! revoked, when its user is evicted, or after a time without a call. It lives in memory only.
+
+#![deny(missing_docs)]
+#![deny(clippy::missing_docs_in_private_items)]
+
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
+
+use tokio::sync::watch;
+use uuid::Uuid;
+
+use crate::ws::room::RoomRegistry;
+
+/// How long a session lasts after its last call, in ms.
+pub(crate) const IDLE_MS: i64 = 10 * 60_000;
+
+/// How often idle sessions are looked for.
+const SWEEP_PERIOD: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// One key at work in one world.
+///
+/// # Examples
+///
+/// ```text
+/// let (session, started) = room.touch_agent(key_id, user, now_millis());
+/// session.ended().await; // until the key is revoked, the user is evicted, or it was idle too long
+/// ```
+pub struct AgentSession {
+    /// The key.
+    pub key_id: Uuid,
+    /// The user the key acts for.
+    pub user: Uuid,
+    /// The world.
+    pub world: Uuid,
+    /// When its last call began, in ms.
+    last_call: AtomicI64,
+    /// `true` once the session has ended.
+    ended: watch::Sender<bool>,
+}
+
+impl AgentSession {
+    /// A session that begins with a call at `now`.
+    pub(crate) fn new(key_id: Uuid, user: Uuid, world: Uuid, now: i64) -> Self {
+        Self {
+            key_id,
+            user,
+            world,
+            last_call: AtomicI64::new(now),
+            ended: watch::Sender::new(false),
+        }
+    }
+
+    /// Notes a call at `now`.
+    pub(crate) fn touch(&self, now: i64) {
+        self.last_call.store(now, Ordering::Release);
+    }
+
+    /// Whether the last call began `IDLE_MS` or more before `now`.
+    pub(crate) fn idle_at(&self, now: i64) -> bool {
+        now - self.last_call.load(Ordering::Acquire) >= IDLE_MS
+    }
+
+    /// Marks the session as ended.
+    pub(crate) fn end(&self) {
+        self.ended.send_replace(true);
+    }
+
+    /// Waits until the session ends.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// tokio::select! {
+    ///     _ = session.ended() => close(socket).await,
+    ///     frame = socket.next() => handle(frame).await,
+    /// }
+    /// ```
+    pub async fn ended(&self) {
+        // An error means the sender is gone, and `self` holds it.
+        let _ = self.ended.subscribe().wait_for(|ended| *ended).await;
+    }
+}
+
+/// Starts the background task that ends idle sessions. It stops when `shutdown` reports a requested
+/// shutdown or its sender is gone.
+///
+/// # Examples
+///
+/// ```text
+/// spawn_session_sweep(ws.rooms.clone(), ws.shutdown.clone());
+/// ```
+pub(crate) fn spawn_session_sweep(rooms: Arc<RoomRegistry>, mut shutdown: watch::Receiver<bool>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(SWEEP_PERIOD);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                _ = tick.tick() => {}
+                _ = shutdown.wait_for(|requested| *requested) => return,
+            }
+            rooms.end_idle_agents(crate::ws::time::now_millis());
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

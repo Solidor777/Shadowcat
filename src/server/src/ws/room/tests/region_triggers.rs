@@ -2597,3 +2597,46 @@ async fn a_carrier_move_executed_by_the_server_fires_the_aura_on_a_stationary_to
         .unwrap();
     assert_eq!(notice_texts(&h).await, vec!["aura-enter".to_string()]);
 }
+
+/// A program's call reports the change it made and the one that followed from it.
+#[tokio::test]
+async fn the_report_holds_every_command_a_call_causes() {
+    use crate::agent::session::AgentSession;
+    use crate::commands::call::{in_call, CallScope};
+
+    let h = movement_scene_with_speed("unrestricted", false, 6000.0).await;
+    let actor_id = link_actor(&h, 0x9A0, vec![], json!({})).await;
+    let blessed = json!([{ "on": "turn_start", "effect": { "type": "condition_add", "condition": "blessed" } }]);
+    place_region(&h, 0x9A1, (1, 0), "terrain", blessed).await;
+    let order = vec![crate::test_ids::test_uuid(0x9A3)];
+    let combat_id = place_combat(&h, 0x9A2, order).await;
+    let kind = json!({ "type": "actor", "token_id": h.token_id, "actor_id": actor_id });
+    let combatant = json!({ "kind": kind, "initiative": null, "tiebreak": 0.0, "resources": {} });
+    place_combatant(&h, 0x9A3, combat_id, false, combatant).await;
+    move_token(&h, vec![h.start, h.adj]).await;
+
+    let before = h.room.current_seq();
+    let session = AgentSession::new(Uuid::new_v4(), h.gm.user_id, h.world_id, 0);
+    let scope = Arc::new(CallScope::new(Arc::new(session)));
+    let request_id = Uuid::nil();
+    let start = crate::ws::protocol::ClientMsg::CombatStart(CombatInput {
+        request_id,
+        combat_id,
+    });
+    in_call(scope.clone(), gm_combat_intent(&h, start)).await;
+
+    let mut touched = Vec::new();
+    scope.note(|report| {
+        let seqs: Vec<i64> = report.commands.iter().map(|c| c.seq).collect();
+        let all: Vec<i64> = (before + 1..=h.room.current_seq()).collect();
+        assert_eq!(seqs, all);
+        for op in report.commands.iter().flat_map(|c| &c.ops) {
+            if let Operation::Update { doc_id, .. } = op {
+                touched.push(*doc_id);
+            }
+        }
+    });
+    let combat_at = touched.iter().position(|id| *id == combat_id);
+    let actor_at = touched.iter().position(|id| *id == actor_id);
+    assert!(combat_at.is_some() && combat_at < actor_at, "{touched:?}");
+}

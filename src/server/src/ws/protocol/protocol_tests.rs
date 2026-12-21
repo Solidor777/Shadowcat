@@ -954,6 +954,7 @@ fn welcome_carries_caps_role_and_requirements() {
         schema_declarations: Vec::new(),
         role_capabilities: RoleCapabilities::default(),
         online_users: vec![Uuid::from_u128(7)],
+        agent_users: vec![Uuid::from_u128(8)],
     };
     let json = serde_json::to_value(&w).unwrap();
     assert_eq!(json["type"], "welcome");

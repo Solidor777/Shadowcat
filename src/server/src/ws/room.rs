@@ -14,6 +14,8 @@ use tokio::sync::{broadcast, Mutex, RwLock};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::agent::session::AgentSession;
+use crate::commands::call::current_call;
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
@@ -23,6 +25,7 @@ use crate::scene::SceneEcs;
 use crate::ws::protocol::{EvictionReason, ServerMsg};
 use crate::ws::PingRateLimiter;
 
+mod agents;
 mod audio_idle;
 mod background_audio;
 pub(crate) use audio_idle::AudioIdle;
@@ -317,6 +320,9 @@ pub struct Room {
     /// `RoomStats::connections` without replacing it: `reap_if_empty` still reads that
     /// aggregate.
     presence: std::sync::Mutex<HashMap<Uuid, u32>>,
+    /// The programs at work in this room, one session per key. The guard is never held across an
+    /// `.await`. Cleared with the room, which stays open while there is one (`reap_if_empty`).
+    agents: std::sync::Mutex<Vec<Arc<AgentSession>>>,
     /// Whether the world is playing sound for somebody (`audio_idle`'s `AudioIdle`), which drives
     /// the stop after the world sits empty and the restart on the next entry. In-memory only.
     audio_idle: std::sync::Mutex<AudioIdle>,
@@ -395,6 +401,7 @@ impl Room {
             moving: Mutex::new(HashMap::new()),
             session_floors: Mutex::new(HashMap::new()),
             presence: std::sync::Mutex::new(HashMap::new()),
+            agents: std::sync::Mutex::default(),
             audio_idle: std::sync::Mutex::new(AudioIdle::Stopped),
             eviction_epochs: std::sync::Mutex::new(HashMap::new()),
             all_evictions: AtomicU64::new(0),
@@ -515,6 +522,9 @@ impl Room {
 
     /// Broadcast an already-shared out-of-band frame (see `broadcast_aux`).
     pub(crate) fn broadcast_aux_shared(&self, msg: Arc<ServerMsg>) {
+        if let Some(call) = current_call() {
+            call.note(|report| report.frames.push(msg.clone()));
+        }
         let _ = self.tx.send(RoomEvent::Other(msg));
     }
 
@@ -1026,6 +1036,9 @@ impl Room {
             .store(stored.command.seq, Ordering::Release);
         let _ = self.tx.send(ev); // Err only when there are no receivers
         self.stats.events_published.fetch_add(1, Ordering::Relaxed);
+        if let Some(call) = current_call() {
+            call.note(|report| report.commands.push(stored.command.clone()));
+        }
         Ok(stored.command.clone())
     }
 
@@ -1503,8 +1516,8 @@ impl Room {
         });
     }
 
-    /// Ends every connection to this room that joined before now, whoever the user is, and sends
-    /// them the `ServerMsg::Evicted` frame with no user. Used when the world is deleted. Like
+    /// Ends every connection to this room that joined before now and every session of a program,
+    /// whoever the user is, and sends the connections the `ServerMsg::Evicted` frame with no user. Used when the world is deleted. Like
     /// `revoke`, the count alone ends a connection that never reads the frame.
     ///
     /// # Examples
@@ -1537,6 +1550,7 @@ impl Room {
             user: None,
             reason: None,
         });
+        self.end_agents(|_| true);
     }
 
     /// Drops one live connection for `user`; `true` iff the count reached zero (the 1->0

@@ -2,6 +2,7 @@
 //! it, the shape of its input and result, and what it needs to run. Everything that offers the
 //! operations to people or programs reads this list, so none of them keeps a list of its own.
 
+pub mod call;
 mod list;
 mod shape;
 
