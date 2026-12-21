@@ -28,12 +28,12 @@ mod background_audio;
 pub(crate) use audio_idle::AudioIdle;
 pub use audio_idle::{spawn_audio_sweep, AUDIO_SWEEP_PERIOD};
 mod movement;
+#[cfg(test)]
+pub(crate) use movement::MoveExecution;
 pub(crate) use movement::{
     budget_gate_for_token, door_toggle_wire_message, resolve_budget, BudgetResolution,
-    MoveRequestInputs, ToggleDoorInputs,
+    DoorToggleError, MoveRequestInputs, ToggleDoorInputs,
 };
-#[cfg(test)]
-pub(crate) use movement::{DoorToggleError, MoveExecution};
 mod placement;
 pub(crate) use placement::{
     place_effect_wire_message, spawn_placement_expiry_sweep, PlaceEffectError, PlaceEffectInputs,

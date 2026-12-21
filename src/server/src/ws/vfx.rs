@@ -1,6 +1,6 @@
 //! This module holds the `PlayVfx` validation and authorization that two paths share.
 //!
-//! It is reused by BOTH the raw `ClientMsg::PlayVfx` handler (`ws::conn`) and the `/fx` chat
+//! It is reused by BOTH the raw `ClientMsg::PlayVfx` handler (`ws::handlers::relay::play_vfx`) and the `/fx` chat
 //! command (`chat::fx`) — both call sites must agree on validation and authorization, since a
 //! chat-issued effect and a raw frame carry identical trust.
 

@@ -80,7 +80,7 @@ pub enum DataError {
         reason: String,
     },
     /// A sandboxed validator TECHNICALLY failed (trap/out-of-fuel/malformed module) — distinct
-    /// from an authored refusal, which is `OpFailed`. `ws::conn`'s `reject_reason` maps this to
+    /// from an authored refusal, which is `OpFailed`. `ws::handlers::documents::reject_reason` maps this to
     /// `RejectReason::Invalid` like `OpFailed`; `Room::commit_ops_locked`'s error arm (never
     /// `data` itself — see `crate::sandbox`'s doc) additionally compares the carried
     /// `consecutive` count against `crate::sandbox::VALIDATOR_FAULT_LIMIT` before calling

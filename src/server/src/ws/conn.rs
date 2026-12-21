@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use crate::auth::role::ServerRole;
 use crate::auth::session::AuthUser;
-use crate::commands::{CallCtx, Outcome};
+use crate::commands::{dispatch, CallCtx, Outcome};
 use crate::data::command::WriteOrigin;
 use crate::data::document::WorldCapDefaults;
 use crate::data::membership::PermissionContext;
@@ -35,17 +35,15 @@ use crate::data::repository::Repository;
 use crate::data::sqlite::SqliteRepository;
 use crate::http::AppState;
 use crate::ws::bounded_sink::CLOSE_SEND_TIMEOUT;
-use crate::ws::handlers::{query, relay};
+use crate::ws::handlers::documents::MAX_INTENT_DOCS;
+use crate::ws::handlers::query;
 use crate::ws::protocol::{
-    AudioListenAsInput, ChoosePortalInput, ClientMsg, DeleteMessageInput, DrawTableInput,
-    EditMessageInput, HelloInput, IntentInput, MoveRequestInput, MoveStreamReply, OpenPortalInput,
-    PlaceEffectInput, RecalcRollInput, RejectReason, ResyncRequestInput, ReviseAudienceInput,
-    SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply, SendMessageInput,
-    ServerMsg, TimePingInput, ToggleDoorInput, UnsubscribeInput, WsErrorCode,
+    AudioListenAsInput, ClientMsg, HelloInput, MoveStreamReply, ResyncRequestInput,
+    SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply, ServerMsg,
+    TimePingInput, UnsubscribeInput, WsErrorCode,
 };
 use crate::ws::room::Room;
 use crate::ws::time::now_millis;
-use crate::ws::MESSAGE_RATE_PER_MIN;
 
 /// Query parameters of the `/ws` upgrade request.
 ///
@@ -126,14 +124,6 @@ enum Egress {
 /// enforced at `data::validation::validate_system_size`. A Create op's document
 /// therefore fits in at most three such blocks before counting embedded children.
 const MAX_DOCUMENT_BLOCK_BYTES: usize = crate::data::validation::MAX_SYSTEM_BYTES;
-
-/// Sizing assumption for the largest *legitimate* client-authored `Intent` frame this
-/// protocol admits: one document at its three-block cap (`system`+`engine`+`base`, see
-/// `MAX_DOCUMENT_BLOCK_BYTES`). This crate places no explicit cap on `ClientMsg::Intent.ops`'s
-/// length or on embedded-child count/depth, so a batch of several such documents (e.g. a
-/// multi-select move/duplicate) is the realistic upper bound a legitimate client sends in one
-/// frame — sized generously below at `WS_MAX_MESSAGE_BYTES`, never assumed unbounded.
-const MAX_INTENT_DOCS: usize = 16;
 
 /// Upper bound on one WebSocket message/frame, in bytes, set on both `max_message_size` and
 /// `max_frame_size` in `ws_handler`'s `WebSocketUpgrade`. Derived from `MAX_INTENT_DOCS`
@@ -302,22 +292,6 @@ pub async fn ws_handler(
 /// never fails.
 fn text(msg: &ServerMsg) -> Message {
     Message::Text(serde_json::to_string(msg).unwrap().into())
-}
-
-/// Map a write-path error to the client-actionable reject category, plus an optional
-/// player-presentable detail string carried on `ServerMsg::Reject.detail`.
-fn reject_reason(e: &crate::data::DataError) -> (RejectReason, Option<String>) {
-    use crate::data::DataError::*;
-    match e {
-        Forbidden => (RejectReason::Forbidden, None),
-        Conflict(_) => (RejectReason::Conflict, None),
-        OpFailed(m) => (RejectReason::Invalid, Some(m.clone())),
-        Validator(fault) => (
-            RejectReason::Invalid,
-            Some(format!("validator {} faulted", fault.module)),
-        ),
-        _ => (RejectReason::Invalid, None),
-    }
 }
 
 /// Redact a `StoredCommand`-carrying `Event` frame for `ctx` (per-recipient, seq-preserving)
@@ -655,16 +629,6 @@ async fn handle_socket(
         },
     ));
 
-    // Per-user chat flood budget (shared across this user's connections).
-    let message_rate = state.ws.message_rate.clone();
-    // Per-user VFX one-shot budget (shared across this user's connections) — a SEPARATE
-    // bucket from ping/emote/message, so a VFX burst cannot starve any other relay.
-    let vfx_rate = state.ws.vfx_rate.clone();
-    // Link-preview fetch client and budget (shared across all connections and worlds) and the
-    // outcome cache (keyed by world and URL).
-    let preview_client = state.ws.link_preview_client.clone();
-    let preview_cache = state.ws.link_preview_cache.clone();
-    let preview_rate = state.ws.preview_rate.clone();
     // Set once the send loop has ended; replies then have nowhere to go and are dropped.
     let mut egress_ended = false;
     // `read_ahead` takes frames off the socket in its own task, so what the client already
@@ -690,664 +654,113 @@ async fn handle_socket(
     };
     loop {
         tokio::select! {
-                    biased;
-                    // The send loop ended (a dead or stalled socket, a close, a shutdown, an
-                    // eviction). Reading stops here; the frames already queued are still handled
-                    // in order, at most `INBOUND_QUEUE_BYTES` of them, so a client that keeps
-                    // sending cannot hold the connection open. An eviction is caught by the epoch
-                    // check below, which applies to every frame.
-                    _ = &mut egress, if !egress_ended => {
-                        egress_ended = true;
-                        // An eviction drops what the reader holds on purpose; any other end drops
-                        // a message the reader holds while the queue is full, and everything
-                        // behind it.
-                        log_dropped_inbound(
-                            reader_waiting.load(Ordering::Acquire),
-                            room.eviction_epoch(user_id) != joined_epoch,
-                            world_id,
-                            user_id,
-                        );
-                        reader.abort();
-                    }
-                    frame = irx.recv() => {
-                        // `_queued` returns the frame's bytes to the queue limit once it is handled.
-                        let Some((frame, _queued)) = frame else { break };
-                        // A revoked role applies no further frame, whether or not egress has
-                        // read the `Evicted` frame yet.
-                        if room.eviction_epoch(user_id) != joined_epoch {
-                            break;
-                        }
-                        // Liveness stamp: ANY inbound frame counts, not only a recognized
-                        // `ClientMsg::Pong` -- a client that is merely quiet on the heartbeat
-                        // reply but actively sending other traffic (intents, search, etc.) is
-                        // just as alive as one that dutifully answers pings. Monotonic
-                        // (`std::time::Instant`), never wall-clock — see `last_activity`'s doc.
-                        // A poisoned mutex still yields its last-written value via `into_inner`:
-                        // a stale liveness stamp is not an invariant worth ending this task over.
-                        *last_activity
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner()) = std::time::Instant::now();
-                        match frame {
-                            Message::Text(t) => {
-                                let parsed = client_frame::parse_client_msg(t.as_str());
-                                // A paused session refuses a non-GM's move request, accepting
-                                // portal choice and combat intents here, before any handler
-                                // resolves them, so one rule (`session_pause::blocks_msg`)
-                                // decides for all of them.
-                                if let Ok(m) = &parsed {
-                                    if let Some(f) =
-                                        crate::ws::session_pause::msg_refusal(&room, &ctx, m).await
-                                    {
-                                        let _ = etx.send(Egress::Frame(f)).await;
-                                        continue;
-                                    }
-                                }
-                                match parsed {
-                                Ok(ClientMsg::Intent(IntentInput { intent_id, ops })) => {
-                                    // Structural admission chokepoint for `MAX_INTENT_DOCS`:
-                                    // `WS_MAX_MESSAGE_BYTES` derives the frame-size cap FROM
-                                    // this constant, on the invariant that no admitted intent
-                                    // carries more ops than this — enforced here, before any op
-                                    // is authorized or applied, so a frame under the byte cap
-                                    // cannot still carry an unbounded `ops.len()` of tiny
-                                    // documents; both caps bound the same quantity.
-                                    if ops.len() > MAX_INTENT_DOCS {
-                                        let _ = etx
-                                            .send(Egress::Frame(Arc::new(ServerMsg::Reject {
-                                                intent_id,
-                                                reason: RejectReason::Invalid,
-                                                detail: Some(format!(
-                                                    "intent carries {} ops, exceeding the {MAX_INTENT_DOCS}-op limit",
-                                                    ops.len()
-                                                )),
-                                            })))
-                                            .await;
-                                        continue;
-                                    }
-                                    // Every WS-originated write always publishes as
-                                    // `WriteOrigin::Client` below — `ClientMsg::Intent`
-                                    // carries no field a client could set to select
-                                    // `WriteOrigin::ServerMessageRevision` or
-                                    // `WriteOrigin::CombatTransition`; both are
-                                    // constructed only by trusted internal callers.
-                                    // Messages are server-authored via SendMessage only;
-                                    // a client-authored message op is always rejected here,
-                                    // never reaching apply_intent.
-                                    if crate::chat::ops_target_message(&ops) {
-                                        let _ = etx
-                                            .send(Egress::Frame(Arc::new(ServerMsg::Reject {
-                                                intent_id,
-                                                reason: RejectReason::Forbidden,
-                                                detail: None,
-                                            })))
-                                            .await;
-                                        continue;
-                                    }
-                                    // A paused session refuses a non-GM's token position write or
-                                    // combat-document write with `RejectReason::Paused`.
-                                    if let Some(f) = crate::ws::session_pause::intent_refusal(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        intent_id,
-                                        &ops,
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(f)).await;
-                                        continue;
-                                    }
-                                    // Success is confirmed by the broadcast echo of the
-                                    // authored Event; only a rejection is sent directly.
-                                    // A validator fault over the auto-disable limit is
-                                    // acted on inside `Room::commit_ops_locked`'s error
-                                    // arm (the one funnel every guarded write path
-                                    // shares), never here.
-                                    match room.publish_intent(repo.as_ref(), &ctx, intent_id, ops, now_millis(), WriteOrigin::Client).await {
-                                        Ok(_cmd) => {}
-                                        Err(e) => {
-                                            let (reason, detail) = reject_reason(&e);
-                                            tracing::debug!(world = %world_id, %intent_id, ?reason, error = ?e, "intent rejected");
-                                            let _ = etx
-                                                .send(Egress::Frame(Arc::new(ServerMsg::Reject {
-                                                    intent_id,
-                                                    reason,
-                                                    detail,
-                                                })))
-                                                .await;
-                                        }
-                                    }
-                                }
-                                Ok(ClientMsg::TimePing(TimePingInput { client_t0 })) => {
-                                    let _ = etx
-                                        .send(Egress::TimePong { client_t0, server_t: now_millis() })
-                                        .await;
-                                }
-                                Ok(ClientMsg::ResyncRequest(ResyncRequestInput { from_seq })) => {
-                                    let _ = etx.send(Egress::Resync(from_seq)).await;
-                                }
-                                Ok(ClientMsg::Search(SearchInput { request_id, query, limit, doc_types })) => {
-                                    // Subscriptions are owned by the egress task (it has the
-                                    // registry, the broadcast, and the sink).
-                                    let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
-                                }
-                                Ok(ClientMsg::Unsubscribe(UnsubscribeInput { request_id })) => {
-                                    let _ = etx.send(Egress::Unsubscribe { request_id }).await;
-                                }
-                                Ok(ClientMsg::Hello(HelloInput { last_seq, .. })) => {
-                                    // `world` is redundant here: the connection's own
-                                    // `world_id`/`room` were already resolved from the WS
-                                    // upgrade route/auth, not from this frame — `Hello` only
-                                    // signals cold-start-vs-reconnect in-band. `None` establishes
-                                    // this user's resync floor at the room's current seq;
-                                    // `Some(_)` (a reconnect reporting real progress) does not
-                                    // touch it.
-                                    if last_seq.is_none() {
-                                        room.establish_resync_floor(ctx.user_id).await;
-                                    }
-                                }
-                                Ok(ClientMsg::Pong) => {}
-                                Ok(ClientMsg::SceneSubscribe(SceneSubscribeInput { request_id, channel, as_user, level })) => {
-                                    let _ = etx
-                                        .send(Egress::SceneSubscribe { request_id, channel, as_user, level })
-                                        .await;
-                                }
-                                Ok(ClientMsg::SceneUnsubscribe(SceneUnsubscribeInput { request_id })) => {
-                                    let _ = etx
-                                        .send(Egress::SceneUnsubscribe { request_id })
-                                        .await;
-                                }
-                                Ok(ClientMsg::ScenePing(input)) => {
-                                    let outcome = relay::scene_ping(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(ClientMsg::Emote(input)) => {
-                                    let outcome = relay::emote(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(ClientMsg::RulerUpdate(input)) => {
-                                    let outcome = relay::ruler_update(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(ClientMsg::ResetExploredFog(input)) => {
-                                    let outcome = relay::reset_explored_fog(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(ClientMsg::AudioTransport(input)) => {
-                                    let outcome = relay::audio_transport(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(ClientMsg::AudioListenAs(AudioListenAsInput { token })) => {
-                                    // GM-only preview seam (see the type's own doc comment):
-                                    // silent drop on a non-GM sender, same shape as
-                                    // `ScenePing`/`Emote` (no error frame, so a non-GM never
-                                    // learns the check ran). The egress task owns the value
-                                    // (every `compute_derived` call lives there) — forward like
-                                    // every other connection-local scene control.
-                                    if audio_listen_as_permitted(&ctx) {
-                                        let _ = etx.send(Egress::AudioListenAs { token }).await;
-                                    }
-                                }
-                                Ok(ClientMsg::PlayVfx(input)) => {
-                                    let outcome = relay::play_vfx(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(ClientMsg::MoveRequest(MoveRequestInput { request_id, scene, token_id, path })) => {
-                                    // Server-authoritative move execution. On success, broadcasts
-                                    // MoveStream out-of-band to the room — no etx reply to the requester.
-                                    // On failure, returns MoveError to etx only (no geometry leak).
-                                    // INVARIANT (broadcast-not-requester): the atomic position Event
-                                    // from commit_ops_locked + the MoveStream broadcast are the
-                                    // notifications; no success frame is sent to the requester's etx.
-                                    if let Some(err_frame) = handle_move_request(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        scene,
-                                        token_id,
-                                        path,
-                                        request_id,
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::ToggleDoor(ToggleDoorInput { request_id, scene_id, wall_id, to })) => {
-                                    // The door toggle's gate + commit live in `Room::toggle_door`
-                                    // (the `SceneEcs` read-guard scope every positional query
-                                    // needs). Reply shape mirrors `handle_move_request`:
-                                    // `None` on success (the broadcast Event echo of the wall's
-                                    // Update is the confirmation); a rejection is a correlated
-                                    // `DoorToggleError` to this connection only, never broadcast.
-                                    if let Some(err_frame) = handle_toggle_door(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        crate::ws::room::ToggleDoorInputs {
-                                            request_id,
-                                            scene_id,
-                                            wall_id,
-                                            to,
-                                            ts: now_millis(),
-                                        },
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::PlaceEffect(PlaceEffectInput { request_id, module, placement, scene_id, shape, caster })) => {
-                                    // The placement's authorization, area clamp and commit live in
-                                    // `Room::place_effect`. Reply shape mirrors `ToggleDoor`: `None`
-                                    // on success (the broadcast `Event` of the region Create is the
-                                    // confirmation); a rejection is a correlated `PlaceEffectError`
-                                    // to this connection only. Spends the shared per-user write
-                                    // budget before any module scan.
-                                    if let Some(err_frame) = handle_place_effect(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        &state.config.modules_path(),
-                                        &state.ws.module_scan_cache,
-                                        &message_rate,
-                                        crate::ws::room::PlaceEffectInputs {
-                                            request_id,
-                                            module,
-                                            placement,
-                                            scene_id,
-                                            shape,
-                                            caster,
-                                            ts: now_millis(),
-                                        },
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::ChoosePortal(ChoosePortalInput { request_id, offer_id, choice })) => {
-                                    // The answer's validation + commit live in
-                                    // `Room::handle_choose_portal`; success is the broadcast
-                                    // `Event` of the teleport (a decline commits nothing). A
-                                    // refusal is a correlated `PortalChoiceError` to this
-                                    // connection only.
-                                    let outcome = match portal_rate_check(&message_rate, user_id) {
-                                        Ok(()) => {
-                                            room.handle_choose_portal(
-                                                repo.as_ref(),
-                                                &ctx,
-                                                offer_id,
-                                                choice,
-                                                now_millis(),
-                                            )
-                                            .await
-                                        }
-                                        Err(e) => Err(e),
-                                    };
-                                    if let Some(err_frame) = portal_error_frame(request_id, outcome, &ctx) {
-                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::OpenPortal(OpenPortalInput { request_id, token })) => {
-                                    // Success is the addressed `PortalOffer` broadcast.
-                                    let outcome = match portal_rate_check(&message_rate, user_id) {
-                                        Ok(()) => {
-                                            room.handle_open_portal(repo.as_ref(), &ctx, token, now_millis())
-                                                .await
-                                        }
-                                        Err(e) => Err(e),
-                                    };
-                                    if let Some(err_frame) = portal_error_frame(request_id, outcome, &ctx) {
-                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::SendMessage(SendMessageInput { request_id, channel, content, actor_owner, audience, system })) => {
-                                    // Server-authoritative chat ingest: flood-limit, validate, CONSTRUCT
-                                    // the message doc, and publish. Success is confirmed by the broadcast
-                                    // echo of the authored Event (like Intent). On rejection, a
-                                    // `ChatError` correlated by `request_id` is sent to the sender ONLY
-                                    // (never broadcast) so the failure is surfaced instead of vanishing;
-                                    // `message` is the classified, no-leak `Display` text. A non-empty
-                                    // pending-enrichment list is run AFTER publish returns, off the
-                                    // request path (`chat::post_publish::run_pending_enrichments`).
-                                    match crate::chat::handle_send_message(
-            crate::chat::MessageRequestCtx {
-                room: &room,
-                repo: repo.as_ref(),
-                ctx: &ctx,
-                rate: &message_rate,
-                vfx_rate: &vfx_rate,
-
-                preview: crate::chat::LinkPreviewDeps { client: &preview_client, cache: &preview_cache, rate: &preview_rate },
-                now: now_millis(),
-                budget_per_min: MESSAGE_RATE_PER_MIN,
-            },
-            channel,
-            content,
-            actor_owner,
-            audience,
-            system,
-        )
-                                    .await
-                                    {
-                                        Ok(Some((cmd, pending))) => {
-                                            if !pending.is_empty() {
-                                                if let Some(message_id) = crate::chat::command_message_id(&cmd) {
-                                                    tokio::spawn(crate::chat::run_pending_enrichments(
-                                                        crate::chat::PostPublishDeps {
-                                                            room: room.clone(),
-                                                            repo: repo.clone(),
-                                                            client: preview_client.clone(),
-                                                            assets_root: state.config.assets_path(),
-                                                            retain_originals: state.config.retain_originals,
-                                                            max_image_bytes: state.config.image_max_bytes,
-                                                            write_barrier: state.write_barrier.clone(),
-                                                            preview_fetch_locks: state.preview_fetch_locks.clone(),
-                                                            trash: state.trash.clone(),
-                                                        },
-                                                        message_id,
-                                                        world_id,
-                                                        pending,
-                                                    ));
-                                                }
-                                            }
-                                        }
-                                        // A successful `/fx`: no message document, no
-                                        // enrichment, no reply frame (the broadcast `vfx`
-                                        // echo IS the confirmation).
-                                        Ok(None) => {}
-                                        Err(e) => {
-                                            tracing::debug!(world = %world_id, user = %user_id, ?e, "message rejected");
-                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                                request_id,
-                                                message: e.to_string(),
-                                            }))).await;
-                                        }
-                                    }
-                                }
-                                Ok(ClientMsg::EditMessage(EditMessageInput { request_id, message_id: edit_message_id, content })) => {
-                                    // Same confirm-by-broadcast-echo shape as SendMessage; a rejection is
-                                    // surfaced to the sender only via a `request_id`-correlated `ChatError`.
-                                    // A non-empty pending-enrichment list is run AFTER publish returns,
-                                    // off the request path, same as SendMessage.
-                                    match crate::chat::handle_edit_message(
-            crate::chat::MessageRequestCtx {
-                room: &room,
-                repo: repo.as_ref(),
-                ctx: &ctx,
-                rate: &message_rate,
-                vfx_rate: &vfx_rate,
-
-                preview: crate::chat::LinkPreviewDeps { client: &preview_client, cache: &preview_cache, rate: &preview_rate },
-                now: now_millis(),
-                budget_per_min: MESSAGE_RATE_PER_MIN,
-            },
-            edit_message_id,
-            content,
-        )
-                                    .await
-                                    {
-                                        Ok((cmd, pending)) => {
-                                            if !pending.is_empty() {
-                                                if let Some(message_id) = crate::chat::command_message_id(&cmd) {
-                                                    tokio::spawn(crate::chat::run_pending_enrichments(
-                                                        crate::chat::PostPublishDeps {
-                                                            room: room.clone(),
-                                                            repo: repo.clone(),
-                                                            client: preview_client.clone(),
-                                                            assets_root: state.config.assets_path(),
-                                                            retain_originals: state.config.retain_originals,
-                                                            max_image_bytes: state.config.image_max_bytes,
-                                                            write_barrier: state.write_barrier.clone(),
-                                                            preview_fetch_locks: state.preview_fetch_locks.clone(),
-                                                            trash: state.trash.clone(),
-                                                        },
-                                                        message_id,
-                                                        world_id,
-                                                        pending,
-                                                    ));
-                                                }
-                                            }
-                                        }
-                                        Err(e) => {
-                                            tracing::debug!(world = %world_id, user = %user_id, ?e, "edit rejected");
-                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                                request_id,
-                                                message: e.to_string(),
-                                            }))).await;
-                                        }
-                                    }
-                                }
-                                Ok(ClientMsg::DeleteMessage(DeleteMessageInput { request_id, message_id })) => {
-                                    // Same confirm-by-broadcast-echo shape as SendMessage/EditMessage; a
-                                    // rejection is surfaced to the sender only via a correlated `ChatError`.
-                                    if let Err(e) = crate::chat::handle_delete_message(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        &message_rate,
-                                        message_id,
-                                        now_millis(),
-                                        MESSAGE_RATE_PER_MIN,
-                                    )
-                                    .await
-                                    {
-                                        tracing::debug!(world = %world_id, user = %user_id, ?e, "delete rejected");
-                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                            request_id,
-                                            message: e.to_string(),
-                                        }))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::RecalcRoll(RecalcRollInput {
-                                    request_id,
-                                    message_id,
-                                    roll_id,
-                                    ops,
-                                })) => {
-                                    // Same confirm-by-broadcast-echo shape as
-                                    // SendMessage/EditMessage/DeleteMessage; a
-                                    // rejection is surfaced to the sender only via a
-                                    // correlated `ChatError`.
-                                    if let Err(e) = crate::chat::handle_recalc_roll(
-                                        crate::chat::RecalcRollRequestCtx {
-                                            room: &room,
-                                            repo: repo.as_ref(),
-                                            ctx: &ctx,
-                                            rate: &message_rate,
-                                            now: now_millis(),
-                                            budget_per_min: MESSAGE_RATE_PER_MIN,
-                                        },
-                                        message_id,
-                                        roll_id,
-                                        ops.into_iter()
-                                            .map(crate::chat::WireRecalcOp::into_recalc_op)
-                                            .collect(),
-                                    )
-                                    .await
-                                    {
-                                        tracing::debug!(world = %world_id, user = %user_id, ?e, "recalc rejected");
-                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                            request_id,
-                                            message: e.to_string(),
-                                        }))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::ReviseAudience(ReviseAudienceInput {
-                                    request_id,
-                                    message_id,
-                                    audience,
-                                })) => {
-                                    // Same confirm-by-broadcast-echo shape as the other
-                                    // chat mutation frames; a rejection is surfaced to the
-                                    // sender only via a correlated `ChatError`.
-                                    if let Err(e) = crate::chat::handle_revise_audience(
-                                        crate::chat::RecalcRollRequestCtx {
-                                            room: &room,
-                                            repo: repo.as_ref(),
-                                            ctx: &ctx,
-                                            rate: &message_rate,
-                                            now: now_millis(),
-                                            budget_per_min: MESSAGE_RATE_PER_MIN,
-                                        },
-                                        message_id,
-                                        audience,
-                                    )
-                                    .await
-                                    {
-                                        tracing::debug!(world = %world_id, user = %user_id, ?e, "revise audience rejected");
-                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                            request_id,
-                                            message: e.to_string(),
-                                        }))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::DrawTable(DrawTableInput {
-                                    request_id,
-                                    table_id,
-                                    channel,
-                                    count,
-                                    actor_owner,
-                                    audience,
-                                })) => {
-                                    // Same confirm-by-broadcast-echo shape as
-                                    // SendMessage/EditMessage/DeleteMessage/RecalcRoll; a
-                                    // rejection is surfaced to the sender only via a
-                                    // correlated `ChatError`. A non-empty pending-enrichment
-                                    // list is run AFTER publish returns, off the request path
-                                    // (same as SendMessage/EditMessage).
-                                    match crate::tables::handle_draw_table(
-                                        crate::tables::DrawTableRequestCtx {
-                                            room: &room,
-                                            repo: repo.as_ref(),
-                                            ctx: &ctx,
-                                            rate: &message_rate,
-                                            preview: crate::chat::LinkPreviewDeps { client: &preview_client, cache: &preview_cache, rate: &preview_rate },
-                                            now: now_millis(),
-                                            budget_per_min: MESSAGE_RATE_PER_MIN,
-                                            #[cfg(test)]
-                                            seed: None,
-                                        },
-                                        table_id,
-                                        channel,
-                                        count,
-                                        actor_owner,
-                                        audience,
-                                    )
-                                    .await
-                                    {
-                                        Ok((cmd, pending)) => {
-                                            if !pending.is_empty() {
-                                                if let Some(message_id) = crate::chat::command_message_id(&cmd) {
-                                                    tokio::spawn(crate::chat::run_pending_enrichments(
-                                                        crate::chat::PostPublishDeps {
-                                                            room: room.clone(),
-                                                            repo: repo.clone(),
-                                                            client: preview_client.clone(),
-                                                            assets_root: state.config.assets_path(),
-                                                            retain_originals: state.config.retain_originals,
-                                                            max_image_bytes: state.config.image_max_bytes,
-                                                            write_barrier: state.write_barrier.clone(),
-                                                            preview_fetch_locks: state.preview_fetch_locks.clone(),
-                                                            trash: state.trash.clone(),
-                                                        },
-                                                        message_id,
-                                                        world_id,
-                                                        pending,
-                                                    ));
-                                                }
-                                            }
-                                        }
-                                        Err(e) => {
-                                            tracing::debug!(world = %world_id, user = %user_id, ?e, "draw_table rejected");
-                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
-                                                request_id,
-                                                message: e.to_string(),
-                                            }))).await;
-                                        }
-                                    }
-                                }
-                                Ok(ClientMsg::PresentNote(input)) => {
-                                    let outcome = relay::present_note(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Ok(
-                                    m @ ClientMsg::CombatStart(_)
-                                    | m @ ClientMsg::CombatPause(_)
-                                    | m @ ClientMsg::CombatEnd(_)
-                                    | m @ ClientMsg::CombatAdvance(_)
-                                    | m @ ClientMsg::CombatRewind(_)
-                                    | m @ ClientMsg::CombatAdvanceRound(_)
-                                    | m @ ClientMsg::CombatRewindRound(_)
-                                    | m @ ClientMsg::CombatSort(_)
-                                    | m @ ClientMsg::CombatRoll(_)
-                                    | m @ ClientMsg::CombatResource(_),
-                                ) => {
-                                    // Dispatch, authz, dice-context resolution and the one-command
-                                    // commit all live in `combat::handle_combat_intent`. It answers
-                                    // the sender with a correlated `CombatResult` carrying the
-                                    // committed seq on success and a correlated `CombatError` on a
-                                    // rejection; the broadcast `Event` notifies everyone else.
-                                    // Reuses `message_rate` (the same per-user flood budget every
-                                    // other server-authored write handler shares) — checked inside
-                                    // `handle_combat_intent` itself, before its snapshot doc read.
-                                    if let Some(f) = crate::combat::handle_combat_intent(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        m,
-                                        now_millis(),
-                                        &message_rate,
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
-                                    }
-                                }
-                                Ok(
-                                    m @ ClientMsg::MergePull(_)
-                                    | m @ ClientMsg::MergePush(_)
-                                    | m @ ClientMsg::MergeRevert(_),
-                                ) => {
-                                    // Plan computation, authorization derivation against the
-                                    // computed Update, and the `WriteOrigin::TemplateMerge`
-                                    // commit all live in `conn::merge_intents`. Unlike the
-                                    // combat arm, a merge intent ALWAYS replies to the
-                                    // originator (`MergeResult`/`MergeError`): the outcome
-                                    // carries conflict sets the broadcast `Event` echo cannot
-                                    // represent.
-                                    if let Some(f) = merge_intents::handle_merge_intent(
-                                        &room,
-                                        repo.as_ref(),
-                                        &ctx,
-                                        m,
-                                        now_millis(),
-                                    )
-                                    .await
-                                    {
-                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
-                                    }
-                                }
-                                Ok(ClientMsg::Pathfind(input)) => {
-                                    let outcome = query::pathfind(&call(), input).await;
-                                    send_outcome(&etx, outcome).await;
-                                }
-                                Err(_) => {
-                                    let _ = etx
-                                        .send(Egress::Frame(Arc::new(ServerMsg::Error {
-                                            code: WsErrorCode::BadMessage,
-                                            message: "malformed frame".into(),
-                                        })))
-                                        .await;
-                                }
-                            }
-                            },
-                            Message::Close(_) => break,
-                            _ => {}
-                        }
-                    }
+            biased;
+            // The send loop ended (a dead or stalled socket, a close, a shutdown, an
+            // eviction). Reading stops here; the frames already queued are still handled
+            // in order, at most `INBOUND_QUEUE_BYTES` of them, so a client that keeps
+            // sending cannot hold the connection open. An eviction is caught by the epoch
+            // check below, which applies to every frame.
+            _ = &mut egress, if !egress_ended => {
+                egress_ended = true;
+                // An eviction drops what the reader holds on purpose; any other end drops
+                // a message the reader holds while the queue is full, and everything
+                // behind it.
+                log_dropped_inbound(
+                    reader_waiting.load(Ordering::Acquire),
+                    room.eviction_epoch(user_id) != joined_epoch,
+                    world_id,
+                    user_id,
+                );
+                reader.abort();
+            }
+            frame = irx.recv() => {
+                // `_queued` returns the frame's bytes to the queue limit once it is handled.
+                let Some((frame, _queued)) = frame else { break };
+                // A revoked role applies no further frame, whether or not egress has
+                // read the `Evicted` frame yet.
+                if room.eviction_epoch(user_id) != joined_epoch {
+                    break;
                 }
+                // Liveness stamp: ANY inbound frame counts, not only a recognized
+                // `ClientMsg::Pong` -- a client that is merely quiet on the heartbeat
+                // reply but actively sending other traffic (intents, search, etc.) is
+                // just as alive as one that dutifully answers pings. Monotonic
+                // (`std::time::Instant`), never wall-clock — see `last_activity`'s doc.
+                // A poisoned mutex still yields its last-written value via `into_inner`:
+                // a stale liveness stamp is not an invariant worth ending this task over.
+                *last_activity
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = std::time::Instant::now();
+                match frame {
+                    Message::Text(t) => {
+                        let parsed = client_frame::parse_client_msg(t.as_str());
+                        match parsed {
+                        Ok(ClientMsg::TimePing(TimePingInput { client_t0 })) => {
+                            let _ = etx
+                                .send(Egress::TimePong { client_t0, server_t: now_millis() })
+                                .await;
+                        }
+                        Ok(ClientMsg::ResyncRequest(ResyncRequestInput { from_seq })) => {
+                            let _ = etx.send(Egress::Resync(from_seq)).await;
+                        }
+                        Ok(ClientMsg::Search(SearchInput { request_id, query, limit, doc_types })) => {
+                            // Subscriptions are owned by the egress task (it has the
+                            // registry, the broadcast, and the sink).
+                            let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
+                        }
+                        Ok(ClientMsg::Unsubscribe(UnsubscribeInput { request_id })) => {
+                            let _ = etx.send(Egress::Unsubscribe { request_id }).await;
+                        }
+                        Ok(ClientMsg::Hello(HelloInput { last_seq, .. })) => {
+                            // `world` is redundant here: the connection's own
+                            // `world_id`/`room` were already resolved from the WS
+                            // upgrade route/auth, not from this frame — `Hello` only
+                            // signals cold-start-vs-reconnect in-band. `None` establishes
+                            // this user's resync floor at the room's current seq;
+                            // `Some(_)` (a reconnect reporting real progress) does not
+                            // touch it.
+                            if last_seq.is_none() {
+                                room.establish_resync_floor(ctx.user_id).await;
+                            }
+                        }
+                        Ok(ClientMsg::Pong) => {}
+                        Ok(ClientMsg::SceneSubscribe(SceneSubscribeInput { request_id, channel, as_user, level })) => {
+                            let _ = etx
+                                .send(Egress::SceneSubscribe { request_id, channel, as_user, level })
+                                .await;
+                        }
+                        Ok(ClientMsg::SceneUnsubscribe(SceneUnsubscribeInput { request_id })) => {
+                            let _ = etx
+                                .send(Egress::SceneUnsubscribe { request_id })
+                                .await;
+                        }
+                        Ok(ClientMsg::AudioListenAs(AudioListenAsInput { token })) => {
+                            // GM-only preview seam (see the type's own doc comment):
+                            // silent drop on a non-GM sender, same shape as
+                            // `ScenePing`/`Emote` (no error frame, so a non-GM never
+                            // learns the check ran). The egress task owns the value
+                            // (every `compute_derived` call lives there) — forward like
+                            // every other connection-local scene control.
+                            if audio_listen_as_permitted(&ctx) {
+                                let _ = etx.send(Egress::AudioListenAs { token }).await;
+                            }
+                        }
+                        Ok(msg) => send_outcome(&etx, dispatch(&call(), msg).await).await,
+                        Err(_) => {
+                            let _ = etx
+                                .send(Egress::Frame(Arc::new(ServerMsg::Error {
+                                    code: WsErrorCode::BadMessage,
+                                    message: "malformed frame".into(),
+                                })))
+                                .await;
+                        }
+                    }
+                    },
+                    Message::Close(_) => break,
+                    _ => {}
+                }
+            }
+        }
     }
 
     egress.abort();
@@ -1488,153 +901,6 @@ fn portal_offer_admitted(
     world_role: crate::data::document::WorldRole,
 ) -> bool {
     world_role == crate::data::document::WorldRole::Gm || (!gm_only && owner == Some(user_id))
-}
-
-/// Spends one hit of `user_id`'s shared write budget (`WsState::message_rate`) for a
-/// `ClientMsg::OpenPortal` or `ClientMsg::ChoosePortal`, before the request takes the world's
-/// `publish_guard`. Refuses with `PortalChoiceError::RateLimited` once the budget is spent, so a
-/// request loop cannot stall every other write in the world.
-fn portal_rate_check(
-    rate: &crate::ws::PingRateLimiter,
-    user_id: Uuid,
-) -> Result<(), crate::ws::room::PortalChoiceError> {
-    if rate.check(user_id, now_millis(), crate::ws::MESSAGE_RATE_PER_MIN) {
-        Ok(())
-    } else {
-        Err(crate::ws::room::PortalChoiceError::RateLimited)
-    }
-}
-
-/// The refusal frame for a portal request's outcome: `None` on success, else a correlated
-/// `PortalChoiceError` whose text is role-conditioned through `portal_choice_wire_message`
-/// (uniform for a non-GM).
-fn portal_error_frame(
-    request_id: Uuid,
-    outcome: Result<(), crate::ws::room::PortalChoiceError>,
-    ctx: &crate::data::membership::PermissionContext,
-) -> Option<ServerMsg> {
-    outcome.err().map(|e| ServerMsg::PortalChoiceError {
-        request_id,
-        message: crate::ws::room::portal_choice_wire_message(&e, ctx.world_role),
-        reason: None,
-    })
-}
-
-/// Resolve and execute a server-authoritative one-shot move request.
-///
-/// INVARIANT (broadcast-not-requester): on success, broadcasts `MoveStream` out-of-band to the
-/// room via `Room::broadcast_aux_shared` (no seq, mirrors `ScenePing`). No success frame is
-/// returned to the requester's `etx` — the broadcast IS the notification. The atomic position
-/// `Event` from `commit_ops_locked` carries the authoritative position update for
-/// document-store sync.
-/// INVARIANT (no-geometry-leak): on any `execute_move` failure the reply is a generic
-/// `MoveError { message: "move rejected" }` to `etx` only — no path geometry or vision state
-/// is disclosed.
-/// INVARIANT (mover_vision): `exec.frame`'s `ServerMsg::MoveStream.mover_vision` is `None` for
-/// GM movers (no fog to sweep) and `Some` for player movers; the mapping to wire `VisionSample`
-/// (per-polygon vertex capping, fail-closed under-reveal) lives in `Room::execute_move`'s frame
-/// construction.
-async fn handle_move_request(
-    room: &crate::ws::room::Room,
-    repo: &dyn crate::data::repository::Repository,
-    ctx: &crate::data::membership::PermissionContext,
-    scene_id: Uuid,
-    token_id: Uuid,
-    // Ordered cell-center scene points: start … goal as `[f64; 2]` wire arrays.
-    path: Vec<[f64; 2]>,
-    request_id: Uuid,
-) -> Option<ServerMsg> {
-    // Convert wire `[f64; 2]` arrays to the internal `(f64, f64)` tuple representation
-    // expected by `Room::execute_move`.
-    let path_tuples: Vec<(f64, f64)> = path.iter().map(|p| (p[0], p[1])).collect();
-    // Single clock capture: `now` is used both as the committed event timestamp and as
-    // `start_server_ms` so the animation origin equals the commit instant — a second
-    // `now_millis()` call after `execute_move` returns (after the DB write) would drift
-    // `start_server_ms` forward from the actual commit timestamp.
-    let now = now_millis();
-    match room
-        .execute_move(
-            repo,
-            ctx,
-            crate::ws::room::MoveRequestInputs {
-                scene_id,
-                token: token_id,
-                path: path_tuples,
-                ts: now,
-                request_id,
-            },
-        )
-        .await
-    {
-        Ok(exec) => {
-            room.broadcast_aux_shared(exec.frame);
-            // No success frame to the requester: the broadcast is the notification.
-            None
-        }
-        Err(_) => Some(ServerMsg::MoveError {
-            request_id,
-            message: "move rejected".into(),
-            reason: None,
-        }),
-    }
-}
-
-/// Resolve and apply a door-toggle request (`ClientMsg::ToggleDoor`). The gate + commit live
-/// in `Room::toggle_door`; this wrapper owns only the reply shape: on success, NOTHING is
-/// returned to the requester's `etx` — the broadcast `Event` echo of the wall's Update is the
-/// confirmation (the chat-ops asymmetric pattern, mirrored from `SendMessage`); on rejection,
-/// a `DoorToggleError` to this connection only, whose message is role-conditioned through
-/// `door_toggle_wire_message` (uniform "door rejected" for a non-GM — the variant itself would
-/// disclose wall existence/reach/visibility/lock state the requester may not learn).
-async fn handle_toggle_door(
-    room: &crate::ws::room::Room,
-    repo: &dyn crate::data::repository::Repository,
-    ctx: &crate::data::membership::PermissionContext,
-    req: crate::ws::room::ToggleDoorInputs,
-) -> Option<ServerMsg> {
-    let request_id = req.request_id;
-    match room.toggle_door(repo, ctx, req).await {
-        Ok(()) => None,
-        Err(e) => Some(ServerMsg::DoorToggleError {
-            request_id,
-            message: crate::ws::room::door_toggle_wire_message(&e, ctx.world_role),
-        }),
-    }
-}
-
-/// Resolve and apply a module-placed effect request (`ClientMsg::PlaceEffect`). The gate and
-/// commit live in `Room::place_effect`; this wrapper owns the rate check and the reply shape: on
-/// success NOTHING is returned (the broadcast `Event` of the region Create is the confirmation);
-/// on rejection a `PlaceEffectError` to this connection only, whose message is role-conditioned
-/// through `place_effect_wire_message`.
-///
-/// # Examples
-///
-/// ```text
-/// let reply = handle_place_effect(&room, repo, &ctx, &modules_dir, &cache, &rate, req).await;
-/// ```
-async fn handle_place_effect(
-    room: &crate::ws::room::Room,
-    repo: &dyn crate::data::repository::Repository,
-    ctx: &crate::data::membership::PermissionContext,
-    modules_dir: &std::path::Path,
-    cache: &Arc<crate::modules::ModuleScanCache>,
-    rate: &crate::ws::PingRateLimiter,
-    req: crate::ws::room::PlaceEffectInputs,
-) -> Option<ServerMsg> {
-    let request_id = req.request_id;
-    let result = if rate.check(ctx.user_id, req.ts, crate::ws::MESSAGE_RATE_PER_MIN) {
-        room.place_effect(repo, ctx, modules_dir, cache, req).await
-    } else {
-        Err(crate::ws::room::PlaceEffectError::RateLimited)
-    };
-    match result {
-        Ok(()) => None,
-        Err(e) => Some(ServerMsg::PlaceEffectError {
-            request_id,
-            message: crate::ws::room::place_effect_wire_message(&e, ctx.world_role),
-        }),
-    }
 }
 
 /// The recipient identity + scene-geometry inputs every `enrich_vision_explored` call this
@@ -2849,4 +2115,4 @@ pub(crate) async fn reseed_world_config(
 mod tests;
 
 mod client_frame;
-mod merge_intents;
+pub(crate) mod merge_intents;

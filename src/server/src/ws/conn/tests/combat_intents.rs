@@ -8,7 +8,6 @@
 
 use super::*;
 use crate::auth::role::ServerRole;
-use crate::combat::handle_combat_intent;
 use crate::data::document::{DocRole, WorldRole};
 use crate::data::engine::combat::{
     CombatEngine, CombatantEngine, CombatantKind, CombatantResource, EffectLifecycleDefaults,
@@ -1061,10 +1060,8 @@ async fn combat_dispatch_is_rate_limited() {
 
 /// Every one of the ten `Combat*` `ClientMsg` variants parses from its wire tag, round-tripping
 /// through `serde_json`. This proves the WIRE TAG round-trip only — it says nothing about
-/// `conn.rs`'s actual dispatch routing. Dispatch-arm coverage is guaranteed independently, by the
-/// compiler: the inner `match` over `client_frame::parse_client_msg`'s result in `handle_socket` enumerates
-/// `Ok(...)` per `ClientMsg` variant with no catch-all over the enum, so removing a `Combat*`
-/// variant from the combined dispatch arm makes that match non-exhaustive and fails the build,
+/// which handler runs. The compiler guarantees that a kind has a row: `commands::dispatch` matches
+/// every `ClientMsg` variant with no catch-all, so a `Combat*` variant without one fails the build
 /// rather than silently dropping the frame.
 #[test]
 fn all_ten_combat_frames_round_trip_their_wire_tag() {

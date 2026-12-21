@@ -107,7 +107,7 @@ async fn prefetch_playlist(
     Ok(cache)
 }
 
-/// Entry point for `ClientMsg::AudioTransport` (`ws::conn`'s arm). Per-op authorization:
+/// Entry point for `ClientMsg::AudioTransport` (`ws::handlers::relay::audio_transport`). Per-op authorization:
 /// every op is GM-only (the transport is the GM's console). Everything else (state read, apply, commit) runs inside `publish_guard`
 /// via `Room::commit_audio_transport` — the same serialized-section discipline
 /// `commit_combat` follows, so two transports can never interleave a stale read with the

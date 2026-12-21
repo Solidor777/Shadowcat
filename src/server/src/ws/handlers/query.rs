@@ -309,6 +309,17 @@ pub(crate) async fn pathfind(call: &CallCtx<'_>, input: PathfindInput) -> Outcom
     Outcome::refused(word, Some(detail), frame)
 }
 
+/// Searches once and answers with the matches.
+pub(crate) async fn search(call: &CallCtx<'_>, input: SearchInput) -> Outcome {
+    run_search(
+        call.state.repo.as_ref(),
+        call.ctx,
+        call.room.world_id,
+        &input,
+    )
+    .await
+}
+
 /// One search as `ctx` in `world`. A connection's send task calls it too when it starts a live
 /// search; that task holds no `CallCtx`, so the parts come one by one.
 pub(crate) async fn run_search(

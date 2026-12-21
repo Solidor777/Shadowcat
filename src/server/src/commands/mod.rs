@@ -17,7 +17,7 @@ use crate::http::AppState;
 use crate::ws::protocol::ServerMsg;
 use crate::ws::room::Room;
 
-pub use list::{entries, entry, message_name};
+pub use list::{dispatch, entries, entry, message_name};
 pub use shape::{described_shape, tool_input_schema};
 
 /// Where a command is carried out.
@@ -92,7 +92,8 @@ pub struct CallCtx<'a> {
     pub now: i64,
 }
 
-/// Why a call was refused, for a caller that is a program.
+/// Why a call was refused, for a caller that is a program. The words can name what a player must not
+/// learn, such as a hidden wall, so a refusal is only ever given to a program that acts as a GM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Refusal {
     /// A short fixed word, such as `forbidden`, `invalid` or `rate_limited`.

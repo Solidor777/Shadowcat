@@ -77,7 +77,7 @@ pub(crate) enum PortalChoiceError {
     Data(#[from] crate::data::DataError),
 }
 
-/// The error-to-wire conversion `ws::conn` applies: the caller's role decides disclosure, never
+/// The error-to-wire conversion `ws::handlers::scene::portal_error_frame` applies: the caller's role decides disclosure, never
 /// the variant. A non-GM gets the uniform `Display` wording; a GM gets the specific diagnostic.
 pub(crate) fn portal_choice_wire_message(err: &PortalChoiceError, world_role: WorldRole) -> String {
     if world_role != WorldRole::Gm {

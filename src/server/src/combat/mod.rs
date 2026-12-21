@@ -20,6 +20,7 @@ use std::collections::HashSet;
 
 use uuid::Uuid;
 
+use crate::commands::Outcome;
 use crate::data::command::Operation;
 use crate::data::document::{WorldCapDefaults, WorldRole};
 use crate::data::engine::combat::TurnControl;
@@ -131,13 +132,13 @@ pub enum CombatError {
 /// Dispatches one combat intent frame: checks the caller's flood budget,
 /// loads the snapshot, authorizes, resolves the transition's ops, and
 /// commits them as ONE server-authored command via `Room::commit_combat`.
-/// `Some(ServerMsg::CombatResult)` on success, addressed to the originator
+/// `Outcome::Done` with a `ServerMsg::CombatResult` on success, addressed to the originator
 /// only — the broadcast `Event` remains the state notification;
-/// `Some(ServerMsg::CombatError)` on refusal, `message` set to
+/// `Outcome::Refused` with a `ServerMsg::CombatError` on refusal, `message` set to
 /// `CombatError`'s own `Display` text so every refusal path (including an
 /// unrecognized/foreign `combat_id`) renders identically to the sender.
 /// `rate` is checked BEFORE the snapshot's multi-query doc read — cheap
-/// check first, mirroring `ScenePing`'s guard order in `conn.rs` — and
+/// check first, mirroring `ws::handlers::relay::scene_ping`'s guard order — and
 /// spends `MESSAGE_RATE_PER_MIN` against the SAME `WsState::message_rate`
 /// counter the chat handlers use: a combat intent costs one snapshot doc
 /// read plus a commit, the same order of cost, so the budget is read from
@@ -148,6 +149,7 @@ pub enum CombatError {
 /// ```
 /// use shadowcat::auth::role::ServerRole;
 /// use shadowcat::combat::handle_combat_intent;
+/// use shadowcat::commands::Outcome;
 /// use shadowcat::data::command::{Operation, WriteOrigin};
 /// use shadowcat::data::document::{Document, PermissionSet, Scope, WorldRole};
 /// use shadowcat::data::engine::combat::{
@@ -157,7 +159,7 @@ pub enum CombatError {
 /// use shadowcat::data::membership::PermissionContext;
 /// use shadowcat::data::repository::Repository;
 /// use shadowcat::data::sqlite::SqliteRepository;
-/// use shadowcat::ws::protocol::{CombatInput, ClientMsg, ServerMsg};
+/// use shadowcat::ws::protocol::{ClientMsg, CombatInput};
 /// use shadowcat::ws::room::RoomRegistry;
 /// use shadowcat::ws::PingRateLimiter;
 /// use uuid::Uuid;
@@ -271,7 +273,7 @@ pub enum CombatError {
 ///     &rate,
 /// )
 /// .await;
-/// assert!(matches!(reply, Some(ServerMsg::CombatResult(_))));
+/// assert!(matches!(reply, Outcome::Done(Some(_))));
 /// # }
 /// ```
 pub async fn handle_combat_intent(
@@ -281,7 +283,7 @@ pub async fn handle_combat_intent(
     msg: ClientMsg,
     now: i64,
     rate: &crate::ws::PingRateLimiter,
-) -> Option<ServerMsg> {
+) -> Outcome {
     let (request_id, combat_id) = match &msg {
         ClientMsg::CombatStart(CombatInput {
             request_id,
@@ -325,21 +327,20 @@ pub async fn handle_combat_intent(
             combat_id,
             ..
         }) => (*request_id, *combat_id),
-        // Unreachable from the dispatch match's own combined arm, which
-        // routes only the ten combat variants here.
-        _ => return None,
+        // Unreachable: the command list routes only the ten combat kinds here.
+        _ => return Outcome::dropped("invalid"),
     };
 
     if !rate.check(ctx.user_id, now, crate::ws::MESSAGE_RATE_PER_MIN) {
-        return Some(to_server_msg(request_id, CombatError::RateLimited));
+        return refused(request_id, CombatError::RateLimited);
     }
 
     match run_intent(room, repo, ctx, msg, combat_id, now).await {
-        Ok(seq) => Some(ServerMsg::CombatResult(CombatResultReply {
-            request_id,
-            seq,
-        })),
-        Err(e) => Some(to_server_msg(request_id, e)),
+        Ok(seq) => {
+            let reply = CombatResultReply { request_id, seq };
+            Outcome::Done(Some(Box::new(ServerMsg::CombatResult(reply))))
+        }
+        Err(e) => refused(request_id, e),
     }
 }
 
@@ -734,12 +735,26 @@ async fn build_ops(
     }
 }
 
-/// Renders a refusal as the wire `ServerMsg::CombatError`, correlated by
-/// `request_id`. `message` is `CombatError`'s own `Display` text.
-fn to_server_msg(request_id: Uuid, e: CombatError) -> ServerMsg {
-    ServerMsg::CombatError {
+/// A refusal of the call `request_id`. The sentence is `CombatError`'s own `Display` text, for a
+/// browser and for a program alike.
+fn refused(request_id: Uuid, e: CombatError) -> Outcome {
+    let reason = match &e {
+        CombatError::NotFound | CombatError::UnknownChannel => "not_found",
+        CombatError::Forbidden => "forbidden",
+        CombatError::NotRunning => "not_running",
+        CombatError::RateLimited => "rate_limited",
+        CombatError::Empty
+        | CombatError::Unrewindable
+        | CombatError::RewindUnreachable
+        | CombatError::DuplicateRoll
+        | CombatError::Roll(_) => "invalid",
+        CombatError::Data(e) => crate::ws::handlers::data_reason(e),
+    };
+    let message = e.to_string();
+    let frame = ServerMsg::CombatError {
         request_id,
-        message: e.to_string(),
+        message: message.clone(),
         reason: None,
-    }
+    };
+    Outcome::refused(reason, Some(message), frame)
 }

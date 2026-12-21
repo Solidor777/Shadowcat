@@ -81,7 +81,7 @@ pub(crate) enum PlaceEffectError {
     Data(#[from] DataError),
 }
 
-/// The error-to-wire conversion `ws::conn`'s `handle_place_effect` applies: the sender's ROLE
+/// The error-to-wire conversion `ws::handlers::scene::handle_place_effect` applies: the sender's ROLE
 /// decides disclosure, never the variant. A non-GM gets the uniform `Display` wording; a GM gets
 /// the variant-specific diagnostic.
 ///

@@ -179,14 +179,14 @@ pub struct WsState {
     pub audio_rate: Arc<PingRateLimiter>,
     /// Per-user VFX one-shot budget (shared across a user's connections); a SEPARATE bucket
     /// from `ping_rate`/`emote_rate`/`message_rate` so a VFX spam burst cannot starve any other
-    /// relay. Charged by BOTH entry paths — the raw `ClientMsg::PlayVfx` arm in `ws::conn` and
+    /// relay. Charged by BOTH entry paths — the raw `handlers::relay::play_vfx` and
     /// the `/fx` chat command (`chat::fx::run_fx`) — at the same inline 30/min/user budget, so
     /// neither front door buys more plays than the other.
     pub vfx_rate: Arc<PingRateLimiter>,
     /// Per-user shared-ruler budget (shared across a user's connections); a SEPARATE bucket from
     /// `ping_rate`/`emote_rate`/`message_rate`/`vfx_rate` so a live ruler drag cannot starve any
     /// other relay and vice versa. Charged at `ruler::RULER_RATE_PER_MIN` by the
-    /// `ClientMsg::RulerUpdate` arm in `ws::conn`.
+    /// `handlers::relay::ruler_update` handler.
     pub ruler_rate: Arc<PingRateLimiter>,
     /// The link-preview SSRF-guarded fetch client, built ONCE via
     /// `chat::build_link_preview_client()` (the no-flag production

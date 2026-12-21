@@ -1470,7 +1470,7 @@ async fn teleport_vfx_is_throttled_by_the_shared_vfx_rate_bucket_like_repeated_f
     place_vfx_teleport_region(&h, 0x7B9, (1, 0)).await;
     let (mut rx, _) = h.room.subscribe();
 
-    // Exhaust the SAME bucket `ws::conn`'s `PlayVfx` arm and `chat::fx` charge, keyed on the
+    // Exhaust the SAME bucket `ws::handlers::relay::play_vfx` and `chat::fx` charge, keyed on the
     // token's effective owner (the fixture token is player-owned — see `movement_scene`'s own
     // doc) — mirroring a player who already spent their 30/min budget via repeated `/fx` calls.
     // Charged at real wall-clock time (`PingRateLimiter::check`'s window is relative to the
@@ -1857,7 +1857,7 @@ async fn gm_combat_intent(h: &MovementHandle, msg: crate::ws::protocol::ClientMs
     let rate = crate::ws::PingRateLimiter::new();
     let reply = crate::combat::handle_combat_intent(&h.room, &h.repo, &h.gm, msg, 0, &rate).await;
     assert!(
-        matches!(reply, Some(crate::ws::protocol::ServerMsg::CombatResult(_))),
+        matches!(reply, crate::commands::Outcome::Done(Some(_))),
         "the combat intent succeeded, got {reply:?}"
     );
 }

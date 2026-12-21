@@ -1,8 +1,12 @@
 use super::*;
 use crate::ws::handlers::query::{handle_pathfind, path_error, PathfindRequest};
 use crate::ws::handlers::relay::handle_reset_explored_fog;
+use crate::ws::handlers::scene::portal_error_frame;
 use crate::ws::protocol::PathErrorReason;
 use crate::ws::protocol::{MoveStreamReply, PathResultReply};
+use handler_frames::{
+    handle_combat_intent, handle_move_request, handle_place_effect, handle_toggle_door,
+};
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,6 +21,7 @@ mod client_frame;
 mod combat_intents;
 mod door_toggle;
 mod eviction_bound;
+mod handler_frames;
 mod ingress_eviction;
 mod join_refusal;
 mod mover_light;

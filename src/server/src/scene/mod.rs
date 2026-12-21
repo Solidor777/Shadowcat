@@ -887,7 +887,7 @@ impl InstantSight<'_> {
 /// INVARIANT: this describes the requester ONLY. The route itself (`scene`, `start`, `waypoints`)
 /// stays in `pathfind`'s own parameters and the mover's request-scoped quantities travel in
 /// `RouteMover`; the wire frame that ultimately supplies those values has its own type —
-/// `ws::conn`'s `PathfindRequest`, which is client-controlled and unauthorized. The two are
+/// `ws::handlers::query::PathfindRequest`, which is client-controlled and unauthorized. The two are
 /// deliberately not one type: `PathfindRequest` crosses into this layer only after the presence
 /// gate and the named-token ownership check have run, and `RouteMover::footprint_radius` is
 /// REPLACED with the token-derived value on the way through.

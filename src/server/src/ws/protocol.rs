@@ -542,9 +542,8 @@ impl ClientMsg {
     /// The correlation id of a combat intent (`CombatStart`, `CombatPause`, `CombatEnd`,
     /// `CombatAdvance`, `CombatRewind`, `CombatAdvanceRound`, `CombatRewindRound`, `CombatRoll`,
     /// `CombatResource`, `CombatSort`), or `None`
-    /// for any other message. The list `ws::session_pause`'s refusal reads; `ws::conn`'s dispatch
-    /// match has no wildcard arm, so the compiler forces it to name every new variant, and a test
-    /// in `ws::session_pause` pins this list to every `Combat*` variant declared here.
+    /// for any other message. The list `ws::session_pause`'s refusal reads. A test in
+    /// `ws::session_pause` pins this list to every `Combat*` variant declared here.
     ///
     /// # Examples
     ///

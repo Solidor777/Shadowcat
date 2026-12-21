@@ -337,7 +337,7 @@ where
 }
 
 /// Dispatch one merge intent frame to its handler. `None` is unreachable in
-/// production — the dispatch match routes only the three merge variants here —
+/// production — the command list routes only the three merge variants here —
 /// mirroring `combat::handle_combat_intent`'s wildcard arm.
 pub async fn handle_merge_intent(
     room: &Room,

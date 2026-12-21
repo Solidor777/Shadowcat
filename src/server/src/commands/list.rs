@@ -1,6 +1,9 @@
-//! The one declaration of every command, and the functions that look a command up.
+//! The one declaration of every command, and the functions that look a command up or run it.
 
-use super::{CommandEntry, DryRun, EntryKind, RunsOn};
+use std::sync::Arc;
+
+use super::{CallCtx, CommandEntry, DryRun, EntryKind, Outcome, RunsOn};
+use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
     AudioListenAsInput, AudioTransportInput, ChoosePortalInput, ClientMsg, CombatInput,
     CombatResourceInput, CombatResultReply, CombatRollInput, DeleteMessageInput, DrawTableInput,
@@ -11,6 +14,7 @@ use crate::ws::protocol::{
     RulerUpdateInput, ScenePingInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput,
     SearchResultReply, SendMessageInput, TimePingInput, ToggleDoorInput, UnsubscribeInput,
 };
+use crate::ws::session_pause;
 
 /// Makes the function that generates a type's shape, or the shape of an empty object when the
 /// message has no fields.
@@ -33,14 +37,40 @@ macro_rules! result_of {
     };
 }
 
+/// Makes the pattern for a kind. `input` takes the fields out of the message, `message` keeps the
+/// whole message for a function that serves several kinds, and `connection` takes nothing.
+macro_rules! taken {
+    (input, $variant:ident, $it:ident) => {
+        ClientMsg::$variant($it)
+    };
+    (message, $variant:ident, $it:ident) => {
+        $it @ ClientMsg::$variant(_)
+    };
+    (connection, $variant:ident, $it:ident) => {
+        ClientMsg::$variant { .. }
+    };
+}
+
+/// Makes the call of a kind's handler.
+macro_rules! handled {
+    ($call:ident, $it:ident) => {
+        Outcome::dropped("connection_only")
+    };
+    ($call:ident, $it:ident, $handler:path) => {
+        $handler($call, $it).await
+    };
+}
+
 /// Declares the commands. Each row names a `ClientMsg` kind, its input type and its facts. The macro
-/// writes the table and `message_name`, whose `match` has one arm per row and no catch-all, so a
-/// `ClientMsg` kind without a row does not compile.
+/// writes the table, `message_name` and `dispatch`. Each `match` has one arm per row and no catch-all,
+/// so a `ClientMsg` kind without a row does not compile. `by` names the handler; a kind that only
+/// the socket loop can serve says `connection`.
 macro_rules! command_list {
     ($(
         $variant:ident $(($input:ty))? = $name:literal {
             kind: $kind:ident, changes: $changes:literal, runs_on: $on:ident,
             dry_run: $dry:ident $(, result: $result:ty)?,
+            by: $by:ident $(($handler:path))?,
             about: $about:literal
         }
     )+) => {
@@ -74,16 +104,44 @@ macro_rules! command_list {
                 $(ClientMsg::$variant { .. } => $name,)+
             }
         }
+
+        /// Runs one command and says how it ended. A browser's message and a call through the agent
+        /// door both come here, so the session pause is checked once, for both.
+        ///
+        /// A kind that belongs to one open connection, such as a subscription, is refused with
+        /// `connection_only`.
+        ///
+        /// # Examples
+        ///
+        /// ```
+        /// use shadowcat::commands::{dispatch, CallCtx, Outcome};
+        /// use shadowcat::ws::protocol::ClientMsg;
+        ///
+        /// async fn pong_is_no_operation(call: &CallCtx<'_>) {
+        ///     let outcome = dispatch(call, ClientMsg::Pong).await;
+        ///     assert!(matches!(outcome, Outcome::Refused { frame: None, .. }));
+        /// }
+        /// ```
+        pub async fn dispatch(call: &CallCtx<'_>, msg: ClientMsg) -> Outcome {
+            if let Some(frame) = session_pause::msg_refusal(call.room, call.ctx, &msg).await {
+                return Outcome::refused("paused", None, Arc::unwrap_or_clone(frame));
+            }
+            match msg {
+                $(taken!($by, $variant, it) => handled!(call, it $(, $handler)?),)+
+            }
+        }
     };
 }
 
 command_list! {
     Hello(HelloInput) = "hello" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Opens a connection: names the world and the last change the client holds."
     }
     Intent(IntentInput) = "intent" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(documents::intent),
         about: "Changes documents: creates, updates, moves or deletes them in one step, all of them \
                 or none. This is how scenes, tokens, walls, lights, actors, items, notes, settings \
                 and every other document are edited. An update names each field by its path and \
@@ -96,18 +154,22 @@ command_list! {
     }
     ResyncRequest(ResyncRequestInput) = "resync_request" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Asks for the changes a connection missed."
     }
     TimePing(TimePingInput) = "time_ping" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Measures the time difference between the client and the server."
     }
     Pong = "pong" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Answers the server's sign-of-life check."
     }
     Search(SearchInput) = "search" {
         kind: Message, changes: false, runs_on: Server, dry_run: NotApplicable, result: SearchResultReply,
+        by: input(query::search),
         about: "Finds documents by the words in them: names, texts and system values. Returns the \
                 best matches first, each with the whole document and a short excerpt. `limit` sets \
                 how many come back, and `doc_types` keeps only the named types, such as `actor` or \
@@ -116,19 +178,23 @@ command_list! {
     }
     Unsubscribe(UnsubscribeInput) = "unsubscribe" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Ends a live search on a connection."
     }
     SceneSubscribe(SceneSubscribeInput) = "scene_subscribe" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Follows one computed channel of a scene on a connection, such as what a person can \
                 see."
     }
     SceneUnsubscribe(SceneUnsubscribeInput) = "scene_unsubscribe" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
         about: "Stops following a computed channel of a scene."
     }
     ScenePing(ScenePingInput) = "scene_ping" {
         kind: Message, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(relay::scene_ping),
         about: "Shows a short ping at a point of a scene to everyone in the world. Nothing is saved. \
                 `x` and `y` are scene coordinates. Any member who may read the scene can ping. \
                 Nothing is shown, and no error comes back, when the scene is not readable or when \
@@ -136,6 +202,7 @@ command_list! {
     }
     Emote(EmoteInput) = "emote" {
         kind: Message, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(relay::emote),
         about: "Shows an emote of one to four emoji over a token to everyone in the world. Nothing \
                 is saved. A GM may use any token on the scene, a player only a token they own. \
                 Nothing is shown, and no error comes back, when the token is not on that scene, the \
@@ -143,6 +210,7 @@ command_list! {
     }
     RulerUpdate(RulerUpdateInput) = "ruler_update" {
         kind: Message, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(relay::ruler_update),
         about: "Shows a measuring ruler along a list of points of a scene to everyone in the world, \
                 under the caller's name. Nothing is saved. Send it again to move the ruler, and with \
                 `active` false to take it away. Any member who may read the scene can do this. \
@@ -151,6 +219,7 @@ command_list! {
     }
     ResetExploredFog(ResetExploredFogInput) = "reset_explored_fog" {
         kind: Message, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(relay::reset_explored_fog),
         about: "Makes players forget what they have explored of a scene, so the fog covers it again. \
                 It cannot be taken back. Without `user` it covers everyone, and without `level` \
                 every level. Only a GM may do this. Refused for a scene that is not in this world, \
@@ -158,6 +227,7 @@ command_list! {
     }
     Pathfind(PathfindInput) = "pathfind" {
         kind: Message, changes: false, runs_on: Server, dry_run: NotApplicable, result: PathResultReply,
+        by: input(query::pathfind),
         about: "Finds a walkable route on a scene from `start` through each waypoint to the last \
                 one, around walls and closed doors, in scene coordinates. Name `token` to use that \
                 token's real size and movement. Returns the points of the route and its cost in \
@@ -167,6 +237,7 @@ command_list! {
     }
     MoveRequest(MoveRequestInput) = "move_request" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MoveStreamReply,
+        by: input(scene::move_request),
         about: "Walks a token along a list of points, from where it stands to the goal, in scene \
                 coordinates. Take the points from pathfind. The server checks walls, doors and \
                 movement, animates the walk for everyone, saves the new position, and sets off traps \
@@ -178,6 +249,7 @@ command_list! {
     }
     SendMessage(SendMessageInput) = "send_message" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(chat::send_message),
         about: "Posts a chat message in a channel, under the caller's name or, with `actor_owner`, \
                 as a character. The text may hold formatting, dice such as `[[1d20+5]]` and commands \
                 such as `/roll 2d6`. `audience` decides who may read it: everyone, only the GM, \
@@ -189,6 +261,7 @@ command_list! {
     }
     EditMessage(EditMessageInput) = "edit_message" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(chat::edit_message),
         about: "Replaces the text of a chat message. Its channel and its readers stay the same. \
                 People may edit their own messages, a GM all of them. Refused for a message that \
                 holds a roll, a message that does not exist or was deleted, and too many edits in a \
@@ -196,12 +269,14 @@ command_list! {
     }
     DeleteMessage(DeleteMessageInput) = "delete_message" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(chat::delete_message),
         about: "Deletes a chat message: its text goes, and a mark that a message was deleted stays. \
                 People may delete their own messages, a GM all of them. Refused for a message that \
                 does not exist or that the caller may not delete."
     }
     RecalcRoll(RecalcRollInput) = "recalc_roll" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(chat::recalc_roll),
         about: "Corrects a roll in a chat message: rolls named dice again, sets a die to a face, or \
                 takes dice out, and works out the total anew. The earlier result stays in the roll's \
                 history. Only a GM may do this. The ids of the roll and its dice are in the message. \
@@ -209,12 +284,14 @@ command_list! {
     }
     ReviseAudience(ReviseAudienceInput) = "revise_audience" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(chat::revise_audience),
         about: "Changes who may read a chat message that is already posted, for example to show a \
                 hidden roll to everyone. Only a GM may do this. Refused when the message does not \
                 exist or a named reader is not a member of the world."
     }
     DrawTable(DrawTableInput) = "draw_table" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(chat::draw_table),
         about: "Draws rows from a random table and posts them as one chat message. `count` sets how \
                 many draws; a row that points to another table draws from that one too. The caller \
                 must be able to read the table. The answer lists the saved message with the rows \
@@ -223,12 +300,14 @@ command_list! {
     }
     PresentNote(PresentNoteInput) = "present_note" {
         kind: Message, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(relay::present_note),
         about: "Opens a note on the screen of everyone in the world. Nothing is saved. Only a GM may \
                 do this. Refused when the note does not exist or is not shared with the players yet; \
                 share it first by changing its permissions with intent."
     }
     CombatStart(CombatInput) = "combat_start" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Starts a combat, or goes on with one that was paused. A new one begins at round 1 \
                 with the first combatant in order. Another combat running on the same scene is \
                 paused. Only a GM may do this. The combat and its combatants are documents, made \
@@ -237,17 +316,20 @@ command_list! {
     }
     CombatPause(CombatInput) = "combat_pause" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Pauses a running combat. Its round, turn and order stay, and combat_start goes on \
                 from there. Only a GM may do this. Refused when the combat does not exist or is not \
                 running."
     }
     CombatEnd(CombatInput) = "combat_end" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Ends a combat and deletes it with its combatants. Effects that last until the end of \
                 combat are removed. Only a GM may do this. Refused when the combat does not exist."
     }
     CombatAdvance(CombatInput) = "combat_advance" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Ends the current turn and starts the next one; after the last combatant a new round \
                 begins. Effects count down, and regions that act at the start or end of a turn act. \
                 A GM may always do this, and the owner of the current combatant when the combat \
@@ -255,24 +337,28 @@ command_list! {
     }
     CombatRewind(CombatInput) = "combat_rewind" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Goes back to the turn before the current one and, when the combat's settings say so, \
                 also puts its combatants and effects back as they were then. Only a GM may do this. \
                 Refused with `cannot rewind further` at the first turn kept."
     }
     CombatAdvanceRound(CombatInput) = "combat_advance_round" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Skips the rest of the round and starts the first turn of the next one. Effects count \
                 down for the turns skipped. Only a GM may do this. Refused when the combat is not \
                 running."
     }
     CombatRewindRound(CombatInput) = "combat_rewind_round" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Goes back to the first turn of this round, or of the round before when the first \
                 turn is the current one. Only a GM may do this. Refused with `cannot rewind further` \
                 when no earlier turn is kept."
     }
     CombatRoll(CombatRollInput) = "combat_roll" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Rolls initiative for the named combatants or groups of combatants, each with its own \
                 dice text such as `1d20+3`, posts one chat message per roll in `channel`, and sorts \
                 the order. A GM may roll for anyone, a player for combatants they own. Refused when \
@@ -280,6 +366,7 @@ command_list! {
     }
     CombatResource(CombatResourceInput) = "combat_resource" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Changes one tracked resource of a combatant, such as movement or actions left, by an \
                 amount or to a value. The result is kept between zero and the maximum. A GM may \
                 change any combatant, a player one they own. Refused when the combatant or the \
@@ -288,11 +375,13 @@ command_list! {
     }
     CombatSort(CombatInput) = "combat_sort" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
         about: "Puts the combatants in order of their initiative without rolling, and drops an order \
                 set by hand. Only a GM may do this. Refused when the combat does not exist."
     }
     MergePull(MergePullInput) = "merge_pull" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MergeResultReply,
+        by: message(documents::merge),
         about: "Brings the latest version of a template into one document that was made from it, and \
                 keeps the changes made to that document. Call it first without `resolutions`. When \
                 both sides changed the same field, nothing is saved and the answer lists the \
@@ -303,6 +392,7 @@ command_list! {
     }
     MergePush(MergePushInput) = "merge_push" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MergeResultReply,
+        by: message(documents::merge),
         about: "Brings a template's latest version into every document in the world that was made \
                 from it. The answer says for each one whether it was updated or has conflicts. Call \
                 again with `resolutions`, per document, to settle the conflicts. The documents are \
@@ -311,12 +401,14 @@ command_list! {
     }
     MergeRevert(MergeRevertInput) = "merge_revert" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MergeResultReply,
+        by: message(documents::merge),
         about: "Sets a document that was made from a template back to that template and drops the \
                 changes made to it. Its place on the scene stays. A GM or the document's owner may \
                 do this. Refused when the document was not made from a template."
     }
     AudioTransport(AudioTransportInput) = "audio_transport" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(relay::audio_transport),
         about: "Plays, pauses, resumes, stops, seeks or skips music and sounds for everyone in the \
                 world. Play takes a playlist or a single sound asset; the other operations name an \
                 entry of the list of playing sounds, which is in the `audio-state` document. Only a \
@@ -325,12 +417,14 @@ command_list! {
     }
     AudioListenAs(AudioListenAsInput) = "audio_listen_as" {
         kind: Message, changes: true, runs_on: Tab, dry_run: NotApplicable,
+        by: connection,
         about: "Makes one browser tab hear the scene from where a token stands, or from the usual \
                 place again when no token is named. It changes only what that tab plays. Only a GM \
                 may do this."
     }
     PlayVfx(PlayVfxInput) = "play_vfx" {
         kind: Message, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(relay::play_vfx),
         about: "Plays a visual effect once at a point of a scene, for everyone in the world, with a \
                 sound if one is named. Nothing is saved. `asset` is the id of an animated image. A \
                 GM or a player who may read the scene can do this. Nothing plays, and no error comes \
@@ -339,6 +433,7 @@ command_list! {
     }
     ToggleDoor(ToggleDoorInput) = "toggle_door" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(scene::toggle_door),
         about: "Opens, closes or locks a door. A door is a wall document with a door state. A GM may \
                 set any state. A player may only open or close it, and only with a token of theirs \
                 that stands near the door and sees it; a locked door stays as it is for them. The \
@@ -347,6 +442,7 @@ command_list! {
     }
     PlaceEffect(PlaceEffectInput) = "place_effect" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(scene::place_effect),
         about: "Places an area effect that an enabled module offers, such as a web or a cloud, on a \
                 scene. Name the module and the placement as its manifest declares them, and the \
                 shape to cover. Effect and triggers come from the module. The module decides who may \
@@ -356,6 +452,7 @@ command_list! {
     }
     ChoosePortal(ChoosePortalInput) = "choose_portal" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(scene::choose_portal),
         about: "Answers a portal's question where a token should go: `choice` is the number of a \
                 destination in the offer, and leaving it empty says no. The token appears at the \
                 destination at once. A GM or the token's owner may answer, once per offer. Offers \
@@ -365,6 +462,7 @@ command_list! {
     }
     OpenPortal(OpenPortalInput) = "open_portal" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
+        by: input(scene::open_portal),
         about: "Asks again for the destinations of the portal a token stands in. The offer goes to \
                 the token's owner and the GMs and names each destination with its number; \
                 choose_portal answers it. A GM or the token's owner may ask. Refused with `portal \

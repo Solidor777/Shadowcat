@@ -117,7 +117,7 @@ pub(crate) enum DoorToggleError {
     Data(#[from] DataError),
 }
 
-/// The error-to-wire conversion `ws::conn`'s `handle_toggle_door` applies: the caller's ROLE
+/// The error-to-wire conversion `ws::handlers::scene::handle_toggle_door` applies: the caller's ROLE
 /// decides disclosure, never the variant — a non-GM gets the uniform `Display` wording
 /// (`DoorToggleError`'s own discipline), a GM gets the variant-specific diagnostic (the same
 /// GM-only-reachable distinction `CombatRewind`'s wording precedent establishes). Takes the
@@ -1171,7 +1171,7 @@ impl Room {
     /// cannot be expressed as a `FieldChange` classifier: it sees a document id and old/new
     /// values, never where the actor stands or what they can see). The committed Event echo is
     /// the success confirmation; only a rejection produces a dedicated frame
-    /// (`ServerMsg::DoorToggleError`, built by `ws::conn`'s handler wrapper).
+    /// (`ServerMsg::DoorToggleError`, built by `ws::handlers::scene::handle_toggle_door`).
     pub(crate) async fn toggle_door(
         &self,
         repo: &dyn Repository,

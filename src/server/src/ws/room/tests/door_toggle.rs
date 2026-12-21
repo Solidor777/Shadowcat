@@ -463,7 +463,7 @@ async fn toggle_door_non_gm_refusal_message_is_byte_identical_across_every_refus
     );
 }
 
-/// The refusal's wire text exactly as `ws::conn`'s handler wrapper computes it
+/// The refusal's wire text exactly as `ws::handlers::scene::handle_toggle_door` computes it
 /// (`door_toggle_wire_message` against the caller's role).
 fn refusal_wire_text(h: &MovementHandle, res: Result<(), DoorToggleError>) -> String {
     crate::ws::room::door_toggle_wire_message(
