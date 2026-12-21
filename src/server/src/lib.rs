@@ -13,6 +13,7 @@ pub mod auth;
 pub mod backup;
 pub mod chat;
 pub mod combat;
+pub mod commands;
 pub mod config;
 pub mod data;
 pub mod db;

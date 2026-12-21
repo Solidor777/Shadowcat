@@ -1,0 +1,4392 @@
+[
+  {
+    "about": "Makes one browser tab hear the scene from where a token stands, or from the usual place again when no token is named. It changes only what that tab plays. Only a GM may do this.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::AudioListenAs`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "token": {
+          "description": "The token to listen as, or `None` to clear the override (falls back to\n`select_listener`'s owned-token rule).",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "AudioListenAsInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "audio_listen_as",
+    "result": null,
+    "runs_on": "tab"
+  },
+  {
+    "about": "Plays, pauses, resumes, stops, seeks or skips music and sounds for everyone in the world. Play takes a playlist or a single sound asset; the other operations name an entry of the list of playing sounds, which is in the `audio-state` document. Only a GM may do this. Refused when nothing with that id is playing, the playlist is empty, or too many sounds play at once.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "AudioChannel": {
+          "description": "A device-independent audio bus a playlist or a one-shot sound plays through. `\"master\"` and\n`\"ui\"` are client-only mixer buses (device volume/mute only) and are never a server-side\nchannel value — a track or emitter always names one of these three.",
+          "oneOf": [
+            {
+              "const": "music",
+              "description": "Background music.",
+              "type": "string"
+            },
+            {
+              "const": "ambience",
+              "description": "Environmental ambience loops.",
+              "type": "string"
+            },
+            {
+              "const": "sfx",
+              "description": "Sound effects, one-shots, and spatial emitters.",
+              "type": "string"
+            }
+          ]
+        },
+        "AudioOp": {
+          "description": "One audio-transport operation (`ClientMsg::AudioTransport`). GM-only; the server resolves\n`Play`'s effective asset/channel/gain from the named playlist (or accepts them directly\nwhen `playlist` is omitted) — see `audio::state::apply`.",
+          "oneOf": [
+            {
+              "description": "Start a new playing entry, from a playlist track or a direct asset.",
+              "properties": {
+                "asset": {
+                  "default": null,
+                  "description": "Direct asset id; required when `playlist` is `None`, ignored otherwise unless the\nplaylist resolution should be overridden (rare — normally left `None`).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "channel": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AudioChannel"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Overrides the resolved channel; `None` uses the playlist's own channel (or `Sfx`\nfor a direct asset play)."
+                },
+                "gain": {
+                  "default": null,
+                  "description": "Overrides the resolved gain; `None` uses the track's own gain (or `1.0` direct).",
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "loop": {
+                  "default": null,
+                  "description": "Overrides the resolved loop flag; `None` uses the track's own (or `false` direct).",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "playlist": {
+                  "default": null,
+                  "description": "Source playlist, or `None` for a direct asset play.",
+                  "format": "uuid",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "track_index": {
+                  "default": null,
+                  "description": "Track index within `playlist`; `None` lets the server resolve it (playlist mode's\nnatural start, e.g. index 0 for `Sequential`, the shuffle order's first pick for\n`Shuffle`; naming no track of a `Soundboard` starts every sound of it).",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "const": "play",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Pause a playing entry in place.",
+              "properties": {
+                "id": {
+                  "description": "The entry to pause.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "pause",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Resume a paused entry from where it paused.",
+              "properties": {
+                "id": {
+                  "description": "The entry to resume.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "resume",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Stop and remove a playing entry.",
+              "properties": {
+                "id": {
+                  "description": "The entry to stop.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "stop",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Stop and remove every playing entry.",
+              "properties": {
+                "type": {
+                  "const": "stop_all",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Seek a playing entry to an absolute position.",
+              "properties": {
+                "id": {
+                  "description": "The entry to seek.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "position_ms": {
+                  "description": "Target position, milliseconds from the track's own start. `u64`, matching every\nother duration field on this enum: `ClientMsg` is fully hand-mirrored in\n`wire.ts`'s `WireAudioOp` (never through the generated ts-rs binding, which nothing\nimports), so the bigint-drift class this codebase otherwise guards against does not\napply to this type — a `u32` here would only under-declare the real range for no\nbenefit.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": {
+                  "const": "seek",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "position_ms"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Advance to the next track per the source playlist's mode. GM-only: an EXPLICIT skip,\napplied unconditionally, to a looping or a paused entry as well, so a GM's skip button\nnever silently no-ops.",
+              "properties": {
+                "id": {
+                  "description": "The entry to advance.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "next",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Step back to the previous track per the source playlist's mode.",
+              "properties": {
+                "id": {
+                  "description": "The entry to step back.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "prev",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::AudioTransport`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "op": {
+          "$ref": "#/$defs/AudioOp",
+          "description": "The transport operation to apply."
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "AudioTransportInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "audio_transport",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Answers a portal's question where a token should go: `choice` is the number of a destination in the offer, and leaving it empty says no. The token appears at the destination at once. A GM or the token's owner may answer, once per offer. Offers come from open_portal or from a token stepping into the portal. Refused when the offer ran out or was answered, the token left the portal, or the game is paused for a player.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ChoosePortal`.",
+      "properties": {
+        "choice": {
+          "description": "The chosen option's `PortalOfferOption::index`, or `None` to decline.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "offer_id": {
+          "description": "The offer being answered (`ServerMsg::PortalOffer::offer_id`).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "offer_id"
+      ],
+      "title": "ChoosePortalInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "choose_portal",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Ends the current turn and starts the next one; after the last combatant a new round begins. Effects count down, and regions that act at the start or end of a turn act. A GM may always do this, and the owner of the current combatant when the combat allows it. Refused when the combat is not running or it is not the caller's turn.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_advance",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Skips the rest of the round and starts the first turn of the next one. Effects count down for the turns skipped. Only a GM may do this. Refused when the combat is not running.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_advance_round",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Ends a combat and deletes it with its combatants. Effects that last until the end of combat are removed. Only a GM may do this. Refused when the combat does not exist.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_end",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Pauses a running combat. Its round, turn and order stay, and combat_start goes on from there. Only a GM may do this. Refused when the combat does not exist or is not running.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_pause",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Changes one tracked resource of a combatant, such as movement or actions left, by an amount or to a value. The result is kept between zero and the maximum. A GM may change any combatant, a player one they own. Refused when the combatant or the resource does not exist, and for a resource that only mirrors a value of the actor; change the actor with intent.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "ResourceOp": {
+          "description": "How `ClientMsg::CombatResource` adjusts a tracked resource. The server clamps the\nresulting value to `[0, max]` in both cases.",
+          "oneOf": [
+            {
+              "description": "Add `amount` to the current value (negative to subtract).",
+              "properties": {
+                "amount": {
+                  "description": "The signed adjustment.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "kind": {
+                  "const": "delta",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "amount"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Overwrite the current value outright.",
+              "properties": {
+                "kind": {
+                  "const": "set",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The value to set.",
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::CombatResource`.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "combatant_id": {
+          "description": "Target combatant.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "op": {
+          "$ref": "#/$defs/ResourceOp",
+          "description": "Delta or set."
+        },
+        "resource": {
+          "description": "Registry key.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "combat_id",
+        "combatant_id",
+        "resource",
+        "op"
+      ],
+      "title": "CombatResourceInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_resource",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Goes back to the turn before the current one and, when the combat's settings say so, also puts its combatants and effects back as they were then. Only a GM may do this. Refused with `cannot rewind further` at the first turn kept.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_rewind",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Goes back to the first turn of this round, or of the round before when the first turn is the current one. Only a GM may do this. Refused with `cannot rewind further` when no earlier turn is kept.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_rewind_round",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Rolls initiative for the named combatants or groups of combatants, each with its own dice text such as `1d20+3`, posts one chat message per roll in `channel`, and sorts the order. A GM may roll for anyone, a player for combatants they own. Refused when a combatant is named twice, the dice cannot be read, or the channel does not exist.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "CombatRollEntry": {
+          "description": "One initiative roll within a `ClientMsg::CombatRoll` request.",
+          "properties": {
+            "combatant_id": {
+              "description": "The combatant to roll initiative for.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "notation": {
+              "description": "Dice notation for the roll (e.g. `1d20+3`), sent as a RAW template:\ndotted references (`1d20 + init`) resolve SERVER-side against this\ncombatant's formula host (its token-embedded actor copy, else its\nlinked actor) at execution — never pre-substituted by the client.\nPre-substituted literals like `1d20 + 3[init]` remain valid (a\nlabeled constant is already plain notation).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "combatant_id",
+            "notation"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::CombatRoll`.",
+      "properties": {
+        "channel": {
+          "description": "Chat channel the results post to (dice settings resolve per channel).",
+          "type": "string"
+        },
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "rolls": {
+          "description": "The rolls.",
+          "items": {
+            "$ref": "#/$defs/CombatRollEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "combat_id",
+        "channel",
+        "rolls"
+      ],
+      "title": "CombatRollInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_roll",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Puts the combatants in order of their initiative without rolling, and drops an order set by hand. Only a GM may do this. Refused when the combat does not exist.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_sort",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Starts a combat, or goes on with one that was paused. A new one begins at round 1 with the first combatant in order. Another combat running on the same scene is paused. Only a GM may do this. The combat and its combatants are documents, made with intent. Refused when the combat does not exist, and with `nothing to do` when it has no combatants in order.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of the combat requests that name a combat and nothing else.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id"
+      ],
+      "title": "CombatInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_start",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Deletes a chat message: its text goes, and a mark that a message was deleted stays. People may delete their own messages, a GM all of them. Refused for a message that does not exist or that the caller may not delete.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::DeleteMessage`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "message_id": {
+          "description": "The message to tombstone.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "DeleteMessageInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "delete_message",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Draws rows from a random table and posts them as one chat message. `count` sets how many draws; a row that points to another table draws from that one too. The caller must be able to read the table. The answer lists the saved message with the rows drawn. Refused for a table without rows, a table that leads back to itself, too many draws, or an unknown channel.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "ActorOwnerRef": {
+          "description": "Attribution of a message to an actor: a linked canonical `Actor` document,\nor an instanced actor resolved through its token. Carried on the\n`SendMessage` frame and stored in `MessageEngine`. No ID newtypes exist —\nidentifiers are bare `Uuid` (rendered `string` in TS).",
+          "oneOf": [
+            {
+              "description": "A canonical world-scoped actor document.",
+              "properties": {
+                "actor_id": {
+                  "description": "The actor document id (world-pinned in `handle_send_message`).",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "actor",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "actor_id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "An instanced actor addressed through its token.",
+              "properties": {
+                "kind": {
+                  "const": "token_instance",
+                  "type": "string"
+                },
+                "token_id": {
+                  "description": "The token document id the instanced actor lives on.",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "token_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Audience": {
+          "description": "The intended readership of a message, beyond the ordinary world-readable\ndefault. Carried on the `SendMessage` frame and stored verbatim in\n`MessageEngine`; drives the document's `PermissionSet` in\n`build_message_doc` (see that function for the exact mapping). `channel`\nstays a purely client-chosen label — the server never validates it or\nderives audience from it; a client module choosing to post into a \"GM\"\nchannel is what sets `Audience::GmOnly`, not the channel string itself.",
+          "oneOf": [
+            {
+              "description": "Every world member may read — the unrestricted shape.",
+              "properties": {
+                "kind": {
+                  "const": "public",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Only `recipients` (plus the sender) may read. The GM reads it ONLY if\ntheir own uuid is among `recipients` — not automatically.",
+              "properties": {
+                "kind": {
+                  "const": "whisper",
+                  "type": "string"
+                },
+                "recipients": {
+                  "description": "User ids allowed to read (sender implicitly included).",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "recipients"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Only whoever currently holds `WorldRole::Gm` (plus the sender) may\nread — resolved dynamically, not a frozen roster at send time.",
+              "properties": {
+                "kind": {
+                  "const": "gm_only",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Each roll in the message carries its formula and result only for the GM:\n`roll_property_overrides` registers them under the GM-only tier, so the roller sees a\ncard saying a blind roll was made and nothing else. Who holds the message at all is\nthe world's blind-roll settings (`BlindReaders`): the roller and the GM always;\nother players only when a player rolled and `blind_visible_to_players` is on, and\nthe owner of a GM roll's actor when `blind_visible_to_actor_owner` is on. Valid only on a message that\nholds a roll (`SendMessageError::BlindNeedsRoll` otherwise). The sender stays `Owner`\nof the document and may delete it.",
+              "properties": {
+                "kind": {
+                  "const": "blind",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::DrawTable`.",
+      "properties": {
+        "actor_owner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorOwnerRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional in-character attribution (authz-checked server-side)."
+        },
+        "audience": {
+          "$ref": "#/$defs/Audience",
+          "default": {
+            "kind": "public"
+          },
+          "description": "Visibility policy (public / gm-only / whisper)."
+        },
+        "channel": {
+          "description": "Target channel id.",
+          "type": "string"
+        },
+        "count": {
+          "default": 1,
+          "description": "Number of top-level draws (`1..=tables::MAX_TOP_LEVEL_DRAWS`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "table_id": {
+          "description": "The table to draw from.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table_id",
+        "channel"
+      ],
+      "title": "DrawTableInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "draw_table",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Replaces the text of a chat message. Its channel and its readers stay the same. People may edit their own messages, a GM all of them. Refused for a message that holds a roll, a message that does not exist or was deleted, and too many edits in a minute.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::EditMessage`.",
+      "properties": {
+        "content": {
+          "description": "Replacement text (re-sanitized server-side).",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "message_id": {
+          "description": "The message to edit.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "content"
+      ],
+      "title": "EditMessageInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "edit_message",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Shows an emote of one to four emoji over a token to everyone in the world. Nothing is saved. A GM may use any token on the scene, a player only a token they own. Nothing is shown, and no error comes back, when the token is not on that scene, the emote is too long, or too many are sent in a minute.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::Emote`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "emote": {
+          "description": "The emote glyph(s); 1..=16 bytes.",
+          "type": "string"
+        },
+        "scene": {
+          "description": "Scene the token stands on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "token": {
+          "description": "Token the emote plays over (must be effectively owned by the sender).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene",
+        "token",
+        "emote"
+      ],
+      "title": "EmoteInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "emote",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Opens a connection: names the world and the last change the client holds.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::Hello`.",
+      "properties": {
+        "last_seq": {
+          "description": "Highest seq the client has applied; `None` = cold start (full sync).",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "world": {
+          "description": "The world to join.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "world"
+      ],
+      "title": "HelloInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "hello",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Changes documents: creates, updates, moves or deletes them in one step, all of them or none. This is how scenes, tokens, walls, lights, actors, items, notes, settings and every other document are edited. An update names each field by its path and carries the old value beside the new one, so read the document first. The caller needs the right to do each operation; a GM has all of them. The answer lists the change that was saved. Usual refusals: `conflict` when a field no longer holds the old value given (read the document again), `invalid` when a value does not fit or there are too many operations in one call, `forbidden` without the right. Chat messages cannot be written this way; use send_message.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "Document": {
+          "additionalProperties": false,
+          "description": "The persisted document: typed envelope around an opaque `system` body.",
+          "properties": {
+            "base": {
+              "default": null,
+              "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+            },
+            "created_at": {
+              "description": "Creation time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "doc_type": {
+              "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+              "type": "string"
+            },
+            "embedded": {
+              "additionalProperties": {
+                "items": {
+                  "$ref": "#/$defs/Document"
+                },
+                "type": "array"
+              },
+              "default": {},
+              "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+              "type": "object"
+            },
+            "engine": {
+              "default": null,
+              "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+            },
+            "id": {
+              "description": "Stable identity; immutable after create.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Universal display name. Redacts to `null` under a `/name` override.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "default": null,
+              "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent_id": {
+              "default": null,
+              "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "permissions": {
+              "$ref": "#/$defs/PermissionSet",
+              "default": {
+                "capabilities": {
+                  "by_role": {},
+                  "by_user": {}
+                },
+                "default": "none",
+                "gm_role": null,
+                "property_overrides": {},
+                "users": {}
+              },
+              "description": "Per-document access policy (see `PermissionSet`)."
+            },
+            "schema_version": {
+              "description": "Envelope schema version for forward migration.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scope": {
+              "$ref": "#/$defs/Scope",
+              "description": "World or compendium the document lives in."
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+            },
+            "system": {
+              "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+            },
+            "updated_at": {
+              "description": "Last-write time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "doc_type",
+            "schema_version",
+            "system",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "FieldChange": {
+          "description": "One field-level change with its pre-image.\n\nA `set` change (`remove: false`) writes `new` at `path`; its OCC pre-image is\n`old`. A `remove` change (`remove: true`) deletes the object key at `path`,\nmaking it genuinely absent (`null` != absent); `new` is unused (conventionally\n`Null`) and `old` remains the OCC pre-image of the value being removed.\n\nSelf-inverting for sets. A `remove` inverts to a re-inserting `set` (correct\none-way undo: the removed slot is absent afterward, so the inverse's pre-image\nis `Null`); it is NOT byte-identical under double `invert` because `old: Null`\ncannot distinguish \"was absent\" from \"was explicitly null\", so a set-creating-a-\nkey is not re-derived as a removal. `invert` has no live caller (undo/redo is\nnot wired), so this asymmetry is inert.",
+          "properties": {
+            "new": {
+              "description": "The value to write (unused when `remove` is true)."
+            },
+            "old": {
+              "description": "OCC pre-image: the currently-stored value as the writer last saw it\n(`values_semantically_eq` compares it at apply time; a mismatch rejects\nthe intent). For the `engine` band the stored value is the ingress\nnormalizer's output, so a mismatch is re-tried against the pre-image\nread through that same normalizer (`validation::normalized_engine_pre_image`):\na pre-image omitting keys the store holds as `null` is faithful, one\nomitting or disagreeing on a real value is not."
+            },
+            "path": {
+              "description": "JSON pointer to the field, e.g. `/system/hp`.",
+              "type": "string"
+            },
+            "remove": {
+              "description": "When true, REMOVE the object key at `path` instead of setting `new`.\nObject keys only — array-index removal is rejected (see `remove_pointer`).\nOmitted on the wire when false (`#[serde(default)]` on ingest); the\nclient Zod mirror makes it optional to match.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "old",
+            "new"
+          ],
+          "type": "object"
+        },
+        "Operation": {
+          "description": "A single operation within a command.",
+          "oneOf": [
+            {
+              "description": "Insert a whole new document.",
+              "properties": {
+                "doc": {
+                  "$ref": "#/$defs/Document",
+                  "description": "The full document to insert."
+                },
+                "op": {
+                  "const": "create",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "doc"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Remove a document (carries the full pre-image for invertibility).",
+              "properties": {
+                "doc": {
+                  "$ref": "#/$defs/Document",
+                  "description": "The document as it existed at deletion."
+                },
+                "op": {
+                  "const": "delete",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "doc"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Field-level changes against an existing document.",
+              "properties": {
+                "changes": {
+                  "description": "Ordered field changes, each with its OCC pre-image.",
+                  "items": {
+                    "$ref": "#/$defs/FieldChange"
+                  },
+                  "type": "array"
+                },
+                "doc_id": {
+                  "description": "Target document id.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "op": {
+                  "const": "update",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "doc_id",
+                "changes"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Re-parent a top-level document: rewrite its envelope `parent_id`.\n\nThe one write path for `parent_id`, which no field-path `Update` can\ntouch (`required_cap_for_path` maps no capability to envelope fields).\nGM-only, and legal exactly where `Create` with the target parent would\nbe — both enforced at `SqliteRepository::apply_intent`. Never\nrestructures `embedded`; an id that exists only as an embedded child\nhas no top-level row and the op is refused there.",
+              "properties": {
+                "doc_id": {
+                  "description": "Target document id.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "old_parent_id": {
+                  "description": "OCC pre-image of the current parent; also what `invert` restores.",
+                  "format": "uuid",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "const": "move",
+                  "type": "string"
+                },
+                "parent_id": {
+                  "description": "New parent (`None` = top level).",
+                  "format": "uuid",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "doc_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::Intent`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "ops": {
+          "description": "The proposed operations, applied all-or-nothing.",
+          "items": {
+            "$ref": "#/$defs/Operation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ops"
+      ],
+      "title": "IntentInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "intent",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Brings the latest version of a template into one document that was made from it, and keeps the changes made to that document. Call it first without `resolutions`. When both sides changed the same field, nothing is saved and the answer lists the conflicts; call again with the paths where the template should win, or with an empty list to keep the document's own values. A GM or the document's owner may do this. Refused when the document was not made from a template, or when it changed between the two calls.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::MergePull`.",
+      "properties": {
+        "child_id": {
+          "description": "The instance to merge the template into.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "resolutions": {
+          "default": null,
+          "description": "Second-call resolutions: the current conflict paths to take the template\nside of; every OTHER current conflict keeps the child side.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "child_id"
+      ],
+      "title": "MergePullInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "merge_pull",
+    "result": {
+      "$defs": {
+        "MergeConflict": {
+          "description": "A field changed on both the template (parent) and instance (child) sides\nsince the last sync. `base`/`parent`/`child` are ABSENT (not `null`) when\nthat side has no value at `path` — the parent's side deleted it, the\nchild's side deleted it, or neither side's snapshot contained it — so the\nclient's Zod mirror (`WireMergeConflict`) reads a missing side as an\nabsent key, distinct from an explicit `null` value.",
+          "properties": {
+            "base": {
+              "description": "The value at `path` in the last-synced snapshot both sides diverged\nfrom; absent when the snapshot has no value there."
+            },
+            "child": {
+              "description": "The instance/child side's current value at `path`; absent iff the\nchild deleted it."
+            },
+            "parent": {
+              "description": "The template/parent side's current value at `path`; absent iff the\nparent deleted it."
+            },
+            "parentKind": {
+              "$ref": "#/$defs/ParentKind",
+              "description": "How `take_template` resolves this conflict: `Set` writes `parent`,\n`Delete` removes the key."
+            },
+            "path": {
+              "description": "The RFC-6901 pointer of the conflicting field.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "parentKind"
+          ],
+          "type": "object"
+        },
+        "MergeOutcome": {
+          "description": "The outcome of a merge intent, reported by `ServerMsg::MergeResult`.",
+          "oneOf": [
+            {
+              "description": "Outcome of a `MergePull`.",
+              "properties": {
+                "child_id": {
+                  "description": "The instance merged into.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "pull",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/$defs/MergePullStatus",
+                  "description": "Applied or conflicted (nothing written)."
+                }
+              },
+              "required": [
+                "kind",
+                "child_id",
+                "status"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Outcome of a `MergePush`: one entry per same-world instance of the template\nVISIBLE to the pusher (an invisible instance is omitted entirely —\nexistence-hiding parity with redaction).",
+              "properties": {
+                "instances": {
+                  "description": "Per-instance outcomes.",
+                  "items": {
+                    "$ref": "#/$defs/PushInstanceOutcome"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "push",
+                  "type": "string"
+                },
+                "template_id": {
+                  "description": "The template pushed.",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "template_id",
+                "instances"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Outcome of a `MergeRevert`.",
+              "properties": {
+                "child_id": {
+                  "description": "The instance reset.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "revert",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/$defs/MergeRevertStatus",
+                  "description": "Always `MergeRevertStatus::Applied`."
+                }
+              },
+              "required": [
+                "kind",
+                "child_id",
+                "status"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "MergePullStatus": {
+          "description": "How a `MergePull` resolved.\n\nIn a plain `MergeResult` reply, `Applied` means the merge committed (under\n`WriteOrigin::TemplateMerge`, through the one write path) and `Conflicts` means\nNOTHING was written — the conflict set is the client's modal input. In the fresh\noutcome carried by `MergeErrorKind::StaleResolutions`/`UnknownResolution`,\n`Applied` instead means \"the merge is CURRENTLY conflict-free; the rejected call\nwrote nothing\" — the outcome always describes the merge as recomputed from live\ndocuments at reply time.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The merge was conflict-free (or fully resolved) and committed.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The merge has unresolved conflicts; nothing was written for it.",
+              "properties": {
+                "conflicts": {
+                  "items": {
+                    "$ref": "#/$defs/MergeConflict"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "conflicts"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "MergeRevertStatus": {
+          "description": "How a `MergeRevert` resolved. Revert never conflicts (the child's local diffs\nare discarded outright), so the only outcome is `Applied`; the variant exists so\nthe wire shape of `MergeOutcome::Revert` cannot claim otherwise.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The revert committed.",
+              "type": "string"
+            }
+          ]
+        },
+        "ParentKind": {
+          "description": "How `take_template` resolves a conflict: `\"set\"` writes the parent value,\n`\"delete\"` removes the key.",
+          "oneOf": [
+            {
+              "const": "set",
+              "description": "Write the parent/template value at the conflict path.",
+              "type": "string"
+            },
+            {
+              "const": "delete",
+              "description": "Remove the key at the conflict path.",
+              "type": "string"
+            }
+          ]
+        },
+        "PushInstanceOutcome": {
+          "description": "One instance's entry in a `MergeOutcome::Push` report.",
+          "properties": {
+            "instance_id": {
+              "description": "The instance this entry reports.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "The pusher-VISIBLE display name (the redacted view's `name`, which a `/name`\noverride may already have nulled) for the modal's group label. `None` only\nwhen redaction itself withholds it — an entry never carries a name the\npusher is not otherwise entitled to read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "$ref": "#/$defs/PushInstanceStatus",
+              "description": "What happened to this instance."
+            }
+          },
+          "required": [
+            "instance_id",
+            "status"
+          ],
+          "type": "object"
+        },
+        "PushInstanceStatus": {
+          "description": "How one instance fared in a `MergePush`. `Excluded` means exactly one thing:\nthe instance is VISIBLE to the pusher but not writable by them per the\nper-path derivation. An instance the pusher cannot see at all is omitted\nfrom the outcome — no entry, name, or count — mirroring redaction's\nexistence-hiding.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The merge was conflict-free (or fully resolved) and committed.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The merge has unresolved conflicts; nothing was written for this instance.\nThe conflict set is this instance's modal group, filtered to the conflict\npaths the pusher may see in BOTH the instance and the template.",
+              "properties": {
+                "conflicts": {
+                  "items": {
+                    "$ref": "#/$defs/MergeConflict"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "conflicts"
+              ],
+              "type": "object"
+            },
+            {
+              "const": "excluded",
+              "description": "The pusher may not merge this instance (visible, but not writable per the\nsame per-path derivation the write path applies); nothing was written.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::MergeResult`.",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/MergeOutcome",
+          "description": "What the merge did (or, for a conflicted first call, would need resolved)."
+        },
+        "request_id": {
+          "description": "The originating intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "outcome"
+      ],
+      "title": "MergeResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Brings a template's latest version into every document in the world that was made from it. The answer says for each one whether it was updated or has conflicts. Call again with `resolutions`, per document, to settle the conflicts. The documents are saved one by one, so a refusal part of the way leaves the earlier ones updated. A GM or the template's owner may do this. Refused when the template does not exist.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::MergePush`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "resolutions": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": null,
+          "description": "Second-call resolutions, per instance: the current conflict paths to take\nthe template side of.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "template_id": {
+          "description": "The template to push.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "template_id"
+      ],
+      "title": "MergePushInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "merge_push",
+    "result": {
+      "$defs": {
+        "MergeConflict": {
+          "description": "A field changed on both the template (parent) and instance (child) sides\nsince the last sync. `base`/`parent`/`child` are ABSENT (not `null`) when\nthat side has no value at `path` — the parent's side deleted it, the\nchild's side deleted it, or neither side's snapshot contained it — so the\nclient's Zod mirror (`WireMergeConflict`) reads a missing side as an\nabsent key, distinct from an explicit `null` value.",
+          "properties": {
+            "base": {
+              "description": "The value at `path` in the last-synced snapshot both sides diverged\nfrom; absent when the snapshot has no value there."
+            },
+            "child": {
+              "description": "The instance/child side's current value at `path`; absent iff the\nchild deleted it."
+            },
+            "parent": {
+              "description": "The template/parent side's current value at `path`; absent iff the\nparent deleted it."
+            },
+            "parentKind": {
+              "$ref": "#/$defs/ParentKind",
+              "description": "How `take_template` resolves this conflict: `Set` writes `parent`,\n`Delete` removes the key."
+            },
+            "path": {
+              "description": "The RFC-6901 pointer of the conflicting field.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "parentKind"
+          ],
+          "type": "object"
+        },
+        "MergeOutcome": {
+          "description": "The outcome of a merge intent, reported by `ServerMsg::MergeResult`.",
+          "oneOf": [
+            {
+              "description": "Outcome of a `MergePull`.",
+              "properties": {
+                "child_id": {
+                  "description": "The instance merged into.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "pull",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/$defs/MergePullStatus",
+                  "description": "Applied or conflicted (nothing written)."
+                }
+              },
+              "required": [
+                "kind",
+                "child_id",
+                "status"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Outcome of a `MergePush`: one entry per same-world instance of the template\nVISIBLE to the pusher (an invisible instance is omitted entirely —\nexistence-hiding parity with redaction).",
+              "properties": {
+                "instances": {
+                  "description": "Per-instance outcomes.",
+                  "items": {
+                    "$ref": "#/$defs/PushInstanceOutcome"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "push",
+                  "type": "string"
+                },
+                "template_id": {
+                  "description": "The template pushed.",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "template_id",
+                "instances"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Outcome of a `MergeRevert`.",
+              "properties": {
+                "child_id": {
+                  "description": "The instance reset.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "revert",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/$defs/MergeRevertStatus",
+                  "description": "Always `MergeRevertStatus::Applied`."
+                }
+              },
+              "required": [
+                "kind",
+                "child_id",
+                "status"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "MergePullStatus": {
+          "description": "How a `MergePull` resolved.\n\nIn a plain `MergeResult` reply, `Applied` means the merge committed (under\n`WriteOrigin::TemplateMerge`, through the one write path) and `Conflicts` means\nNOTHING was written — the conflict set is the client's modal input. In the fresh\noutcome carried by `MergeErrorKind::StaleResolutions`/`UnknownResolution`,\n`Applied` instead means \"the merge is CURRENTLY conflict-free; the rejected call\nwrote nothing\" — the outcome always describes the merge as recomputed from live\ndocuments at reply time.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The merge was conflict-free (or fully resolved) and committed.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The merge has unresolved conflicts; nothing was written for it.",
+              "properties": {
+                "conflicts": {
+                  "items": {
+                    "$ref": "#/$defs/MergeConflict"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "conflicts"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "MergeRevertStatus": {
+          "description": "How a `MergeRevert` resolved. Revert never conflicts (the child's local diffs\nare discarded outright), so the only outcome is `Applied`; the variant exists so\nthe wire shape of `MergeOutcome::Revert` cannot claim otherwise.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The revert committed.",
+              "type": "string"
+            }
+          ]
+        },
+        "ParentKind": {
+          "description": "How `take_template` resolves a conflict: `\"set\"` writes the parent value,\n`\"delete\"` removes the key.",
+          "oneOf": [
+            {
+              "const": "set",
+              "description": "Write the parent/template value at the conflict path.",
+              "type": "string"
+            },
+            {
+              "const": "delete",
+              "description": "Remove the key at the conflict path.",
+              "type": "string"
+            }
+          ]
+        },
+        "PushInstanceOutcome": {
+          "description": "One instance's entry in a `MergeOutcome::Push` report.",
+          "properties": {
+            "instance_id": {
+              "description": "The instance this entry reports.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "The pusher-VISIBLE display name (the redacted view's `name`, which a `/name`\noverride may already have nulled) for the modal's group label. `None` only\nwhen redaction itself withholds it — an entry never carries a name the\npusher is not otherwise entitled to read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "$ref": "#/$defs/PushInstanceStatus",
+              "description": "What happened to this instance."
+            }
+          },
+          "required": [
+            "instance_id",
+            "status"
+          ],
+          "type": "object"
+        },
+        "PushInstanceStatus": {
+          "description": "How one instance fared in a `MergePush`. `Excluded` means exactly one thing:\nthe instance is VISIBLE to the pusher but not writable by them per the\nper-path derivation. An instance the pusher cannot see at all is omitted\nfrom the outcome — no entry, name, or count — mirroring redaction's\nexistence-hiding.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The merge was conflict-free (or fully resolved) and committed.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The merge has unresolved conflicts; nothing was written for this instance.\nThe conflict set is this instance's modal group, filtered to the conflict\npaths the pusher may see in BOTH the instance and the template.",
+              "properties": {
+                "conflicts": {
+                  "items": {
+                    "$ref": "#/$defs/MergeConflict"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "conflicts"
+              ],
+              "type": "object"
+            },
+            {
+              "const": "excluded",
+              "description": "The pusher may not merge this instance (visible, but not writable per the\nsame per-path derivation the write path applies); nothing was written.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::MergeResult`.",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/MergeOutcome",
+          "description": "What the merge did (or, for a conflicted first call, would need resolved)."
+        },
+        "request_id": {
+          "description": "The originating intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "outcome"
+      ],
+      "title": "MergeResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Sets a document that was made from a template back to that template and drops the changes made to it. Its place on the scene stays. A GM or the document's owner may do this. Refused when the document was not made from a template.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::MergeRevert`.",
+      "properties": {
+        "child_id": {
+          "description": "The instance to reset.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "child_id"
+      ],
+      "title": "MergeRevertInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "merge_revert",
+    "result": {
+      "$defs": {
+        "MergeConflict": {
+          "description": "A field changed on both the template (parent) and instance (child) sides\nsince the last sync. `base`/`parent`/`child` are ABSENT (not `null`) when\nthat side has no value at `path` — the parent's side deleted it, the\nchild's side deleted it, or neither side's snapshot contained it — so the\nclient's Zod mirror (`WireMergeConflict`) reads a missing side as an\nabsent key, distinct from an explicit `null` value.",
+          "properties": {
+            "base": {
+              "description": "The value at `path` in the last-synced snapshot both sides diverged\nfrom; absent when the snapshot has no value there."
+            },
+            "child": {
+              "description": "The instance/child side's current value at `path`; absent iff the\nchild deleted it."
+            },
+            "parent": {
+              "description": "The template/parent side's current value at `path`; absent iff the\nparent deleted it."
+            },
+            "parentKind": {
+              "$ref": "#/$defs/ParentKind",
+              "description": "How `take_template` resolves this conflict: `Set` writes `parent`,\n`Delete` removes the key."
+            },
+            "path": {
+              "description": "The RFC-6901 pointer of the conflicting field.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "parentKind"
+          ],
+          "type": "object"
+        },
+        "MergeOutcome": {
+          "description": "The outcome of a merge intent, reported by `ServerMsg::MergeResult`.",
+          "oneOf": [
+            {
+              "description": "Outcome of a `MergePull`.",
+              "properties": {
+                "child_id": {
+                  "description": "The instance merged into.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "pull",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/$defs/MergePullStatus",
+                  "description": "Applied or conflicted (nothing written)."
+                }
+              },
+              "required": [
+                "kind",
+                "child_id",
+                "status"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Outcome of a `MergePush`: one entry per same-world instance of the template\nVISIBLE to the pusher (an invisible instance is omitted entirely —\nexistence-hiding parity with redaction).",
+              "properties": {
+                "instances": {
+                  "description": "Per-instance outcomes.",
+                  "items": {
+                    "$ref": "#/$defs/PushInstanceOutcome"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "push",
+                  "type": "string"
+                },
+                "template_id": {
+                  "description": "The template pushed.",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "template_id",
+                "instances"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Outcome of a `MergeRevert`.",
+              "properties": {
+                "child_id": {
+                  "description": "The instance reset.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "revert",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/$defs/MergeRevertStatus",
+                  "description": "Always `MergeRevertStatus::Applied`."
+                }
+              },
+              "required": [
+                "kind",
+                "child_id",
+                "status"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "MergePullStatus": {
+          "description": "How a `MergePull` resolved.\n\nIn a plain `MergeResult` reply, `Applied` means the merge committed (under\n`WriteOrigin::TemplateMerge`, through the one write path) and `Conflicts` means\nNOTHING was written — the conflict set is the client's modal input. In the fresh\noutcome carried by `MergeErrorKind::StaleResolutions`/`UnknownResolution`,\n`Applied` instead means \"the merge is CURRENTLY conflict-free; the rejected call\nwrote nothing\" — the outcome always describes the merge as recomputed from live\ndocuments at reply time.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The merge was conflict-free (or fully resolved) and committed.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The merge has unresolved conflicts; nothing was written for it.",
+              "properties": {
+                "conflicts": {
+                  "items": {
+                    "$ref": "#/$defs/MergeConflict"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "conflicts"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "MergeRevertStatus": {
+          "description": "How a `MergeRevert` resolved. Revert never conflicts (the child's local diffs\nare discarded outright), so the only outcome is `Applied`; the variant exists so\nthe wire shape of `MergeOutcome::Revert` cannot claim otherwise.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The revert committed.",
+              "type": "string"
+            }
+          ]
+        },
+        "ParentKind": {
+          "description": "How `take_template` resolves a conflict: `\"set\"` writes the parent value,\n`\"delete\"` removes the key.",
+          "oneOf": [
+            {
+              "const": "set",
+              "description": "Write the parent/template value at the conflict path.",
+              "type": "string"
+            },
+            {
+              "const": "delete",
+              "description": "Remove the key at the conflict path.",
+              "type": "string"
+            }
+          ]
+        },
+        "PushInstanceOutcome": {
+          "description": "One instance's entry in a `MergeOutcome::Push` report.",
+          "properties": {
+            "instance_id": {
+              "description": "The instance this entry reports.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "The pusher-VISIBLE display name (the redacted view's `name`, which a `/name`\noverride may already have nulled) for the modal's group label. `None` only\nwhen redaction itself withholds it — an entry never carries a name the\npusher is not otherwise entitled to read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "$ref": "#/$defs/PushInstanceStatus",
+              "description": "What happened to this instance."
+            }
+          },
+          "required": [
+            "instance_id",
+            "status"
+          ],
+          "type": "object"
+        },
+        "PushInstanceStatus": {
+          "description": "How one instance fared in a `MergePush`. `Excluded` means exactly one thing:\nthe instance is VISIBLE to the pusher but not writable by them per the\nper-path derivation. An instance the pusher cannot see at all is omitted\nfrom the outcome — no entry, name, or count — mirroring redaction's\nexistence-hiding.",
+          "oneOf": [
+            {
+              "const": "applied",
+              "description": "The merge was conflict-free (or fully resolved) and committed.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The merge has unresolved conflicts; nothing was written for this instance.\nThe conflict set is this instance's modal group, filtered to the conflict\npaths the pusher may see in BOTH the instance and the template.",
+              "properties": {
+                "conflicts": {
+                  "items": {
+                    "$ref": "#/$defs/MergeConflict"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "conflicts"
+              ],
+              "type": "object"
+            },
+            {
+              "const": "excluded",
+              "description": "The pusher may not merge this instance (visible, but not writable per the\nsame per-path derivation the write path applies); nothing was written.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::MergeResult`.",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/MergeOutcome",
+          "description": "What the merge did (or, for a conflicted first call, would need resolved)."
+        },
+        "request_id": {
+          "description": "The originating intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "outcome"
+      ],
+      "title": "MergeResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Walks a token along a list of points, from where it stands to the goal, in scene coordinates. Take the points from pathfind. The server checks walls, doors and movement, animates the walk for everyone, saves the new position, and sets off traps and other regions on the way. A GM may move any token, a player one they own. Returns where the token stopped, and whether something stopped it early. To put a token somewhere without walking, write its position with intent. Usual refusals: the path does not begin at the token, the way is blocked, it is not the token's turn, or the game is paused for a player.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::MoveRequest`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a\ntuple so the TS binding emits `[number, number][]` (array literal, not tuple object).",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "scene": {
+          "description": "Scene the token moves on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "token_id": {
+          "description": "The token to move (must be effectively owned by the requester).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene",
+        "token_id",
+        "path"
+      ],
+      "title": "MoveRequestInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "move_request",
+    "result": {
+      "$defs": {
+        "FalloffCurve": {
+          "description": "Photometric falloff curve identifier across the dim band\n`(brightRadius, dimRadius]`, mirroring `lighting::Falloff`'s variants.",
+          "oneOf": [
+            {
+              "const": "linear",
+              "description": "Smooth linear taper from full intensity at the bright edge to 0 at the dim edge.",
+              "type": "string"
+            },
+            {
+              "const": "quadratic",
+              "description": "Smooth quadratic taper (faster than linear).",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No gradient: a flat dim-band step (`0.5 × intensity`) — bright/dim radii feed the\ngradation bands directly.",
+              "type": "string"
+            }
+          ]
+        },
+        "LightSample": {
+          "description": "A single carried-light sample in a `MoveStream` timeline, paired with a `PosSample` by\n`t_ms`: the mover's resolved carried emission (`SceneEcs::token_light_emission`) raycast at\nthat instant's position through the SAME `scene::emitters::light_polygon` the committed\nillumination field uses. `pos` is the emitter position and `bright`/`dim` its reaches, all\nin SCENE units — `dim` is also the per-recipient admission disc\n(`ws::move_clip::admit_light_samples`); `color` is the packed `0xRRGGBB` tint;\n`intensity`/`falloff` are the emission's photometric fields, carried so the per-recipient\nclip can compose this glow into the illumination field at the sample's instant\n(`SceneEcs::recipient_sight`) from the frame alone — a frame is self-describing, never\ndependent on a registry entry that may have expired. Present only when the mover carries an\nenabled emission in an environment-lit scene; per recipient at egress the timeline keeps\nonly the samples whose disc reaches that recipient's vision, and is nulled when none does.\nWithin an admitted timeline the polygons are NOT clipped to the recipient's line of sight —\nthe client intersects them with its own fog, and the glow geometry outside it is the\naccepted disclosure bounded by the emission's own reach.",
+          "properties": {
+            "angle": {
+              "description": "Cone width in degrees (`LightEmission.angle`); absent for a radial light.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "bright": {
+              "description": "Full-brightness reach from `pos`, scene units.",
+              "format": "double",
+              "type": "number"
+            },
+            "color": {
+              "description": "Packed `0xRRGGBB` light color.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "dim": {
+              "description": "Dim-light outer reach from `pos`, scene units — the admission disc radius.",
+              "format": "double",
+              "type": "number"
+            },
+            "falloff": {
+              "$ref": "#/$defs/FalloffCurve",
+              "description": "Taper curve across `(bright, dim]` (`LightEmission.falloff`, linear when unauthored)."
+            },
+            "intensity": {
+              "description": "Peak illumination level within `bright`, `[0, 1]` (`LightEmission.intensity`).",
+              "format": "double",
+              "type": "number"
+            },
+            "polygons": {
+              "description": "The light's `blocksLight`-occluded illumination polygon(s) at this instant (scene\ncoords), each an ordered list of [x, y] vertices.",
+              "items": {
+                "items": {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "pos": {
+              "description": "The emitter's scene-coordinate position (x, y) at this instant.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "rotation": {
+              "description": "Effective cone direction in degrees at this instant — present exactly when `angle` is,\nso a sample is self-describing: for a token-following cone it already holds the\nbearer's rotation plus the authored offset. Refines how an already-admitted glow is\nshaped; it never changes whether the glow is admitted.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "t_ms": {
+              "description": "Elapsed time in milliseconds — matches the corresponding `PosSample.t_ms`.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "t_ms",
+            "pos",
+            "bright",
+            "dim",
+            "intensity",
+            "falloff",
+            "color",
+            "polygons"
+          ],
+          "type": "object"
+        },
+        "PosSample": {
+          "description": "A single position sample in a `MoveStream` timeline.\n`t_ms` is elapsed milliseconds from `start_server_ms`; `pos` is the scene-coord\ncell-center at that instant. INVARIANT: `t_ms >= 0`; samples are ordered by ascending `t_ms`.",
+          "properties": {
+            "pos": {
+              "description": "Scene-coordinate position (x, y) at this sample instant.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "t_ms": {
+              "description": "Elapsed time in milliseconds from `MoveStream.start_server_ms`.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "t_ms",
+            "pos"
+          ],
+          "type": "object"
+        },
+        "VisionSample": {
+          "description": "A single vision-polygon sample in a `MoveStream` timeline, paired with a `PosSample` by `t_ms`.\nOrdered `[x,y]` vertices of a visible region at this instant; multiple polygons cover\nnon-contiguous visible regions. Not necessarily convex. Sent only for the mover.",
+          "properties": {
+            "polygons": {
+              "description": "Visibility polygons (scene coords) visible at this instant. Each polygon is\nan ordered list of [x, y] vertices; multiple polygons cover non-contiguous visible areas.",
+              "items": {
+                "items": {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "t_ms": {
+              "description": "Elapsed time in milliseconds — matches the corresponding `PosSample.t_ms`.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "t_ms",
+            "polygons"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::MoveStream`.",
+      "properties": {
+        "cost": {
+          "description": "Total terrain-weighted movement cost accumulated over the executed move. The\nmovement-budget gate (`move_exec::MoveGateInputs::budget`) consumes this quantity; it\nequals the route preview's cost (`PathResult.cost`) for the same route.\n`Some(cost)` for the mover and a GM (trusted, full information); `None` for a\nclipped observer, mirroring `mover_vision`'s null-for-observers treatment — the\nauthoritative cost may reflect secret-region (`gm_only`) terrain the observer's\nclipped `samples` don't show, and disclosing it would let an observer detect hidden\nterrain by comparing the visible portion of the move against the reported total.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "duration_ms": {
+          "description": "Total wall-clock animation budget in milliseconds.",
+          "format": "double",
+          "type": "number"
+        },
+        "mover": {
+          "description": "The user who owns the move (mover's user id).",
+          "format": "uuid",
+          "type": "string"
+        },
+        "mover_light": {
+          "description": "Per-sample carried-light timeline (`LightSample`): the mover's enabled emission\nraycast at each sample position, computed only in an environment-lit scene. Full\nfor the mover and a plain GM; every other recipient keeps only the samples whose\ndim-reach disc intersects their own vision at that instant (the same per-instant\nvision the position clip reads), and receives `None` when no sample does.",
+          "items": {
+            "$ref": "#/$defs/LightSample"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "mover_vision": {
+          "description": "Per-sample vision polygons for the mover only. `None` for observers, who receive\nserver-clipped position samples and render against their existing authoritative fog;\nthe client computes no vision. Sending mover vision to observers would leak geometry.",
+          "items": {
+            "$ref": "#/$defs/VisionSample"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "request_id": {
+          "description": "Correlates with the originating `MoveRequest`.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "samples": {
+          "description": "Ordered position samples along the route (t=0 is start, t=duration_ms is stop).\nINVARIANT: at least one of `samples`/`mover_light` is non-empty — the frame as\nbroadcast always carries samples (the first at t_ms == 0.0, the starting\ncell-center); a per-recipient clip may empty them and keep only the admitted light\n(the glow-only frame), or suppress the frame outright when both would be empty.",
+          "items": {
+            "$ref": "#/$defs/PosSample"
+          },
+          "type": "array"
+        },
+        "scene": {
+          "description": "The scene in which the move occurs.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "start_server_ms": {
+          "description": "Authoritative server wall-clock time (ms) at which the animation starts.\nINVARIANT: must be set before send so all clients sync to the same origin.",
+          "format": "double",
+          "type": "number"
+        },
+        "stop": {
+          "description": "Final resting position (scene coords) after the move completes.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "token_id": {
+          "description": "The token being moved.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "`true` when the move stopped before the requested goal — wall, mask,\nregion-impassable, or region-arrest. The authoritative answer: a client cannot\nderive it from `stop` alone, because a region-arrest on the FINAL step ends the\nmove AT the goal coordinate and so is indistinguishable from an untruncated move\nby geometry.\n`Some(flag)` for the mover and a GM (trusted, full information); `None` for a\nclipped observer, on the same grounds as `cost` — the observer's `samples` and\n`stop` are already clipped to what they witnessed, so a truthful `truncated` would\ndisclose whether anything blocked the token BEYOND their vision, revealing the\npresence of a wall or a `gm_only` region they cannot see.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "token_id",
+        "mover",
+        "scene",
+        "start_server_ms",
+        "duration_ms",
+        "stop",
+        "samples"
+      ],
+      "title": "MoveStreamReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Asks again for the destinations of the portal a token stands in. The offer goes to the token's owner and the GMs and names each destination with its number; choose_portal answers it. A GM or the token's owner may ask. Refused with `portal rejected` when the token stands in no portal that the caller may use.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::OpenPortal`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "token": {
+          "description": "The token that stands in the portal region.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "OpenPortalInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "open_portal",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Finds a walkable route on a scene from `start` through each waypoint to the last one, around walls and closed doors, in scene coordinates. Name `token` to use that token's real size and movement. Returns the points of the route and its cost in cells, and says whether something ends it early. Nothing moves; give the points to move_request to walk them. Fails with `unreachable` when there is no way, `exceeded` when the search is too large, and `invalid` for a request that makes no sense.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::Pathfind`.",
+      "properties": {
+        "footprint_radius": {
+          "description": "Mover radius in grid units, on `scene::footprint::resolve_footprint_cells`'s\nconvention (a hex scene's radius is the circumscribing radius of the authored hex\ncount, never a square approximation). IGNORED when `token` is named.",
+          "format": "double",
+          "type": "number"
+        },
+        "scene": {
+          "description": "Scene to route on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "start": {
+          "description": "Route origin, scene coords.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "format": "double",
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "token": {
+          "default": null,
+          "description": "The token the route is for; authorized server-side and the source\nof the authoritative footprint (see the variant doc).",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "waypoints": {
+          "description": "Intermediate points; the LAST element is the goal, scene coords.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene",
+        "start",
+        "waypoints",
+        "footprint_radius"
+      ],
+      "title": "PathfindInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "pathfind",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::PathResult`.",
+      "properties": {
+        "arrested": {
+          "description": "True when an arrest region truncated the route short of the goal.",
+          "type": "boolean"
+        },
+        "budget_cells": {
+          "description": "The named token's remaining movement budget in cells, present iff the requester can\nREAD the combat's combatant for that token (`BudgetGate::enforced`) — regardless of\nenforcement mode, so a GM or a `Warn`/`None` mover still sees the number. `None` when\nthe token names no combatant, the caller cannot read it, or no combat is running.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cost": {
+          "description": "Total route cost in cells (multiply by `grid.distance.perCell`).",
+          "format": "double",
+          "type": "number"
+        },
+        "path": {
+          "description": "Ordered cell-center scene points, start through goal inclusive.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "description": "The originating pathfind's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "True when the mover's movement budget truncated the route short of\nthe goal (Hard enforcement; reaches only the requester's own preview).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request_id",
+        "path",
+        "cost",
+        "arrested",
+        "truncated"
+      ],
+      "title": "PathResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Places an area effect that an enabled module offers, such as a web or a cloud, on a scene. Name the module and the placement as its manifest declares them, and the shape to cover. Effect and triggers come from the module. The module decides who may place it and whether a caster token is needed. The answer lists the region that was made. Refused with `placement rejected` when the module does not offer it, the shape is too large or too far from the caster, or the caller may not place it.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "RegionShape": {
+          "additionalProperties": false,
+          "description": "A region's vector geometry. `points` layout by\nkind: rect: `[x0,y0,x1,y1]`; circle: `[cx,cy,r]`; polygon:\n`[x0,y0,x1,y1,...]` (>=3 vertices, even length).",
+          "properties": {
+            "kind": {
+              "description": "\"rect\" | \"circle\" | \"polygon\"; a `String`, not a Rust enum.",
+              "type": "string"
+            },
+            "points": {
+              "description": "Flat coordinate list in scene units; layout depends on `kind` (see the\nstruct doc).",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "points"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::PlaceEffect`.",
+      "properties": {
+        "caster": {
+          "default": null,
+          "description": "The caster token, required when the declaration's `who` is `caster_owner`.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "module": {
+          "description": "The installed module's folder id that declares the placement.",
+          "type": "string"
+        },
+        "placement": {
+          "description": "The `PlacementDecl::id` within that module.",
+          "type": "string"
+        },
+        "scene_id": {
+          "description": "The scene the region is created on.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "shape": {
+          "$ref": "#/$defs/RegionShape",
+          "description": "The area the sender chose, scene units."
+        }
+      },
+      "required": [
+        "module",
+        "placement",
+        "scene_id",
+        "shape"
+      ],
+      "title": "PlaceEffectInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "place_effect",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Plays a visual effect once at a point of a scene, for everyone in the world, with a sound if one is named. Nothing is saved. `asset` is the id of an animated image. A GM or a player who may read the scene can do this. Nothing plays, and no error comes back, when the scene is not readable, a value is out of range, or too many effects play in a minute.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::PlayVfx`.",
+      "properties": {
+        "asset": {
+          "description": "The spritesheet or animated-source asset id.",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "default": null,
+          "description": "Playback duration cap in ms; `None` = one loop of the asset.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "elevation": {
+          "default": null,
+          "description": "Elevation the effect plays at; the render layer filters by the viewed level.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rotation": {
+          "default": null,
+          "description": "Rotation in degrees; `None` = unrotated.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scale": {
+          "default": null,
+          "description": "Uniform scale multiplier; `None` = the asset's native scale (1).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scene": {
+          "description": "Scene the effect plays on (must grant the sender READ).",
+          "format": "uuid",
+          "type": "string"
+        },
+        "sound": {
+          "default": null,
+          "description": "Paired sound asset id; carried through to `ServerMsg::Vfx` and played back through\n`AudioApi.playOneShot` by the relaying client.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "x": {
+          "description": "Scene-coordinate x.",
+          "format": "double",
+          "type": "number"
+        },
+        "y": {
+          "description": "Scene-coordinate y.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene",
+        "asset",
+        "x",
+        "y"
+      ],
+      "title": "PlayVfxInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "play_vfx",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Answers the server's sign-of-life check.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "properties": {},
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "pong",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Opens a note on the screen of everyone in the world. Nothing is saved. Only a GM may do this. Refused when the note does not exist or is not shared with the players yet; share it first by changing its permissions with intent.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::PresentNote`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "note_id": {
+          "description": "The `note` document to present.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "note_id"
+      ],
+      "title": "PresentNoteInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "present_note",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Corrects a roll in a chat message: rolls named dice again, sets a die to a face, or takes dice out, and works out the total anew. The earlier result stays in the roll's history. Only a GM may do this. The ids of the roll and its dice are in the message. Refused when the message, the roll or a die does not exist.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "WireRecalcOp": {
+          "description": "Client-facing mirror of `dice::RecalcOp`, carried on the `RecalcRoll` wire\nframe. `dice` is a pure library with no ts-rs bindings by design (see\n`dice`'s crate doc) -- this type exists solely so a `RecalcOp` can ride\n`ClientMsg`, converted via `into_recalc_op` before it ever reaches\n`dice::recalc::recalculate`.",
+          "oneOf": [
+            {
+              "description": "Draw a fresh natural for each targeted die.",
+              "properties": {
+                "ids": {
+                  "description": "Targeted die ids.",
+                  "items": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "reroll_dice",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Force a specific natural onto one die.",
+              "properties": {
+                "id": {
+                  "description": "The targeted die.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "replace_die",
+                  "type": "string"
+                },
+                "natural": {
+                  "description": "The natural face to force.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "natural"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Drop targeted dice from their group's base naturals entirely.",
+              "properties": {
+                "ids": {
+                  "description": "Targeted die ids.",
+                  "items": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "remove_dice",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::RecalcRoll`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "message_id": {
+          "description": "The message carrying the targeted roll.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "ops": {
+          "description": "The targeted mutation(s) to apply.",
+          "items": {
+            "$ref": "#/$defs/WireRecalcOp"
+          },
+          "type": "array"
+        },
+        "roll_id": {
+          "description": "The targeted roll's stable id (`Segment::RollEmbed::roll_id`).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "roll_id",
+        "ops"
+      ],
+      "title": "RecalcRollInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "recalc_roll",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Makes players forget what they have explored of a scene, so the fog covers it again. It cannot be taken back. Without `user` it covers everyone, and without `level` every level. Only a GM may do this. Refused for a scene that is not in this world, and for a single `user` on a scene whose explored area is shared by all players.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ResetExploredFog`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "level": {
+          "default": null,
+          "description": "Limit the reset to one level (`scene::elevation::level_of`'s id); `None` clears\nevery level.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scene": {
+          "description": "The scene whose explored memory is reset.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "user": {
+          "default": null,
+          "description": "Limit the reset to one user's memory; `None` clears every user's.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "scene"
+      ],
+      "title": "ResetExploredFogInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "reset_explored_fog",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Asks for the changes a connection missed.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ResyncRequest`.",
+      "properties": {
+        "from_seq": {
+          "description": "The first seq to replay, INCLUSIVE — the next seq the client has\nnot yet applied (both resync tiers deliver `seq >= from_seq`).",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from_seq"
+      ],
+      "title": "ResyncRequestInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "resync_request",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Changes who may read a chat message that is already posted, for example to show a hidden roll to everyone. Only a GM may do this. Refused when the message does not exist or a named reader is not a member of the world.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "Audience": {
+          "description": "The intended readership of a message, beyond the ordinary world-readable\ndefault. Carried on the `SendMessage` frame and stored verbatim in\n`MessageEngine`; drives the document's `PermissionSet` in\n`build_message_doc` (see that function for the exact mapping). `channel`\nstays a purely client-chosen label — the server never validates it or\nderives audience from it; a client module choosing to post into a \"GM\"\nchannel is what sets `Audience::GmOnly`, not the channel string itself.",
+          "oneOf": [
+            {
+              "description": "Every world member may read — the unrestricted shape.",
+              "properties": {
+                "kind": {
+                  "const": "public",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Only `recipients` (plus the sender) may read. The GM reads it ONLY if\ntheir own uuid is among `recipients` — not automatically.",
+              "properties": {
+                "kind": {
+                  "const": "whisper",
+                  "type": "string"
+                },
+                "recipients": {
+                  "description": "User ids allowed to read (sender implicitly included).",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "recipients"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Only whoever currently holds `WorldRole::Gm` (plus the sender) may\nread — resolved dynamically, not a frozen roster at send time.",
+              "properties": {
+                "kind": {
+                  "const": "gm_only",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Each roll in the message carries its formula and result only for the GM:\n`roll_property_overrides` registers them under the GM-only tier, so the roller sees a\ncard saying a blind roll was made and nothing else. Who holds the message at all is\nthe world's blind-roll settings (`BlindReaders`): the roller and the GM always;\nother players only when a player rolled and `blind_visible_to_players` is on, and\nthe owner of a GM roll's actor when `blind_visible_to_actor_owner` is on. Valid only on a message that\nholds a roll (`SendMessageError::BlindNeedsRoll` otherwise). The sender stays `Owner`\nof the document and may delete it.",
+              "properties": {
+                "kind": {
+                  "const": "blind",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ReviseAudience`.",
+      "properties": {
+        "audience": {
+          "$ref": "#/$defs/Audience",
+          "description": "The replacement readership (public / gm-only / whisper)."
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "message_id": {
+          "description": "The message whose audience changes.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "audience"
+      ],
+      "title": "ReviseAudienceInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "revise_audience",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Shows a measuring ruler along a list of points of a scene to everyone in the world, under the caller's name. Nothing is saved. Send it again to move the ruler, and with `active` false to take it away. Any member who may read the scene can do this. Nothing is shown, and no error comes back, for a scene that is not readable or for points far outside it.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::RulerUpdate`.",
+      "properties": {
+        "active": {
+          "default": false,
+          "description": "`false` ends the sender's ruler; an absent value reads as `false`.",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "origin": {
+          "default": "",
+          "description": "Opaque token naming the sending connection, relayed unchanged on `ServerMsg::Ruler`\nso the originating client can recognize its own frame; an absent value reads as\nempty, which no client treats as its own.",
+          "type": "string"
+        },
+        "points": {
+          "description": "The route preview's vertices in scene coordinates, start through goal; a list longer\nthan `ws::ruler::MAX_RULER_POINTS` fails to deserialize.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "scene": {
+          "description": "Scene the ruler is measured on (must grant the sender READ).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene",
+        "points"
+      ],
+      "title": "RulerUpdateInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "ruler_update",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Shows a short ping at a point of a scene to everyone in the world. Nothing is saved. `x` and `y` are scene coordinates. Any member who may read the scene can ping. Nothing is shown, and no error comes back, when the scene is not readable or when too many pings are sent in a minute.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ScenePing`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "scene": {
+          "description": "Scene the ping lands on (must grant the sender READ).",
+          "format": "uuid",
+          "type": "string"
+        },
+        "x": {
+          "description": "Scene-coordinate x.",
+          "format": "double",
+          "type": "number"
+        },
+        "y": {
+          "description": "Scene-coordinate y.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene",
+        "x",
+        "y"
+      ],
+      "title": "ScenePingInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "scene_ping",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Follows one computed channel of a scene on a connection, such as what a person can see.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::SceneSubscribe`.",
+      "properties": {
+        "as_user": {
+          "default": null,
+          "description": "GM-only see-as-player target; `None` = the connection's own view.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "channel": {
+          "description": "Channel name (e.g. \"vision\").",
+          "type": "string"
+        },
+        "level": {
+          "default": null,
+          "description": "The level to scope explored-fog accumulation/emission to (`None` ⇒ implicit ground,\n`\"\"` on the wire's internal representation — see `enrich_vision_explored`).\nConsulted only for the `\"vision\"` channel; ignored by every other channel.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "channel"
+      ],
+      "title": "SceneSubscribeInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "scene_subscribe",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Stops following a computed channel of a scene.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::SceneUnsubscribe`.",
+      "properties": {},
+      "required": [],
+      "title": "SceneUnsubscribeInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "scene_unsubscribe",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Finds documents by the words in them: names, texts and system values. Returns the best matches first, each with the whole document and a short excerpt. `limit` sets how many come back, and `doc_types` keeps only the named types, such as `actor` or `note`. Any member may search and finds only what they may read. Refused when too many types are named.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::Search`.",
+      "properties": {
+        "doc_types": {
+          "default": [],
+          "description": "Narrows the ranked candidates to the listed doc_types; empty (the\ndefault when a client omits the field) = every type. Refused with\n`SearchError` above `data::search::MAX_SEARCH_DOC_TYPES` entries.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "description": "Maximum hits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Raw query text (sanitized server-side into an FTS MATCH).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "limit"
+      ],
+      "title": "SearchInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "search",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "Document": {
+          "additionalProperties": false,
+          "description": "The persisted document: typed envelope around an opaque `system` body.",
+          "properties": {
+            "base": {
+              "default": null,
+              "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+            },
+            "created_at": {
+              "description": "Creation time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "doc_type": {
+              "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+              "type": "string"
+            },
+            "embedded": {
+              "additionalProperties": {
+                "items": {
+                  "$ref": "#/$defs/Document"
+                },
+                "type": "array"
+              },
+              "default": {},
+              "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+              "type": "object"
+            },
+            "engine": {
+              "default": null,
+              "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+            },
+            "id": {
+              "description": "Stable identity; immutable after create.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Universal display name. Redacts to `null` under a `/name` override.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "default": null,
+              "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent_id": {
+              "default": null,
+              "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "permissions": {
+              "$ref": "#/$defs/PermissionSet",
+              "default": {
+                "capabilities": {
+                  "by_role": {},
+                  "by_user": {}
+                },
+                "default": "none",
+                "gm_role": null,
+                "property_overrides": {},
+                "users": {}
+              },
+              "description": "Per-document access policy (see `PermissionSet`)."
+            },
+            "schema_version": {
+              "description": "Envelope schema version for forward migration.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scope": {
+              "$ref": "#/$defs/Scope",
+              "description": "World or compendium the document lives in."
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+            },
+            "system": {
+              "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+            },
+            "updated_at": {
+              "description": "Last-write time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "doc_type",
+            "schema_version",
+            "system",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "SearchHit": {
+          "description": "One search result: the per-recipient-filtered document, its BM25 relevance\n(lower = more relevant, as SQLite returns it), and a highlighted snippet.",
+          "properties": {
+            "document": {
+              "$ref": "#/$defs/Document",
+              "description": "The matched document, already per-recipient filtered."
+            },
+            "score": {
+              "description": "BM25 relevance as SQLite returns it (lower = more relevant).",
+              "format": "double",
+              "type": "number"
+            },
+            "snippet": {
+              "description": "Highlighted match snippet from the recipient's own index partition.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "document",
+            "score",
+            "snippet"
+          ],
+          "type": "object"
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::SearchResult`.",
+      "properties": {
+        "hits": {
+          "description": "Per-recipient-filtered hits, rank order.",
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "description": "The originating search's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "hits"
+      ],
+      "title": "SearchResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Posts a chat message in a channel, under the caller's name or, with `actor_owner`, as a character. The text may hold formatting, dice such as `[[1d20+5]]` and commands such as `/roll 2d6`. `audience` decides who may read it: everyone, only the GM, chosen people, or a blind roll that only the GM sees. The answer lists the saved message with its roll results. When the dice cannot be read, no message is posted and the caller gets a private notice that says why. Refused for an empty or too long text, an unknown channel, a character the caller may not speak as, or too many messages in a minute.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "ActorOwnerRef": {
+          "description": "Attribution of a message to an actor: a linked canonical `Actor` document,\nor an instanced actor resolved through its token. Carried on the\n`SendMessage` frame and stored in `MessageEngine`. No ID newtypes exist —\nidentifiers are bare `Uuid` (rendered `string` in TS).",
+          "oneOf": [
+            {
+              "description": "A canonical world-scoped actor document.",
+              "properties": {
+                "actor_id": {
+                  "description": "The actor document id (world-pinned in `handle_send_message`).",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "actor",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "actor_id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "An instanced actor addressed through its token.",
+              "properties": {
+                "kind": {
+                  "const": "token_instance",
+                  "type": "string"
+                },
+                "token_id": {
+                  "description": "The token document id the instanced actor lives on.",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "token_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Audience": {
+          "description": "The intended readership of a message, beyond the ordinary world-readable\ndefault. Carried on the `SendMessage` frame and stored verbatim in\n`MessageEngine`; drives the document's `PermissionSet` in\n`build_message_doc` (see that function for the exact mapping). `channel`\nstays a purely client-chosen label — the server never validates it or\nderives audience from it; a client module choosing to post into a \"GM\"\nchannel is what sets `Audience::GmOnly`, not the channel string itself.",
+          "oneOf": [
+            {
+              "description": "Every world member may read — the unrestricted shape.",
+              "properties": {
+                "kind": {
+                  "const": "public",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Only `recipients` (plus the sender) may read. The GM reads it ONLY if\ntheir own uuid is among `recipients` — not automatically.",
+              "properties": {
+                "kind": {
+                  "const": "whisper",
+                  "type": "string"
+                },
+                "recipients": {
+                  "description": "User ids allowed to read (sender implicitly included).",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "recipients"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Only whoever currently holds `WorldRole::Gm` (plus the sender) may\nread — resolved dynamically, not a frozen roster at send time.",
+              "properties": {
+                "kind": {
+                  "const": "gm_only",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Each roll in the message carries its formula and result only for the GM:\n`roll_property_overrides` registers them under the GM-only tier, so the roller sees a\ncard saying a blind roll was made and nothing else. Who holds the message at all is\nthe world's blind-roll settings (`BlindReaders`): the roller and the GM always;\nother players only when a player rolled and `blind_visible_to_players` is on, and\nthe owner of a GM roll's actor when `blind_visible_to_actor_owner` is on. Valid only on a message that\nholds a roll (`SendMessageError::BlindNeedsRoll` otherwise). The sender stays `Owner`\nof the document and may delete it.",
+              "properties": {
+                "kind": {
+                  "const": "blind",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::SendMessage`.",
+      "properties": {
+        "actor_owner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorOwnerRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional in-character attribution (authz-checked server-side)."
+        },
+        "audience": {
+          "$ref": "#/$defs/Audience",
+          "default": {
+            "kind": "public"
+          },
+          "description": "Visibility policy (public / gm-only / whisper)."
+        },
+        "channel": {
+          "description": "Target channel id.",
+          "type": "string"
+        },
+        "content": {
+          "description": "Raw message text (sanitized server-side).",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "system": {
+          "default": null,
+          "description": "Opaque, module-owned payload stored verbatim as the message document's `system`\nband. The server never inspects its shape; it is bounded only by the structural\nsize cap every document's `system` band gets, and it inherits the message's own\naudience-derived permissions. `None` stores `{}`."
+        }
+      },
+      "required": [
+        "channel",
+        "content"
+      ],
+      "title": "SendMessageInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "send_message",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Measures the time difference between the client and the server.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::TimePing`.",
+      "properties": {
+        "client_t0": {
+          "description": "Client send timestamp, echoed back in `TimePong`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "client_t0"
+      ],
+      "title": "TimePingInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "time_ping",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Opens, closes or locks a door. A door is a wall document with a door state. A GM may set any state. A player may only open or close it, and only with a token of theirs that stands near the door and sees it; a locked door stays as it is for them. The answer lists the changed wall. Refused with `door rejected`, without saying why, when the wall is no door, is on another scene, or the caller may not use it.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$defs": {
+        "DoorState": {
+          "description": "A wall's door state (`WallEngine::door`): whether the segment is a door at\nall, and when it is, whether it stands closed or open. `Closed` and `Locked`\nboth apply the wall's authored `blocks_*` flags unchanged — `Locked` differs\nfrom `Closed` only in who may flip it (a non-GM's `ClientMsg::ToggleDoor`\nmay flip `Closed`↔`Open` only, never onto or off `Locked`; see\n`ws::room::Room::toggle_door`), never in what it blocks. `Open` resolves\nevery blocking flag to `false` through `WallEngine::effective_flags` — an\nopen door is a HOLE, not merely a wall with one axis un-blocked.",
+          "oneOf": [
+            {
+              "const": "closed",
+              "description": "Shut but unlatched: a token's owner standing near and in sight of the\ndoor may open it.",
+              "type": "string"
+            },
+            {
+              "const": "open",
+              "description": "Open: the wall blocks nothing until shut again.",
+              "type": "string"
+            },
+            {
+              "const": "locked",
+              "description": "Locked: blocks exactly like `Closed`, but only a GM may change the state.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ToggleDoor`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "scene_id": {
+          "description": "Scene the wall is expected to be on; checked against the wall's derived\n`parent_id`, never used to select anything.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "to": {
+          "$ref": "#/$defs/DoorState",
+          "description": "The target state. A non-GM may name `Closed`/`Open` only (never `Locked`, and a\nwall currently `Locked` refuses a non-GM in either direction); a GM may also\nset/clear `Locked`."
+        },
+        "wall_id": {
+          "description": "The wall whose door state flips.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_id",
+        "wall_id",
+        "to"
+      ],
+      "title": "ToggleDoorInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "toggle_door",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Ends a live search on a connection.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::Unsubscribe`.",
+      "properties": {},
+      "required": [],
+      "title": "UnsubscribeInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "unsubscribe",
+    "result": null,
+    "runs_on": "server"
+  }
+]
