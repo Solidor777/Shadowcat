@@ -677,7 +677,7 @@ fn schema_type_label(t: SchemaType) -> &'static str {
 
 /// RFC-6901 reference-token escaping: `~` -> `~0`, `/` -> `~1`. Keeps a member
 /// key with a slash from forging a spurious pointer segment.
-fn escape_token(key: &str) -> String {
+pub(crate) fn escape_token(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 

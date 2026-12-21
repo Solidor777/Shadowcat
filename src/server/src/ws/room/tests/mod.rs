@@ -1889,7 +1889,14 @@ async fn commit_ops_writes_and_broadcasts_without_gating() {
     // Invariant: commit_ops_locked MUST NOT re-acquire publish_guard (deadlock).
     let _guard = room.publish_guard.lock().await;
     let cmd = room
-        .commit_ops_locked(&repo, &ctx, vec![op], 10, WriteOrigin::Client, None)
+        .commit_ops_locked(
+            &repo,
+            &ctx,
+            vec![op],
+            10,
+            WriteOrigin::Client,
+            WriteTag::default(),
+        )
         .await
         .unwrap();
     drop(_guard);
@@ -3830,7 +3837,7 @@ async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
                 }],
                 1,
                 WriteOrigin::Client,
-                None,
+                WriteTag::default(),
             )
             .await
             .unwrap_err();
@@ -3865,7 +3872,7 @@ async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
                 }],
                 2,
                 WriteOrigin::Client,
-                None,
+                WriteTag::default(),
             )
             .await
             .unwrap_err();
@@ -3904,7 +3911,7 @@ async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
             }],
             3,
             WriteOrigin::Client,
-            None,
+            WriteTag::default(),
         )
         .await
         .expect("a disabled validator no longer runs");

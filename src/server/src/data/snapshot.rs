@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::data::command::Command;
 use crate::data::document::{PermissionSet, Visibility};
+use crate::data::undo_record::{UndoKind, UndoRecord};
 
 /// Commit-time redaction inputs for one op in a `Command`, sufficient to compute the
 /// commit-time half of redaction WITHOUT any live lookup — no `&Repository`, no actor-lookup
@@ -159,6 +160,7 @@ pub struct CommandSnapshot {
 ///         world_gm_at_commit: std::collections::HashMap::new(),
 ///     },
 ///     intent_id: None,
+///     undo: None,
 /// };
 /// assert_eq!(stored.command, command);
 /// ```
@@ -172,6 +174,10 @@ pub struct StoredCommand {
     /// caused. Sent only to the command's author. A stored row without the key loads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent_id: Option<Uuid>,
+    /// What the write did, for a person's own change; `None` for every other write. A stored row
+    /// without the key loads as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<UndoRecord>,
 }
 
 impl StoredCommand {
@@ -206,6 +212,7 @@ impl StoredCommand {
                 world_gm_at_commit: HashMap::new(),
             },
             intent_id: None,
+            undo: None,
         })
     }
 }
@@ -225,6 +232,8 @@ pub struct WriteTag {
     pub intent_id: Option<Uuid>,
     /// Run every check and work out the result, then store nothing.
     pub preview: bool,
+    /// Keep a record of what the write did, as this kind, so that it can be put back.
+    pub undo: Option<UndoKind>,
 }
 
 /// What a write did.

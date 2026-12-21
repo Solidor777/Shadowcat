@@ -22,6 +22,7 @@ use crate::data::engine::{
 };
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
+use crate::data::snapshot::WriteTag;
 use crate::ws::protocol::AudioOp;
 use crate::ws::room::Room;
 
@@ -272,7 +273,7 @@ pub(super) async fn commit_audio_state(
         }],
         now,
         WriteOrigin::AudioTransport,
-        None,
+        WriteTag::default(),
     )
     .await
     .map_err(|_| TransportError::Internal)?;

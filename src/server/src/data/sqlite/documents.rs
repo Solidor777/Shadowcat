@@ -7,6 +7,7 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use super::*;
+use crate::data::undo_record::MovedFiles;
 
 impl SqliteRepository {
     /// The error a self-referential `parent_id` raises: a document naming
@@ -668,16 +669,18 @@ impl SqliteRepository {
     /// only scene documents ever appear as `explored_fog.scene_id`, so it is a
     /// no-op for every other doc_type and carries no doc_type predicate that
     /// could drift from the fog writer's keying.
+    ///
+    /// Returns the files that left the document, when it is an `asset_folder` that held some.
     pub(super) async fn delete_document_tx(
         tx: &mut sqlx::SqliteConnection,
         id: Uuid,
-    ) -> Result<(), DataError> {
+    ) -> Result<Option<MovedFiles>, DataError> {
         // Asset-folder hook: every asset filed under a deleted folder moves
         // to the folder's parent BEFORE the row goes, so the `assets.folder_id`
         // FK's `SET NULL` never fires (that would flatten to root instead of
         // the parent). Parent deletes expand children-first, so a sub-folder's
         // assets hop one level per op and end in the surviving ancestor.
-        Self::reparent_assets_of_deleted_folder(&mut *tx, id).await?;
+        let moved = Self::reparent_assets_of_deleted_folder(&mut *tx, id).await?;
         sqlx::query("DELETE FROM documents WHERE id = ?")
             .bind(id.to_string())
             .execute(&mut *tx)
@@ -687,7 +690,7 @@ impl SqliteRepository {
             .bind(id.to_string())
             .execute(&mut *tx)
             .await?;
-        Ok(())
+        Ok(moved)
     }
 
     /// Test-only raw insert that bypasses every ingress gate, including

@@ -10,6 +10,7 @@ use crate::data::asset::query::{
 use crate::data::asset::tags::{derive, provenance_of, DeriveInput};
 use crate::data::asset::{Asset, AssetMeta};
 use crate::data::engine::ASSET_FOLDER_DOC_TYPE;
+use crate::data::undo_record::MovedFiles;
 
 /// Deepest folder nesting `folder_ancestor_names` walks before giving up on
 /// a chain (defensive bound; the write gate keeps the tree acyclic).
@@ -69,35 +70,46 @@ impl SqliteRepository {
     }
 
     /// If `id` is an `asset_folder`, moves every asset filed under it to the
-    /// folder's own parent (`NULL` = root). Runs inside the document-delete
+    /// folder's own parent (`NULL` = root) and names them. Runs inside the document-delete
     /// transaction, before the row is removed.
     pub(super) async fn reparent_assets_of_deleted_folder(
         tx: &mut sqlx::SqliteConnection,
         id: Uuid,
-    ) -> Result<(), DataError> {
+    ) -> Result<Option<MovedFiles>, DataError> {
         let row = sqlx::query("SELECT doc_type, parent_id FROM documents WHERE id = ?")
             .bind(id.to_string())
             .fetch_optional(&mut *tx)
             .await?;
         let Some(row) = row else {
-            return Ok(());
+            return Ok(None);
         };
         if row.get::<String, _>("doc_type") != ASSET_FOLDER_DOC_TYPE {
-            return Ok(());
+            return Ok(None);
         }
         let parent: Option<String> = row.get("parent_id");
+        let to = parent
+            .as_deref()
+            .map(Uuid::parse_str)
+            .transpose()
+            .map_err(|e| DataError::OpFailed(e.to_string()))?;
         let moved = sqlx::query("UPDATE assets SET folder_id = ? WHERE folder_id = ? RETURNING id")
             .bind(parent)
             .bind(id.to_string())
             .fetch_all(&mut *tx)
             .await?;
+        let mut assets = Vec::with_capacity(moved.len());
         for r in moved {
             let asset_id = Uuid::parse_str(r.get::<String, _>("id").as_str())
                 .map_err(|e| DataError::OpFailed(e.to_string()))?;
             // The folder-segment tags name ancestors that just changed.
             Self::refresh_derived_tags_tx(&mut *tx, asset_id).await?;
+            assets.push(asset_id);
         }
-        Ok(())
+        Ok((!assets.is_empty()).then_some(MovedFiles {
+            folder: id,
+            to,
+            assets,
+        }))
     }
 
     /// `folder_ancestor_names` on a fresh connection.

@@ -11,6 +11,7 @@ use crate::data::document::Document;
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
+use crate::data::snapshot::WriteTag;
 use crate::ws::protocol::ServerMsg;
 
 /// Names, in the report of a dry run, the effect of `trigger` that the real call fires.
@@ -802,7 +803,14 @@ impl Room {
             return;
         }
         match self
-            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Trigger, None)
+            .commit_ops_locked(
+                repo,
+                ctx,
+                ops,
+                ts,
+                WriteOrigin::Trigger,
+                WriteTag::default(),
+            )
             .await
         {
             Err(err) => {

@@ -30,6 +30,7 @@ use crate::data::permission::{
 };
 use crate::data::repository::{Repository, WorldMemberRow};
 use crate::data::snapshot::{Applied, CommandSnapshot, StoredCommand, WriteTag};
+use crate::data::undo_record::UndoDraft;
 use crate::data::validation;
 use crate::data::world_bundle::{
     BundleManifest, ExportedAssetRow, ExportedDocumentRow, ExportedEventRow, ExportedFogRow,
@@ -1363,6 +1364,7 @@ impl Repository for SqliteRepository {
                 world_gm_at_commit,
             },
             intent_id: None,
+            undo: None,
         };
 
         // Append to the log.
@@ -1392,6 +1394,7 @@ impl Repository for SqliteRepository {
         // single-writer pool holds one connection, so a settings query mid-tx
         // would deadlock.
         let world_defaults = self.world_cap_defaults(world_id).await?;
+        let mut undo = tag.undo.map(|kind| UndoDraft::new(kind, &ops));
         // Write-enforcement input is ONLY the GM-authored `world_cap_requirements`
         // record. Module-declared `requirements` (published to clients via the
         // Welcome union, see `ws::conn::welcome_capability_requirements`) are
@@ -2342,7 +2345,10 @@ impl Repository for SqliteRepository {
                     if let Some(cs) = Self::document_created_seq(&mut *tx, doc.id).await? {
                         deleted_created_seqs.insert(doc.id, cs);
                     }
-                    Self::delete_document_tx(&mut tx, doc.id).await?;
+                    let moved = Self::delete_document_tx(&mut tx, doc.id).await?;
+                    if let Some(undo) = &mut undo {
+                        undo.files_moved(moved);
+                    }
                     normalized_ops.push(op.clone());
                 }
                 Operation::Move {
@@ -2351,6 +2357,9 @@ impl Repository for SqliteRepository {
                     let cur = Self::load_document(&mut *tx, *doc_id)
                         .await?
                         .ok_or(DataError::NotFound)?;
+                    if let Some(undo) = &mut undo {
+                        undo.keep(&cur)?;
+                    }
                     if cur.parent_id == *parent_id {
                         // No-op: carried in the log for invertibility;
                         // nothing written, nothing bumped, no hooks run.
@@ -2384,6 +2393,9 @@ impl Repository for SqliteRepository {
                     // reporting the wrong `old` for a nested request this
                     // op's own change already applied.
                     let pre_engine = pre_doc.engine.clone();
+                    if let Some(undo) = &mut undo {
+                        undo.keep(&pre_doc)?;
+                    }
                     check_command_scope(&doc, world_id)?;
                     // Embedded children NEVER carry `base` (the Create arm's
                     // `derive_create_base` strips it recursively), but a
@@ -2606,12 +2618,15 @@ impl Repository for SqliteRepository {
                     if changes.iter().any(|ch| {
                         crate::data::permission::paths_overlap(&ch.path, "/engine/visual")
                     }) {
-                        for (token_op, token) in
+                        for token in
                             Self::redraw_linked_token_art(&mut tx, world_id, &doc, seq, ts).await?
                         {
                             drew_picture = true;
-                            post_images.insert(token.id, token);
-                            normalized_ops.push(token_op);
+                            if let Some(undo) = &mut undo {
+                                undo.keep(&token.before)?;
+                            }
+                            post_images.insert(token.after.id, token.after);
+                            normalized_ops.push(token.op);
                         }
                     }
                 }
@@ -2639,6 +2654,9 @@ impl Repository for SqliteRepository {
                 .await?,
             ));
         }
+        let undo = undo
+            .map(|undo| undo.finish(&sequenced.ops, &post_images))
+            .transpose()?;
         let stored = StoredCommand {
             command: sequenced,
             snapshot: CommandSnapshot {
@@ -2646,6 +2664,7 @@ impl Repository for SqliteRepository {
                 world_gm_at_commit,
             },
             intent_id: tag.intent_id,
+            undo,
         };
 
         sqlx::query("INSERT INTO world_events (world_id, seq, author_id, ts, command_json) VALUES (?, ?, ?, ?, ?)")

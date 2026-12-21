@@ -20,6 +20,7 @@ use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::data::snapshot::{StoredCommand, WriteTag};
+use crate::data::undo_record::UndoKind;
 use crate::data::DataError;
 use crate::scene::SceneEcs;
 use crate::ws::protocol::{EvictionReason, ServerMsg};
@@ -601,7 +602,7 @@ impl Room {
         ts: i64,
         origin: WriteOrigin,
     ) -> Result<Command, DataError> {
-        self.publish_correlated(repo, ctx, ops, ts, origin, None)
+        self.publish_correlated(repo, ctx, ops, ts, origin, WriteTag::default())
             .await
     }
 
@@ -668,12 +669,17 @@ impl Room {
         ts: i64,
         origin: WriteOrigin,
     ) -> Result<Command, DataError> {
-        self.publish_correlated(repo, ctx, ops, ts, origin, Some(intent_id))
+        let tag = WriteTag {
+            intent_id: Some(intent_id),
+            undo: Some(UndoKind::Own),
+            ..WriteTag::default()
+        };
+        self.publish_correlated(repo, ctx, ops, ts, origin, tag)
             .await
     }
 
     /// The shared body of `publish` and `publish_intent`: the move gate, the guarded commit and
-    /// the post-commit hooks, with `intent_id` forwarded to `commit_ops_locked`.
+    /// the post-commit hooks, with `tag` forwarded to `commit_ops_locked`.
     async fn publish_correlated(
         &self,
         repo: &dyn Repository,
@@ -681,7 +687,7 @@ impl Room {
         ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
-        intent_id: Option<Uuid>,
+        tag: WriteTag,
     ) -> Result<Command, DataError> {
         let _guard = self.publish_guard.lock().await;
         // A non-GM may not CHANGE a token's position. Gated movement is request-only and
@@ -941,7 +947,7 @@ impl Room {
         let session_before = self.session_before_write(&ops).await;
         let playlist_writes = crate::audio::transport::playlist_track_writes(&ops);
         let command = self
-            .commit_ops_locked(repo, ctx, ops, ts, origin, intent_id)
+            .commit_ops_locked(repo, ctx, ops, ts, origin, tag)
             .await?;
         if dry_run() {
             if session_before.is_some() {
@@ -1010,6 +1016,9 @@ impl Room {
     /// Implicit coupling: every caller acquires `publish_guard` once, optionally runs a gate,
     /// then calls this method — no callers may skip the guard or hold it across unrelated awaits.
     ///
+    /// A write inside a program's call keeps no undo record: a person's own changes are what they
+    /// can take back, and a program with their key does not use up their list.
+    ///
     /// In a dry run (`dry_run`) the store rolls the write back, and the change it returns is only added
     /// to the call's report: the scene, the ring, the number and the members are left alone.
     pub(crate) async fn commit_ops_locked(
@@ -1019,11 +1028,12 @@ impl Room {
         ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
-        intent_id: Option<Uuid>,
+        tag: WriteTag,
     ) -> Result<Command, DataError> {
         let tag = WriteTag {
-            intent_id,
             preview: dry_run(),
+            undo: tag.undo.filter(|_| current_call().is_none()),
+            ..tag
         };
         let stored = match repo
             .apply_correlated_intent(ctx, self.world_id, ops, ts, origin, tag)
@@ -1110,8 +1120,15 @@ impl Room {
         ts: i64,
     ) -> Result<Command, DataError> {
         let _guard = self.publish_guard.lock().await;
-        self.commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition, None)
-            .await
+        self.commit_ops_locked(
+            repo,
+            ctx,
+            ops,
+            ts,
+            WriteOrigin::CombatTransition,
+            WriteTag::default(),
+        )
+        .await
     }
 
     /// THE one commit+fire tail for a combat intent (`combat::run_intent`'s
@@ -1140,7 +1157,14 @@ impl Room {
     ) -> Result<Command, DataError> {
         let _guard = self.publish_guard.lock().await;
         let cmd = self
-            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition, None)
+            .commit_ops_locked(
+                repo,
+                ctx,
+                ops,
+                ts,
+                WriteOrigin::CombatTransition,
+                WriteTag::default(),
+            )
             .await?;
         if tail.rewind && !dry_run() {
             self.turn_round_dedup
@@ -1182,7 +1206,7 @@ impl Room {
         origin: WriteOrigin,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Command, DataError>> + Send + 'a>>
     {
-        Box::pin(self.commit_ops_locked(repo, ctx, ops, ts, origin, None))
+        Box::pin(self.commit_ops_locked(repo, ctx, ops, ts, origin, WriteTag::default()))
     }
 
     /// The guard-held form of the validator auto-disable, called by

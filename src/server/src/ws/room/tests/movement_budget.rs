@@ -511,6 +511,52 @@ async fn hard_enforcement_truncates_the_owner_at_the_budget_and_decrements_via_a
 }
 
 #[tokio::test]
+async fn the_spent_movement_names_its_move() {
+    use crate::data::undo_record::{Place, Spent, UndoKind};
+    let h = budget_scene("hard", "per_cell", Some(6.0)).await;
+    let (mut rx, _) = h.room.subscribe();
+    let request_id = Uuid::new_v4();
+    let walk = crate::ws::room::MoveRequestInputs {
+        scene_id: h.scene_id,
+        token: h.token_id,
+        path: vec![h.start, h.adj],
+        ts: now_millis(),
+        request_id,
+    };
+    h.room.execute_move(&h.repo, &h.player, walk).await.unwrap();
+
+    let moved = next_event(&mut rx).await;
+    assert_eq!(moved.intent_id, Some(request_id));
+    let record = moved.undo.unwrap();
+    assert_eq!(record.kind, UndoKind::Move);
+    let from = Place {
+        scene: h.scene_id,
+        x: h.start.0,
+        y: h.start.1,
+        elevation: None,
+    };
+    assert_eq!(
+        (record.docs[0].doc, record.docs[0].place),
+        (h.token_id, Some(from))
+    );
+
+    let paid = next_event(&mut rx).await;
+    let spent = Spent {
+        combatant: h.combatant_id,
+        amount: 6.0,
+        round: 1,
+        turn: Some(h.combatant_id),
+    };
+    let seq = moved.command.seq;
+    let record = paid.undo.unwrap();
+    assert_eq!(record.kind, UndoKind::SpentFor { seq, spent });
+    let field = &record.docs[0].fields[0];
+    assert_eq!(field.path, "/engine/resources/movement/current");
+    assert_eq!(field.before, Some(serde_json::json!(10.0)));
+    assert_eq!(field.after, Some(serde_json::json!(4.0)));
+}
+
+#[tokio::test]
 async fn a_non_owner_cannot_move_another_players_token_during_combat() {
     let h = budget_scene("hard", "spaces", None).await;
 

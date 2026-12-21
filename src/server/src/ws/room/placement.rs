@@ -19,6 +19,7 @@ use crate::data::document::{Document, PermissionSet, Scope, WorldRole};
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
+use crate::data::snapshot::WriteTag;
 use crate::data::DataError;
 use crate::modules::{engine_compat_ok, ModuleScanCache, PlacementDecl, PlacementWho};
 use crate::scene::placed_regions::PLACEMENT_EXPIRES_AT_KEY;
@@ -242,7 +243,7 @@ impl Room {
             vec![Operation::Create { doc }],
             req.ts,
             WriteOrigin::ModulePlacement,
-            None,
+            WriteTag::default(),
         )
         .await?;
         Ok(())
@@ -337,8 +338,15 @@ impl Room {
             .into_iter()
             .map(|doc| Operation::Delete { doc })
             .collect();
-        self.commit_ops_locked(repo, &ctx, ops, now_ms, WriteOrigin::ModulePlacement, None)
-            .await?;
+        self.commit_ops_locked(
+            repo,
+            &ctx,
+            ops,
+            now_ms,
+            WriteOrigin::ModulePlacement,
+            WriteTag::default(),
+        )
+        .await?;
         Ok(count)
     }
 }

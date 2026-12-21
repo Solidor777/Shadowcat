@@ -10,6 +10,8 @@ use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
+use crate::data::snapshot::WriteTag;
+use crate::data::undo_record::{Spent, UndoKind};
 use crate::data::DataError;
 use crate::ws::protocol::{MoveStreamReply, ServerMsg};
 
@@ -165,8 +167,11 @@ pub(crate) struct BudgetGate {
     /// BudgetUnresolvable` under `Interpretation::PerCell` (there is no distance scale to
     /// convert the resource budget into cells).
     per_cell: Option<f64>,
-    /// Whether this combatant holds `CombatEngine.turn`.
-    is_turn_owner: bool,
+    /// The combat's round.
+    round: u32,
+    /// `CombatEngine.turn`: the combatant whose turn it is. A mover that is not this one does not
+    /// hold the turn.
+    turn: Option<Uuid>,
     /// Whether the gate's REFUSALS and TRUNCATION apply to this caller at all: exactly whether
     /// the caller holds whole-document `cap::READ` on the combatant, resolved by
     /// `SceneEcs::combatant_for_token` through the SAME `effective_owner_via` +
@@ -246,6 +251,10 @@ pub(crate) struct ResolvedBudget {
     stored: Option<f64>,
     /// `MoveOutcome.cost` (cells) → resource units.
     cost_to_resource: f64,
+    /// The combat's round at gate time.
+    round: u32,
+    /// The combatant whose turn it was at gate time.
+    turn: Option<Uuid>,
 }
 
 impl ResolvedBudget {
@@ -287,7 +296,8 @@ pub(crate) fn budget_gate_for_token(
         host: scene.combatant_formula_host(&c.kind),
         resource,
         per_cell: scene.scene_per_cell(token_scene),
-        is_turn_owner: ce.turn == Some(combatant_id),
+        round: ce.round,
+        turn: ce.turn,
         // See `BudgetGate::enforced`: whole-document `cap::READ` on the
         // combatant, resolved by the shared authority rather than re-derived
         // from any single permission field.
@@ -333,7 +343,10 @@ pub(crate) enum BudgetResolution {
 /// token bound to no combatant at all.
 pub(crate) fn resolve_budget(bg: &BudgetGate, is_gm: bool) -> BudgetResolution {
     let exempt = is_gm || !bg.enforced;
-    if !exempt && !bg.is_turn_owner && matches!(bg.enforcement, eng::Enforcement::Hard) {
+    if !exempt
+        && bg.turn != Some(bg.combatant_id)
+        && matches!(bg.enforcement, eng::Enforcement::Hard)
+    {
         return BudgetResolution::NotYourTurn;
     }
     let budget =
@@ -354,6 +367,8 @@ pub(crate) fn resolve_budget(bg: &BudgetGate, is_gm: bool) -> BudgetResolution {
                 current: mb.current,
                 stored: bg.stored,
                 cost_to_resource: mb.cost_to_resource,
+                round: bg.round,
+                turn: bg.turn,
             }),
         },
         None if exempt => BudgetResolution::Resolved {
@@ -984,7 +999,13 @@ impl Room {
         // on the token-position write in the same batch, so any authenticated non-GM could move
         // any other player's token by naming their `token_id` once combat is active. Splitting
         // the commit is the fix: the position write's origin can never be anything but `Client`.
-        self.commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Client, None)
+        let tag = WriteTag {
+            intent_id: Some(request_id),
+            undo: Some(UndoKind::Move),
+            ..WriteTag::default()
+        };
+        let moved = self
+            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Client, tag)
             .await?;
 
         // Combat resource decrement: a SEPARATE commit against a DIFFERENT document (the
@@ -1017,6 +1038,18 @@ impl Room {
                         new: serde_json::json!(new_current),
                     }],
                 }];
+                let tag = WriteTag {
+                    undo: Some(UndoKind::SpentFor {
+                        seq: moved.seq,
+                        spent: Spent {
+                            combatant: rb.combatant_id,
+                            amount: rb.current - new_current,
+                            round: rb.round,
+                            turn: rb.turn,
+                        },
+                    }),
+                    ..WriteTag::default()
+                };
                 if let Err(err) = self
                     .commit_ops_locked(
                         repo,
@@ -1024,7 +1057,7 @@ impl Room {
                         decrement_ops,
                         ts,
                         WriteOrigin::CombatTransition,
-                        None,
+                        tag,
                     )
                     .await
                 {
@@ -1330,7 +1363,7 @@ impl Room {
             }],
             ts,
             WriteOrigin::DoorToggle,
-            None,
+            WriteTag::default(),
         )
         .await?;
         Ok(())

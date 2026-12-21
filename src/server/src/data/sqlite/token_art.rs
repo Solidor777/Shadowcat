@@ -10,6 +10,16 @@ use sqlx::SqliteConnection;
 
 /// The `doc_type` of a placed token, the only type whose Create carries per-token art slots.
 const TOKEN_TYPE: &str = "token";
+
+/// A linked token that got a fresh picture.
+pub(super) struct RedrawnToken {
+    /// The write, already stored.
+    pub(super) op: Operation,
+    /// The token as it was.
+    pub(super) before: Document,
+    /// The token as it is now.
+    pub(super) after: Document,
+}
 /// The `doc_type` of a shared actor a linked token reads its visual from.
 const ACTOR_TYPE: &str = "actor";
 /// The key of an instanced token's embedded actor copy under `Document.embedded`.
@@ -132,8 +142,9 @@ impl SqliteRepository {
     /// not draw (`TokenVisual::Image::drawn` false, or any other visual kind) holds art a person
     /// chose and is skipped; a token with no `overrides.visual` or a drawn one is redrawn.
     ///
-    /// Each token is rewritten in the caller's transaction (`seq`, `ts`) and its post-image is
-    /// returned beside its op so the caller records it for the commit-time snapshot. The writes
+    /// Each token is rewritten in the caller's transaction (`seq`, `ts`), and it is returned as it
+    /// was and as it is beside its op: the caller needs the first for the undo record and the
+    /// second for the commit-time snapshot. The writes
     /// are consequences of the already-authorized actor write, so they carry no per-token
     /// capability check, like the lifts of a table-folder delete.
     ///
@@ -148,7 +159,7 @@ impl SqliteRepository {
         actor: &Document,
         seq: i64,
         ts: i64,
-    ) -> Result<Vec<(Operation, Document)>, DataError> {
+    ) -> Result<Vec<RedrawnToken>, DataError> {
         if actor.doc_type != ACTOR_TYPE {
             return Ok(Vec::new());
         }
@@ -177,6 +188,7 @@ impl SqliteRepository {
             let Some(mut token) = Self::load_document(&mut *conn, id).await? else {
                 continue;
             };
+            let before = token.clone();
             let Some(mut engine) = token
                 .engine
                 .clone()
@@ -209,8 +221,8 @@ impl SqliteRepository {
                 .and_then(|e| e.get("overrides"))
                 .cloned()
                 .unwrap_or(serde_json::Value::Null);
-            derived.push((
-                Operation::Update {
+            derived.push(RedrawnToken {
+                op: Operation::Update {
                     doc_id: id,
                     changes: vec![FieldChange {
                         remove: false,
@@ -219,8 +231,9 @@ impl SqliteRepository {
                         new: new_overrides,
                     }],
                 },
-                token,
-            ));
+                before,
+                after: token,
+            });
         }
         Ok(derived)
     }

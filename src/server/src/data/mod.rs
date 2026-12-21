@@ -19,6 +19,7 @@ pub mod repository;
 pub mod search;
 pub mod snapshot;
 pub mod sqlite;
+pub mod undo_record;
 pub mod validation;
 pub mod world_bundle;
 pub mod world_seed;

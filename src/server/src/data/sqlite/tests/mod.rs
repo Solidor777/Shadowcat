@@ -15,6 +15,7 @@ mod sandbox_validators;
 mod search_and_worlds;
 mod table_folders;
 mod token_art;
+mod undo_record;
 mod wall_visibility;
 
 pub(super) use super::*;

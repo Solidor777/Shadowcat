@@ -7,7 +7,7 @@ use crate::data::engine::{
 };
 
 /// An image asset in `world`, optionally filed in `folder` and carrying explicit `tags`.
-async fn seed_asset(
+pub(super) async fn seed_asset(
     r: &SqliteRepository,
     world: Uuid,
     folder: Option<Uuid>,
@@ -36,7 +36,7 @@ async fn seed_asset(
 }
 
 /// A concrete image visual naming `asset`.
-fn image(asset: Uuid) -> TokenVisual {
+pub(super) fn image(asset: Uuid) -> TokenVisual {
     TokenVisual::Image {
         asset: asset.to_string(),
         transform: None,
@@ -54,7 +54,7 @@ fn drawn_image(asset: Uuid) -> TokenVisual {
 }
 
 /// A pool over `folder` and `tags` whose fallback is `fallback`.
-fn pool(folder: Option<Uuid>, tags: &[&str], fallback: Uuid) -> TokenVisual {
+pub(super) fn pool(folder: Option<Uuid>, tags: &[&str], fallback: Uuid) -> TokenVisual {
     TokenVisual::RandomVariant {
         filter: TokenArtFilter {
             folder,
@@ -88,7 +88,7 @@ fn actor_engine(visual: TokenVisual) -> serde_json::Value {
 }
 
 /// A world actor document with the given visual.
-fn actor_with(world: Uuid, visual: TokenVisual) -> Document {
+pub(super) fn actor_with(world: Uuid, visual: TokenVisual) -> Document {
     let mut d = actor_doc_owned_by(world, None);
     d.engine = Some(actor_engine(visual));
     d
@@ -134,7 +134,11 @@ fn raw_token(world: Uuid, visual: TokenVisual) -> Document {
 }
 
 /// A token linked to `actor`, with `overrides_visual` set when given.
-fn linked_token(world: Uuid, actor: Uuid, overrides_visual: Option<TokenVisual>) -> Document {
+pub(super) fn linked_token(
+    world: Uuid,
+    actor: Uuid,
+    overrides_visual: Option<TokenVisual>,
+) -> Document {
     let mut t = owned_token_doc(world, Some(actor));
     if let Some(v) = overrides_visual {
         let overrides = TokenOverrides {
