@@ -222,13 +222,15 @@ pub trait Repository: Send + Sync {
         ts: i64,
         origin: crate::data::command::WriteOrigin,
     ) -> Result<crate::data::snapshot::StoredCommand, DataError> {
-        self.apply_correlated_intent(ctx, world_id, ops, ts, origin, None)
-            .await
+        let tag = Default::default();
+        let applied = self.apply_correlated_intent(ctx, world_id, ops, ts, origin, tag);
+        Ok(applied.await?.stored)
     }
 
-    /// `apply_intent` that also records the client intent id that caused the write on the
+    /// `apply_intent` done as `tag` says. The client intent id that caused the write goes on the
     /// returned `StoredCommand` (and in the event log row), so the author's own event frame can
-    /// echo it. `None` is a write no client intent caused. Every other behavior is
+    /// echo it. A preview runs every check and returns the change it would store, with the number it
+    /// would have had, and leaves the database as it was. Every other behavior is
     /// `apply_intent`'s; implementors implement this method and inherit `apply_intent`.
     ///
     /// # Examples
@@ -241,6 +243,7 @@ pub trait Repository: Send + Sync {
     /// use shadowcat::data::document::{Document, PermissionSet, Scope, WorldRole};
     /// use shadowcat::data::membership::PermissionContext;
     /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::snapshot::WriteTag;
     /// use shadowcat::data::sqlite::SqliteRepository;
     ///
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
@@ -265,17 +268,17 @@ pub trait Repository: Send + Sync {
     /// };
     /// let ctx = PermissionContext { user_id: gm, world_role: WorldRole::Gm };
     /// let intent = uuid::Uuid::new_v4();
-    /// let stored = repo
+    /// let applied = repo
     ///     .apply_correlated_intent(
     ///         &ctx,
     ///         world.id,
     ///         vec![Operation::Create { doc }],
     ///         0,
     ///         WriteOrigin::Client,
-    ///         Some(intent),
+    ///         WriteTag { intent_id: Some(intent), ..Default::default() },
     ///     )
     ///     .await?;
-    /// assert_eq!(stored.intent_id, Some(intent));
+    /// assert_eq!(applied.stored.intent_id, Some(intent));
     /// # Ok(())
     /// # }
     /// ```
@@ -286,8 +289,8 @@ pub trait Repository: Send + Sync {
         ops: Vec<crate::data::command::Operation>,
         ts: i64,
         origin: crate::data::command::WriteOrigin,
-        intent_id: Option<Uuid>,
-    ) -> Result<crate::data::snapshot::StoredCommand, DataError>;
+        tag: crate::data::snapshot::WriteTag,
+    ) -> Result<crate::data::snapshot::Applied, DataError>;
 
     /// Fetch one document by id, or `None` if it does not exist. Unredacted —
     /// callers gate egress via `resolve_access` + `filter_properties`.

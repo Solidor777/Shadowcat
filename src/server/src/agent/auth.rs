@@ -21,7 +21,7 @@ use crate::agent::keys;
 use crate::agent::session::AgentSession;
 use crate::agent::world_of::{world_of_item, ItemRef};
 use crate::auth::session::AuthUser;
-use crate::commands::call::{in_call, CallScope};
+use crate::commands::call::{in_call, CallMode, CallScope};
 use crate::data::document::WorldRole;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
@@ -175,7 +175,11 @@ pub async fn accept_agent_key(
         Ok((caller, session)) => {
             req.extensions_mut().insert(caller);
             req.extensions_mut().insert(session.clone());
-            in_call(Arc::new(CallScope::new(session)), next.run(req)).await
+            in_call(
+                Arc::new(CallScope::new(session, CallMode::Commit)),
+                next.run(req),
+            )
+            .await
         }
         Err(refusal) => refusal.into_response(),
     }

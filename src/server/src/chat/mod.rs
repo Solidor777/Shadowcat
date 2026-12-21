@@ -79,6 +79,7 @@ pub use settings::{
 
 pub(crate) use body::compose_static;
 
+use crate::commands::call::note_difference;
 use crate::data::command::{Command, FieldChange, Operation, WriteOrigin};
 use crate::data::document::{DocRole, Document, PermissionSet, Scope, Visibility, WorldRole};
 use crate::data::membership::PermissionContext;
@@ -2922,6 +2923,9 @@ pub async fn handle_recalc_roll(
         _ => unreachable!("find_roll_mut returns only a Segment::RollEmbed"),
     };
 
+    if ops.iter().any(|op| matches!(op, RecalcOp::RerollDice(_))) {
+        note_difference(rolls::ROLLS_AGAIN);
+    }
     let seed = rolls::entropy_seed();
     let mut rng = NoiseRng::from_seed(seed);
     let (new_raw, new_outcome) = crate::dice::recalculate(&spec_val, &raw_val, &ops, &mut rng);

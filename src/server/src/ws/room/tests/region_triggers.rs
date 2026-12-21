@@ -2602,7 +2602,7 @@ async fn a_carrier_move_executed_by_the_server_fires_the_aura_on_a_stationary_to
 #[tokio::test]
 async fn the_report_holds_every_command_a_call_causes() {
     use crate::agent::session::AgentSession;
-    use crate::commands::call::{in_call, CallScope};
+    use crate::commands::call::{in_call, CallMode, CallScope};
 
     let h = movement_scene_with_speed("unrestricted", false, 6000.0).await;
     let actor_id = link_actor(&h, 0x9A0, vec![], json!({})).await;
@@ -2617,7 +2617,7 @@ async fn the_report_holds_every_command_a_call_causes() {
 
     let before = h.room.current_seq();
     let session = AgentSession::new(Uuid::new_v4(), h.gm.user_id, h.world_id, 0);
-    let scope = Arc::new(CallScope::new(Arc::new(session)));
+    let scope = Arc::new(CallScope::new(Arc::new(session), CallMode::Commit));
     let request_id = Uuid::nil();
     let start = crate::ws::protocol::ClientMsg::CombatStart(CombatInput {
         request_id,

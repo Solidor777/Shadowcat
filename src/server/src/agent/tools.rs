@@ -12,13 +12,13 @@ use uuid::Uuid;
 use crate::agent::auth::{gm_of, Caller};
 use crate::agent::describe::describe;
 use crate::agent::events;
-use crate::agent::result::{answer_text, parse, read_rest, refusal, CallResult};
+use crate::agent::result::{answer_text, parse, read_rest, refusal, CallResult, DryRunReport};
 use crate::agent::route_tools::call_route_tool;
 use crate::agent::session::AgentSession;
-use crate::commands::call::{in_call, CallReport, CallScope};
+use crate::commands::call::{in_call, CallMode, CallReport, CallScope};
 use crate::commands::{
-    dispatch, entries, tool_input_schema, CallCtx, CommandEntry, EntryKind, Outcome, Refusal,
-    RunsOn, CORRELATION_IDS,
+    dispatch, entries, tool_input_schema, CallCtx, CommandEntry, DryRun, EntryKind, Outcome,
+    Refusal, RunsOn, CORRELATION_IDS,
 };
 use crate::data::command::Command;
 use crate::data::permission::filter_for_caller;
@@ -123,7 +123,8 @@ pub async fn call_tool(
         let why = format!("There is no tool called {name}.");
         return Err(refusal("unknown_tool", Some(why)));
     };
-    let scope = Arc::new(CallScope::new(session.clone()));
+    let (input, mode) = fields_of(offered, input)?;
+    let scope = Arc::new(CallScope::new(session.clone(), mode));
     let work = run(state.clone(), scope.clone(), offered, input);
     let done = tokio::spawn(in_call(scope.clone(), work)).await;
     // The rights were read when the call began. They or the key can be gone since, and then the
@@ -170,9 +171,8 @@ async fn run(
     state: AppState,
     scope: Arc<CallScope>,
     offered: &'static Offered,
-    input: Value,
+    input: Map<String, Value>,
 ) -> Result<CallResult, Refusal> {
-    let input = fields_of(offered, input)?;
     let session = &scope.session;
     // Waiting for news can take long, so it holds up no other call.
     let waits = offered.entry.name == "events_wait";
@@ -191,7 +191,8 @@ async fn run(
     })?;
     // The key was checked when the request began. Its body can come much later, and so can its turn.
     still_open(session)?;
-    if !waits {
+    let dry_run = scope.mode == CallMode::DryRun;
+    if !waits && !dry_run {
         let modules = state.config.modules_path();
         session
             .complete_settings(&room, state.repo.as_ref(), &modules)
@@ -211,7 +212,12 @@ async fn run(
         commands: Vec::new(),
         reply: None,
         data: None,
+        dry_run: None,
     };
+    if dry_run && offered.entry.dry_run == DryRun::NotApplicable {
+        answer.dry_run = Some(DryRunReport::default());
+        return Ok(answer);
+    }
     if waits {
         let page = events::wait(&call, session, parse(input.into())?).await?;
         let page = serde_json::to_value(page).map_err(|error| {
@@ -244,37 +250,51 @@ async fn run(
             Outcome::Refused { refusal, .. } => Err(refusal),
         }
     };
-    let CallReport { commands, frames } = scope.take_report();
-    let (reply, data) = done.map_err(|refused| naming_saved(refused, &commands))?;
+    let CallReport {
+        commands,
+        frames,
+        follow_on,
+        notes,
+    } = scope.take_report();
+    let saved = if dry_run { &[] } else { &commands[..] };
+    let (reply, data) = done.map_err(|refused| naming_saved(refused, saved))?;
     answer.data = data;
     for command in &commands {
         let seen = filter_for_caller(state.repo.as_ref(), &room, &ctx, command, None).await;
-        let seen = seen.map_err(|e| naming_saved(of_the_store(e), &commands))?;
+        let seen = seen.map_err(|e| naming_saved(of_the_store(e), saved))?;
         answer.commands.push(seen);
     }
-    let shown = || frames.into_iter().find(|f| answers(f, scope.call_id));
-    answer.reply = reply.or_else(|| shown().map(|f| Box::new(Arc::unwrap_or_clone(f))));
+    let (mut shown, sent): (Vec<_>, Vec<_>) =
+        frames.into_iter().partition(|f| answers(f, scope.call_id));
+    answer.reply = reply.or_else(|| shown.pop().map(|f| Box::new(Arc::unwrap_or_clone(f))));
+    if dry_run {
+        let changes = std::mem::take(&mut answer.commands).into_iter();
+        answer.dry_run = Some(DryRunReport {
+            applies: true,
+            would_change: changes.map(|c| c.ops).collect(),
+            would_send: sent.iter().map(|f| kind_of(f)).collect(),
+            follow_on,
+            notes,
+        });
+    }
     Ok(answer)
 }
 
-/// The fields of a tool's input, without `dry_run`. The tools that are web requests refuse a field they
+/// The fields of a tool's input without `dry_run`, and what that one asks for. The tools that are web requests refuse a field they
 /// do not have, since their input types would pass over a misspelt one.
-fn fields_of(offered: &Offered, input: Value) -> Result<Map<String, Value>, Refusal> {
+fn fields_of(offered: &Offered, input: Value) -> Result<(Map<String, Value>, CallMode), Refusal> {
     let Value::Object(mut fields) = input else {
         let why = "The input must be an object.";
         return Err(refusal("invalid", Some(why.into())));
     };
-    match fields.remove("dry_run") {
-        None | Some(Value::Bool(false)) => {}
-        Some(Value::Bool(true)) => {
-            let why = "This command cannot be tried without saving. Nothing was changed.";
-            return Err(refusal("dry_run_unsupported", Some(why.into())));
-        }
+    let mode = match fields.remove("dry_run") {
+        None | Some(Value::Bool(false)) => CallMode::Commit,
+        Some(Value::Bool(true)) => CallMode::DryRun,
         Some(_) => {
             let why = "dry_run must be true or false.";
             return Err(refusal("invalid", Some(why.into())));
         }
-    }
+    };
     if offered.entry.kind == EntryKind::Route {
         let known = offered.tool.input_schema.get("properties");
         let known = known.and_then(Value::as_object);
@@ -284,7 +304,7 @@ fn fields_of(offered: &Offered, input: Value) -> Result<Map<String, Value>, Refu
             return Err(refusal("invalid", Some(why)));
         }
     }
-    Ok(fields)
+    Ok((fields, mode))
 }
 
 /// The frame a browser would send for this call, with the call's own id where the message has one. It
@@ -302,6 +322,12 @@ fn answers(frame: &ServerMsg, call_id: Uuid) -> bool {
     let frame = serde_json::to_value(frame).unwrap_or_default();
     let id = frame.get("request_id").and_then(Value::as_str);
     id.is_some_and(|id| Uuid::try_parse(id) == Ok(call_id))
+}
+
+/// The kind of message `frame` is.
+fn kind_of(frame: &ServerMsg) -> String {
+    let frame = serde_json::to_value(frame).unwrap_or_default();
+    frame["type"].as_str().unwrap_or_default().into()
 }
 
 /// The refusal for an error of the store.

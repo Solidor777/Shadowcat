@@ -158,6 +158,36 @@ async fn per_module_fault_streaks_are_independent() {
     );
 }
 
+/// A call that is only checked runs the module and leaves its streak as it is, whatever it answers.
+#[tokio::test]
+async fn a_dry_run_leaves_a_streak_alone() {
+    use crate::agent::session::AgentSession;
+    use crate::commands::call::{in_call, CallMode, CallScope};
+    let faults: Arc<DashMap<(uuid::Uuid, String), u32>> = Arc::default();
+    let with = |wat: &str| {
+        let module = vec![("module-a", "item", compiled_for("module-a", wat))];
+        registry::ValidatorRegistry::for_test_with_faults(module, faults.clone())
+    };
+    let (faulting, accepting) = (with(FAULTING_WAT), with(ACCEPTING_WAT));
+    let world = crate::test_ids::test_uuid(5);
+    let ids = vec!["module-a".to_string()];
+    let consecutive = async |mode: CallMode, registry| {
+        let user = crate::test_ids::test_uuid(6);
+        let session = Arc::new(AgentSession::new(user, user, world, 0));
+        let mut d = doc("item", serde_json::json!({}));
+        let run = validate_document(registry, &ids, &mut d, None, true, world, &[]);
+        let scope = Arc::new(CallScope::new(session, mode));
+        match in_call(scope, run).await.expect("structurally valid") {
+            ValidatorVerdict::Fault(fault) => Some(fault.consecutive),
+            _ => None,
+        }
+    };
+    assert_eq!(consecutive(CallMode::Commit, &faulting).await, Some(1));
+    assert_eq!(consecutive(CallMode::DryRun, &accepting).await, None);
+    assert_eq!(consecutive(CallMode::DryRun, &faulting).await, Some(0));
+    assert_eq!(consecutive(CallMode::Commit, &faulting).await, Some(2));
+}
+
 #[tokio::test]
 async fn a_modules_own_accept_resets_its_own_streak() {
     let faults: Arc<DashMap<(uuid::Uuid, String), u32>> = Arc::default();

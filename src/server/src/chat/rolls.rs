@@ -27,6 +27,7 @@
 use uuid::Uuid;
 
 use super::DocLinkTarget;
+use crate::commands::call::note_difference;
 use crate::data::document::Document;
 use crate::dice::notation::{self, ParseContext, ParseError};
 use crate::dice::outcome::RollOutcome;
@@ -770,6 +771,9 @@ pub(crate) fn merge_ignored(into: &mut Vec<&'static str>, more: Vec<&'static str
     });
 }
 
+/// In what the real call can differ from its dry run when it rolls dice.
+pub(crate) const ROLLS_AGAIN: &str = "the real call rolls again, so its numbers can differ";
+
 /// Resolve references -> parse -> cap-validate -> roll -> evaluate. The ONLY
 /// untrusted-notation
 /// execution path in chat. Seeds from `entropy_seed()` -- fresh OS entropy
@@ -787,7 +791,9 @@ pub(crate) fn execute_roll(
     ctx: ParseContext,
     host: Option<&Document>,
 ) -> Result<(String, RollOutcome, RollSpec, crate::dice::RawRoll), RollError> {
-    execute_roll_with_seed(formula, ctx, host, entropy_seed())
+    let rolled = execute_roll_with_seed(formula, ctx, host, entropy_seed())?;
+    note_difference(ROLLS_AGAIN);
+    Ok(rolled)
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::commands::call::dry_run;
 use crate::data::document::{Document, SchemaDeclaration};
 use crate::data::validation;
 use crate::data::DataError;
@@ -318,15 +319,24 @@ pub async fn validate_document(
             };
             match runtime::run_validator(compiled, &input).await {
                 ValidatorVerdict::Accept => {
-                    registry.reset_faults(world_id, module_id);
+                    if !dry_run() {
+                        registry.reset_faults(world_id, module_id);
+                    }
                     continue;
                 }
                 ValidatorVerdict::Refuse { module, reason } => {
-                    registry.reset_faults(world_id, &module);
+                    if !dry_run() {
+                        registry.reset_faults(world_id, &module);
+                    }
                     return Ok(ValidatorVerdict::Refuse { module, reason });
                 }
                 ValidatorVerdict::Fault(fault) => {
-                    let consecutive = registry.record_fault(world_id, &fault.module);
+                    // A dry run does not count, so it never brings a module closer to being
+                    // switched off.
+                    let consecutive = match dry_run() {
+                        true => 0,
+                        false => registry.record_fault(world_id, &fault.module),
+                    };
                     return Ok(ValidatorVerdict::Fault(ValidatorFault {
                         consecutive,
                         ..fault

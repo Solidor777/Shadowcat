@@ -28,6 +28,27 @@ pub struct CallReport {
     pub commands: Vec<Command>,
     /// Every frame the call sent to the room that is no stored change.
     pub frames: Vec<Arc<ServerMsg>>,
+    /// What the server would do after the changes of a dry run, each in a few words.
+    pub follow_on: Vec<String>,
+    /// In what the real call can differ from its dry run.
+    pub notes: Vec<String>,
+}
+
+/// Whether a call is carried out.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::call::CallMode;
+///
+/// assert_ne!(CallMode::Commit, CallMode::DryRun);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallMode {
+    /// It is.
+    Commit,
+    /// Every check runs and the result is worked out, but nothing is saved, sent or started.
+    DryRun,
 }
 
 /// One call of a program.
@@ -48,16 +69,19 @@ pub struct CallScope {
     /// The session of the program that calls. Holding it keeps the session from ending as idle while
     /// a long call runs.
     pub session: Arc<AgentSession>,
+    /// Whether it is carried out.
+    pub mode: CallMode,
     /// What the call has caused. The guard is never held across an `.await`.
     report: Mutex<CallReport>,
 }
 
 impl CallScope {
     /// A new call of `session`.
-    pub(crate) fn new(session: Arc<AgentSession>) -> Self {
+    pub(crate) fn new(session: Arc<AgentSession>, mode: CallMode) -> Self {
         Self {
             call_id: Uuid::new_v4(),
             session,
+            mode,
             report: Mutex::default(),
         }
     }
@@ -103,6 +127,55 @@ pub async fn in_call<F: Future>(scope: Arc<CallScope>, work: F) -> F::Output {
 /// ```
 pub fn current_call() -> Option<Arc<CallScope>> {
     CALL.try_with(Arc::clone).ok()
+}
+
+/// Whether the running task works for a dry run. Code that saves, sends or starts something outside
+/// `Room::commit_ops_locked` and `Room::broadcast_aux_shared` asks this first.
+///
+/// # Examples
+///
+/// ```
+/// assert!(!shadowcat::commands::call::dry_run());
+/// ```
+pub fn dry_run() -> bool {
+    current_call().is_some_and(|call| call.mode == CallMode::DryRun)
+}
+
+/// Names, in the report of the dry run, work the real call would start. The caller does not start it.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::call::{dry_run, note_follow_on};
+///
+/// fn tell_the_others() {
+///     if dry_run() {
+///         return note_follow_on("tell the others");
+///     }
+///     // ...
+/// }
+/// tell_the_others();
+/// ```
+pub fn note_follow_on(what: &str) {
+    if let Some(call) = current_call() {
+        call.note(|report| add_once(&mut report.follow_on, what));
+    }
+}
+
+/// Says, in the report of a dry run, in what the real call can differ.
+pub(crate) fn note_difference(what: &str) {
+    if dry_run() {
+        if let Some(call) = current_call() {
+            call.note(|report| add_once(&mut report.notes, what));
+        }
+    }
+}
+
+/// Adds `line` unless it is there.
+fn add_once(lines: &mut Vec<String>, line: &str) {
+    if !lines.iter().any(|l| l == line) {
+        lines.push(line.into());
+    }
 }
 
 /// Whose rate budget an action of `user` spends: the key's inside a call, so that a program and the

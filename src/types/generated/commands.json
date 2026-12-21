@@ -17,7 +17,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "folder_id": {
@@ -307,7 +307,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "id": {
@@ -1095,7 +1095,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "id": {
@@ -1401,7 +1401,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "id": {
@@ -1667,7 +1667,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "folder_id": {
@@ -2001,7 +2001,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "folder_id": {
@@ -2283,7 +2283,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "id": {
@@ -2313,7 +2313,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "id": {
@@ -2621,7 +2621,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "folder_id": {
@@ -2696,7 +2696,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "token": {
@@ -3177,7 +3177,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "role_caps": {
@@ -3277,7 +3277,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "requirements": {
@@ -4120,7 +4120,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         }
       },
@@ -5158,7 +5158,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "emote": {
@@ -6303,7 +6303,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "role": {
@@ -6476,7 +6476,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "id": {
@@ -6528,7 +6528,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "role": {
@@ -6650,7 +6650,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "user": {
@@ -8133,7 +8133,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "duration_ms": {
@@ -8234,7 +8234,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "note_id": {
@@ -8419,7 +8419,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "level": {
@@ -8599,7 +8599,7 @@
         },
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "origin": {
@@ -8648,7 +8648,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "scene": {
@@ -9086,7 +9086,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "schemas": {
@@ -9866,7 +9866,7 @@
       "properties": {
         "dry_run": {
           "default": false,
-          "description": "Run every check and answer what would happen, and save nothing.",
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
           "type": "boolean"
         },
         "modules": {

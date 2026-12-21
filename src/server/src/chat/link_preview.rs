@@ -32,6 +32,7 @@ use super::preview_cache::{
 };
 use super::sanitize::ImageSource;
 use super::{PendingEnrichment, Segment};
+use crate::commands::call::{dry_run, note_follow_on};
 
 /// A server-fetched link preview. `enrich` copies `url`, `title`, `description` and
 /// `image_asset_id` into a `Segment::LinkPreview`. `image_url` is never stored on the segment;
@@ -253,6 +254,8 @@ async fn cached_or_fetch(
 /// caller's clock but are deliberately separate types/precisions, matching each dependency's own
 /// clock source.
 ///
+/// A dry run fetches nothing: the call's report names the fetch when there is something to fetch.
+///
 /// Returns any `PendingEnrichment` jobs the caller must run AFTER its own
 /// synchronous publish returns -- an extracted `og:image` candidate not yet
 /// fetched, or an inline chat image (`image_urls`, from `Sanitized.image_urls`)
@@ -285,6 +288,13 @@ pub async fn enrich(
             rate,
         },
     } = deps;
+    if dry_run() {
+        let links = |seg: &Segment| matches!(seg, Segment::Html { sanitized_html } if !extract_href_urls(sanitized_html).is_empty());
+        if !image_urls.is_empty() || (scan_previews && segments.iter().any(links)) {
+            note_follow_on("fetch link previews");
+        }
+        return Vec::new();
+    }
     let mut urls: Vec<String> = Vec::new();
     let mut pending: Vec<PendingEnrichment> = Vec::new();
     // Gated independently of `image_urls` below: a world can have hyperlink

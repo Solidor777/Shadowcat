@@ -29,7 +29,7 @@ use crate::data::permission::{
     required_cap_for_path, resolve_access_world, world_owner_token_controls, Access,
 };
 use crate::data::repository::{Repository, WorldMemberRow};
-use crate::data::snapshot::{CommandSnapshot, StoredCommand};
+use crate::data::snapshot::{Applied, CommandSnapshot, StoredCommand, WriteTag};
 use crate::data::validation;
 use crate::data::world_bundle::{
     BundleManifest, ExportedAssetRow, ExportedDocumentRow, ExportedEventRow, ExportedFogRow,
@@ -1386,8 +1386,8 @@ impl Repository for SqliteRepository {
         mut ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
-        intent_id: Option<Uuid>,
-    ) -> Result<StoredCommand, DataError> {
+        tag: WriteTag,
+    ) -> Result<Applied, DataError> {
         // Load world default grants before opening the transaction: the
         // single-writer pool holds one connection, so a settings query mid-tx
         // would deadlock.
@@ -1567,6 +1567,7 @@ impl Repository for SqliteRepository {
                 validator_pass = Some((registry, enabled_module_ids));
             }
         }
+        let mut drew_picture = false;
         let mut tx = self.pool.begin().await?;
 
         // Wall floors follow their scene's `walls_visible` flag inside this same transaction:
@@ -1841,7 +1842,8 @@ impl Repository for SqliteRepository {
                     // Random-variant token art resolves to a concrete visual first, so the
                     // derived `base` snapshot, validation, storage and broadcast all see the
                     // drawn value and no token document ever stores a pool.
-                    Self::resolve_token_random_variants(&mut tx, world_id, doc, true).await?;
+                    drew_picture |=
+                        Self::resolve_token_random_variants(&mut tx, world_id, doc, true).await?;
                     // `base` is server-owned: derive it from the document's
                     // OWN bands BEFORE any validation runs, so the derived
                     // value is what gets validated, normalized, stored,
@@ -2426,6 +2428,7 @@ impl Repository for SqliteRepository {
                         wrote_override_visual,
                     )
                     .await?;
+                    drew_picture |= drew_art;
                     // Engine band re-validated + normalized post-merge (mutates
                     // `doc.engine` in place to the re-serialized validated
                     // struct — see `validate_engine_tree`'s doc comment).
@@ -2606,6 +2609,7 @@ impl Repository for SqliteRepository {
                         for (token_op, token) in
                             Self::redraw_linked_token_art(&mut tx, world_id, &doc, seq, ts).await?
                         {
+                            drew_picture = true;
                             post_images.insert(token.id, token);
                             normalized_ops.push(token_op);
                         }
@@ -2641,7 +2645,7 @@ impl Repository for SqliteRepository {
                 per_op,
                 world_gm_at_commit,
             },
-            intent_id,
+            intent_id: tag.intent_id,
         };
 
         sqlx::query("INSERT INTO world_events (world_id, seq, author_id, ts, command_json) VALUES (?, ?, ?, ?, ?)")
@@ -2653,8 +2657,15 @@ impl Repository for SqliteRepository {
             .execute(&mut *tx)
             .await?;
 
-        tx.commit().await?;
-        Ok(stored)
+        if tag.preview {
+            tx.rollback().await?;
+        } else {
+            tx.commit().await?;
+        }
+        Ok(Applied {
+            stored,
+            drew_picture,
+        })
     }
 
     async fn get_document(&self, id: Uuid) -> Result<Option<Document>, DataError> {

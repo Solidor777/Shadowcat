@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::{portal, Room};
+use crate::commands::call::{dry_run, note_follow_on};
 use crate::data::command::{Operation, WriteOrigin};
 use crate::data::document::Document;
 use crate::data::engine as eng;
@@ -1156,6 +1157,8 @@ impl Room {
     /// the application funnel) is lost exactly as the movement sites'
     /// swallowed failures are — one failure philosophy.
     ///
+    /// A dry run fires nothing and marks nothing as fired: it names what would fire.
+    ///
     /// PRECONDITION: caller holds `publish_guard` (`commit_ops_locked`
     /// requires it, and the ONE acquisition must span the transition commit
     /// and this fire — see `commit_combat_and_fire`, this function's only
@@ -1213,7 +1216,7 @@ impl Room {
         // round in, then prune keys older than the previous round (the
         // rotation `TurnRoundDedup::last_round` documents).
         let plan_max_round = plan.iter().map(|b| b.round).max().unwrap_or(0);
-        {
+        if !dry_run() {
             let mut dedup = self.turn_round_dedup.lock().await;
             if dedup.len() >= MAX_TURN_ROUND_DEDUP_COMBATS && !dedup.contains_key(&snap.combat.id) {
                 dedup.clear();
@@ -1265,6 +1268,19 @@ impl Room {
             }
             let fired: Vec<(Uuid, eng::RegionTrigger)> = {
                 let mut dedup = self.turn_round_dedup.lock().await;
+                if dry_run() {
+                    let seen = dedup.get(&snap.combat.id);
+                    for (key, (region, trigger)) in candidates {
+                        if seen.is_none_or(|seen| !seen.keys.contains(&key)) {
+                            let effect = serde_json::to_value(&trigger.effect).unwrap_or_default();
+                            let effect = effect["type"].as_str().unwrap_or("of its own");
+                            note_follow_on(&format!(
+                                "fire the effect {effect} of region {region} on token {token}"
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 let entry = dedup.entry(snap.combat.id).or_default();
                 candidates
                     .into_iter()

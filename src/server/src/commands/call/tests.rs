@@ -11,7 +11,7 @@ use crate::ws::PingRateLimiter;
 /// A call of a program of `user`.
 fn call_of(user: Uuid) -> Arc<CallScope> {
     let session = AgentSession::new(Uuid::new_v4(), user, Uuid::nil(), 0);
-    Arc::new(CallScope::new(Arc::new(session)))
+    Arc::new(CallScope::new(Arc::new(session), CallMode::Commit))
 }
 
 #[tokio::test]

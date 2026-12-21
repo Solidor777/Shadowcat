@@ -15,11 +15,11 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::agent::session::AgentSession;
-use crate::commands::call::current_call;
+use crate::commands::call::{current_call, dry_run, note_difference, note_follow_on};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
-use crate::data::snapshot::StoredCommand;
+use crate::data::snapshot::{StoredCommand, WriteTag};
 use crate::data::DataError;
 use crate::scene::SceneEcs;
 use crate::ws::protocol::{EvictionReason, ServerMsg};
@@ -520,10 +520,13 @@ impl Room {
         self.broadcast_aux_shared(std::sync::Arc::new(msg));
     }
 
-    /// Broadcast an already-shared out-of-band frame (see `broadcast_aux`).
+    /// Broadcast an already-shared out-of-band frame (see `broadcast_aux`). A dry run only records it.
     pub(crate) fn broadcast_aux_shared(&self, msg: Arc<ServerMsg>) {
         if let Some(call) = current_call() {
             call.note(|report| report.frames.push(msg.clone()));
+        }
+        if dry_run() {
+            return;
         }
         let _ = self.tx.send(RoomEvent::Other(msg));
     }
@@ -940,6 +943,28 @@ impl Room {
         let command = self
             .commit_ops_locked(repo, ctx, ops, ts, origin, intent_id)
             .await?;
+        if dry_run() {
+            if session_before.is_some() {
+                note_follow_on(
+                    "pause or resume the sounds that play, if the session pause changes",
+                );
+            }
+            if background_before.is_some() {
+                note_follow_on(
+                    "change the background sound, if the active scene or its list changes",
+                );
+            }
+            if !playlist_writes.is_empty() {
+                note_follow_on("pass new playlist settings on to the tracks that play");
+            }
+            if !placement_tokens.is_empty() {
+                let count = placement_tokens.len();
+                note_follow_on(&format!(
+                    "fire the effects of the regions that the new places of {count} token(s) are in"
+                ));
+            }
+            return Ok(command);
+        }
         if let Some(before) = session_before {
             let after = self.session_state().await;
             crate::audio::transport::on_session_pause(
@@ -984,6 +1009,9 @@ impl Room {
     ///
     /// Implicit coupling: every caller acquires `publish_guard` once, optionally runs a gate,
     /// then calls this method — no callers may skip the guard or hold it across unrelated awaits.
+    ///
+    /// In a dry run (`dry_run`) the store rolls the write back, and the change it returns is only added
+    /// to the call's report: the scene, the ring, the number and the members are left alone.
     pub(crate) async fn commit_ops_locked(
         &self,
         repo: &dyn Repository,
@@ -993,11 +1021,22 @@ impl Room {
         origin: WriteOrigin,
         intent_id: Option<Uuid>,
     ) -> Result<Command, DataError> {
+        let tag = WriteTag {
+            intent_id,
+            preview: dry_run(),
+        };
         let stored = match repo
-            .apply_correlated_intent(ctx, self.world_id, ops, ts, origin, intent_id)
+            .apply_correlated_intent(ctx, self.world_id, ops, ts, origin, tag)
             .await
         {
-            Ok(stored) => stored,
+            Ok(applied) => {
+                if applied.drew_picture {
+                    note_difference(
+                        "the real call draws again, so a token may get another picture",
+                    );
+                }
+                applied.stored
+            }
             Err(e) => {
                 // The ONE auto-disable funnel: every guarded write path reaches
                 // this error arm, so the `VALIDATOR_FAULT_LIMIT` check exists
@@ -1017,6 +1056,12 @@ impl Room {
                 return Err(e);
             }
         };
+        if tag.preview {
+            if let Some(call) = current_call() {
+                call.note(|report| report.commands.push(stored.command.clone()));
+            }
+            return Ok(stored.command);
+        }
         // Hydrate the derived ECS from the committed command while still holding
         // publish_guard (enforced by the caller), so the ECS is consistent with the seq
         // before the Event (and any derived recompute keyed to that seq) is observable.
@@ -1097,7 +1142,7 @@ impl Room {
         let cmd = self
             .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition, None)
             .await?;
-        if tail.rewind {
+        if tail.rewind && !dry_run() {
             self.turn_round_dedup
                 .lock()
                 .await

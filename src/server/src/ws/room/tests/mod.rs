@@ -71,10 +71,10 @@ impl Repository for DeleteMidHydration<'_> {
         ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
-        intent_id: Option<Uuid>,
-    ) -> Result<crate::data::snapshot::StoredCommand, DataError> {
+        tag: crate::data::snapshot::WriteTag,
+    ) -> Result<crate::data::snapshot::Applied, DataError> {
         self.inner
-            .apply_correlated_intent(ctx, world_id, ops, ts, origin, intent_id)
+            .apply_correlated_intent(ctx, world_id, ops, ts, origin, tag)
             .await
     }
     async fn get_document(&self, id: Uuid) -> Result<Option<Document>, DataError> {

@@ -182,8 +182,8 @@ impl Repository for StubRepo {
         _ops: Vec<Operation>,
         _ts: i64,
         _origin: WriteOrigin,
-        _intent_id: Option<Uuid>,
-    ) -> Result<StoredCommand, DataError> {
+        _tag: crate::data::snapshot::WriteTag,
+    ) -> Result<crate::data::snapshot::Applied, DataError> {
         unimplemented!()
     }
     async fn get_document(&self, _id: Uuid) -> Result<Option<Document>, DataError> {

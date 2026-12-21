@@ -336,6 +336,8 @@ pub async fn handle_combat_intent(
     }
 
     match run_intent(room, repo, ctx, msg, combat_id, now).await {
+        // The number of a dry run is not the one the real call gets.
+        Ok(_) if crate::commands::call::dry_run() => Outcome::Done(None),
         Ok(seq) => {
             let reply = CombatResultReply { request_id, seq };
             Outcome::Done(Some(Box::new(ServerMsg::CombatResult(reply))))

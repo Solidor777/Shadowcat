@@ -28,7 +28,7 @@ use uuid::Uuid;
 use crate::agent::auth::Caller;
 use crate::agent::session::AgentSession;
 use crate::auth::role::ServerRole;
-use crate::commands::call::{current_call, in_call, CallScope};
+use crate::commands::call::{current_call, in_call, CallMode, CallScope};
 use crate::commands::{dispatch, CallCtx, Outcome};
 use crate::data::command::WriteOrigin;
 use crate::data::document::WorldCapDefaults;
@@ -785,7 +785,7 @@ async fn handle_socket(
                             let work = dispatch(&call, msg);
                             let outcome = match &program {
                                 Some(session) => {
-                                    let scope = CallScope::new(session.clone());
+                                    let scope = CallScope::new(session.clone(), CallMode::Commit);
                                     in_call(Arc::new(scope), work).await
                                 }
                                 None => work.await,

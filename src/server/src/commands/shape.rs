@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 
-use super::CommandEntry;
+use super::{CommandEntry, DryRun};
 
 /// The ids a frame carries to match its answer. The server fills them with the call's own id, so a
 /// caller never sees them.
@@ -70,12 +70,20 @@ pub fn tool_input_schema(entry: &CommandEntry) -> Value {
             properties.remove(id);
         }
         if entry.changes {
+            let about = match entry.dry_run {
+                DryRun::Supported => {
+                    "Run every check and answer what would happen, and save nothing."
+                }
+                DryRun::NotApplicable => {
+                    "This command cannot be tried first. With true it does nothing and says so."
+                }
+            };
             properties.insert(
                 "dry_run".into(),
                 json!({
                     "type": "boolean",
                     "default": false,
-                    "description": "Run every check and answer what would happen, and save nothing."
+                    "description": about
                 }),
             );
         }

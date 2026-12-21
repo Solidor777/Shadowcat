@@ -210,5 +210,43 @@ impl StoredCommand {
     }
 }
 
+/// How one write is done.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::snapshot::WriteTag;
+///
+/// assert!(!WriteTag::default().preview); // a write is stored unless it is asked not to be
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WriteTag {
+    /// The client's id for the write, sent back to its author with the event.
+    pub intent_id: Option<Uuid>,
+    /// Run every check and work out the result, then store nothing.
+    pub preview: bool,
+}
+
+/// What a write did.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::snapshot::Applied;
+///
+/// /// The number of the change.
+/// fn number(applied: &Applied) -> i64 {
+///     applied.stored.command.seq
+/// }
+/// ```
+#[derive(Debug, Clone)]
+pub struct Applied {
+    /// The change as it is stored.
+    pub stored: StoredCommand,
+    /// Whether a token got a picture drawn at random, which another write of the same operations
+    /// draws anew.
+    pub drew_picture: bool,
+}
+
 #[cfg(test)]
 mod tests;

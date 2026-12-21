@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::agent::session::AgentSession;
 use crate::commands::Refusal;
-use crate::data::command::Command;
+use crate::data::command::{Command, Operation};
 use crate::ws::protocol::ServerMsg;
 
 /// The most bytes of an answer that are sent at once. A program that is a language model reads
@@ -31,6 +31,7 @@ const PART_BYTES: usize = 60_000;
 ///     commands: vec![],
 ///     reply: None,
 ///     data: None,
+///     dry_run: None,
 /// };
 /// assert_eq!(serde_json::to_value(answer).unwrap()["commands"], serde_json::json!([]));
 /// ```
@@ -46,6 +47,37 @@ pub struct CallResult {
     /// What an operation that only the door has read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
+    /// What the call would do, when it was a dry run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<DryRunReport>,
+}
+
+/// What a call would do, found out without doing it.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::agent::result::DryRunReport;
+///
+/// let none = serde_json::to_value(DryRunReport::default()).unwrap();
+/// assert_eq!(none, serde_json::json!({ "applies": false }));
+/// ```
+#[derive(Debug, Default, Serialize)]
+pub struct DryRunReport {
+    /// Whether the command can be tried this way. False means that nothing was checked either.
+    pub applies: bool,
+    /// The operations of each change the call would save, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub would_change: Vec<Vec<Operation>>,
+    /// The kinds of message the members would be sent that are no saved change.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub would_send: Vec<String>,
+    /// What the server would do after that.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub follow_on: Vec<String>,
+    /// In what the real call can differ.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// The input of `read_rest`.
