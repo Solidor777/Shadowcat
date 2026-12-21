@@ -47,6 +47,7 @@ pub struct CommandEntry {
     pub runs_on: RunsOn,
     pub dry_run: DryRun,
     pub kind: EntryKind,
+    pub routes: &'static [(&'static str, &'static str)], // method and path, for kind Route; empty for the others
 }
 pub fn entries() -> &'static [CommandEntry];
 pub fn entry(name: &str) -> Option<&'static CommandEntry>;

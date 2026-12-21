@@ -18,18 +18,19 @@ Shared types are in the index file's "Interfaces used by more than one task".
 
 **Interfaces:**
 - Consumes: `CallScope.mode`, `CallReport`.
-- Produces: `WriteTag` (index file). Changes: `Repository::apply_correlated_intent(.., tag: WriteTag)` in place of `intent_id: Option<Uuid>`.
+- Produces: `WriteTag` (index file). Changes: `Repository::apply_correlated_intent(.., tag: WriteTag) -> Result<Applied, DataError>` in place of `intent_id: Option<Uuid>` and of a bare `StoredCommand`, with `pub struct Applied { pub stored: StoredCommand, pub drew_picture: bool }`.
 - Produces: `pub fn dry_run() -> bool` and `pub fn note_follow_on(what: &str)` in `commands::call`; `DryRunReport` (index file).
 - Produces, in `tests/dry_run.rs`: `async fn assert_untouched<F>(h: &Harness, call: F)`. It opens a second socket and copies every row of `documents`, `world_events`, `assets`, `explored_fog` and `link_preview_cache` and `room.current_seq()`; runs the call; compares all of them; then has the GM send one ping and asserts that it is the first frame the second socket receives.
 
-- [ ] **Step 1: The store.** `apply_correlated_intent` ends with `if tag.preview { tx.rollback() } else { tx.commit() }`. The command it returns has the next sequence number; the report leaves the number out, since the real call may get another.
-- [ ] **Step 2: The two funnels.** `commit_ops_locked` and `broadcast_aux_shared` as described above. In a dry run a validator module that faults is not switched off.
+- [ ] **Step 1: The store.** `apply_correlated_intent` ends with `if tag.preview { tx.rollback() } else { tx.commit() }`. The command it returns has the next sequence number; the report leaves the number out, since the real call may get another. `drew_picture` is true when the write drew a random picture for a token (`resolve_token_random_variants`, `redraw_linked_token_art`).
+- [ ] **Step 2: The two funnels.** `commit_ops_locked` and `broadcast_aux_shared` as described above. In a dry run a validator module that faults is not switched off. When `drew_picture` is true, `commit_ops_locked` adds the note "the real call draws again, so a token may get another picture", once per call.
 - [ ] **Step 3: What follows a publish.** In `publish_correlated`, skip and name: pausing sounds (`on_session_pause`), background sound (`background_after`), playlist changes (`on_playlist_tracks`), placement triggers (`fire_placement_triggers`, one line with the token count). In `commit_combat_and_fire`: skip the `turn_round_dedup` removal, and name the turn and round triggers in the plan.
 - [ ] **Step 4: Chat.** Skip `link_preview::enrich` and `spawn_enrichment`; name "fetch link previews" when the message has links. For `send_message` with a roll, `recalc_roll`, `draw_table` and `combat_roll` add the note "the real call rolls again, so its numbers will differ".
 - [ ] **Step 5: The door.** `dry_run: true` sets the scope's mode. For an entry with `NotApplicable` the call does not run, and the answer is `{ "dry_run": { "applies": false } }`. A dry run uses the rate budgets like a real call, because it does the same work.
 - [ ] **Step 6: Run it once.** With the terminal agent, dry-run an `intent` and a `combat_advance`, watch that a second browser shows nothing, then make the real calls. Keep the output to show the user.
 - [ ] **Step 7: Write the tests** in `tests/dry_run.rs`, each through `assert_untouched`:
   - `intent_reports_the_change`: `would_change` equals the operations the real call then stores, for one create, one update and one delete with children.
+  - `a_drawn_picture_is_noted`: placing a token whose picture comes from a pool, and changing the picture of an actor with a linked token, both have the note; an ordinary rename has none.
   - `a_dry_run_reports_the_same_refusal`: a wrong old value gives `conflict` in both modes.
   - `chat_messages`: one table-driven test over send, edit, delete, recalc, revise audience and draw table. The send has a link: `follow_on` names the fetch, and the local preview server of the test got no request.
   - `combat`: table-driven over the ten kinds. For the advance, `follow_on` names the region trigger that the real call then fires.
@@ -59,6 +60,6 @@ What each needs beyond the two funnels:
   - `a_portal_choice_leaves_the_offer_open`: the real choice works afterwards.
   - `open_portal`, `toggle_door`, `place_effect`, `audio_transport`: one each, comparing `would_change` with the real call's operations.
   - `a_folder_delete_keeps_its_files`: every file is still on disk and `follow_on` names the count.
-  - `every_changing_command_was_tried`: the names tried in this file equal the names of `entries()` with `DryRun::Supported`, so a command added later without a dry-run test fails here. Tasks 24 and 31 add theirs.
+  - `every_changing_command_was_tried`: the names tried in this file equal the names of `entries()` with `DryRun::Supported`, so a command added later without a dry-run test fails here. Tasks 27 and 34 add theirs.
 - [ ] **Step 3: Verify.** `cargo test -p shadowcat --test dry_run` and `cargo test -p shadowcat` pass.
 - [ ] **Step 4: Commit** with subject `feat: moves, doors, effects, portals, sound and folder deletes can be checked without being carried out`.

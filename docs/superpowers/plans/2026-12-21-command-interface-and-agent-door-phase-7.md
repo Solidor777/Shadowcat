@@ -4,7 +4,7 @@ Shared types are in the index file's "Interfaces used by more than one task".
 
 **The run-time part of the list.** `RuntimeCommands` holds entries that are added while the server runs. An entry has the same fields as a built-in one, and a provider that carries out the call. In this project the only provider is a browser tab. The next project adds a provider for its module server and registers module commands through the same three functions, so nothing in the list, the door or "call a command" changes for it.
 
-### Task 28: Run-time entries and the relay to a tab
+### Task 31: Run-time entries and the relay to a tab
 
 **Files:**
 - Create: `src/server/src/commands/runtime.rs`, `src/server/src/ws/tabs.rs`
@@ -38,7 +38,7 @@ The server never starts a `tab_call` itself. Each one carries a call an agent or
 - [ ] **Step 3: Verify.** `cargo test -p shadowcat --test tab_tools`, `pnpm --filter @shadowcat/core test:e2e`, `pnpm lint:command-tests`, `pnpm --filter @shadowcat/core test wire` pass.
 - [ ] **Step 4: Commit** with subject `feat: an agent's call can be passed to an open tab of its user`.
 
-### Task 29: Tab tools in the client and for modules
+### Task 32: Tab tools in the client and for modules
 
 **Files:**
 - Create: `src/client/core/src/tab-tools.ts`, `src/client/core/src/tab-tools.test.ts`
@@ -76,7 +76,7 @@ The session registers after each `welcome` (so also after a reconnect), again wh
 - [ ] **Step 4: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm docs:check-examples` pass.
 - [ ] **Step 5: Commit** with subject `feat: the client and its modules offer tab tools`.
 
-### Task 30: The first tab tools, with the token badges
+### Task 33: The first tab tools, with the token badges
 
 **Files:**
 - Create: `src/client/shell/src/lib/coreTabTools.ts`, `src/client/shell/src/lib/coreTabTools.test.ts`
@@ -102,8 +102,8 @@ The sort of every `AppContext` member (nested members included):
 | Fits none | `logout`: it is an operation, but it belongs to the account routes, which are out of scope. Not offered; it is in "Decisions for the user to check". |
 
 - [ ] **Step 1: The badges.** Rename `badgesForTest` to `tokenBadges` on the engine and the token view, reach it through `SceneToolHost`, and remove the `data-token-badges` attribute from `Stage.svelte`.
-- [ ] **Step 2: The tools.** Write the 17 above plus `tab_state {}` and `token_badges { token }` → `{ badges: string[] }`, or `not_found` for a token the stage does not show. Inputs: `panel_set { panel, state: "open" | "closed" | "focused" }`; `panel_layout { action: "save" | "load" | "remove" | "reset", name? }`; `scene_view { scene?, level? }`; `stage_pan { x, y } | { token } | { fit: true }`; `selection_set { tokens?, actor?, scene? }`; `speaker_set { actor?, token?, default_actor? }`; `sheet_open` takes a `SheetRef`; `settings_open { category }`; `stage_tool { tool }`; `preference_set { snap_mode?, share_ruler?, performance_preset?, performance?, show_stats? }`; `mixer_set { channel, patch } | { asset, patch } | { recent_size }`; `sound_preview { asset }`; `world_leave {}`, which answers before it leaves; `backup_browse { document }`; `undo {}` and `redo {}`, which answer with the `UndoResult`; `history { go_to?: number }`, which answers with the list and the current point, and with `go_to` first jumps there. For these three a refusal of the server or a changed document is the tool error `conflict`, and an empty stack is `invalid`. Each checks that what it names exists and answers `not_found` when it does not. An unknown panel's answer lists the known ones. Each returns the part of `tab_state` it changed. Only `undo`, `redo` and `history` with `go_to` save to the server, as the person's own undo does.
+- [ ] **Step 2: The tools.** Write the 17 above plus `tab_state {}` and `token_badges { token }` → `{ badges: string[] }`, or `not_found` for a token the stage does not show. Inputs: `panel_set { panel, state: "open" | "closed" | "focused" }`; `panel_layout { action: "save" | "load" | "remove" | "reset", name? }`; `scene_view { scene?, level? }`; `stage_pan { x, y } | { token } | { fit: true }`; `selection_set { tokens?, actor?, scene? }`; `speaker_set { actor?, token?, default_actor? }`; `sheet_open` takes a `SheetRef`; `settings_open { category }`; `stage_tool { tool }`; `preference_set { snap_mode?, share_ruler?, performance_preset?, performance?, show_stats? }`; `mixer_set { channel, patch } | { asset, patch } | { recent_size }`; `sound_preview { asset }`; `world_leave {}`, which answers before it leaves; `backup_browse { document }`; `undo {}` and `redo {}`, which answer with the `UndoResult`, warnings included; `history { go_to?: number }`, which answers with the list and the current point, and with `go_to` first jumps there. For these three a refusal is a tool error with the reason `paused`, `forbidden`, `offline` or `impossible`, and an empty stack is `invalid`. Each checks that what it names exists and answers `not_found` when it does not. An unknown panel's answer lists the known ones. Each returns the part of `tab_state` it changed. Only `undo`, `redo` and `history` with `go_to` save to the server, as the person's own undo does.
 - [ ] **Step 3: Run it once.** With a tab open, have the terminal agent open a panel, change the viewed scene, select two tokens and read their badges. Record it to show the user.
-- [ ] **Step 4: Write the tests.** `coreTabTools.test.ts`, one table-driven test per tool on the test context: the call changes the context, and a wrong name gives `not_found`; `undo` takes back a change made with `dispatchIntent` before it. `Stage.test.ts`: the case on the attribute now reads `ctx.scene.tokenBadges(id)`. `senses.spec.ts` calls `token_badges` through the door in place of reading the attribute, using `connectAgent` from `src/client/core/src/e2e/tools/support.ts`; give that function the page's origin when there is no `TestServer`. `tab-tools.spec.ts`: `panel_set` opens a panel that is then visible, and with two pages open the call goes to the one brought to the front last.
+- [ ] **Step 4: Write the tests.** `coreTabTools.test.ts`, one table-driven test per tool on the test context: the call changes the context, and a wrong name gives `not_found`; `undo` calls the stack and passes its warnings on; a paused session gives `paused`. `Stage.test.ts`: the case on the attribute now reads `ctx.scene.tokenBadges(id)`. `senses.spec.ts` calls `token_badges` through the door in place of reading the attribute, using `connectAgent` from `src/client/core/src/e2e/tools/support.ts`; give that function the page's origin when there is no `TestServer`. `tab-tools.spec.ts`: `panel_set` opens a panel that is then visible, and with two pages open the call goes to the one brought to the front last.
 - [ ] **Step 5: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm --filter @shadowcat/shell e2e senses tab-tools` pass. The Grep tool finds no `badgesForTest` and no `tokenBadges` dataset or `data-token-badges` in `src`.
 - [ ] **Step 6: Commit** with subject `feat: an agent can use an open tab's panels, scene, selection and settings`.

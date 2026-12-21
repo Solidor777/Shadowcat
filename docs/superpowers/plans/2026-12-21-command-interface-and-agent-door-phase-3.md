@@ -135,6 +135,8 @@ A session is one key at work in one world. It lives in memory only. It gives an 
 
 **When a session starts and ends.** The first call of a key in a world starts it. It ends when the key is revoked, when the user loses the GM role or is evicted, when the server stops, or after 10 minutes with no call and no open socket. The newest MCP version has no connection to tie a session to: each request stands alone.
 
+**The room stays open.** Today a room closes when its last connection ends (`RoomRegistry::reap_if_empty`), and what it holds in memory goes with it. A session has no connection, so a room with nobody else in it would close between two calls of a program. `reap_if_empty` therefore keeps a room while `agents_online()` is not empty. When a session ends it takes its mark off the room and then calls `reap_if_empty`, so the room closes then when nobody is left.
+
 **Rate budgets.** `PingRateLimiter::check` and the upload budget use the session id as their key when `current_call()` has one, else the user id. So an agent has its own budgets of the same size, and no handler changes.
 
 - [ ] **Step 1:** Write the scope and `CallReport`: `commit_ops_locked` adds each command, and `broadcast_aux_shared` adds each frame.
@@ -144,6 +146,7 @@ A session is one key at work in one world. It lives in memory only. It gives an 
   - `a_write_outside_a_call_is_in_no_report`: a second connection writes while a call is open; the report lacks it.
   - `an_agent_has_its_own_message_budget`: use up the user's budget outside a scope; the same check inside a scope still passes.
   - `a_session_ends_after_ten_idle_minutes` on a passed-in clock value, and `revoking_the_key_ends_the_session`: `session.ended()` resolves.
+  - `a_room_stays_while_a_program_works_in_it`: a session calls once and the only browser leaves: the registry still has the same room. End the session: the room is gone. With a browser still there, it stays.
   - `an_agent_does_not_make_its_gm_online`: `presence_online()` lacks the user, `agents_online()` has them, and a second connection got `agent_presence` but no `presence`.
 - [ ] **Step 4: Verify.** `cargo test -p shadowcat`, `pnpm -r typecheck`, `pnpm --filter @shadowcat/core test` pass.
 - [ ] **Step 5: Commit** with subject `feat: a program at work in a world has its own budgets and a mark on the roster`.
@@ -171,7 +174,7 @@ A socket opened with a key belongs to that key's session. Each message it sends 
 **Interfaces:**
 - Consumes: `dispatch`, `tool_input_schema`, `accept_agent_key`, `AgentSessions::touch`, `in_call`.
 - Produces: the route `/api/worlds/{id}/mcp`; `CallResult` and `ToolError` (index file); `pub async fn call_tool(state: &AppState, session: &Arc<AgentSession>, name: &str, input: serde_json::Value) -> Result<CallResult, ToolError>`.
-- Produces: `pub(crate) async fn filter_for_caller(repo: &dyn Repository, room: &Room, ctx: &PermissionContext, cmd: &Command) -> Result<Option<Command>, DataError>` in `src/server/src/data/permission.rs`, taken from the end of `write_ops`.
+- Produces: `pub(crate) async fn filter_for_caller(repo: &dyn Repository, room: &Room, ctx: &PermissionContext, cmd: &Command, snapshot: &CommandSnapshot) -> Result<Option<Command>, DataError>` in `src/server/src/data/permission.rs`, taken from the end of `write_ops`. The answer of a write passes `mirror_current_snapshot`, as `write_ops` does now. A read of older events passes the snapshot stored with the command.
 - Produces entries `events_wait` and `read_rest` of kind `Agent`.
 
 The path sits under `/api/`, so the route prefix, the client's `apiPath` and existing proxies treat it like every other route. The library's host check is off, because players reach a self-hosted server by any address and the key is what protects the door. Its body limit is `WS_MAX_MESSAGE_BYTES`, so any intent the socket takes fits.
@@ -180,18 +183,19 @@ One call, in order: touch the session; get the room; read the eviction count, th
 
 The answer is one JSON text: `call_id`, `commands` (filtered for this GM), `reply` when a reply frame or a broadcast frame carries the call's id (a move's `move_stream`), `data` for a read. The commands and frames come from the call's `CallReport` (Task 9). A refusal is a tool error (`isError`) with `{ reason, detail }`. An answer over 60,000 bytes is cut: the text holds the first 60,000 bytes and ends with a line that names `read_rest`, the call id, the next offset and the full size. The session keeps the last four cut answers for `read_rest { call_id, offset }`.
 
-`events_wait { after_seq, wait_ms, limit }`: `wait_ms` up to 30,000 (default 0), `limit` up to 200. It returns `{ events, current_seq, gap }` from `Room::resync_range` through `filter_for_caller`. With none, it waits on `Room::subscribe` until one comes, time runs out or the session ends. `gap` is true when `after_seq` is below `Room::resync_floor` for this user or above `current_seq`.
+`events_wait { after_seq, wait_ms, limit }`: `wait_ms` up to 30,000 (default 0), `limit` up to 200. It returns `{ events, current_seq, gap }` from `Room::resync_range` through `filter_for_caller`, each with the snapshot of its own `StoredCommand`, as the live stream does. A snapshot made from the present would show an event by the rights its documents have today and not by those they had then. With none, it waits on `Room::subscribe` until one comes, time runs out or the session ends. `gap` is true when `after_seq` is below `Room::resync_floor` for this user or above `current_seq`.
 
 - [ ] **Step 1:** Write the handler with `initialize`, `list_tools` and `call_tool`. The list has every offered entry with `RunsOn::Server`. `get_info` carries short instructions: read before writing, send old values, use `dry_run`.
 - [ ] **Step 2: Run it once.** Connect the terminal agent used in Trial B to a real world with a real key and no tab open. Have it search, write one actor through `intent` and send one chat message. Watch both arrive in a second browser. Keep the output to show the user.
 - [ ] **Step 3: Write the tests** in `src/server/tests/agent_door.rs`, with plain HTTP requests:
   - `the_door_refuses_a_request_with_no_key` → 401.
-  - `plumbing_is_not_offered`: the list lacks the seven names and `audio_listen_as`, and has `intent`.
+  - `plumbing_is_not_offered`: the list lacks every entry of kind `Plumbing` and `audio_listen_as`, and has `intent`.
   - `an_intent_returns_the_command_it_caused`: `commands[0].seq` equals the room's current seq, and the document exists.
   - `an_old_value_that_is_wrong_is_a_conflict`: `isError`, `reason == "conflict"`, and the document is unchanged.
   - `a_demoted_gm_is_refused_on_the_next_call`, and `a_demoted_gm_loses_a_waiting_call`: a call waiting in `events_wait` returns `reason == "forbidden"` well before its limit. Name the second one `timed_...`.
   - `a_change_finishes_after_the_program_hangs_up`: drop the request while the store's write is held, let it go, and see the row.
   - `a_large_answer_is_cut_and_the_rest_can_be_read`: the joined parts equal the full JSON.
+  - `events_wait_uses_the_rights_of_the_time`: a second GM whispers to a player, which the GM of the key may not read, and then opens the message to everyone. `events_wait` from before both leaves out the text of the first event, as a replay on the live stream does; assert that both give the same operations.
   - `events_wait_reports_a_gap`: `after_seq` above `current_seq` gives `gap == true`.
 - [ ] **Step 4: Verify.** `cargo test -p shadowcat agent`, `cargo test -p shadowcat --test agent_door`, `pnpm lint:crypto-backend` pass.
 - [ ] **Step 5: Commit** with subject `feat: programs work in a world through the agent door, with no browser tab open`.

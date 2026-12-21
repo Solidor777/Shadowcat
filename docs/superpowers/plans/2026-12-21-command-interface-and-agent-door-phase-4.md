@@ -32,7 +32,7 @@ Routes that take a key from now on, all under a world or an item of one: members
 `asset_read` returns the file as base64 with its content type, up to 2 MiB. Above that it is refused as `invalid` and the text names the asset's address, which takes the key. There is no tool for the three document-writing routes, because document writes are the one entry `intent`.
 
 - [ ] **Step 1:** Change the handlers and add the check to each route. Update the doc examples that call a changed handler.
-- [ ] **Step 2:** Add the read entries with their descriptions. `document_list` takes `type`, `offset`, `limit` (default 50, at most 200), applied to the handler's list, since a world can hold thousands of documents.
+- [ ] **Step 2:** Add the read entries with their descriptions, each with its route in `routes`. `document_list` takes `type`, `offset`, `limit` (default 50, at most 200), applied to the handler's list, since a world can hold thousands of documents.
 - [ ] **Step 3: Write the tests.** In `agent_keys.rs`: `a_key_reads_a_document_of_its_world` (200); `a_key_of_one_world_cannot_read_another_worlds_document` (403, and the same body for an id that does not exist); the same pair for an asset. Tool tests: a `does` and a `refuses` per entry. For each entry that takes an id, the refusal is an id of a second world the same GM runs: `reason == "not_found"`.
 - [ ] **Step 4: Verify.** `cargo test -p shadowcat`, `pnpm --filter @shadowcat/core test:e2e`, `pnpm lint:command-tests`, `pnpm docs:check-rust-examples` pass.
 - [ ] **Step 5: Commit** with subject `feat: programs read a world's documents, assets, members and settings`.
@@ -41,6 +41,7 @@ Routes that take a key from now on, all under a world or an item of one: members
 
 **Files:**
 - Modify: `src/server/src/agent/route_tools.rs`, `src/server/src/commands/list.rs`, `src/server/src/http/assets.rs` (split `upload` and `replace`)
+- Create: `src/server/src/commands/tests/routes.rs` (declared in `commands/tests.rs`)
 - Test: `src/client/core/src/e2e/tools/{world,assets}.e2e.test.ts`, `src/server/tests/agent_door.rs`
 
 **Interfaces:**
@@ -58,10 +59,12 @@ Routes that take a key from now on, all under a world or an item of one: members
 
 Every entry here has `DryRun::NotApplicable` except `asset_folder_delete`, which deletes a document. Their descriptions say so, and also that a backup does not hold assets, members or invites.
 
+**Every route is accounted for.** An entry of kind `Route` names its method and path in `routes`. The test file holds `LEFT_OUT: &[(&str, &str, &str)]`: method, path and the reason, one row for each route with no entry on purpose. These are the pages, the socket, the door, health, config, debug, login, logout, setup, account, `/api/me` and its children, users, admin, world list, create, delete, export and import, invite accept, member avatar, installed module files, the agent keys, and the three routes that write documents (`intent` does that). The chunk upload of an upload session is there too, with the reason that a program sends it with plain requests. The routes that exist are read from the source text of `http/mod.rs` (`include_str!`): each `.route(` call gives its path, and the method names inside the call give the methods.
+
 - [ ] **Step 1:** Split the two upload handlers. `cargo test -p shadowcat assets` passes with no test edited.
-- [ ] **Step 2:** Add the entries. Run one small and one 10 MiB upload once, by hand, with a key.
-- [ ] **Step 3: Write the tests.** Tool tests: a `does` and a `refuses` per entry (`asset_upload` refuses a file whose bytes do not match its type; `member_remove` refuses the last GM if the route does; `world_modules_set` refuses a module that is not installed). In `agent_door.rs`: `a_large_file_goes_through_an_upload_session_with_a_key`.
-- [ ] **Step 4: Verify** as in Task 14, Step 4.
+- [ ] **Step 2:** Add the entries, each with its route in `routes`. Run one small and one 10 MiB upload once, by hand, with a key.
+- [ ] **Step 3: Write the tests.** Tool tests: a `does` and a `refuses` per entry (`asset_upload` refuses a file whose bytes do not match its type; `member_remove` refuses the last GM if the route does; `world_modules_set` refuses a module that is not installed). In `agent_door.rs`: `a_large_file_goes_through_an_upload_session_with_a_key`. In `commands/tests/routes.rs`: `every_route_has_an_entry_or_a_reason`: the routes read from the source equal the routes of all entries and `LEFT_OUT` together, none is in both, and none is named that does not exist; and `the_reader_sees_every_kind_of_declaration`: on a short text with one method, two chained methods, a call over several lines and a layer, it gives the five pairs. Add a route to `http/mod.rs` for a moment, see the first test name it, and take it out.
+- [ ] **Step 4: Verify** as in Task 14, Step 4. `cargo test -p shadowcat commands` passes too.
 - [ ] **Step 5: Commit** with subject `feat: programs manage a world's assets, members and settings`.
 
 ### Task 16: Describe the shape of a document
