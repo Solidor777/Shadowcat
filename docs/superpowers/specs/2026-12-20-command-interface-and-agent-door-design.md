@@ -168,21 +168,25 @@ Any command that changes documents can be called in a check-only mode. The serve
 
 ### Undo and redo
 
-The stack lives in the browser tab and is gone after a reload. The server has no undo of its own.
+The stack lives in the browser tab and is gone after a reload. It remembers which changes were the person's own, in order. The server does the putting back, because it already keeps the old values of every change and a full copy of everything deleted.
 
-- Every document change a person makes in the tab already goes through one function (`dispatchIntent` on the world session). It opens a transaction, records each document it is about to change, sends the change, and closes the transaction when the server confirms it. Callers do nothing. A refused change leaves no item.
-- One call is one item, however many documents it changes. A token move is one item too.
-- Undo sends the reverse as an ordinary change: same path, same permission checks, same refusals. Redo sends the change again. Neither adds an item.
-- A new change after an undo clears the redos.
-- The history holds the 100 most recent items; the oldest drops off. It lists them with a short name ("Moved Goblin", "Import: 50 effects") and marks the current point. Choosing an item undoes or redoes, one at a time, up to it, and stops at the first refusal.
-- An item is undone whole or not at all. If someone else has since changed the same field, the server's old-value check refuses it. The person is told, and the item leaves the stack so older ones can still be reached. A refusal that may pass (offline, session paused) leaves the item in place.
-- A GM's move is undone by setting the token back. A player cannot set a position directly, so a player's move is undone by an ordinary move back along the same path. It costs movement and can spring a trap, as any move does.
-- Only the person's own change is reversed. What the server did because of it (trap damage, spent movement) stays.
+- Every document change a person makes in the tab goes through one function (`dispatchIntent` on the world session), and moves go through `moveRequest`. Each becomes one item once the server confirms it. Callers do nothing. A refused change leaves no item.
+- One call is one item, however many documents it changes. A token move is one item, with the movement it spent in combat.
+- **Undo restores.** It names the item's change; the server checks that this person made it, and puts back what that change touched, as it was when the change began. Other parts of the same document that someone has changed since stay as they are.
+- **It is not refused because of someone else's work.** When another person has since changed the very same field, it is put back all the same, with a warning. When a document that was changed is gone, that part is skipped, with a warning.
+- **Then it checks that the data is valid.** A link in a restored document that points to something gone gives a warning, and the undo stands. Warnings name nothing the person may not see.
+- **Redo** takes back the undo in the same way, so it too brings back exactly what was there.
+- Undo and redo spring no trap and fire no other region trigger. Undoing a move gives back the movement it spent; redoing it spends that again. This holds for players and GMs alike. A player's token can only go back to where that player's own move began, so undo is no way through a wall.
+- What the server did because of a change, such as trap damage, is not the person's change and stays.
+- The person's rights are those of the moment. Undo is refused when they may no longer make such a change, or while the session is paused, and the item stays.
+- Neither undo nor redo adds an item. A new change after an undo clears the redos.
+- The history holds the 100 most recent items; the oldest drops off. It lists them with a short name ("Moved Goblin", "Added 50 effects") and marks the current point. Choosing an item undoes or redoes, one at a time, up to it, and stops at the first refusal.
+- Editors that save on every key press (level names and heights, lights, sounds) save once, when the person leaves the field, so an edit is one item.
 - Changes the page makes on its own, such as creating a first scene, do not enter the stack.
-- Chat, dice, the combat clock, sounds and template merges are not document changes sent through that function, so they stay off the stack. Combat keeps its rewind and merges keep their revert.
+- Chat, dice, the combat clock, sounds and template merges stay off the stack. Combat keeps its rewind and merges keep their revert.
 - Undo and redo have the usual shortcuts (Ctrl or Cmd with Z, Shift with Z, and Y), buttons that work by touch, and the history list. Text fields keep their own undo.
-- Three tab tools, `undo`, `redo` and `history`, let an agent use an open tab's stack.
-- What an agent does through the door is not on any stack.
+- Three tab tools, `undo`, `redo` and `history`, let an agent use an open tab's stack. What an agent does through the door is on no stack; it uses backups.
+- Restoring a whole world empties every stack.
 
 ### Backups
 
@@ -330,7 +334,7 @@ Project 3, open-ups and moves:
 3. A key works over plain HTTP from any address, as logins do.
 4. (Confirmed by the owner.) A tab tool call is a relay of the agent's call, and so is the browser's "call a command" for a module command in project 2. Neither is Rust calling JavaScript on its own.
 5. With several tabs open, a tab tool goes to the most recently focused one.
-6. An undo item that someone else has since overwritten is refused whole, reported, and leaves the stack.
+6. When someone else has since changed the same field, undo puts the old value back and warns.
 7. Outside programs follow events through a tool and through the WebSocket with a key.
 8. (Approved by the owner.) A new gate script checks that every command has a test.
 9. One Python example runs beside the no-browser suite.
