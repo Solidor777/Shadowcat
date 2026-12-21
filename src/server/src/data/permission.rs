@@ -19,7 +19,9 @@ use crate::data::engine::OwnerTokenControls;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::data::snapshot::{CommandSnapshot, OpSnapshot};
+use crate::data::DataError;
 use crate::merge::bands::{EmbeddedBaseChild, MergeBase, StoredBase};
+use crate::ws::room::Room;
 
 pub mod cap {
     //! This module names the built-in capabilities the server understands.
@@ -2213,6 +2215,40 @@ fn collect_hidden(
 /// One of the two triggers of `retracts_hidden`; also gates `scrub_recipient_lists`.
 fn touches_permissions(path: &str) -> bool {
     path.split('/').any(|seg| seg == "permissions")
+}
+
+/// `cmd` as the user of `ctx` may see it, for an answer to one caller.
+///
+/// `snapshot` holds the rights of the moment the command was stored: an older event is shown by those,
+/// as on the live stream. `None` stands for a command that was made just now, whose rights are the
+/// present ones.
+pub(crate) async fn filter_for_caller(
+    repo: &dyn Repository,
+    room: &Room,
+    ctx: &PermissionContext,
+    cmd: &Command,
+    snapshot: Option<&CommandSnapshot>,
+) -> Result<Command, DataError> {
+    let world_defaults = repo.world_cap_defaults(cmd.world_id).await?;
+    let current = load_current_docs(repo, cmd).await;
+    let ecs = room.scene().read().await;
+    let actor_lookup = |id: &Uuid| ecs.actor(id);
+    let present;
+    let snapshot = match snapshot {
+        Some(stored) => stored,
+        None => {
+            present = mirror_current_snapshot(cmd, ctx, &current, &actor_lookup);
+            &present
+        }
+    };
+    Ok(filter_command(
+        cmd,
+        snapshot,
+        ctx,
+        &world_defaults,
+        &current,
+        actor_lookup,
+    ))
 }
 
 /// The recipient's view of a broadcast command: ops on unreadable documents are dropped,

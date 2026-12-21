@@ -7,8 +7,9 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -17,6 +18,9 @@ use crate::ws::room::RoomRegistry;
 
 /// How long a session lasts after its last call, in ms.
 pub(crate) const IDLE_MS: i64 = 10 * 60_000;
+
+/// How many answers that were too long to send whole a session keeps for `read_rest`.
+const KEPT_ANSWERS: usize = 4;
 
 /// How often idle sessions are looked for.
 const SWEEP_PERIOD: std::time::Duration = std::time::Duration::from_secs(60);
@@ -40,6 +44,8 @@ pub struct AgentSession {
     last_call: AtomicI64,
     /// `true` once the session has ended.
     ended: watch::Sender<bool>,
+    /// The last answers that were cut, oldest first: the call and the whole text.
+    cut_answers: Mutex<VecDeque<(Uuid, Arc<str>)>>,
 }
 
 impl AgentSession {
@@ -51,6 +57,7 @@ impl AgentSession {
             world,
             last_call: AtomicI64::new(now),
             ended: watch::Sender::new(false),
+            cut_answers: Mutex::default(),
         }
     }
 
@@ -67,6 +74,32 @@ impl AgentSession {
     /// Marks the session as ended.
     pub(crate) fn end(&self) {
         self.ended.send_replace(true);
+    }
+
+    /// Whether the session has ended.
+    pub(crate) fn has_ended(&self) -> bool {
+        *self.ended.borrow()
+    }
+
+    /// Keeps the whole `text` that the call `call_id` answered, in place of the oldest one kept.
+    pub(crate) fn keep_answer(&self, call_id: Uuid, text: Arc<str>) {
+        let mut kept = self.kept();
+        if kept.len() == KEPT_ANSWERS {
+            kept.pop_front();
+        }
+        kept.push_back((call_id, text));
+    }
+
+    /// The whole text that the call `call_id` answered, while it is kept.
+    pub(crate) fn kept_answer(&self, call_id: Uuid) -> Option<Arc<str>> {
+        let kept = self.kept();
+        let (_, text) = kept.iter().find(|(id, _)| *id == call_id)?;
+        Some(text.clone())
+    }
+
+    /// The kept answers.
+    fn kept(&self) -> MutexGuard<'_, VecDeque<(Uuid, Arc<str>)>> {
+        self.cut_answers.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Waits until the session ends.

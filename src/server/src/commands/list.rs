@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use super::{CallCtx, CommandEntry, DryRun, EntryKind, Outcome, RunsOn};
+use crate::agent::events::{EventsPage, EventsWaitInput};
+use crate::agent::result::ReadRestInput;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
     AudioListenAsInput, AudioTransportInput, ChoosePortalInput, ClientMsg, CombatInput,
@@ -74,7 +76,7 @@ macro_rules! command_list {
             about: $about:literal
         }
     )+) => {
-        /// Every command, in the order of the declaration.
+        /// Every kind of message, in the order of the declaration.
         static ENTRIES: &[CommandEntry] = &[$(
             CommandEntry {
                 name: $name,
@@ -470,17 +472,51 @@ command_list! {
     }
 }
 
-/// Every command, in the order of the declaration.
+/// The operations that only the agent door has. A browser has an open connection that does the same.
+static AGENT_ENTRIES: &[CommandEntry] = &[
+    CommandEntry {
+        name: "events_wait",
+        about: "Returns the changes made in the world after the change number `after_seq`, by anyone, \
+                oldest first. When there is none yet it waits up to `wait_ms` for one, so calling it \
+                again and again follows the world. `current_seq` is the number of the newest change. \
+                `gap` true means that the changes do not follow on from your number: read the \
+                documents again. Pings, rulers and other things that are shown but not saved are not \
+                listed.",
+        input: shape_of!(EventsWaitInput),
+        result: result_of!(EventsPage),
+        changes: false,
+        runs_on: RunsOn::Server,
+        dry_run: DryRun::NotApplicable,
+        kind: EntryKind::Agent,
+        routes: &[],
+    },
+    CommandEntry {
+        name: "read_rest",
+        about: "Returns the next part of an answer that was too long to send whole. The last line of \
+                such an answer gives the `call_id` and the `offset` to ask with. Join the parts \
+                without their last lines to get the whole answer. The server keeps the last four long \
+                answers of a key; for an older one, call the tool again.",
+        input: shape_of!(ReadRestInput),
+        result: None,
+        changes: false,
+        runs_on: RunsOn::Server,
+        dry_run: DryRun::NotApplicable,
+        kind: EntryKind::Agent,
+        routes: &[],
+    },
+];
+
+/// Every command: the messages in the order of their declaration, then what only the agent door has.
 ///
 /// # Examples
 ///
 /// ```
 /// use shadowcat::commands::entries;
 ///
-/// assert!(entries().iter().any(|e| e.name == "toggle_door"));
+/// assert!(entries().any(|e| e.name == "toggle_door"));
 /// ```
-pub fn entries() -> &'static [CommandEntry] {
-    ENTRIES
+pub fn entries() -> impl Iterator<Item = &'static CommandEntry> {
+    ENTRIES.iter().chain(AGENT_ENTRIES)
 }
 
 /// The command called `name`, or `None` when there is none.
@@ -494,5 +530,5 @@ pub fn entries() -> &'static [CommandEntry] {
 /// assert!(entry("no_such_command").is_none());
 /// ```
 pub fn entry(name: &str) -> Option<&'static CommandEntry> {
-    ENTRIES.iter().find(|e| e.name == name)
+    entries().find(|e| e.name == name)
 }

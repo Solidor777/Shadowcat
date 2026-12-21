@@ -10,6 +10,8 @@ serde = { version = "1", features = ["derive"] }
 ts-rs = { version = "12", features = ["uuid-impl"] }
 # Generates the JSON Schema of each message's input and reply, which tells a program what to send.
 schemars = { version = "1.2.3", features = ["uuid1"] }
+# The Model Context Protocol, which programs speak at the agent door (Apache-2.0).
+rmcp = { version = "3.16.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 serde_json = "1"
 async-trait = "0.1"

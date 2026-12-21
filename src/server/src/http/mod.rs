@@ -25,10 +25,11 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{any_service, delete, get, post, put};
 use axum::Router;
 
 use crate::agent::auth::{accept_agent_key, WorldFrom};
+use crate::agent::door;
 use crate::config::Config;
 use crate::data::sqlite::SqliteRepository;
 
@@ -315,6 +316,12 @@ pub async fn router(state: AppState) -> Router {
             post(routes::reset_user_password),
         )
         .route("/api/worlds/{id}", delete(routes::delete_world))
+        .route(
+            "/api/worlds/{id}/mcp",
+            any_service(door::service(state.clone()))
+                .layer(axum::middleware::from_fn(door::programs_only))
+                .layer(agents_in(WorldFrom::PathId)),
+        )
         .route("/api/worlds/{id}/export", post(world_bundle::export_world))
         .route(
             "/api/worlds/import",

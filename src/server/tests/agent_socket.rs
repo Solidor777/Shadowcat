@@ -25,12 +25,13 @@ async fn key_of(h: &Harness, cookie: &str) -> (Uuid, String) {
 }
 
 /// Opens the stream of the harness world with `key` and no cookie.
-async fn open(h: &Harness, key: &str) -> Result<Ws, Error> {
+async fn open(h: &Harness, key: &str) -> Result<Ws, Box<Error>> {
     let url = format!("ws://{}/ws?world={}", h.addr, h.world);
     let mut request = url.into_client_request().unwrap();
     let value = format!("Bearer {key}").parse().unwrap();
     request.headers_mut().insert("authorization", value);
-    Ok(tokio_tungstenite::connect_async(request).await?.0)
+    let opened = tokio_tungstenite::connect_async(request).await;
+    opened.map(|(ws, _)| ws).map_err(Box::new)
 }
 
 /// Opens the stream with `key` and reads the `welcome`.
@@ -125,7 +126,7 @@ async fn a_wrong_key_does_not_open_the_stream() {
         (wrong, StatusCode::UNAUTHORIZED),
         (players, StatusCode::FORBIDDEN),
     ] {
-        let Err(Error::Http(answer)) = open(&h, &key).await else {
+        let Err(Error::Http(answer)) = open(&h, &key).await.map_err(|e| *e) else {
             panic!("the stream opened");
         };
         assert_eq!(answer.status().as_u16(), status.as_u16());

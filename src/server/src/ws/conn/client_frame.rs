@@ -80,7 +80,7 @@ fn exceeds_depth(text: &str, max: usize) -> bool {
 /// Parses one inbound text frame into a `ClientMsg`, refusing a frame past
 /// `MAX_CLIENT_MSG_DEPTH`, or past `MAX_NON_INTENT_FRAME_BYTES` unless it is an intent, before
 /// any of it is buffered. Every refusal is an `Err`, answered like any other malformed frame.
-pub(super) fn parse_client_msg(text: &str) -> Result<ClientMsg, serde_json::Error> {
+pub(crate) fn parse_client_msg(text: &str) -> Result<ClientMsg, serde_json::Error> {
     if exceeds_depth(text, MAX_CLIENT_MSG_DEPTH) {
         return Err(serde_json::Error::custom(format!(
             "frame nests deeper than {MAX_CLIENT_MSG_DEPTH} levels"

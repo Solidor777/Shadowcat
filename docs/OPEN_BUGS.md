@@ -10,6 +10,15 @@ inferred. Deferrals belong in `TODO.md`, not here.
   opens, the "offline" frame can go out after the "online" one, and other clients show the member offline
   until that member's next transition, their own reconnect or a broadcast lag.
 
+## Eviction — a socket can close without the `evicted` frame
+
+- [Low, MEASURED: 2 of 60 runs of the `eviction` test file, in `timed_world_delete_removes_asset_dir_and_room`; cause READ in the code]
+  `Room::evict_all` and `Room::revoke` raise the eviction count and then broadcast the `Evicted` frame. A
+  connection whose sending loop is just finishing another frame (its own `Presence` after joining) compares
+  the count at the top of the loop and closes before it reads the queued `Evicted` frame. Access ends as it
+  must, but the browser is not told why, and the test fails with "timed out waiting for frame of type
+  evicted".
+
 ## Effects — an effect marked unreadable is still sent to everyone who can read its host
 
 - [Medium, READ in the code, not reproduced] An `effect` embedded under an actor, an item or a token's

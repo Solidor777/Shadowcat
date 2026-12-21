@@ -1,4 +1,4 @@
-//! The stored agent keys.
+//! The stored agent keys, and the read of past changes that programs use.
 
 use sqlx::Row;
 use tower_sessions::session::Id;
@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::SqliteRepository;
 use crate::agent::keys::{mint, AgentKeyRow, AgentKeyView, MintedAgentKey};
+use crate::data::snapshot::StoredCommand;
 use crate::data::DataError;
 
 /// Reads an id column.
@@ -220,5 +221,39 @@ impl SqliteRepository {
             .execute(&mut *tx)
             .await?;
         Ok(())
+    }
+
+    /// Up to `limit` of the world's commands with a number above `seq`, in order. `events_since` reads
+    /// all of them, which for a world with a long past is more than one answer can hold.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(repo.events_after(uuid::Uuid::nil(), 0, 200).await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn events_after(
+        &self,
+        world: Uuid,
+        seq: i64,
+        limit: u32,
+    ) -> Result<Vec<StoredCommand>, DataError> {
+        let rows = sqlx::query_scalar::<_, String>(
+            "SELECT command_json FROM world_events \
+             WHERE world_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+        )
+        .bind(world.to_string())
+        .bind(seq)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|json| StoredCommand::from_stored_json(json).map_err(DataError::from))
+            .collect()
     }
 }

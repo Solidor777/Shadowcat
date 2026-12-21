@@ -180,7 +180,7 @@ pub struct UnsequencedCommand {
 /// };
 /// assert_eq!(cmd.seq, 42); // the client's replay watermark
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct Command {
     /// Per-world monotonic sequence number (the client's replay watermark).

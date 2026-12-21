@@ -29,7 +29,7 @@ use crate::data::document::{
 };
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{
-    cap, filter_command, filter_properties, required_cap_for_path, resolve_access_world,
+    cap, filter_for_caller, filter_properties, required_cap_for_path, resolve_access_world,
 };
 use crate::data::repository::Repository;
 use crate::health::HealthStatus;
@@ -1249,22 +1249,7 @@ pub(crate) async fn write_ops(
             WriteOrigin::Client,
         )
         .await?;
-    let world_defaults = state.repo.world_cap_defaults(world).await?;
-    let current = crate::data::permission::load_current_docs(state.repo.as_ref(), &cmd).await;
-    let filtered = {
-        let ecs = room.scene().read().await;
-        let actor_lookup = |id: &Uuid| ecs.actor(id);
-        let snapshot =
-            crate::data::permission::mirror_current_snapshot(&cmd, &ctx, &current, &actor_lookup);
-        filter_command(
-            &cmd,
-            &snapshot,
-            &ctx,
-            &world_defaults,
-            &current,
-            actor_lookup,
-        )
-    };
+    let filtered = filter_for_caller(state.repo.as_ref(), &room, &ctx, &cmd, None).await?;
     Ok(Json(filtered))
 }
 

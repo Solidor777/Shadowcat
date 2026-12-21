@@ -1211,6 +1211,568 @@
     "runs_on": "server"
   },
   {
+    "about": "Returns the changes made in the world after the change number `after_seq`, by anyone, oldest first. When there is none yet it waits up to `wait_ms` for one, so calling it again and again follows the world. `current_seq` is the number of the newest change. `gap` true means that the changes do not follow on from your number: read the documents again. Pings, rulers and other things that are shown but not saved are not listed.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `events_wait`.",
+      "properties": {
+        "after_seq": {
+          "description": "The number of the last change you know; 0 for all of them.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "limit": {
+          "default": 200,
+          "description": "The most changes to return: up to 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wait_ms": {
+          "default": 0,
+          "description": "How long to wait for a change when there is none yet, in ms: up to 30000.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "after_seq"
+      ],
+      "title": "EventsWaitInput",
+      "type": "object"
+    },
+    "kind": "agent",
+    "name": "events_wait",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "Command": {
+          "description": "A command that has been assigned a per-world sequence number.",
+          "properties": {
+            "author": {
+              "description": "Originating user.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "ops": {
+              "description": "The applied operations, in order.",
+              "items": {
+                "$ref": "#/$defs/Operation"
+              },
+              "type": "array"
+            },
+            "seq": {
+              "description": "Per-world monotonic sequence number (the client's replay watermark).",
+              "format": "int64",
+              "type": "integer"
+            },
+            "ts": {
+              "description": "Author-side timestamp, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "world_id": {
+              "description": "World the command applied to.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "seq",
+            "world_id",
+            "author",
+            "ts",
+            "ops"
+          ],
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "Document": {
+          "additionalProperties": false,
+          "description": "The persisted document: typed envelope around an opaque `system` body.",
+          "properties": {
+            "base": {
+              "default": null,
+              "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+            },
+            "created_at": {
+              "description": "Creation time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "doc_type": {
+              "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+              "type": "string"
+            },
+            "embedded": {
+              "additionalProperties": {
+                "items": {
+                  "$ref": "#/$defs/Document"
+                },
+                "type": "array"
+              },
+              "default": {},
+              "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+              "type": "object"
+            },
+            "engine": {
+              "default": null,
+              "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+            },
+            "id": {
+              "description": "Stable identity; immutable after create.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "default": null,
+              "description": "Universal display name. Redacts to `null` under a `/name` override.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "default": null,
+              "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent_id": {
+              "default": null,
+              "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "permissions": {
+              "$ref": "#/$defs/PermissionSet",
+              "default": {
+                "capabilities": {
+                  "by_role": {},
+                  "by_user": {}
+                },
+                "default": "none",
+                "gm_role": null,
+                "property_overrides": {},
+                "users": {}
+              },
+              "description": "Per-document access policy (see `PermissionSet`)."
+            },
+            "schema_version": {
+              "description": "Envelope schema version for forward migration.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scope": {
+              "$ref": "#/$defs/Scope",
+              "description": "World or compendium the document lives in."
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+            },
+            "system": {
+              "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+            },
+            "updated_at": {
+              "description": "Last-write time, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "doc_type",
+            "schema_version",
+            "system",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "FieldChange": {
+          "description": "One field-level change with its pre-image.\n\nA `set` change (`remove: false`) writes `new` at `path`; its OCC pre-image is\n`old`. A `remove` change (`remove: true`) deletes the object key at `path`,\nmaking it genuinely absent (`null` != absent); `new` is unused (conventionally\n`Null`) and `old` remains the OCC pre-image of the value being removed.\n\nSelf-inverting for sets. A `remove` inverts to a re-inserting `set` (correct\none-way undo: the removed slot is absent afterward, so the inverse's pre-image\nis `Null`); it is NOT byte-identical under double `invert` because `old: Null`\ncannot distinguish \"was absent\" from \"was explicitly null\", so a set-creating-a-\nkey is not re-derived as a removal. `invert` has no live caller (undo/redo is\nnot wired), so this asymmetry is inert.",
+          "properties": {
+            "new": {
+              "description": "The value to write (unused when `remove` is true)."
+            },
+            "old": {
+              "description": "OCC pre-image: the currently-stored value as the writer last saw it\n(`values_semantically_eq` compares it at apply time; a mismatch rejects\nthe intent). For the `engine` band the stored value is the ingress\nnormalizer's output, so a mismatch is re-tried against the pre-image\nread through that same normalizer (`validation::normalized_engine_pre_image`):\na pre-image omitting keys the store holds as `null` is faithful, one\nomitting or disagreeing on a real value is not."
+            },
+            "path": {
+              "description": "JSON pointer to the field, e.g. `/system/hp`.",
+              "type": "string"
+            },
+            "remove": {
+              "description": "When true, REMOVE the object key at `path` instead of setting `new`.\nObject keys only — array-index removal is rejected (see `remove_pointer`).\nOmitted on the wire when false (`#[serde(default)]` on ingest); the\nclient Zod mirror makes it optional to match.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "old",
+            "new"
+          ],
+          "type": "object"
+        },
+        "Operation": {
+          "description": "A single operation within a command.",
+          "oneOf": [
+            {
+              "description": "Insert a whole new document.",
+              "properties": {
+                "doc": {
+                  "$ref": "#/$defs/Document",
+                  "description": "The full document to insert."
+                },
+                "op": {
+                  "const": "create",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "doc"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Remove a document (carries the full pre-image for invertibility).",
+              "properties": {
+                "doc": {
+                  "$ref": "#/$defs/Document",
+                  "description": "The document as it existed at deletion."
+                },
+                "op": {
+                  "const": "delete",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "doc"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Field-level changes against an existing document.",
+              "properties": {
+                "changes": {
+                  "description": "Ordered field changes, each with its OCC pre-image.",
+                  "items": {
+                    "$ref": "#/$defs/FieldChange"
+                  },
+                  "type": "array"
+                },
+                "doc_id": {
+                  "description": "Target document id.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "op": {
+                  "const": "update",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "doc_id",
+                "changes"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Re-parent a top-level document: rewrite its envelope `parent_id`.\n\nThe one write path for `parent_id`, which no field-path `Update` can\ntouch (`required_cap_for_path` maps no capability to envelope fields).\nGM-only, and legal exactly where `Create` with the target parent would\nbe — both enforced at `SqliteRepository::apply_intent`. Never\nrestructures `embedded`; an id that exists only as an embedded child\nhas no top-level row and the op is refused there.",
+              "properties": {
+                "doc_id": {
+                  "description": "Target document id.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "old_parent_id": {
+                  "description": "OCC pre-image of the current parent; also what `invert` restores.",
+                  "format": "uuid",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "const": "move",
+                  "type": "string"
+                },
+                "parent_id": {
+                  "description": "New parent (`None` = top level).",
+                  "format": "uuid",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "doc_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The answer of `events_wait`.",
+      "properties": {
+        "current_seq": {
+          "description": "The number of the world's newest change.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "events": {
+          "description": "The changes after `after_seq`, oldest first, as the caller may see them. More may follow: ask\nagain with the number of the last one.",
+          "items": {
+            "$ref": "#/$defs/Command"
+          },
+          "type": "array"
+        },
+        "gap": {
+          "description": "Whether the changes do not follow on from `after_seq`, for example after the world was put back\nto an older state. What you know is then out of date: read the documents again.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "events",
+        "current_seq",
+        "gap"
+      ],
+      "title": "EventsPage",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Opens a connection: names the world and the last change the client holds.",
     "changes": false,
     "dry_run": "not_applicable",
@@ -3248,6 +3810,38 @@
     },
     "kind": "message",
     "name": "present_note",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Returns the next part of an answer that was too long to send whole. The last line of such an answer gives the `call_id` and the `offset` to ask with. Join the parts without their last lines to get the whole answer. The server keeps the last four long answers of a key; for an older one, call the tool again.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `read_rest`.",
+      "properties": {
+        "call_id": {
+          "description": "The call whose answer was cut.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Where to read on, in bytes. The last line of the part before names it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "call_id",
+        "offset"
+      ],
+      "title": "ReadRestInput",
+      "type": "object"
+    },
+    "kind": "agent",
+    "name": "read_rest",
     "result": null,
     "runs_on": "server"
   },

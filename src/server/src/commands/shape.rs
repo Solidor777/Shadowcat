@@ -6,7 +6,7 @@ use super::CommandEntry;
 
 /// The ids a frame carries to match its answer. The server fills them with the call's own id, so a
 /// caller never sees them.
-const CORRELATION_IDS: [&str; 2] = ["request_id", "intent_id"];
+pub(crate) const CORRELATION_IDS: [&str; 2] = ["request_id", "intent_id"];
 
 /// The heading that starts the Rust examples in a type's documentation.
 const EXAMPLES_HEADING: &str = "# Examples";

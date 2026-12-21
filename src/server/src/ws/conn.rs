@@ -135,7 +135,8 @@ const MAX_DOCUMENT_BLOCK_BYTES: usize = crate::data::validation::MAX_SYSTEM_BYTE
 /// structural overhead (field names, string escaping, the frame envelope) — never a bare
 /// magic number. Well below `config::Config::default`'s `upload_max_bytes` (25 MiB): a WS
 /// frame is never the transport for a large asset, which uploads over HTTP instead.
-const WS_MAX_MESSAGE_BYTES: usize = MAX_INTENT_DOCS * 3 * MAX_DOCUMENT_BLOCK_BYTES + 64 * 1024;
+pub(crate) const WS_MAX_MESSAGE_BYTES: usize =
+    MAX_INTENT_DOCS * 3 * MAX_DOCUMENT_BLOCK_BYTES + 64 * 1024;
 
 /// Interval between server-initiated `ServerMsg::Ping` heartbeats on an otherwise-idle
 /// connection, driven by `egress_loop`'s periodic timer arm.
@@ -2187,5 +2188,5 @@ pub(crate) async fn reseed_world_config(
 #[cfg(test)]
 mod tests;
 
-mod client_frame;
+pub(crate) mod client_frame;
 pub(crate) mod merge_intents;

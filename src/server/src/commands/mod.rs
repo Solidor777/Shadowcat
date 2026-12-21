@@ -19,6 +19,7 @@ use crate::ws::protocol::ServerMsg;
 use crate::ws::room::Room;
 
 pub use list::{dispatch, entries, entry, message_name};
+pub(crate) use shape::CORRELATION_IDS;
 pub use shape::{described_shape, tool_input_schema};
 
 /// Where a command is carried out.

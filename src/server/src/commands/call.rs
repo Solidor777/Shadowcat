@@ -58,6 +58,11 @@ impl CallScope {
         }
     }
 
+    /// Takes the report out, once the work of the call is done.
+    pub(crate) fn take_report(&self) -> CallReport {
+        std::mem::take(&mut self.report.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
     /// Changes the report.
     pub(crate) fn note(&self, change: impl FnOnce(&mut CallReport)) {
         change(&mut self.report.lock().unwrap_or_else(|e| e.into_inner()));

@@ -22,6 +22,7 @@ use crate::agent::session::AgentSession;
 use crate::auth::session::AuthUser;
 use crate::commands::call::{in_call, CallScope};
 use crate::data::document::WorldRole;
+use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::data::DataError;
 use crate::http::error::AppError;
@@ -163,6 +164,7 @@ pub async fn accept_agent_key(
     match check(&state, &given, from, &mut req).await {
         Ok((caller, session)) => {
             req.extensions_mut().insert(caller);
+            req.extensions_mut().insert(session.clone());
             in_call(Arc::new(CallScope::new(session)), next.run(req)).await
         }
         Err(refusal) => refusal.into_response(),
@@ -214,7 +216,7 @@ async fn check(
         return Err(AppError::Unauthorized);
     };
     let world = world_of(from, req).await;
-    let user = gm_of(state, row.user, world).await?;
+    let (user, _) = gm_of(state, row.user, world).await?;
     let world = world.ok_or(AppError::Forbidden)?;
 
     let rooms = &state.ws.rooms;
@@ -247,8 +249,12 @@ async fn check(
     Ok((Caller { user, agent }, session))
 }
 
-/// The user `id`, when they are a GM of `world`; else the refusal.
-async fn gm_of(state: &AppState, id: Uuid, world: Option<Uuid>) -> Result<AuthUser, AppError> {
+/// The user `id` and their rights, when they are a GM of `world`; else the refusal.
+pub(crate) async fn gm_of(
+    state: &AppState,
+    id: Uuid,
+    world: Option<Uuid>,
+) -> Result<(AuthUser, PermissionContext), AppError> {
     // The key's row goes with its user's, so a missing user is a deletion between the two reads.
     let owner = state.repo.user_by_id(id).await?;
     let owner = owner.ok_or(AppError::Unauthorized)?;
@@ -265,11 +271,12 @@ async fn gm_of(state: &AppState, id: Uuid, world: Option<Uuid>) -> Result<AuthUs
         return Err(AppError::Forbidden);
     }
 
-    Ok(AuthUser {
+    let user = AuthUser {
         id: owner.id,
         username: owner.username,
         role: owner.server_role,
-    })
+    };
+    Ok((user, ctx))
 }
 
 /// Stores when a key was used. A failure is logged and does not refuse the call: the time is only

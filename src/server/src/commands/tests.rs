@@ -45,7 +45,6 @@ fn shapes_describe_their_types_without_rust_examples() {
 #[test]
 fn export_command_list() {
     let mut list: Vec<Value> = entries()
-        .iter()
         .map(|e| {
             json!({
                 "name": e.name,
