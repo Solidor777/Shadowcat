@@ -220,8 +220,7 @@ tier = "push"
 workflow = "ci.yml"
 job = "e2e"
 command = "pnpm --filter @shadowcat/core test:e2e"
-tier = "ci-only"
-reason = "The cross-runtime end-to-end job, one of the two end-to-end jobs that stay in CI outside the local tiers. It spawns its own test_server per test file on an OS-assigned port, so nothing about a developer machine makes it impossible; that placement, not an impossibility, is what holds it here."
+tier = "push"
 
 [[gate]]
 workflow = "ci.yml"
@@ -385,6 +384,12 @@ tier = "commit"
 workflow = "ci.yml"
 job = "docs"
 command = "pnpm lint:scroll-fade"
+tier = "commit"
+
+[[gate]]
+workflow = "ci.yml"
+job = "docs"
+command = "pnpm lint:command-tests"
 tier = "commit"
 
 [[gate]]

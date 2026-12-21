@@ -248,6 +248,7 @@ describe("the gates read the corpus through repoFiles", () => {
     ["scripts/check-secure-context-apis.mjs", "lint:secure-context", FILE_LIST_FAILURE],
     ["scripts/check-route-prefix-literals.mjs", "lint:route-prefix", FILE_LIST_FAILURE],
     ["scripts/check-scroll-fade.mjs", "lint:scroll-fade", FILE_LIST_FAILURE],
+    ["scripts/check-command-tests.mjs", "lint:command-tests", FILE_LIST_FAILURE],
     ["scripts/check-aria-label-keys.mjs", "lint:aria-labels", FILE_LIST_FAILURE],
     ["scripts/check-audio-fixtures.mjs", "lint:audio-fixtures", FILE_LIST_FAILURE],
     ["scripts/check-vendor.mjs", "lint:vendor", FILE_LIST_FAILURE],

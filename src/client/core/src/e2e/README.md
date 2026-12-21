@@ -7,7 +7,7 @@ across the runtime boundary.
 ## Requirements
 
 - The **Rust toolchain** (`cargo`) — the harness spawns
-  `cargo run -p shadowcat --bin test_server`.
+  `cargo build -p shadowcat --bin test_server` and starts the binary.
 - Node 22+ (for `fetch` / `getSetCookie`).
 
 ## Running
@@ -20,6 +20,19 @@ The default unit run (`pnpm --filter @shadowcat/core test`, and the repo-wide
 `pnpm -r test`) **excludes** these via `vitest.config.ts`, so the no-Rust `web`
 CI job stays green. The dedicated `e2e` CI job (Rust + Node) runs them; it
 pre-builds the server so the in-test spawn does not pay the compile cost.
+
+The push gate runs them too.
+
+## Tool tests
+
+`tools/` calls every command through the agent door, as a program with a key and no
+open tab. Each command has a block `describe("tool <name>"` with an `it("does: …"`
+that reads the world back and an `it("refuses: …"` that checks the `reason`.
+`pnpm lint:command-tests` fails when one is missing.
+
+`tools/support.ts` starts the server and the program: `startToolWorld()` returns the
+`agent` (`call`, `refuse`, `text`, `tools`) and helpers to make, change and read
+documents and to watch the world as a player.
 
 ## What the harness provides
 

@@ -32,6 +32,7 @@
     "lint:secure-context": "node scripts/check-secure-context-apis.mjs",
     "lint:route-prefix": "node scripts/check-route-prefix-literals.mjs",
     "lint:scroll-fade": "node scripts/check-scroll-fade.mjs",
+    "lint:command-tests": "node scripts/check-command-tests.mjs",
     "lint:crypto-backend": "node scripts/check-crypto-backend.mjs",
     "lint:walk-sites": "node scripts/check-walk-sites.mjs",
     "lint:vendor": "node scripts/check-vendor.mjs",

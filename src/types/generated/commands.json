@@ -4904,7 +4904,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Opens, closes or locks a door. A door is a wall document with a door state. A GM may set any state. A player may only open or close it, and only with a token of theirs that stands near the door and sees it; a locked door stays as it is for them. The answer lists the changed wall. Refused with `door rejected`, without saying why, when the wall is no door, is on another scene, or the caller may not use it.",
+    "about": "Opens, closes or locks a door. A door is a wall document with a door state. A GM may set any state, which also makes a plain wall a door. A player may only open or close it, and only with a token of theirs that stands near the door and sees it; a locked door stays as it is for them. The answer lists the changed wall. Refused with `door rejected`, without saying why, when the wall does not exist or is on another scene, or the caller may not use it.",
     "changes": true,
     "dry_run": "supported",
     "input": {

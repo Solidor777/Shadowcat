@@ -437,10 +437,10 @@ command_list! {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
         by: input(scene::toggle_door),
         about: "Opens, closes or locks a door. A door is a wall document with a door state. A GM may \
-                set any state. A player may only open or close it, and only with a token of theirs \
+                set any state, which also makes a plain wall a door. A player may only open or close it, and only with a token of theirs \
                 that stands near the door and sees it; a locked door stays as it is for them. The \
                 answer lists the changed wall. Refused with `door rejected`, without saying why, \
-                when the wall is no door, is on another scene, or the caller may not use it."
+                when the wall does not exist or is on another scene, or the caller may not use it."
     }
     PlaceEffect(PlaceEffectInput) = "place_effect" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,
