@@ -190,6 +190,7 @@ Backups are a core job of the server. A person or an agent asks for one and name
 
 - **Scope:** the whole world, one document, or a group of documents. A document's children come with it.
 - **Kept in the database,** with a name, tags, its scope, who made it, when, its size and whether the server made it by itself. They can be browsed, searched, renamed and tagged, as assets are.
+- **In the page:** a backup browser, a panel like the ones for assets and scenes, not a settings page. It searches and filters by name, tag and scope, and renames, tags, restores and deletes. Restore asks first and says what will be put back. "Back up" and "Restore" also sit in the menu of a document where that document is already listed; "Restore" there opens the browser filtered to that document's backups.
 - **Who:** the GM of the world, or the GM's agent. A backup's contents are not shown or downloaded, so a GM does not gain a way to read whispers.
 - **Restoring documents** puts each one back as it was saved: a changed one is set back, a deleted one is made again with its children, and everything else in the world is left alone. It reaches open tabs as ordinary changes.
 - **Restoring a world** puts back its documents, chat included, and its settings. It needs no server restart; everyone in the world reloads its data.
@@ -257,7 +258,7 @@ Execution method: native.
 3. Handlers pulled out of the socket loop; keys and the agent door with the server tools; the first tool tests.
 4. Entries for the web-route operations.
 5. Dry run.
-6. Undo and redo in the browser, backups by scope, and the screens for keys, history and backups.
+6. Undo and redo in the browser, backups by scope, the backup browser, and the screens for keys and history.
 7. Tab tools, module registration, and the token-badges tool.
 8. The two combat commands.
 9. Browser tests move to the tools; test-only code leaves shipped builds; docs and skills.
