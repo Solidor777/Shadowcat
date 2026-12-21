@@ -35,7 +35,7 @@ Each line is the owner's pick or the owner's words from 2026-12-20.
 - Undo is a transaction stack in the browser session. "When we are about to modify something, we start the transaction, mark the object in the transaction, make the change, then mark the object as done transaction. Updating a document should transact automatically." One document changed is one transaction; a bulk call is also one. Undo and redo use the same stack, with a history of the 100 most recent items to jump through. A new change after an undo clears the redos.
 - The stack is each person's own, for players as well as GMs, under their normal permissions. It "doesn't need to persist if you refresh the page".
 - "When an agent is working outside a browser session, and it wants to do something risky, it can use backups instead."
-- Backups are "a core functionality handled by the server. The user (or agent) requests backups and gives the server the scope. The server then saves them." The scope is a world, a document or a group of documents. They "go into the database then so that they can be browsed, named, and tagged, just like assets."
+- Backups are "a core functionality handled by the server. The user (or agent) requests backups and gives the server the scope. The server then saves them." The scope is a world, a document or a group of documents. They can be "browsed, named, and tagged, just like assets." A backup is one document; a checkpoint is a list of backups. They are files on the machine the server runs on.
 - A password change revokes the user's agent keys. The key screen's paste line and the setup guide may name Claude Code.
 - The first project includes a new kind of test with no browser. Every tool gets a test as it is built.
 - The interface is built as one list that everything comes from (approach A below).
@@ -188,21 +188,44 @@ The stack lives in the browser tab and is gone after a reload. The server has no
 
 Backups are a core job of the server. A person or an agent asks for one and names its scope; the server saves it.
 
-- **Scope:** the whole world, all documents of one type (scenes, actors, items and so on), one document, or a group of documents. A document's children come with it.
-- **Kept in the database,** with a name, tags, its scope, who made it, when, its size and whether the server made it by itself. They can be browsed, searched, renamed and tagged, as assets are.
-- **Settings:** a "Backups" section where the GM backs up the whole world or all documents of a chosen type. Admins keep the whole-server backup there, in its own part.
-- **Right-click:** a document's menu has "Back up", wherever that document is listed.
-- **In the page:** a backup browser, a panel like the ones for assets and scenes. It searches and filters by name, tag and scope, and renames, tags, restores and deletes. Restore asks first and says what will be put back. A document's menu also has "Restore", which opens the browser filtered to that document's backups.
-- **Who:** the GM of the world, or the GM's agent. They can see what is inside a backup: the list of its documents, and each document as it was saved, read-only. Nothing is filtered out, whispers included. The owner accepted this; a module may add a view that filters.
-- **Restoring part of a backup:** any document in a backup can be restored alone, or several at once, a world backup included.
-- **Restoring documents** puts each one back as it was saved: a changed one is set back, a deleted one is made again with its children, and everything else in the world is left alone. It reaches open tabs as ordinary changes.
-- **Restoring a world** puts back its documents, chat included, and its settings. It needs no server restart; everyone in the world reloads its data.
-- Every restore first takes a backup of the same scope, so it can itself be taken back.
-- The server takes a world backup by itself before any single call that changes more than 100 documents.
+**The two things**
+- **A backup** is one document as it was at one moment, with the items embedded in it.
+- **A checkpoint** is a list of backups made together. Backing up more than one document makes a checkpoint. So does backing up a document that has child documents, such as a scene with its tokens and walls.
+
+**Where they are**
+- They are files on the machine the server runs on, in the server's backup folder, with one folder per world. The backup browser shows what is in that folder.
+- The files hold everything about a backup or checkpoint: the data, name, tags, scope, who made it, when, and whether the server made it by itself. Anything kept in the database about them is only an index, and it can be rebuilt from the files.
+- A backup's file is not stored under its checkpoint's name, because checkpoints share backups. File names are legal on Windows, macOS and Linux whatever name a person types.
+- A checkpoint is complete or it is not there: its backups are written first and the checkpoint's own file last.
+
+**Scope**
+- One document, a group of documents, all documents of one type (scenes, actors, items and so on, with the types modules add), or the whole world.
+- A checkpoint records what it covered. A world checkpoint also holds the world's settings, since some of those are not documents.
+- All documents of a checkpoint are read at one moment.
+- A document that has not changed since its last backup is not saved again; the new checkpoint lists the backup that exists.
+
+**In the page**
+- **Settings** has a "Backups" section where the GM backs up the whole world or all documents of a chosen type. Admins keep the whole-server backup there, in its own part.
+- **A document's right-click menu** has "Back up", wherever that document is listed, and "Restore", which opens the browser filtered to that document's saved versions, whichever checkpoint they came from.
+- **The backup browser** is a panel like the ones for assets and scenes. It shows checkpoints first, as folders that open on demand, and single backups beside them. It searches and filters by name, tag, type and scope, shows a saved document read-only, and renames, tags, restores and deletes. Restore asks first and says what will be put back.
+
+**Who:** the GM of the world, or the GM's agent. Nothing inside a backup is filtered out, whispers included. The owner accepted this; a module may add a view that filters.
+
+**Restoring**
+- One backup, some of the backups in a checkpoint, or a whole checkpoint can be restored.
+- Restoring documents puts each one back as it was saved: a changed one is set back, and a deleted one is made again. Everything else is left alone, documents made since included. It reaches open tabs as ordinary changes.
+- Restoring a whole world checkpoint makes the world's documents, chat included, and its settings what they were, so documents made since are removed. It needs no server restart; everyone in the world reloads its data.
+- Every restore first makes a backup or checkpoint of what it is about to change, so it can itself be taken back.
 - Asset files are not copied. Members and invites are left as they are.
-- Backups the server made by itself are kept up to a set number per world, oldest dropped first. A backup a person or an agent asked for stays until it is deleted. A deleted or dropped one goes to the server trash first.
-- The agent door's instructions tell an agent to make a backup before risky work made of many calls.
-- The whole-server backup for admins stays as it is. It copies the database, so it holds these backups too.
+
+**Automatic checkpoints:** the server makes a world checkpoint before any single call that changes more than 100 documents.
+
+**Deleting**
+- A backup that a checkpoint lists cannot be deleted on its own. Deleting a checkpoint removes the backups that nothing else lists.
+- Checkpoints and backups the server made by itself are kept up to a set number per world, oldest dropped first. One a person or an agent asked for stays until it is deleted.
+- What is deleted or dropped goes to the server trash.
+
+The agent door's instructions tell an agent to make a checkpoint before risky work made of many calls. The whole-server backup for admins stays as it is.
 
 ### Agent sessions
 
@@ -316,7 +339,7 @@ Project 3, open-ups and moves:
 12. "Before" hooks for outside programs wait for project 2.
 13. The agent's write tool takes the real operations with old values. There is no simplified write tool in project 1.
 14. A tool call that changes documents returns the commands it caused.
-15. A world backup is taken by itself before a single call that changes more than 100 documents. A restore first backs up the same scope. Backups leave out asset files, members and invites. Only the ones the server made by itself are dropped with age.
+15. A world checkpoint is made by itself before a single call that changes more than 100 documents. A restore first backs up what it is about to change. Backups leave out asset files, members and invites. Only the ones the server made by itself are dropped with age.
 16. An admin's key works in every world, because the server treats an admin as GM everywhere.
 17. An agent connection has its own rate budgets and does not show the GM as online.
 18. `combat_set_turn` gives no turn to the combatants it passes over, and may pick a hidden or defeated combatant.
