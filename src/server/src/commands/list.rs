@@ -495,7 +495,8 @@ static AGENT_ENTRIES: &[CommandEntry] = &[
         about: "Returns the next part of an answer that was too long to send whole. The last line of \
                 such an answer gives the `call_id` and the `offset` to ask with. Join the parts \
                 without their last lines to get the whole answer. The server keeps the last four long \
-                answers of a key; for an older one, call the tool again.",
+                answers of a key, and fewer when they are very large: read the rest before you \
+                call other tools.",
         input: shape_of!(ReadRestInput),
         result: None,
         changes: false,

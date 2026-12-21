@@ -27,8 +27,8 @@ const MAX_WAIT_MS: u64 = 30_000;
 const MAX_EVENTS: u32 = 200;
 
 /// The most bytes of stored changes in one answer, unless a single change is larger. A change can hold
-/// megabytes, and a page of them would be read, written and kept whole. Changes of this size fit in an
-/// answer that is sent in one part.
+/// megabytes, and a page of them would be filtered, written and kept whole. Changes of this size fit in
+/// an answer that is sent in one part.
 const PAGE_BYTES: usize = 60_000;
 
 /// The input of `events_wait`.
@@ -96,10 +96,12 @@ pub(crate) async fn wait(
     // Subscribed before the read, so a change made between the two wakes the wait.
     let (mut news, _) = call.room.subscribe();
     loop {
+        let turn = session.reading().await;
         let page = read(call, input.after_seq, limit).await.map_err(|e| {
             tracing::warn!(error = %e, "events_wait could not read the changes");
             refusal(data_reason(&e), data_detail(&e))
         })?;
+        drop(turn);
         if page.gap || !page.events.is_empty() {
             return Ok(page);
         }
@@ -122,17 +124,13 @@ async fn read(call: &CallCtx<'_>, after_seq: i64, limit: u32) -> Result<EventsPa
     let CallCtx {
         state, room, ctx, ..
     } = *call;
-    // Read before the log: a change is stored first and counted by the room afterwards.
-    let counted = room.current_seq();
     let repo = &state.repo;
+    // From the store: the room counts a change a moment after it is stored, and the caller can know it
+    // by then. Read before the changes: one stored between the two must not look like a gap.
+    let newest = repo.newest_event(room.world_id).await?;
     let stored = repo.events_after(room.world_id, after_seq, limit, PAGE_BYTES);
     let stored = stored.await?;
-    let newest = match stored.last() {
-        Some(event) => event.command.seq.max(counted),
-        // The caller can know a change that the room has not counted yet.
-        None if after_seq > counted => repo.newest_event(room.world_id).await?.max(counted),
-        None => counted,
-    };
+    let newest = stored.last().map_or(newest, |e| e.command.seq.max(newest));
     let next = stored.first().map_or(newest + 1, |e| e.command.seq);
     let mut events = Vec::with_capacity(stored.len());
     for event in &stored {

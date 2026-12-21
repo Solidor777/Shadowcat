@@ -87,7 +87,8 @@ pub(crate) fn read_rest(session: &AgentSession, input: Value) -> Result<String, 
     let ReadRestInput { call_id, offset } = parse(input)?;
     let whole = session.kept_answer(call_id).ok_or_else(|| {
         let why =
-            "No cut answer of this call is kept. Only the last four are; call the tool again.";
+            "No cut answer of this call is kept. At most the last four are, and fewer when they \
+             are very large; call the tool again.";
         refusal("not_found", Some(why.into()))
     })?;
     part(&whole, call_id, offset)

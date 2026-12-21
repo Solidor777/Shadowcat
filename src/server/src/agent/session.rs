@@ -8,13 +8,16 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use std::collections::VecDeque;
+use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use tokio::sync::watch;
+use tokio::sync::{watch, OnceCell};
 use uuid::Uuid;
 
-use crate::ws::room::RoomRegistry;
+use crate::data::sqlite::SqliteRepository;
+use crate::ws::conn::reseed_world_config;
+use crate::ws::room::{Room, RoomRegistry};
 
 /// How long a session lasts after its last call, in ms.
 pub(crate) const IDLE_MS: i64 = 10 * 60_000;
@@ -51,6 +54,10 @@ pub struct AgentSession {
     cut_answers: Mutex<VecDeque<(Uuid, Arc<str>)>>,
     /// Held by the call that is at work; see `turn`.
     working: tokio::sync::Mutex<()>,
+    /// Held while a page of changes is read; see `reading`.
+    reading: tokio::sync::Mutex<()>,
+    /// Set once the settings of the world are complete; see `complete_settings`.
+    settings: OnceCell<()>,
 }
 
 impl AgentSession {
@@ -64,6 +71,8 @@ impl AgentSession {
             ended: watch::Sender::new(false),
             cut_answers: Mutex::default(),
             working: tokio::sync::Mutex::default(),
+            reading: tokio::sync::Mutex::default(),
+            settings: OnceCell::new(),
         }
     }
 
@@ -87,6 +96,29 @@ impl AgentSession {
     /// sends many calls at once must not take the server from the people at the table.
     pub(crate) async fn turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.working.lock().await
+    }
+
+    /// Waits until no other `events_wait` of this key reads changes, and holds the next read back until
+    /// the guard is dropped. A page takes many reads of the store, which the writes of the people at the
+    /// table wait for. It is apart from `turn`, so that a program can read the news while its own long
+    /// call runs.
+    pub(crate) async fn reading(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.reading.lock().await
+    }
+
+    /// Makes the settings documents that the world lacks, once in a session, as a browser's join does: a
+    /// world last opened by an older server can lack some that the commands read. A failure is logged,
+    /// and the next call tries again.
+    pub(crate) async fn complete_settings(
+        &self,
+        room: &Room,
+        repo: &SqliteRepository,
+        modules: &Path,
+    ) {
+        let made = || reseed_world_config(room, repo, modules);
+        if let Err(error) = self.settings.get_or_try_init(made).await {
+            tracing::warn!(world = %self.world, %error, "the settings of a world were not completed");
+        }
     }
 
     /// Whether the session has ended.

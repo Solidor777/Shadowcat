@@ -47,6 +47,8 @@ fn only_the_minted_form_parses() {
 
 /// A program at work in a world.
 struct Fixture {
+    /// The number of the world's newest change when the test begins.
+    start: i64,
     repo: Arc<SqliteRepository>,
     state: AppState,
     world: Uuid,
@@ -67,6 +69,7 @@ impl Fixture {
         let entered = rooms.enter_agent(repo.as_ref(), world, key, gm, 0).await;
         let (room, session, _) = entered.unwrap().unwrap();
         Self {
+            start: 0,
             repo,
             state,
             world,
@@ -74,6 +77,16 @@ impl Fixture {
             room,
             session,
         }
+    }
+
+    /// A program whose first call is done, and with it the settings of the world.
+    async fn at_work() -> Self {
+        let mut f = Self::new().await;
+        let find = json!({ "query": "x", "limit": 5 });
+        let found = call_tool(&f.state, &f.session, "search", find).await;
+        assert!(found.is_ok());
+        f.start = f.room.current_seq();
+        f
     }
 
     /// The input of an `intent` that makes the document `id`.
@@ -105,13 +118,17 @@ impl Fixture {
             _ = call => panic!("the call did not wait"),
             () = stored => {}
         }
-        assert_eq!(self.room.current_seq(), 0, "the room has not been told");
+        assert_eq!(
+            self.room.current_seq(),
+            self.start,
+            "the room has not been told"
+        );
     }
 }
 
 #[tokio::test]
 async fn a_change_finishes_after_the_program_hangs_up() {
-    let f = Fixture::new().await;
+    let f = Fixture::at_work().await;
     let id = Uuid::new_v4();
     let held = f.room.scene().read().await;
     let mut call = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
@@ -124,7 +141,7 @@ async fn a_change_finishes_after_the_program_hangs_up() {
         tokio::task::yield_now().await;
     }
     assert!(events.try_recv().is_ok(), "the change stopped half way");
-    assert_eq!(f.room.current_seq(), 1);
+    assert_eq!(f.room.current_seq(), f.start + 1);
 }
 
 /// The key is checked when a request begins, and its body can arrive much later.
@@ -148,7 +165,7 @@ async fn a_call_after_the_key_was_revoked_does_nothing() {
 
 #[tokio::test]
 async fn a_call_whose_key_was_revoked_meanwhile_gets_no_answer() {
-    let f = Fixture::new().await;
+    let f = Fixture::at_work().await;
     let id = Uuid::new_v4();
     let held = f.room.scene().read().await;
     let mut call = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
@@ -161,7 +178,7 @@ async fn a_call_whose_key_was_revoked_meanwhile_gets_no_answer() {
 /// A browser's connection handles one message after another, and so does a key.
 #[tokio::test]
 async fn the_calls_of_a_key_run_one_after_another() {
-    let f = Fixture::new().await;
+    let f = Fixture::at_work().await;
     let id = Uuid::new_v4();
     let held = f.room.scene().read().await;
     let mut first = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
@@ -170,12 +187,12 @@ async fn the_calls_of_a_key_run_one_after_another() {
     let find = json!({ "query": "x", "limit": 5 });
     let mut second = Box::pin(call_tool(&f.state, &f.session, "search", find));
     // Waiting for news takes no turn: it begins after the search and is done before it. It asks for
-    // what follows number 1, the stored one: showing that one would wait for the scene.
+    // what follows the stored one: showing that one would wait for the scene.
     let news = call_tool(
         &f.state,
         &f.session,
         "events_wait",
-        json!({ "after_seq": 1 }),
+        json!({ "after_seq": f.start + 1 }),
     );
     tokio::select! {
         biased;
@@ -190,7 +207,7 @@ async fn the_calls_of_a_key_run_one_after_another() {
 /// A change is stored a moment before the room counts it.
 #[tokio::test]
 async fn a_change_the_room_has_not_counted_yet_is_no_gap() {
-    let f = Fixture::new().await;
+    let f = Fixture::at_work().await;
     let id = Uuid::new_v4();
     let held = f.room.scene().read().await;
     let mut call = Box::pin(call_tool(&f.state, &f.session, "intent", f.new_item(id)));
@@ -201,12 +218,54 @@ async fn a_change_the_room_has_not_counted_yet_is_no_gap() {
         let page = call_tool(&f.state, &f.session, "events_wait", input);
         async { page.await.unwrap().data.unwrap() }
     };
-    let known = after(1).await;
+    let known = after(f.start + 1).await;
     assert_eq!(
         (&known["gap"], &known["current_seq"]),
-        (&json!(false), &json!(1))
+        (&json!(false), &json!(f.start + 1))
     );
-    assert_eq!(after(2).await["gap"], true);
+    assert_eq!(after(f.start + 2).await["gap"], true);
     drop(held);
     assert!(call.await.is_ok());
+}
+
+/// A world last opened by an older server lacks settings documents until somebody comes in.
+#[tokio::test]
+async fn the_first_call_completes_the_settings_and_does_not_name_them() {
+    let f = Fixture::new().await;
+    let made = call_tool(&f.state, &f.session, "intent", f.new_item(Uuid::new_v4())).await;
+    let made = made.unwrap().commands;
+    assert_eq!(made.len(), 1, "only what the program asked for");
+    assert_eq!(made[0].seq, 2, "the settings came first");
+    let kinds = f.repo.query_documents_by_types(f.world, &["audio-state"]);
+    assert_eq!(kinds.await.unwrap().len(), 1);
+}
+
+/// A page takes many reads of the store, which the people at the table wait for.
+#[tokio::test]
+async fn the_pages_of_a_key_are_read_one_after_another() {
+    let f = Fixture::at_work().await;
+    let held = f.room.scene().write().await;
+    let after = |seq: i64| json!({ "after_seq": seq });
+    // Showing a change needs the scene; there is nothing to show after the newest one.
+    let mut first = Box::pin(call_tool(&f.state, &f.session, "events_wait", after(0)));
+    let mut second = Box::pin(call_tool(
+        &f.state,
+        &f.session,
+        "events_wait",
+        after(f.start),
+    ));
+    let others = async {
+        for _ in 0..1_000 {
+            f.repo.newest_event(f.world).await.unwrap();
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = &mut first => panic!("the first page did not wait for the scene"),
+        _ = &mut second => panic!("two pages were read at once"),
+        () = others => {}
+    }
+    drop(held);
+    assert!(first.await.is_ok());
+    assert!(second.await.is_ok());
 }

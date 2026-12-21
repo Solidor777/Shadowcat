@@ -356,8 +356,9 @@ async fn timed_events_wait_wakes_for_a_new_event() {
 async fn events_wait_ends_a_page_that_is_long_enough() {
     let h = common::spawn().await;
     let key = key_of(&h, &h.cookie).await;
-    let start = call(&h, &key, "events_wait", json!({ "after_seq": 0 })).await;
-    let start = start["data"]["current_seq"].as_i64().unwrap();
+    // The first call completes the settings of the world, which is a change too.
+    call(&h, &key, "search", json!({ "query": "x", "limit": 5 })).await;
+    let start = h.ws.rooms.get(h.world).unwrap().current_seq();
     for id in 1..=3 {
         let mut op = common::create_doc_op(h.world, id, None, "item");
         op["doc"]["system"] = json!({ "text": "x".repeat(40_000) });

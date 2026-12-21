@@ -28,7 +28,6 @@ use crate::data::DataError;
 use crate::http::error::AppError;
 use crate::http::throttle::{ClientIp, LOGIN_PER_MIN_PER_IDENTITY, LOGIN_PER_MIN_PER_IP};
 use crate::http::AppState;
-use crate::ws::conn::reseed_world_config;
 use crate::ws::conn::WsQuery;
 use crate::ws::time::now_millis;
 
@@ -224,7 +223,7 @@ async fn check(
     let entered = rooms
         .enter_agent(state.repo.as_ref(), world, row.id, user.id, now)
         .await?;
-    let (room, session, started) = entered.ok_or(AppError::Forbidden)?;
+    let (_, session, started) = entered.ok_or(AppError::Forbidden)?;
     // A revocation or a lost role ends the sessions there are, and this one may have started after
     // that. So what was checked is read again now that the session can be found.
     if started {
@@ -237,12 +236,6 @@ async fn check(
         if let Err(refusal) = still {
             rooms.end_agent_key(row.id);
             return Err(refusal);
-        }
-        // As when a browser joins: a world last opened by an older server can lack settings that the
-        // commands read.
-        let modules = state.config.modules_path();
-        if let Err(error) = reseed_world_config(&room, state.repo.as_ref(), &modules).await {
-            tracing::warn!(%world, %error, "a program came into a world whose settings were not completed");
         }
     }
 

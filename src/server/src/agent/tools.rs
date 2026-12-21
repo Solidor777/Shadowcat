@@ -129,8 +129,7 @@ pub async fn call_tool(
     still_open(session)?;
     done.unwrap_or_else(|error| {
         tracing::error!(%error, tool = name, "a tool call failed");
-        let saved = scope.take_report().commands;
-        Err(naming_saved(refusal("internal", None), &saved))
+        Err(refusal("internal", None))
     })
 }
 
@@ -144,15 +143,19 @@ fn still_open(session: &AgentSession) -> Result<(), Refusal> {
     Err(refusal("forbidden", Some(why.into())))
 }
 
-/// `refused`, with the numbers of the changes `saved` before it. Some commands save several changes one
-/// after another, and a program that reads only "refused" would make the first ones again.
+/// `refused`, with the numbers of the changes `saved` in the same call. Some commands save several
+/// changes one after another, and a program that reads only "refused" would make the first ones again.
+/// A change can also be the server's own: the notice that a faulty check was switched off.
 fn naming_saved(mut refused: Refusal, saved: &[Command]) -> Refusal {
     if saved.is_empty() {
         return refused;
     }
     let numbers: Vec<String> = saved.iter().map(|c| c.seq.to_string()).collect();
     let numbers = numbers.join(", ");
-    let note = format!("Saved before that, and still there: change {numbers}. See events_wait.");
+    let note = format!(
+        "This call also caused change {numbers}, which stays. \
+         Read it with events_wait before you try again."
+    );
     refused.detail = Some(match refused.detail {
         Some(why) => format!("{why} {note}"),
         None => note,
@@ -168,7 +171,7 @@ async fn run(
     input: Value,
 ) -> Result<CallResult, Refusal> {
     let session = &scope.session;
-    // Waiting for news is no work, so it holds up no other call.
+    // Waiting for news can take long, so it holds up no other call.
     let waits = offered.entry.name == "events_wait";
     let _turn = match waits {
         true => None,
@@ -185,6 +188,14 @@ async fn run(
     })?;
     // The key was checked when the request began. Its body can come much later, and so can its turn.
     still_open(session)?;
+    if !waits {
+        let modules = state.config.modules_path();
+        session
+            .complete_settings(&room, state.repo.as_ref(), &modules)
+            .await;
+        // The program did not ask for these changes, so its answer does not name them.
+        scope.take_report();
+    }
     let call = CallCtx {
         state: &state,
         room: &room,
