@@ -23,7 +23,7 @@ use uuid::Uuid;
 /// let Scope::World { world_id } = scope else { unreachable!() };
 /// assert_eq!(world_id, uuid::Uuid::nil());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Scope {
@@ -78,7 +78,7 @@ pub(crate) fn embedded_actor_copy(token: &Document) -> Option<&Document> {
 /// assert_eq!(source.version, 3);
 /// assert!(source.pack.is_none()); // not stamped from a compendium pack
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct Source {
     /// The template/original document this one was stamped from.
@@ -105,7 +105,19 @@ pub struct Source {
 /// assert!(DocRole::Observer < DocRole::None);
 /// assert_eq!(DocRole::Owner.min(DocRole::None), DocRole::Owner);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    TS,
+    schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum DocRole {
@@ -139,7 +151,7 @@ pub enum DocRole {
 ///     serde_json::json!({ "recipients": ["00000000-0000-0000-0000-000000000000"] })
 /// );
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
@@ -289,7 +301,9 @@ impl Default for DocRole {
 /// assert!(grants.by_role[&DocRole::Observer].contains("core:manage_embedded"));
 /// assert!(grants.by_user.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, TS)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CapabilityGrants {
     /// Extra capabilities granted to everyone holding a given `DocRole`.
@@ -745,7 +759,7 @@ pub struct SchemaDeclaration {
 /// assert_eq!(perms.default, DocRole::None);
 /// assert!(perms.gm_role.is_none()); // GM's usual unconditional access is preserved
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct PermissionSet {
     /// Role floor for any user without a `users` entry. `DocRole::None` here
@@ -799,7 +813,7 @@ pub struct PermissionSet {
 /// assert_eq!(doc.doc_type, "note");
 /// assert_eq!(doc.name.as_deref(), Some("Session recap"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(deny_unknown_fields)]
 pub struct Document {

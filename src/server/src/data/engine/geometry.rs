@@ -96,7 +96,7 @@ pub struct ElevationBand {
 /// assert_eq!(json, serde_json::json!("open"));
 /// assert_eq!(serde_json::from_value::<DoorState>(json).unwrap(), DoorState::Open);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "snake_case")]
 pub enum DoorState {
@@ -464,7 +464,7 @@ impl WallEngine {
 /// let circle = RegionShape { kind: "circle".to_string(), points: vec![5.0, 5.0, 2.0] };
 /// assert_eq!(circle.points.len(), 3);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(deny_unknown_fields)]
 pub struct RegionShape {

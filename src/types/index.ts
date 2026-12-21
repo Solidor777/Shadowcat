@@ -27,6 +27,47 @@ export type { EvictionReason } from "./generated/EvictionReason";
 export type { Audience } from "./generated/Audience";
 export type { PortalOfferOption } from "./generated/PortalOfferOption";
 
+// The fields of each client message, and of the replies that carry a named type
+export type { AudioListenAsInput } from "./generated/AudioListenAsInput";
+export type { AudioTransportInput } from "./generated/AudioTransportInput";
+export type { ChoosePortalInput } from "./generated/ChoosePortalInput";
+export type { CombatInput } from "./generated/CombatInput";
+export type { CombatResourceInput } from "./generated/CombatResourceInput";
+export type { CombatResultReply } from "./generated/CombatResultReply";
+export type { CombatRollInput } from "./generated/CombatRollInput";
+export type { DeleteMessageInput } from "./generated/DeleteMessageInput";
+export type { DrawTableInput } from "./generated/DrawTableInput";
+export type { EditMessageInput } from "./generated/EditMessageInput";
+export type { EmoteInput } from "./generated/EmoteInput";
+export type { HelloInput } from "./generated/HelloInput";
+export type { IntentInput } from "./generated/IntentInput";
+export type { MergePullInput } from "./generated/MergePullInput";
+export type { MergePushInput } from "./generated/MergePushInput";
+export type { MergeResultReply } from "./generated/MergeResultReply";
+export type { MergeRevertInput } from "./generated/MergeRevertInput";
+export type { MoveRequestInput } from "./generated/MoveRequestInput";
+export type { MoveStreamReply } from "./generated/MoveStreamReply";
+export type { OpenPortalInput } from "./generated/OpenPortalInput";
+export type { PathResultReply } from "./generated/PathResultReply";
+export type { PathfindInput } from "./generated/PathfindInput";
+export type { PlaceEffectInput } from "./generated/PlaceEffectInput";
+export type { PlayVfxInput } from "./generated/PlayVfxInput";
+export type { PresentNoteInput } from "./generated/PresentNoteInput";
+export type { RecalcRollInput } from "./generated/RecalcRollInput";
+export type { ResetExploredFogInput } from "./generated/ResetExploredFogInput";
+export type { ResyncRequestInput } from "./generated/ResyncRequestInput";
+export type { ReviseAudienceInput } from "./generated/ReviseAudienceInput";
+export type { RulerUpdateInput } from "./generated/RulerUpdateInput";
+export type { ScenePingInput } from "./generated/ScenePingInput";
+export type { SceneSubscribeInput } from "./generated/SceneSubscribeInput";
+export type { SceneUnsubscribeInput } from "./generated/SceneUnsubscribeInput";
+export type { SearchInput } from "./generated/SearchInput";
+export type { SearchResultReply } from "./generated/SearchResultReply";
+export type { SendMessageInput } from "./generated/SendMessageInput";
+export type { TimePingInput } from "./generated/TimePingInput";
+export type { ToggleDoorInput } from "./generated/ToggleDoorInput";
+export type { UnsubscribeInput } from "./generated/UnsubscribeInput";
+
 // Derived scene channels
 export type { FootprintsPayload } from "./generated/FootprintsPayload";
 export type { SceneFootprints } from "./generated/SceneFootprints";

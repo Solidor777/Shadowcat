@@ -5,7 +5,9 @@
 use super::movement_budget::{budget_scene, BudgetHandle};
 use super::*;
 use crate::data::command::FieldChange;
-use crate::ws::protocol::{ClientMsg, RejectReason};
+use crate::ws::protocol::{
+    ClientMsg, CombatInput, MoveRequestInput, RejectReason, SendMessageInput, ToggleDoorInput,
+};
 use crate::ws::session_pause::{intent_refusal, msg_refusal};
 use serde_json::json;
 
@@ -62,20 +64,20 @@ async fn pause(h: &BudgetHandle) {
 
 /// A move request for the player's own token.
 fn move_request(h: &BudgetHandle) -> ClientMsg {
-    ClientMsg::MoveRequest {
+    ClientMsg::MoveRequest(MoveRequestInput {
         request_id: Uuid::from_u128(1),
         scene: h.scene_id,
         token_id: h.token_id,
         path: vec![[h.start.0, h.start.1], [h.adj.0, h.adj.1]],
-    }
+    })
 }
 
 /// An advance of the harness combat's turn.
 fn combat_advance() -> ClientMsg {
-    ClientMsg::CombatAdvance {
+    ClientMsg::CombatAdvance(CombatInput {
         request_id: Uuid::from_u128(2),
         combat_id: crate::test_ids::test_uuid(0x5CE4),
-    }
+    })
 }
 
 /// A move-position `Update` of the player's token to `x`.
@@ -247,20 +249,20 @@ async fn a_paused_session_leaves_chat_doors_scene_edits_and_sheets_alone() {
     pause(&h).await;
 
     // The typed requests the ruling keeps open.
-    let door = ClientMsg::ToggleDoor {
+    let door = ClientMsg::ToggleDoor(ToggleDoorInput {
         request_id: Uuid::nil(),
         scene_id: h.scene_id,
         wall_id: Uuid::nil(),
         to: crate::data::engine::DoorState::Open,
-    };
-    let chat = ClientMsg::SendMessage {
+    });
+    let chat = ClientMsg::SendMessage(SendMessageInput {
         request_id: Uuid::nil(),
         channel: "main".into(),
         content: "hello".into(),
         actor_owner: None,
         audience: Default::default(),
         system: None,
-    };
+    });
     assert!(msg_refusal(&h.room, &h.player, &door).await.is_none());
     assert!(msg_refusal(&h.room, &h.player, &chat).await.is_none());
 

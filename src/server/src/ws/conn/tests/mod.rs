@@ -1,4 +1,5 @@
 use super::*;
+use crate::ws::protocol::{MoveStreamReply, PathResultReply};
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
@@ -1485,7 +1486,7 @@ async fn pathfind_handler_gm_ok_nongm_dark_unreachable() {
     )
     .await;
     assert!(
-        matches!(gm_result, ServerMsg::PathResult { .. }),
+        matches!(gm_result, ServerMsg::PathResult(_)),
         "GM should get PathResult; got {gm_result:?}"
     );
 
@@ -1675,7 +1676,7 @@ async fn pathfind_preview_clamps_at_the_movement_budget_under_hard_enforcement()
     )
     .await;
     assert!(
-        matches!(unclamped, ServerMsg::PathResult { .. }),
+        matches!(unclamped, ServerMsg::PathResult(_)),
         "the unclamped route itself must succeed; got {unclamped:?}"
     );
     {
@@ -1699,14 +1700,14 @@ async fn pathfind_preview_clamps_at_the_movement_budget_under_hard_enforcement()
     // Turn owner under Hard: the preview truncates at the 2-space budget with the flag set.
     let clamped = handle_pathfind(request(0xF101), &player, &room, repo.as_ref()).await;
     match clamped {
-        ServerMsg::PathResult {
+        ServerMsg::PathResult(PathResultReply {
             ref path,
             cost,
             truncated,
             arrested,
             budget_cells,
             ..
-        } => {
+        }) => {
             assert!(truncated, "the budget cut must be flagged");
             assert!(!arrested);
             assert!(
@@ -1734,12 +1735,12 @@ async fn pathfind_preview_clamps_at_the_movement_budget_under_hard_enforcement()
     // reads every document, so `BudgetGate::enforced` is `true` for a GM too.
     let gm_result = handle_pathfind(request(0xF102), &gm_ctx, &room, repo.as_ref()).await;
     match gm_result {
-        ServerMsg::PathResult {
+        ServerMsg::PathResult(PathResultReply {
             ref path,
             truncated,
             budget_cells,
             ..
-        } => {
+        }) => {
             assert!(!truncated, "a GM preview passes no budget");
             assert_eq!(
                 budget_cells,
@@ -1782,11 +1783,11 @@ async fn pathfind_preview_clamps_at_the_movement_budget_under_hard_enforcement()
     .unwrap();
     let warn_result = handle_pathfind(request(0xF103), &player, &room, repo.as_ref()).await;
     match warn_result {
-        ServerMsg::PathResult {
+        ServerMsg::PathResult(PathResultReply {
             truncated,
             budget_cells,
             ..
-        } => {
+        }) => {
             assert!(!truncated, "Warn enforcement never truncates the preview");
             assert_eq!(
                 budget_cells,
@@ -2057,7 +2058,7 @@ async fn pathfind_refuses_a_scene_the_requester_controls_no_token_in() {
     )
     .await;
     assert!(
-        matches!(own, ServerMsg::PathResult { .. }),
+        matches!(own, ServerMsg::PathResult(_)),
         "the requester's own scene must still route; got {own:?}"
     );
 
@@ -2077,7 +2078,7 @@ async fn pathfind_refuses_a_scene_the_requester_controls_no_token_in() {
     )
     .await;
     assert!(
-        matches!(gm, ServerMsg::PathResult { .. }),
+        matches!(gm, ServerMsg::PathResult(_)),
         "GM routing is unaffected; got {gm:?}"
     );
 }
@@ -2574,7 +2575,7 @@ async fn pathfind_without_a_token_uses_the_wire_footprint() {
     )
     .await;
     assert!(
-        matches!(res, ServerMsg::PathResult { .. }),
+        matches!(res, ServerMsg::PathResult(_)),
         "a token-less preview honors the wire radius; got {res:?}"
     );
 }
@@ -2856,7 +2857,7 @@ async fn timed_handle_move_request_broadcasts_move_stream_no_etx_on_success() {
         loop {
             match rx.recv().await {
                 Ok(crate::ws::room::RoomEvent::Other(msg)) => {
-                    if matches!(msg.as_ref(), ServerMsg::MoveStream { .. }) {
+                    if matches!(msg.as_ref(), ServerMsg::MoveStream(_)) {
                         return Some((*msg).clone());
                     }
                     // Skip other out-of-band frames.
@@ -2874,7 +2875,7 @@ async fn timed_handle_move_request_broadcasts_move_stream_no_etx_on_success() {
     .expect("receiver closed before MoveStream");
 
     match bcast {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             request_id: rid,
             token_id: tid,
             mover,
@@ -2882,7 +2883,7 @@ async fn timed_handle_move_request_broadcasts_move_stream_no_etx_on_success() {
             samples,
             mover_vision,
             ..
-        } => {
+        }) => {
             assert_eq!(rid, request_id, "request_id must be correlated");
             assert_eq!(tid, token_id, "token_id must match");
             assert_eq!(mover, p, "mover must be the player");
@@ -3162,7 +3163,7 @@ async fn timed_egress_reemits_concurrent_streams_when_the_recipients_own_move_st
 
     // A: a stranger's move entirely behind the wall, in flight since `now`.
     let a_req = crate::test_ids::test_uuid(0xA11);
-    let a_frame = ServerMsg::MoveStream {
+    let a_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: a_req,
         token_id: crate::test_ids::test_uuid(0xA),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -3184,7 +3185,7 @@ async fn timed_egress_reemits_concurrent_streams_when_the_recipients_own_move_st
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0xA),
         crate::ws::room::ActiveStream {
@@ -3232,7 +3233,7 @@ async fn timed_egress_reemits_concurrent_streams_when_the_recipients_own_move_st
 
     // R (the observer) starts a move at now+100 whose sweep sees behind the wall from t=0.
     let r_start = now + 100;
-    let r_frame = ServerMsg::MoveStream {
+    let r_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0xB11),
         token_id: crate::test_ids::test_uuid(0xE002),
         mover: obs_ctx.user_id,
@@ -3263,7 +3264,7 @@ async fn timed_egress_reemits_concurrent_streams_when_the_recipients_own_move_st
         }]),
         cost: Some(0.1),
         truncated: Some(false),
-    };
+    });
     let r_arc = Arc::new(r_frame);
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0xE002),
@@ -3399,7 +3400,7 @@ async fn clip_mover_receives_full_frame() {
         t_ms: 0.0,
         polygons: vec![vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]]],
     }]);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3412,18 +3413,18 @@ async fn clip_mover_receives_full_frame() {
         mover_vision: mv.clone(),
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result = clip_move_stream(&frame, &ctx, None, &room, &WorldCapDefaults::default()).await;
 
     assert!(result.is_some(), "mover must receive a frame");
     match result.unwrap() {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             samples: s,
             mover_vision: mv_out,
             cost,
             ..
-        } => {
+        }) => {
             assert_eq!(s, samples, "mover receives all samples unchanged");
             assert_eq!(mv_out, mv, "mover receives mover_vision unchanged");
             assert_eq!(cost, Some(2.0), "mover receives the true cost unchanged");
@@ -3442,7 +3443,7 @@ async fn clip_observer_no_token_suppressed() {
     let (room, _, obs_ctx, scene_id, _) = setup_clip_room(None, None, false).await;
 
     let mover_id = crate::test_ids::test_uuid(0xAABB);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3468,7 +3469,7 @@ async fn clip_observer_no_token_suppressed() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result =
         clip_move_stream(&frame, &obs_ctx, None, &room, &WorldCapDefaults::default()).await;
@@ -3496,7 +3497,7 @@ async fn clip_observer_sees_near_side_prefix() {
         setup_clip_room(Some((50.0, 50.0)), Some(wall_sys), false).await;
 
     let mover_id = crate::test_ids::test_uuid(0xAABB);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3522,7 +3523,7 @@ async fn clip_observer_sees_near_side_prefix() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result =
         clip_move_stream(&frame, &obs_ctx, None, &room, &WorldCapDefaults::default()).await;
@@ -3532,14 +3533,14 @@ async fn clip_observer_sees_near_side_prefix() {
         "partial-visibility observer must receive a clipped frame"
     );
     match result.unwrap() {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             samples: s,
             mover_vision: mv,
             stop: out_stop,
             duration_ms: out_duration_ms,
             cost,
             ..
-        } => {
+        }) => {
             assert_eq!(
                 s.len(),
                 1,
@@ -3593,7 +3594,7 @@ async fn clip_observer_sees_near_side_prefix_any_angle_diagonal_path() {
         setup_clip_room(Some((50.0, 50.0)), Some(wall_sys), false).await;
 
     let mover_id = crate::test_ids::test_uuid(0xAABB);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3619,7 +3620,7 @@ async fn clip_observer_sees_near_side_prefix_any_angle_diagonal_path() {
         mover_vision: None,
         cost: Some(3.0),
         truncated: Some(false),
-    };
+    });
 
     let result =
         clip_move_stream(&frame, &obs_ctx, None, &room, &WorldCapDefaults::default()).await;
@@ -3629,7 +3630,7 @@ async fn clip_observer_sees_near_side_prefix_any_angle_diagonal_path() {
         "partial-visibility observer must receive a clipped frame"
     );
     match result.unwrap() {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             samples: s,
             mover_vision: mv,
             stop: out_stop,
@@ -3637,7 +3638,7 @@ async fn clip_observer_sees_near_side_prefix_any_angle_diagonal_path() {
             cost,
             truncated,
             ..
-        } => {
+        }) => {
             assert_eq!(
                 s.len(),
                 1,
@@ -3687,7 +3688,7 @@ async fn clip_gm_only_wall_suppresses_observer() {
         setup_clip_room(Some((50.0, 50.0)), Some(wall_sys), true /* gm_only */).await;
 
     let mover_id = crate::test_ids::test_uuid(0xAABB);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3709,7 +3710,7 @@ async fn clip_gm_only_wall_suppresses_observer() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result =
         clip_move_stream(&frame, &obs_ctx, None, &room, &WorldCapDefaults::default()).await;
@@ -3771,7 +3772,7 @@ async fn clip_gm_receives_all_samples_mover_vision_nulled() {
         t_ms: 0.0,
         polygons: vec![vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]]],
     }]);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3784,20 +3785,20 @@ async fn clip_gm_receives_all_samples_mover_vision_nulled() {
         mover_vision: mv,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result = clip_move_stream(&frame, &gm_ctx, None, &room, &WorldCapDefaults::default()).await;
 
     assert!(result.is_some(), "GM must receive a frame");
     match result.unwrap() {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             samples: s,
             mover_vision: mv_out,
             stop: out_stop,
             duration_ms: out_duration_ms,
             cost,
             ..
-        } => {
+        }) => {
             assert_eq!(s, samples, "GM receives all samples unchanged");
             assert_eq!(mv_out, None, "mover_vision must be nulled for GM observers");
             assert_eq!(out_stop, true_stop, "GM receives the full stop (no clip)");
@@ -3836,7 +3837,7 @@ async fn clip_gm_see_as_clips_to_target_vision() {
         setup_clip_room(Some((50.0, 50.0)), Some(wall_sys), false).await;
 
     let mover_id = crate::test_ids::test_uuid(0xAABB);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3862,7 +3863,7 @@ async fn clip_gm_see_as_clips_to_target_vision() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     // GM previewing as `target`.
     let result = clip_move_stream(
@@ -3879,7 +3880,7 @@ async fn clip_gm_see_as_clips_to_target_vision() {
         "GM see-as preview with a visible sample must receive a clipped frame"
     );
     match result.unwrap() {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             samples: s,
             mover_vision: mv,
             stop: out_stop,
@@ -3887,7 +3888,7 @@ async fn clip_gm_see_as_clips_to_target_vision() {
             cost,
             truncated,
             ..
-        } => {
+        }) => {
             assert_eq!(
                 s.len(),
                 1,
@@ -3954,7 +3955,7 @@ async fn clip_gm_see_as_different_scene_not_clipped() {
             pos: [250.0, 50.0],
         },
     ];
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -3967,7 +3968,7 @@ async fn clip_gm_see_as_different_scene_not_clipped() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result = clip_move_stream(
         &frame,
@@ -3983,9 +3984,9 @@ async fn clip_gm_see_as_different_scene_not_clipped() {
         "different-scene see-as must not suppress the GM's frame"
     );
     match result.unwrap() {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             samples: s, cost, ..
-        } => {
+        }) => {
             assert_eq!(
                 s, samples,
                 "a see-as for a different scene must not clip — GM keeps all samples"
@@ -4016,7 +4017,7 @@ async fn clip_gm_see_as_fully_occluded_suppressed() {
         setup_clip_room(Some((50.0, 50.0)), Some(wall_sys), true /* gm_only */).await;
 
     let mover_id = crate::test_ids::test_uuid(0xAABB);
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: mover_id,
@@ -4038,7 +4039,7 @@ async fn clip_gm_see_as_fully_occluded_suppressed() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
 
     let result = clip_move_stream(
         &frame,
@@ -4077,7 +4078,7 @@ async fn register_timeline(
             polygons: Vec::new(),
         })
         .collect();
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0x7777),
         token_id: token,
         mover,
@@ -4090,7 +4091,7 @@ async fn register_timeline(
         mover_vision: Some(vision),
         cost: Some(0.0),
         truncated: Some(false),
-    };
+    });
     room.register_stream_for_test(
         token,
         ActiveStream {
@@ -4134,7 +4135,7 @@ async fn clip_observer_mid_move_admits_samples_its_own_sweep_will_reveal() {
         ],
     )
     .await;
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -4156,11 +4157,11 @@ async fn clip_observer_mid_move_admits_samples_its_own_sweep_will_reveal() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
     let out = clip_move_stream(&frame, &obs_ctx, None, &room, &WorldCapDefaults::default())
         .await
         .expect("one sample visible");
-    let ServerMsg::MoveStream {
+    let ServerMsg::MoveStream(MoveStreamReply {
         samples,
         stop,
         duration_ms,
@@ -4168,7 +4169,7 @@ async fn clip_observer_mid_move_admits_samples_its_own_sweep_will_reveal() {
         cost,
         truncated,
         ..
-    } = out
+    }) = out
     else {
         panic!()
     };
@@ -4220,7 +4221,7 @@ async fn clip_judges_a_frame_before_the_targets_own_move_from_its_start_never_it
         ],
     )
     .await;
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -4242,7 +4243,7 @@ async fn clip_judges_a_frame_before_the_targets_own_move_from_its_start_never_it
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
     assert!(
         clip_move_stream(&frame, &obs_ctx, None, &room, &WorldCapDefaults::default())
             .await
@@ -4271,7 +4272,7 @@ async fn clip_gm_see_as_uses_the_targets_timeline() {
         }],
     )
     .await;
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -4293,7 +4294,7 @@ async fn clip_gm_see_as_uses_the_targets_timeline() {
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
     let out = clip_move_stream(
         &frame,
         &gm_ctx,
@@ -4303,7 +4304,7 @@ async fn clip_gm_see_as_uses_the_targets_timeline() {
     )
     .await
     .expect("target sees both");
-    let ServerMsg::MoveStream { samples, cost, .. } = out else {
+    let ServerMsg::MoveStream(MoveStreamReply { samples, cost, .. }) = out else {
         panic!()
     };
     assert_eq!(samples.len(), 2);
@@ -4336,7 +4337,7 @@ async fn clip_gm_see_as_target_registered_gm_move_with_no_vision_falls_back_to_f
 
     // The target's own currently-registered move: non-zero progress, `mover_vision: None`
     // (the GM-mover shape `Room::execute_move` always stores).
-    let target_frame = ServerMsg::MoveStream {
+    let target_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0x8888),
         token_id: crate::test_ids::test_uuid(0x9999),
         mover: target_ctx.user_id,
@@ -4352,7 +4353,7 @@ async fn clip_gm_see_as_target_registered_gm_move_with_no_vision_falls_back_to_f
         mover_vision: None,
         cost: Some(0.0),
         truncated: Some(false),
-    };
+    });
     let now = crate::ws::time::now_millis();
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0x9999),
@@ -4365,7 +4366,7 @@ async fn clip_gm_see_as_target_registered_gm_move_with_no_vision_falls_back_to_f
     )
     .await;
 
-    let frame = ServerMsg::MoveStream {
+    let frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(1),
         token_id: crate::test_ids::test_uuid(2),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -4387,7 +4388,7 @@ async fn clip_gm_see_as_target_registered_gm_move_with_no_vision_falls_back_to_f
         mover_vision: None,
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
     let out = clip_move_stream(
         &frame,
         &gm_ctx,
@@ -4397,7 +4398,7 @@ async fn clip_gm_see_as_target_registered_gm_move_with_no_vision_falls_back_to_f
     )
     .await
     .expect("no applicable timeline → full GM stream, not suppression");
-    let ServerMsg::MoveStream { samples, cost, .. } = out else {
+    let ServerMsg::MoveStream(MoveStreamReply { samples, cost, .. }) = out else {
         panic!()
     };
     assert_eq!(samples.len(), 2, "full stream: both samples pass through");

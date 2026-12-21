@@ -28,7 +28,10 @@ use crate::data::permission::{
     cap, effective_owner, required_cap_for_path, resolve_access_world, Access,
 };
 use crate::data::repository::Repository;
-use crate::ws::protocol::{ClientMsg, ResourceOp as WireResourceOp, ServerMsg};
+use crate::ws::protocol::{
+    ClientMsg, CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput,
+    ResourceOp as WireResourceOp, ServerMsg,
+};
 use crate::ws::room::Room;
 
 pub(crate) mod budget;
@@ -154,7 +157,7 @@ pub enum CombatError {
 /// use shadowcat::data::membership::PermissionContext;
 /// use shadowcat::data::repository::Repository;
 /// use shadowcat::data::sqlite::SqliteRepository;
-/// use shadowcat::ws::protocol::{ClientMsg, ServerMsg};
+/// use shadowcat::ws::protocol::{CombatInput, ClientMsg, ServerMsg};
 /// use shadowcat::ws::room::RoomRegistry;
 /// use shadowcat::ws::PingRateLimiter;
 /// use uuid::Uuid;
@@ -260,15 +263,15 @@ pub enum CombatError {
 ///     room.as_ref(),
 ///     &repo,
 ///     &gm_ctx,
-///     ClientMsg::CombatStart {
+///     ClientMsg::CombatStart(CombatInput {
 ///         request_id: Uuid::new_v4(),
 ///         combat_id,
-///     },
+///     }),
 ///     1,
 ///     &rate,
 /// )
 /// .await;
-/// assert!(matches!(reply, Some(ServerMsg::CombatResult { .. })));
+/// assert!(matches!(reply, Some(ServerMsg::CombatResult(_))));
 /// # }
 /// ```
 pub async fn handle_combat_intent(
@@ -280,48 +283,48 @@ pub async fn handle_combat_intent(
     rate: &crate::ws::PingRateLimiter,
 ) -> Option<ServerMsg> {
     let (request_id, combat_id) = match &msg {
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatPause {
+        })
+        | ClientMsg::CombatPause(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatEnd {
+        })
+        | ClientMsg::CombatEnd(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatAdvance {
+        })
+        | ClientMsg::CombatAdvance(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatRewind {
+        })
+        | ClientMsg::CombatRewind(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatAdvanceRound {
+        })
+        | ClientMsg::CombatAdvanceRound(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatRewindRound {
+        })
+        | ClientMsg::CombatRewindRound(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatSort {
+        })
+        | ClientMsg::CombatSort(CombatInput {
             request_id,
             combat_id,
-        }
-        | ClientMsg::CombatRoll {
-            request_id,
-            combat_id,
-            ..
-        }
-        | ClientMsg::CombatResource {
+        })
+        | ClientMsg::CombatRoll(CombatRollInput {
             request_id,
             combat_id,
             ..
-        } => (*request_id, *combat_id),
+        })
+        | ClientMsg::CombatResource(CombatResourceInput {
+            request_id,
+            combat_id,
+            ..
+        }) => (*request_id, *combat_id),
         // Unreachable from the dispatch match's own combined arm, which
         // routes only the ten combat variants here.
         _ => return None,
@@ -332,7 +335,10 @@ pub async fn handle_combat_intent(
     }
 
     match run_intent(room, repo, ctx, msg, combat_id, now).await {
-        Ok(seq) => Some(ServerMsg::CombatResult { request_id, seq }),
+        Ok(seq) => Some(ServerMsg::CombatResult(CombatResultReply {
+            request_id,
+            seq,
+        })),
         Err(e) => Some(to_server_msg(request_id, e)),
     }
 }
@@ -380,7 +386,7 @@ async fn run_intent(
     // re-arm rides the commit tail (`CombatTriggerTail::rewind`).
     let rewind = matches!(
         msg,
-        ClientMsg::CombatRewind { .. } | ClientMsg::CombatRewindRound { .. }
+        ClientMsg::CombatRewind(_) | ClientMsg::CombatRewindRound(_)
     );
     let (ops, boundaries) = build_ops(room, repo, ctx, &snap, msg, now).await?;
     let cmd = room
@@ -558,7 +564,7 @@ fn authorize(
         return Ok(());
     }
     match msg {
-        ClientMsg::CombatAdvance { .. } => {
+        ClientMsg::CombatAdvance(_) => {
             if snap.engine.turn_control != TurnControl::OwnerMayEnd {
                 return Err(CombatError::Forbidden);
             }
@@ -571,7 +577,7 @@ fn authorize(
                 _ => Err(CombatError::Forbidden),
             }
         }
-        ClientMsg::CombatRoll { rolls, .. } => {
+        ClientMsg::CombatRoll(CombatRollInput { rolls, .. }) => {
             // An empty `rolls` list has no entry to check ownership
             // against, so the loop below would vacuously succeed for ANY
             // non-GM world member regardless of any relationship to this
@@ -595,7 +601,7 @@ fn authorize(
             }
             Ok(())
         }
-        ClientMsg::CombatResource { combatant_id, .. } => {
+        ClientMsg::CombatResource(CombatResourceInput { combatant_id, .. }) => {
             let c = snap
                 .combatants
                 .iter()
@@ -630,23 +636,21 @@ async fn build_ops(
     now: i64,
 ) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>), CombatError> {
     match msg {
-        ClientMsg::CombatStart { .. } => {
-            start_with_trigger_plan(snap, now, room.world_id, ctx.user_id)
-        }
-        ClientMsg::CombatAdvance { .. } => {
+        ClientMsg::CombatStart(_) => start_with_trigger_plan(snap, now, room.world_id, ctx.user_id),
+        ClientMsg::CombatAdvance(_) => {
             advance_with_trigger_plan(snap, room.world_id, ctx.user_id, now)
         }
-        ClientMsg::CombatPause { .. } => pause(snap).map(|ops| (ops, Vec::new())),
-        ClientMsg::CombatEnd { .. } => {
+        ClientMsg::CombatPause(_) => pause(snap).map(|ops| (ops, Vec::new())),
+        ClientMsg::CombatEnd(_) => {
             end(snap, room.world_id, ctx.user_id, now).map(|ops| (ops, Vec::new()))
         }
-        ClientMsg::CombatAdvanceRound { .. } => {
+        ClientMsg::CombatAdvanceRound(_) => {
             advance_round_with_trigger_plan(snap, room.world_id, ctx.user_id, now)
         }
-        ClientMsg::CombatRewind { .. } => rewind(snap, now).map(|ops| (ops, Vec::new())),
-        ClientMsg::CombatRewindRound { .. } => rewind_round(snap, now).map(|ops| (ops, Vec::new())),
-        ClientMsg::CombatSort { .. } => sort(snap).map(|ops| (ops, Vec::new())),
-        ClientMsg::CombatRoll { channel, rolls, .. } => {
+        ClientMsg::CombatRewind(_) => rewind(snap, now).map(|ops| (ops, Vec::new())),
+        ClientMsg::CombatRewindRound(_) => rewind_round(snap, now).map(|ops| (ops, Vec::new())),
+        ClientMsg::CombatSort(_) => sort(snap).map(|ops| (ops, Vec::new())),
+        ClientMsg::CombatRoll(CombatRollInput { channel, rolls, .. }) => {
             // INVARIANT: `transition::roll` requires at most one entry per
             // combatant id (its own doc comment names the wire-dispatch
             // layer — this function — as responsible for that); a
@@ -712,12 +716,12 @@ async fn build_ops(
             )
             .map(|ops| (ops, Vec::new()))
         }
-        ClientMsg::CombatResource {
+        ClientMsg::CombatResource(CombatResourceInput {
             combatant_id,
             resource: key,
             op,
             ..
-        } => {
+        }) => {
             let op = match op {
                 WireResourceOp::Delta { amount } => ResourceOp::Delta { amount },
                 WireResourceOp::Set { value } => ResourceOp::Set { value },

@@ -112,7 +112,7 @@ async fn pathfind_routes_with_blob_owned_by(pooling: &str, owner_is_pool: bool) 
         repo.as_ref(),
     )
     .await;
-    matches!(reply, ServerMsg::PathResult { .. })
+    matches!(reply, ServerMsg::PathResult(_))
 }
 
 #[tokio::test]

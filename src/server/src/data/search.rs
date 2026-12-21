@@ -39,7 +39,7 @@ pub const MAX_SEARCH_DOC_TYPES: usize = 16;
 /// let hit = SearchHit { document: doc, score: 1.5, snippet: "MOCK_NOTE_A".to_string() };
 /// assert!(hit.score < 2.0);
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct SearchHit {
     /// The matched document, already per-recipient filtered.

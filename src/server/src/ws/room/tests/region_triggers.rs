@@ -9,6 +9,7 @@
 use super::*;
 use crate::chat::{Audience, MessageEngine, MessageKind, Segment};
 use crate::data::document::{DocRole, Visibility};
+use crate::ws::protocol::CombatInput;
 use serde_json::json;
 
 /// Region engine body whose rect covers exactly `cell` of a size-100 square grid
@@ -1856,10 +1857,7 @@ async fn gm_combat_intent(h: &MovementHandle, msg: crate::ws::protocol::ClientMs
     let rate = crate::ws::PingRateLimiter::new();
     let reply = crate::combat::handle_combat_intent(&h.room, &h.repo, &h.gm, msg, 0, &rate).await;
     assert!(
-        matches!(
-            reply,
-            Some(crate::ws::protocol::ServerMsg::CombatResult { .. })
-        ),
+        matches!(reply, Some(crate::ws::protocol::ServerMsg::CombatResult(_))),
         "the combat intent succeeded, got {reply:?}"
     );
 }
@@ -2002,10 +2000,10 @@ async fn a_token_leaving_the_region_before_its_turn_start_does_not_fire_the_turn
     // membership-gated, not merely phase-gated.
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatStart {
+        crate::ws::protocol::ClientMsg::CombatStart(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     let actor = h.repo.get_document(actor_id).await.unwrap().unwrap();
@@ -2022,10 +2020,10 @@ async fn a_token_leaving_the_region_before_its_turn_start_does_not_fire_the_turn
     move_token(&h, vec![h.start, h.adj]).await;
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatAdvance {
+        crate::ws::protocol::ClientMsg::CombatAdvance(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     let actor = h.repo.get_document(actor_id).await.unwrap().unwrap();
@@ -2131,10 +2129,10 @@ async fn turn_end_region_trigger_fires_once_per_turn_across_parked_auto_resolved
     // then parks: every entry auto-resolved within the step budget.)
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatStart {
+        crate::ws::protocol::ClientMsg::CombatStart(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     assert_eq!(
@@ -2149,10 +2147,10 @@ async fn turn_end_region_trigger_fires_once_per_turn_across_parked_auto_resolved
     // re-ending would apply a second -3 and hp would read 1.0.
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatAdvance {
+        crate::ws::protocol::ClientMsg::CombatAdvance(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     assert_eq!(
@@ -2254,10 +2252,10 @@ async fn rewind_re_arms_the_turn_round_trigger_dedup_for_the_re_crossed_boundary
     // the dedup set.
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatStart {
+        crate::ws::protocol::ClientMsg::CombatStart(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     assert_eq!(hp(&h).await, 7.0, "turn_end fired once at start");
@@ -2268,10 +2266,10 @@ async fn rewind_re_arms_the_turn_round_trigger_dedup_for_the_re_crossed_boundary
     // fires nothing.
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatRewind {
+        crate::ws::protocol::ClientMsg::CombatRewind(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     assert_eq!(
@@ -2286,10 +2284,10 @@ async fn rewind_re_arms_the_turn_round_trigger_dedup_for_the_re_crossed_boundary
     // 10) while recovery re-runs regardless.
     gm_combat_intent(
         &h,
-        crate::ws::protocol::ClientMsg::CombatAdvance {
+        crate::ws::protocol::ClientMsg::CombatAdvance(CombatInput {
             request_id: Uuid::nil(),
             combat_id,
-        },
+        }),
     )
     .await;
     assert_eq!(

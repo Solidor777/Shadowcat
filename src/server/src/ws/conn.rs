@@ -34,7 +34,15 @@ use crate::data::repository::Repository;
 use crate::data::sqlite::SqliteRepository;
 use crate::http::AppState;
 use crate::ws::bounded_sink::CLOSE_SEND_TIMEOUT;
-use crate::ws::protocol::{ClientMsg, PathErrorReason, RejectReason, ServerMsg, WsErrorCode};
+use crate::ws::protocol::{
+    AudioListenAsInput, AudioTransportInput, ChoosePortalInput, ClientMsg, DeleteMessageInput,
+    DrawTableInput, EditMessageInput, EmoteInput, HelloInput, IntentInput, MoveRequestInput,
+    MoveStreamReply, OpenPortalInput, PathErrorReason, PathResultReply, PathfindInput,
+    PlaceEffectInput, PlayVfxInput, PresentNoteInput, RecalcRollInput, RejectReason,
+    ResetExploredFogInput, ResyncRequestInput, ReviseAudienceInput, RulerUpdateInput,
+    ScenePingInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply,
+    SendMessageInput, ServerMsg, TimePingInput, ToggleDoorInput, UnsubscribeInput, WsErrorCode,
+};
 use crate::ws::room::Room;
 use crate::ws::ruler::{canonical, origin_admissible, points_admissible, RULER_RATE_PER_MIN};
 use crate::ws::scene_broadcast_permitted;
@@ -495,7 +503,7 @@ where
     S: Sink<Message> + Unpin,
 {
     debug_assert!(
-        !matches!(msg, ServerMsg::MoveStream { .. }),
+        !matches!(msg, ServerMsg::MoveStream(_)),
         "MoveStream must be clipped per-recipient in egress_loop, not sent via send_plain"
     );
     sink.send(text(msg)).await.map_err(|_| ())
@@ -735,7 +743,7 @@ async fn handle_socket(
                                     }
                                 }
                                 match parsed {
-                                Ok(ClientMsg::Intent { intent_id, ops }) => {
+                                Ok(ClientMsg::Intent(IntentInput { intent_id, ops })) => {
                                     // Structural admission chokepoint for `MAX_INTENT_DOCS`:
                                     // `WS_MAX_MESSAGE_BYTES` derives the frame-size cap FROM
                                     // this constant, on the invariant that no admitted intent
@@ -810,15 +818,15 @@ async fn handle_socket(
                                         }
                                     }
                                 }
-                                Ok(ClientMsg::TimePing { client_t0 }) => {
+                                Ok(ClientMsg::TimePing(TimePingInput { client_t0 })) => {
                                     let _ = etx
                                         .send(Egress::TimePong { client_t0, server_t: now_millis() })
                                         .await;
                                 }
-                                Ok(ClientMsg::ResyncRequest { from_seq }) => {
+                                Ok(ClientMsg::ResyncRequest(ResyncRequestInput { from_seq })) => {
                                     let _ = etx.send(Egress::Resync(from_seq)).await;
                                 }
-                                Ok(ClientMsg::Search { request_id, query, limit, doc_types }) => {
+                                Ok(ClientMsg::Search(SearchInput { request_id, query, limit, doc_types })) => {
                                     if doc_types.len() > crate::data::search::MAX_SEARCH_DOC_TYPES {
                                         // Checked here, before the repository call, reading the
                                         // same constant as the repository's own refusal (data::sqlite::SqliteRepository::search)
@@ -831,10 +839,10 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
                                     }
                                 }
-                                Ok(ClientMsg::Unsubscribe { request_id }) => {
+                                Ok(ClientMsg::Unsubscribe(UnsubscribeInput { request_id })) => {
                                     let _ = etx.send(Egress::Unsubscribe { request_id }).await;
                                 }
-                                Ok(ClientMsg::Hello { last_seq, .. }) => {
+                                Ok(ClientMsg::Hello(HelloInput { last_seq, .. })) => {
                                     // `world` is redundant here: the connection's own
                                     // `world_id`/`room` were already resolved from the WS
                                     // upgrade route/auth, not from this frame — `Hello` only
@@ -847,17 +855,17 @@ async fn handle_socket(
                                     }
                                 }
                                 Ok(ClientMsg::Pong) => {}
-                                Ok(ClientMsg::SceneSubscribe { request_id, channel, as_user, level }) => {
+                                Ok(ClientMsg::SceneSubscribe(SceneSubscribeInput { request_id, channel, as_user, level })) => {
                                     let _ = etx
                                         .send(Egress::SceneSubscribe { request_id, channel, as_user, level })
                                         .await;
                                 }
-                                Ok(ClientMsg::SceneUnsubscribe { request_id }) => {
+                                Ok(ClientMsg::SceneUnsubscribe(SceneUnsubscribeInput { request_id })) => {
                                     let _ = etx
                                         .send(Egress::SceneUnsubscribe { request_id })
                                         .await;
                                 }
-                                Ok(ClientMsg::ScenePing { scene, x, y }) => {
+                                Ok(ClientMsg::ScenePing(ScenePingInput { scene, x, y })) => {
                                     // Out-of-band relay to the world room, stamped with the sender.
                                     // Membership is already gated (a non-member never reaches here);
                                     // coordinates are not validated. Guard order: cheap rate check
@@ -877,7 +885,7 @@ async fn handle_socket(
                                         });
                                     }
                                 }
-                                Ok(ClientMsg::Emote { scene, token, emote }) => {
+                                Ok(ClientMsg::Emote(EmoteInput { scene, token, emote })) => {
                                     // Out-of-band relay over a token, same shape as `ScenePing`
                                     // (silent drop on any denial — no error frame to oracle
                                     // against), but authorized on the TOKEN: it must be parented
@@ -902,7 +910,7 @@ async fn handle_socket(
                                         });
                                     }
                                 }
-                                Ok(ClientMsg::RulerUpdate { scene, points, active, origin }) => {
+                                Ok(ClientMsg::RulerUpdate(RulerUpdateInput { scene, points, active, origin })) => {
                                     // Out-of-band relay, same shape as `ScenePing` (silent drop on
                                     // any denial — no error frame, so a non-reader never learns
                                     // whether `scene` exists). Guard order: cheap rate check first
@@ -930,7 +938,7 @@ async fn handle_socket(
                                         });
                                     }
                                 }
-                                Ok(ClientMsg::ResetExploredFog { scene, user, level }) => {
+                                Ok(ClientMsg::ResetExploredFog(ResetExploredFogInput { scene, user, level })) => {
                                     // GM-only fog purge: on success no reply is sent to the
                                     // requester's etx — the room broadcast (delivered to this
                                     // connection too) is the confirmation, mirroring
@@ -949,7 +957,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
-                                Ok(ClientMsg::AudioTransport { op }) => {
+                                Ok(ClientMsg::AudioTransport(AudioTransportInput { op })) => {
                                     // Fire-and-forget on the wire: no reply frame on success (the
                                     // broadcast Event echo of the audio-state Update IS the
                                     // success signal); a refusal is a connection-local AudioError.
@@ -977,7 +985,7 @@ async fn handle_socket(
                                             .await;
                                     }
                                 }
-                                Ok(ClientMsg::AudioListenAs { token }) => {
+                                Ok(ClientMsg::AudioListenAs(AudioListenAsInput { token })) => {
                                     // GM-only preview seam (see the type's own doc comment):
                                     // silent drop on a non-GM sender, same shape as
                                     // `ScenePing`/`Emote` (no error frame, so a non-GM never
@@ -988,7 +996,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::AudioListenAs { token }).await;
                                     }
                                 }
-                                Ok(ClientMsg::PlayVfx { scene, asset, x, y, scale, rotation, duration_ms, sound, elevation }) => {
+                                Ok(ClientMsg::PlayVfx(PlayVfxInput { scene, asset, x, y, scale, rotation, duration_ms, sound, elevation })) => {
                                     // Out-of-band relay, same shape as `ScenePing`/`Emote`
                                     // (silent drop on any denial — no error frame, so a
                                     // non-reader never learns whether `scene` exists).
@@ -1025,7 +1033,7 @@ async fn handle_socket(
                                         });
                                     }
                                 }
-                                Ok(ClientMsg::MoveRequest { request_id, scene, token_id, path }) => {
+                                Ok(ClientMsg::MoveRequest(MoveRequestInput { request_id, scene, token_id, path })) => {
                                     // Server-authoritative move execution. On success, broadcasts
                                     // MoveStream out-of-band to the room — no etx reply to the requester.
                                     // On failure, returns MoveError to etx only (no geometry leak).
@@ -1046,7 +1054,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
-                                Ok(ClientMsg::ToggleDoor { request_id, scene_id, wall_id, to }) => {
+                                Ok(ClientMsg::ToggleDoor(ToggleDoorInput { request_id, scene_id, wall_id, to })) => {
                                     // The door toggle's gate + commit live in `Room::toggle_door`
                                     // (the `SceneEcs` read-guard scope every positional query
                                     // needs). Reply shape mirrors `handle_move_request`:
@@ -1070,7 +1078,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
-                                Ok(ClientMsg::PlaceEffect { request_id, module, placement, scene_id, shape, caster }) => {
+                                Ok(ClientMsg::PlaceEffect(PlaceEffectInput { request_id, module, placement, scene_id, shape, caster })) => {
                                     // The placement's authorization, area clamp and commit live in
                                     // `Room::place_effect`. Reply shape mirrors `ToggleDoor`: `None`
                                     // on success (the broadcast `Event` of the region Create is the
@@ -1099,7 +1107,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
-                                Ok(ClientMsg::ChoosePortal { request_id, offer_id, choice }) => {
+                                Ok(ClientMsg::ChoosePortal(ChoosePortalInput { request_id, offer_id, choice })) => {
                                     // The answer's validation + commit live in
                                     // `Room::handle_choose_portal`; success is the broadcast
                                     // `Event` of the teleport (a decline commits nothing). A
@@ -1122,7 +1130,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
-                                Ok(ClientMsg::OpenPortal { request_id, token }) => {
+                                Ok(ClientMsg::OpenPortal(OpenPortalInput { request_id, token })) => {
                                     // Success is the addressed `PortalOffer` broadcast.
                                     let outcome = match portal_rate_check(&message_rate, user_id) {
                                         Ok(()) => {
@@ -1135,7 +1143,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
-                                Ok(ClientMsg::SendMessage { request_id, channel, content, actor_owner, audience, system }) => {
+                                Ok(ClientMsg::SendMessage(SendMessageInput { request_id, channel, content, actor_owner, audience, system })) => {
                                     // Server-authoritative chat ingest: flood-limit, validate, CONSTRUCT
                                     // the message doc, and publish. Success is confirmed by the broadcast
                                     // echo of the authored Event (like Intent). On rejection, a
@@ -1199,7 +1207,7 @@ async fn handle_socket(
                                         }
                                     }
                                 }
-                                Ok(ClientMsg::EditMessage { request_id, message_id: edit_message_id, content }) => {
+                                Ok(ClientMsg::EditMessage(EditMessageInput { request_id, message_id: edit_message_id, content })) => {
                                     // Same confirm-by-broadcast-echo shape as SendMessage; a rejection is
                                     // surfaced to the sender only via a `request_id`-correlated `ChatError`.
                                     // A non-empty pending-enrichment list is run AFTER publish returns,
@@ -1252,7 +1260,7 @@ async fn handle_socket(
                                         }
                                     }
                                 }
-                                Ok(ClientMsg::DeleteMessage { request_id, message_id }) => {
+                                Ok(ClientMsg::DeleteMessage(DeleteMessageInput { request_id, message_id })) => {
                                     // Same confirm-by-broadcast-echo shape as SendMessage/EditMessage; a
                                     // rejection is surfaced to the sender only via a correlated `ChatError`.
                                     if let Err(e) = crate::chat::handle_delete_message(
@@ -1273,12 +1281,12 @@ async fn handle_socket(
                                         }))).await;
                                     }
                                 }
-                                Ok(ClientMsg::RecalcRoll {
+                                Ok(ClientMsg::RecalcRoll(RecalcRollInput {
                                     request_id,
                                     message_id,
                                     roll_id,
                                     ops,
-                                }) => {
+                                })) => {
                                     // Same confirm-by-broadcast-echo shape as
                                     // SendMessage/EditMessage/DeleteMessage; a
                                     // rejection is surfaced to the sender only via a
@@ -1307,11 +1315,11 @@ async fn handle_socket(
                                         }))).await;
                                     }
                                 }
-                                Ok(ClientMsg::ReviseAudience {
+                                Ok(ClientMsg::ReviseAudience(ReviseAudienceInput {
                                     request_id,
                                     message_id,
                                     audience,
-                                }) => {
+                                })) => {
                                     // Same confirm-by-broadcast-echo shape as the other
                                     // chat mutation frames; a rejection is surfaced to the
                                     // sender only via a correlated `ChatError`.
@@ -1336,14 +1344,14 @@ async fn handle_socket(
                                         }))).await;
                                     }
                                 }
-                                Ok(ClientMsg::DrawTable {
+                                Ok(ClientMsg::DrawTable(DrawTableInput {
                                     request_id,
                                     table_id,
                                     channel,
                                     count,
                                     actor_owner,
                                     audience,
-                                }) => {
+                                })) => {
                                     // Same confirm-by-broadcast-echo shape as
                                     // SendMessage/EditMessage/DeleteMessage/RecalcRoll; a
                                     // rejection is surfaced to the sender only via a
@@ -1401,7 +1409,7 @@ async fn handle_socket(
                                         }
                                     }
                                 }
-                                Ok(ClientMsg::PresentNote { request_id, note_id }) => {
+                                Ok(ClientMsg::PresentNote(PresentNoteInput { request_id, note_id })) => {
                                     // Out-of-band focus signal; success is the broadcast
                                     // `PresentNote` echo, a refusal is a correlated `ChatError`
                                     // to this connection only (same asymmetric reply protocol as
@@ -1424,16 +1432,16 @@ async fn handle_socket(
                                     }
                                 }
                                 Ok(
-                                    m @ ClientMsg::CombatStart { .. }
-                                    | m @ ClientMsg::CombatPause { .. }
-                                    | m @ ClientMsg::CombatEnd { .. }
-                                    | m @ ClientMsg::CombatAdvance { .. }
-                                    | m @ ClientMsg::CombatRewind { .. }
-                                    | m @ ClientMsg::CombatAdvanceRound { .. }
-                                    | m @ ClientMsg::CombatRewindRound { .. }
-                                    | m @ ClientMsg::CombatSort { .. }
-                                    | m @ ClientMsg::CombatRoll { .. }
-                                    | m @ ClientMsg::CombatResource { .. },
+                                    m @ ClientMsg::CombatStart(_)
+                                    | m @ ClientMsg::CombatPause(_)
+                                    | m @ ClientMsg::CombatEnd(_)
+                                    | m @ ClientMsg::CombatAdvance(_)
+                                    | m @ ClientMsg::CombatRewind(_)
+                                    | m @ ClientMsg::CombatAdvanceRound(_)
+                                    | m @ ClientMsg::CombatRewindRound(_)
+                                    | m @ ClientMsg::CombatSort(_)
+                                    | m @ ClientMsg::CombatRoll(_)
+                                    | m @ ClientMsg::CombatResource(_),
                                 ) => {
                                     // Dispatch, authz, dice-context resolution and the one-command
                                     // commit all live in `combat::handle_combat_intent`. It answers
@@ -1457,9 +1465,9 @@ async fn handle_socket(
                                     }
                                 }
                                 Ok(
-                                    m @ ClientMsg::MergePull { .. }
-                                    | m @ ClientMsg::MergePush { .. }
-                                    | m @ ClientMsg::MergeRevert { .. },
+                                    m @ ClientMsg::MergePull(_)
+                                    | m @ ClientMsg::MergePush(_)
+                                    | m @ ClientMsg::MergeRevert(_),
                                 ) => {
                                     // Plan computation, authorization derivation against the
                                     // computed Update, and the `WriteOrigin::TemplateMerge`
@@ -1480,7 +1488,7 @@ async fn handle_socket(
                                         let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     }
                                 }
-                                Ok(ClientMsg::Pathfind { request_id, scene, start, waypoints, footprint_radius, token }) => {
+                                Ok(ClientMsg::Pathfind(PathfindInput { request_id, scene, start, waypoints, footprint_radius, token })) => {
                                     // One-shot pathfinding: resolve GM status, fetch explored off the lock for
                                     // non-GM Revealed, call SceneEcs::pathfind, reply to this connection only.
                                     // INVARIANT (one-shot-to-requester): reply goes to etx only, never broadcast.
@@ -2045,14 +2053,14 @@ async fn handle_pathfind(
             token,
         },
     ) {
-        Ok(outcome) => ServerMsg::PathResult {
+        Ok(outcome) => ServerMsg::PathResult(PathResultReply {
             request_id,
             path: outcome.path,
             cost: outcome.cost,
             arrested: outcome.arrested,
             truncated: outcome.truncated,
             budget_cells: reply_budget_cells,
-        },
+        }),
         Err(e) => path_error(request_id, e.into()),
     }
 }
@@ -2377,7 +2385,7 @@ async fn clip_move_stream(
     room: &crate::ws::room::Room,
     world_defaults: &WorldCapDefaults,
 ) -> Option<ServerMsg> {
-    let ServerMsg::MoveStream {
+    let ServerMsg::MoveStream(MoveStreamReply {
         request_id,
         token_id,
         mover,
@@ -2390,7 +2398,7 @@ async fn clip_move_stream(
         mover_light,
         cost,
         truncated,
-    } = msg
+    }) = msg
     else {
         return None;
     };
@@ -2405,20 +2413,22 @@ async fn clip_move_stream(
     // The full, unclipped GM stream: all position samples pass, mover sightlines and the
     // authoritative cost are trusted-full. This is the GM's default (they are authorized to
     // see everything) and the fallback whenever no see-as clip applies.
-    let full_gm_stream = || ServerMsg::MoveStream {
-        request_id: *request_id,
-        token_id: *token_id,
-        mover: *mover,
-        scene: *scene,
-        start_server_ms: *start_server_ms,
-        duration_ms: *duration_ms,
-        stop: *stop,
-        samples: samples.clone(),
-        mover_vision: None,
-        // Full information, like `cost`: a GM has nothing to hide the glow from.
-        mover_light: mover_light.clone(),
-        cost: *cost,
-        truncated: *truncated,
+    let full_gm_stream = || {
+        ServerMsg::MoveStream(MoveStreamReply {
+            request_id: *request_id,
+            token_id: *token_id,
+            mover: *mover,
+            scene: *scene,
+            start_server_ms: *start_server_ms,
+            duration_ms: *duration_ms,
+            stop: *stop,
+            samples: samples.clone(),
+            mover_vision: None,
+            // Full information, like `cost`: a GM has nothing to hide the glow from.
+            mover_light: mover_light.clone(),
+            cost: *cost,
+            truncated: *truncated,
+        })
     };
 
     // Choose whose authoritative sight this recipient's samples are clipped against — or
@@ -2517,7 +2527,7 @@ async fn clip_move_stream(
         },
         (None, None) => return None, // SUPPRESS: nothing seen and no glow reaches (fail-closed)
     };
-    Some(ServerMsg::MoveStream {
+    Some(ServerMsg::MoveStream(MoveStreamReply {
         request_id: *request_id,
         token_id: *token_id,
         mover: *mover,
@@ -2544,20 +2554,20 @@ async fn clip_move_stream(
         // of a wall or a `gm_only` region they cannot see — and a region-arrest on the final
         // step is invisible to geometry, so this flag is the ONLY channel carrying it.
         truncated: None,
-    })
+    }))
 }
 
 /// The clip's view of one in-flight `MoveStream` frame (`ws::move_clip::InFlight`); `None`
 /// for any other frame kind.
 fn in_flight_of(token: Uuid, frame: &ServerMsg) -> Option<crate::ws::move_clip::InFlight<'_>> {
     match frame {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             mover,
             start_server_ms,
             samples,
             mover_light,
             ..
-        } => Some(crate::ws::move_clip::InFlight {
+        }) => Some(crate::ws::move_clip::InFlight {
             start_server_ms: *start_server_ms,
             mover: *mover,
             token,
@@ -2911,7 +2921,7 @@ async fn egress_loop<S>(
                         match repo.search(&ctx, world_id, &query, limit, &doc_types).await {
                             Ok(hits) => {
                                 let fp = search_fingerprint(&hits);
-                                let f = ServerMsg::SearchResult { request_id, hits };
+                                let f = ServerMsg::SearchResult(SearchResultReply { request_id, hits });
                                 if sink.send(text(&f)).await.is_err() { break; }
                                 subs.insert(request_id, Sub { query, limit, doc_types, fingerprint: fp });
                             }
@@ -3040,7 +3050,7 @@ async fn egress_loop<S>(
                             unreachable!("event_seq() is Some for every RoomEvent::Event");
                         };
                         let should_break = match inner.as_ref() {
-                            ServerMsg::MoveStream { .. } => {
+                            ServerMsg::MoveStream(_) => {
                                 // Resolve this connection's active see-as-player target, if any:
                                 // a `vision`-channel scene subscription whose resolved `view_ctx`
                                 // is a DIFFERENT user than the connection's own (a GM see-as).
@@ -3087,13 +3097,13 @@ async fn egress_loop<S>(
                                 // Neither applies to a plain GM (no see-as): a GM's stream is never clipped,
                                 // so a re-emit would only repeat full frames.
                                 if !failed {
-                                    if let ServerMsg::MoveStream {
+                                    if let ServerMsg::MoveStream(MoveStreamReply {
                                         mover,
                                         scene,
                                         mover_vision,
                                         mover_light,
                                         ..
-                                    } = inner.as_ref()
+                                    }) = inner.as_ref()
                                     {
                                         let clip_target = see_as.map(|t| t.user_id).unwrap_or(ctx.user_id);
                                         let clipped_recipient = ctx.world_role != crate::data::document::WorldRole::Gm || see_as.is_some();

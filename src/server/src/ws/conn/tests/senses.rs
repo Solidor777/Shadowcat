@@ -5,7 +5,7 @@
 //! decision `player_perceived_tokens` makes for that token at rest.
 
 use super::*;
-use crate::ws::protocol::PosSample;
+use crate::ws::protocol::{MoveStreamReply, PosSample};
 
 /// The observer's-side sight wall at x=100 (`setup_clip_room`'s wall body).
 fn wall() -> serde_json::Value {
@@ -48,7 +48,7 @@ async fn publish_stranger_token(
 
 /// The stranger's unlit two-sample walk behind the wall, moving `STRANGER_TOKEN`.
 fn dark_walk(scene: Uuid, now: i64) -> ServerMsg {
-    ServerMsg::MoveStream {
+    ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0x5E1),
         token_id: STRANGER_TOKEN,
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -70,7 +70,7 @@ fn dark_walk(scene: Uuid, now: i64) -> ServerMsg {
         mover_light: None,
         cost: Some(1.0),
         truncated: Some(false),
-    }
+    })
 }
 
 /// The observer's clip of `frame`: the position sample count, or `None` when suppressed.
@@ -87,7 +87,7 @@ async fn clipped_count(
         &crate::data::document::WorldCapDefaults::default(),
     )
     .await?;
-    let ServerMsg::MoveStream { samples, .. } = out else {
+    let ServerMsg::MoveStream(MoveStreamReply { samples, .. }) = out else {
         panic!("clip returns a MoveStream")
     };
     Some(samples.len())

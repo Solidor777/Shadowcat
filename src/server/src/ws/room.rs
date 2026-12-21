@@ -25,7 +25,7 @@ use crate::data::snapshot::StoredCommand;
 use crate::data::sqlite::SqliteRepository;
 use crate::data::DataError;
 use crate::scene::SceneEcs;
-use crate::ws::protocol::{EvictionReason, ServerMsg};
+use crate::ws::protocol::{EvictionReason, MoveStreamReply, ServerMsg};
 use crate::ws::PingRateLimiter;
 
 mod audio_idle;
@@ -488,7 +488,7 @@ fn wire_move_stream(
             .collect()
     });
 
-    ServerMsg::MoveStream {
+    ServerMsg::MoveStream(MoveStreamReply {
         request_id,
         token_id,
         mover,
@@ -513,7 +513,7 @@ fn wire_move_stream(
         // Same trusted-only treatment as `cost`: full value in-process, nulled per
         // recipient at egress for a clipped observer.
         truncated: Some(inputs.truncated),
-    }
+    })
 }
 
 /// Ring-buffer event cap (hot-resync depth).
@@ -752,7 +752,7 @@ pub struct Room {
     /// mover's vision timeline for the egress clip.
     moving: Mutex<HashMap<Uuid, ActiveStream>>,
     /// Per-user resync floor: user_id → this room's `current_seq` at their most recent
-    /// cold-start `ClientMsg::Hello { last_seq: None }`. When `resync_floor_enforced`,
+    /// cold-start `ClientMsg::Hello(HelloInput { last_seq: None })`. When `resync_floor_enforced`,
     /// an explicit `ResyncRequest.from_seq` is clamped to never go below `floor + 1` for
     /// that user — this is what bounds "any member can request the entire world history
     /// unvalidated". In-memory only: a server restart or room eviction resets it, which
@@ -3914,7 +3914,7 @@ impl Room {
     }
 
     /// Records `user_id`'s resync floor at this room's CURRENT `current_seq` — called on a
-    /// cold-start `ClientMsg::Hello { last_seq: None }`. Idempotent-safe to call repeatedly:
+    /// cold-start `ClientMsg::Hello(HelloInput { last_seq: None })`. Idempotent-safe to call repeatedly:
     /// each call simply advances the floor to whatever `current_seq` is at that moment, which
     /// can only move forward over time (a later cold start never legitimately needs an
     /// EARLIER floor than one already established).

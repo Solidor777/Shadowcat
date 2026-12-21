@@ -151,7 +151,7 @@ pub fn ops_target_message(ops: &[Operation]) -> bool {
 /// let json = serde_json::to_value(&owner).unwrap();
 /// assert_eq!(json["kind"], "actor");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActorOwnerRef {
@@ -185,7 +185,9 @@ pub enum ActorOwnerRef {
 /// assert_eq!(json["kind"], "whisper");
 /// assert_eq!(Audience::default(), Audience::Public);
 /// ```
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Audience {
@@ -228,7 +230,7 @@ pub enum Audience {
 /// assert_eq!(json["kind"], "replace_die");
 /// assert_eq!(json["natural"], 6);
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WireRecalcOp {

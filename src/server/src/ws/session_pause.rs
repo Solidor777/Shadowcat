@@ -22,7 +22,9 @@ use crate::data::document::{Document, WorldRole};
 use crate::data::engine::{engine_of, SessionState, WorldSettingsEngine};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
-use crate::ws::protocol::{ClientMsg, RejectReason, ServerMsg};
+use crate::ws::protocol::{
+    ChoosePortalInput, ClientMsg, MoveRequestInput, RejectReason, ServerMsg,
+};
 use crate::ws::room::Room;
 
 /// How the pause treats writes to one document type.
@@ -98,11 +100,11 @@ pub(crate) fn blocks_intent_op(doc_type: &str, position_write: bool) -> bool {
 pub(crate) fn blocks_msg(msg: &ClientMsg) -> bool {
     matches!(
         msg,
-        ClientMsg::MoveRequest { .. }
-            | ClientMsg::ChoosePortal {
+        ClientMsg::MoveRequest(_)
+            | ClientMsg::ChoosePortal(ChoosePortalInput {
                 choice: Some(_),
                 ..
-            }
+            })
     ) || msg.combat_request_id().is_some()
 }
 
@@ -120,11 +122,11 @@ pub(crate) fn session_of(doc: Option<&Document>) -> SessionState {
 fn paused_reply(msg: &ClientMsg) -> Option<ServerMsg> {
     let message = "the game is paused".to_string();
     let reason = Some(RejectReason::Paused);
-    if let ClientMsg::ChoosePortal {
+    if let ClientMsg::ChoosePortal(ChoosePortalInput {
         request_id,
         choice: Some(_),
         ..
-    } = msg
+    }) = msg
     {
         return Some(ServerMsg::PortalChoiceError {
             request_id: *request_id,
@@ -133,10 +135,10 @@ fn paused_reply(msg: &ClientMsg) -> Option<ServerMsg> {
         });
     }
     let request_id = match msg {
-        ClientMsg::MoveRequest { request_id, .. } => *request_id,
+        ClientMsg::MoveRequest(MoveRequestInput { request_id, .. }) => *request_id,
         _ => msg.combat_request_id()?,
     };
-    Some(if matches!(msg, ClientMsg::MoveRequest { .. }) {
+    Some(if matches!(msg, ClientMsg::MoveRequest(_)) {
         ServerMsg::MoveError {
             request_id,
             message,

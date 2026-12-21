@@ -8,6 +8,8 @@ tokio = { version = "1.52", features = ["macros", "rt-multi-thread", "sync", "ti
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 serde = { version = "1", features = ["derive"] }
 ts-rs = { version = "12", features = ["uuid-impl"] }
+# Generates the JSON Schema of each message's input and reply, which tells a program what to send.
+schemars = { version = "1.2.3", features = ["uuid1"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 serde_json = "1"
 async-trait = "0.1"

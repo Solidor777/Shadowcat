@@ -2,20 +2,21 @@
 import type { AssetOp } from "./AssetOp";
 import type { CapabilityGrants } from "./CapabilityGrants";
 import type { CapabilityRequirement } from "./CapabilityRequirement";
+import type { CombatResultReply } from "./CombatResultReply";
 import type { Command } from "./Command";
 import type { ContractDeclaration } from "./ContractDeclaration";
 import type { EvictionReason } from "./EvictionReason";
-import type { LightSample } from "./LightSample";
 import type { MergeErrorKind } from "./MergeErrorKind";
-import type { MergeOutcome } from "./MergeOutcome";
+import type { MergeResultReply } from "./MergeResultReply";
+import type { MoveStreamReply } from "./MoveStreamReply";
 import type { PathErrorReason } from "./PathErrorReason";
+import type { PathResultReply } from "./PathResultReply";
 import type { PortalOfferOption } from "./PortalOfferOption";
-import type { PosSample } from "./PosSample";
 import type { RejectReason } from "./RejectReason";
 import type { RoleCapabilities } from "./RoleCapabilities";
 import type { SchemaDeclaration } from "./SchemaDeclaration";
 import type { SearchHit } from "./SearchHit";
-import type { VisionSample } from "./VisionSample";
+import type { SearchResultReply } from "./SearchResultReply";
 import type { WorldRole } from "./WorldRole";
 import type { WsErrorCode } from "./WsErrorCode";
 
@@ -146,15 +147,7 @@ user: string | null,
 /**
  * Why a member's connection ended, when the client should say so.
  */
-reason?: EvictionReason, } | { "type": "search_result", 
-/**
- * The originating search's correlation token.
- */
-request_id: string, 
-/**
- * Per-recipient-filtered hits, rank order.
- */
-hits: Array<SearchHit>, } | { "type": "search_error", 
+reason?: EvictionReason, } | { "type": "search_result" } & SearchResultReply | { "type": "search_error", 
 /**
  * The failed search's correlation token.
  */
@@ -324,35 +317,7 @@ text: string,
  * True when the firing region is not visible to every world member — the frame is
  * delivered only to GM connections.
  */
-gm_only: boolean, } | { "type": "path_result", 
-/**
- * The originating pathfind's correlation token.
- */
-request_id: string, 
-/**
- * Ordered cell-center scene points, start through goal inclusive.
- */
-path: Array<[number, number]>, 
-/**
- * Total route cost in cells (multiply by `grid.distance.perCell`).
- */
-cost: number, 
-/**
- * True when an arrest region truncated the route short of the goal.
- */
-arrested: boolean, 
-/**
- * True when the mover's movement budget truncated the route short of
- * the goal (Hard enforcement; reaches only the requester's own preview).
- */
-truncated: boolean, 
-/**
- * The named token's remaining movement budget in cells, present iff the requester can
- * READ the combat's combatant for that token (`BudgetGate::enforced`) — regardless of
- * enforcement mode, so a GM or a `Warn`/`None` mover still sees the number. `None` when
- * the token names no combatant, the caller cannot read it, or no combat is running.
- */
-budget_cells: number | null, } | { "type": "path_error", 
+gm_only: boolean, } | { "type": "path_result" } & PathResultReply | { "type": "path_error", 
 /**
  * The failed pathfind's correlation token.
  */
@@ -398,15 +363,7 @@ message: string,
  * `Some(RejectReason::Paused)` when the session pause refused the intent; `None` for
  * every other refusal, whose wording stays uniform.
  */
-reason: RejectReason | null, } | { "type": "combat_result", 
-/**
- * The confirmed combat intent's correlation token.
- */
-request_id: string, 
-/**
- * The committed command's sequence number — matches the broadcast `Event`'s `seq`.
- */
-seq: bigint, } | { "type": "door_toggle_error", 
+reason: RejectReason | null, } | { "type": "combat_result" } & CombatResultReply | { "type": "door_toggle_error", 
 /**
  * The refused toggle's correlation token.
  */
@@ -464,90 +421,7 @@ message: string,
  * `Some(RejectReason::Paused)` when the session pause refused the answer; `None` for
  * every other refusal, whose wording stays uniform.
  */
-reason: RejectReason | null, } | { "type": "move_stream", 
-/**
- * Correlates with the originating `MoveRequest`.
- */
-request_id: string, 
-/**
- * The token being moved.
- */
-token_id: string, 
-/**
- * The user who owns the move (mover's user id).
- */
-mover: string, 
-/**
- * The scene in which the move occurs.
- */
-scene: string, 
-/**
- * Authoritative server wall-clock time (ms) at which the animation starts.
- * INVARIANT: must be set before send so all clients sync to the same origin.
- */
-start_server_ms: number, 
-/**
- * Total wall-clock animation budget in milliseconds.
- */
-duration_ms: number, 
-/**
- * Final resting position (scene coords) after the move completes.
- */
-stop: [number, number], 
-/**
- * Ordered position samples along the route (t=0 is start, t=duration_ms is stop).
- * INVARIANT: at least one of `samples`/`mover_light` is non-empty — the frame as
- * broadcast always carries samples (the first at t_ms == 0.0, the starting
- * cell-center); a per-recipient clip may empty them and keep only the admitted light
- * (the glow-only frame), or suppress the frame outright when both would be empty.
- */
-samples: Array<PosSample>, 
-/**
- * Per-sample vision polygons for the mover only. `None` for observers, who receive
- * server-clipped position samples and render against their existing authoritative fog;
- * the client computes no vision. Sending mover vision to observers would leak geometry.
- */
-mover_vision: Array<VisionSample> | null, 
-/**
- * Per-sample carried-light timeline (`LightSample`): the mover's enabled emission
- * raycast at each sample position, computed only in an environment-lit scene. Full
- * for the mover and a plain GM; every other recipient keeps only the samples whose
- * dim-reach disc intersects their own vision at that instant (the same per-instant
- * vision the position clip reads), and receives `None` when no sample does.
- */
-mover_light: Array<LightSample> | null, 
-/**
- * Total terrain-weighted movement cost accumulated over the executed move. The
- * movement-budget gate (`move_exec::MoveGateInputs::budget`) consumes this quantity; it
- * equals the route preview's cost (`PathResult.cost`) for the same route.
- * `Some(cost)` for the mover and a GM (trusted, full information); `None` for a
- * clipped observer, mirroring `mover_vision`'s null-for-observers treatment — the
- * authoritative cost may reflect secret-region (`gm_only`) terrain the observer's
- * clipped `samples` don't show, and disclosing it would let an observer detect hidden
- * terrain by comparing the visible portion of the move against the reported total.
- */
-cost: number | null, 
-/**
- * `true` when the move stopped before the requested goal — wall, mask,
- * region-impassable, or region-arrest. The authoritative answer: a client cannot
- * derive it from `stop` alone, because a region-arrest on the FINAL step ends the
- * move AT the goal coordinate and so is indistinguishable from an untruncated move
- * by geometry.
- * `Some(flag)` for the mover and a GM (trusted, full information); `None` for a
- * clipped observer, on the same grounds as `cost` — the observer's `samples` and
- * `stop` are already clipped to what they witnessed, so a truthful `truncated` would
- * disclose whether anything blocked the token BEYOND their vision, revealing the
- * presence of a wall or a `gm_only` region they cannot see.
- */
-truncated: boolean | null, } | { "type": "merge_result", 
-/**
- * The originating intent's correlation token.
- */
-request_id: string, 
-/**
- * What the merge did (or, for a conflicted first call, would need resolved).
- */
-outcome: MergeOutcome, } | { "type": "merge_error", 
+reason: RejectReason | null, } | { "type": "move_stream" } & MoveStreamReply | { "type": "merge_result" } & MergeResultReply | { "type": "merge_error", 
 /**
  * The refused intent's correlation token.
  */

@@ -121,7 +121,7 @@ impl std::error::Error for MergeError {}
 ///
 /// assert_ne!(ParentKind::Set, ParentKind::Delete);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum ParentKind {
@@ -152,7 +152,7 @@ pub enum ParentKind {
 /// };
 /// assert_eq!(conflict.path, "/system/hp");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "camelCase")]
 pub struct MergeConflict {

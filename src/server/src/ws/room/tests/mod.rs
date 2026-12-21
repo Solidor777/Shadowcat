@@ -3,7 +3,7 @@ use crate::auth::role::ServerRole;
 use crate::data::document::{WorldCapDefaults, WorldRole};
 use crate::data::membership::PermissionContext;
 use crate::data::sqlite::SqliteRepository;
-use crate::ws::protocol::EvictionReason;
+use crate::ws::protocol::{EvictionReason, MoveStreamReply};
 use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
@@ -2641,7 +2641,7 @@ async fn non_gm_mover_gets_progressive_sweep_in_unrestricted_scene() {
         )
         .await
         .unwrap();
-    let ServerMsg::MoveStream { mover_vision, .. } = res.frame.as_ref() else {
+    let ServerMsg::MoveStream(MoveStreamReply { mover_vision, .. }) = res.frame.as_ref() else {
         panic!("frame must be a MoveStream");
     };
     assert!(
@@ -2669,7 +2669,7 @@ async fn gm_mover_still_gets_no_sweep_in_unrestricted_scene() {
         )
         .await
         .unwrap();
-    let ServerMsg::MoveStream { mover_vision, .. } = res.frame.as_ref() else {
+    let ServerMsg::MoveStream(MoveStreamReply { mover_vision, .. }) = res.frame.as_ref() else {
         panic!("frame must be a MoveStream");
     };
     assert!(
@@ -2848,7 +2848,7 @@ async fn execute_move_returns_a_zero_progress_frame_when_the_first_step_is_block
         .await
         .unwrap();
     assert_eq!(exec.stop, h.start, "the very first step was blocked");
-    let ServerMsg::MoveStream { duration_ms, .. } = exec.frame.as_ref() else {
+    let ServerMsg::MoveStream(MoveStreamReply { duration_ms, .. }) = exec.frame.as_ref() else {
         panic!("frame must be a MoveStream");
     };
     assert_eq!(*duration_ms, 0.0);
@@ -2878,7 +2878,7 @@ async fn execute_move_registers_the_full_frame_and_accessors_filter_by_mover_sce
         )
         .await
         .unwrap();
-    let ServerMsg::MoveStream {
+    let ServerMsg::MoveStream(MoveStreamReply {
         request_id,
         token_id,
         mover,
@@ -2886,7 +2886,7 @@ async fn execute_move_registers_the_full_frame_and_accessors_filter_by_mover_sce
         mover_vision,
         cost,
         ..
-    } = exec.frame.as_ref()
+    }) = exec.frame.as_ref()
     else {
         panic!("frame must be a MoveStream");
     };

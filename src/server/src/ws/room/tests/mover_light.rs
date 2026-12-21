@@ -5,6 +5,7 @@
 //! all-bright or the mover has no enabled emission.
 
 use super::*;
+use crate::ws::protocol::MoveStreamReply;
 use serde_json::json;
 
 /// Publish a torch-carrying actor and link the harness token to it (a GM write: carried
@@ -88,11 +89,11 @@ async fn light_timeline(
         )
         .await
         .unwrap();
-    let ServerMsg::MoveStream {
+    let ServerMsg::MoveStream(MoveStreamReply {
         samples,
         mover_light,
         ..
-    } = res.frame.as_ref()
+    }) = res.frame.as_ref()
     else {
         panic!("frame must be a MoveStream");
     };
@@ -227,7 +228,7 @@ async fn a_following_cone_is_streamed_along_the_bearing_the_move_commits() {
         .await
         .unwrap();
     assert_eq!(h.committed_pos(h.token_id).await, (50.0, 150.0));
-    let ServerMsg::MoveStream { mover_light, .. } = res.frame.as_ref() else {
+    let ServerMsg::MoveStream(MoveStreamReply { mover_light, .. }) = res.frame.as_ref() else {
         panic!("frame must be a MoveStream");
     };
     let light = mover_light.as_ref().expect("a carried cone is sampled");

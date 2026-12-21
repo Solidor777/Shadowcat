@@ -40,8 +40,9 @@ use crate::merge::{
     MergeError, MergePlan, RequesterView,
 };
 use crate::ws::protocol::{
-    ClientMsg, MergeErrorKind, MergeOutcome, MergePullStatus, MergeRevertStatus,
-    PushInstanceOutcome, PushInstanceStatus, ServerMsg,
+    ClientMsg, MergeErrorKind, MergeOutcome, MergePullInput, MergePullStatus, MergePushInput,
+    MergeResultReply, MergeRevertInput, MergeRevertStatus, PushInstanceOutcome, PushInstanceStatus,
+    ServerMsg,
 };
 use crate::ws::room::Room;
 
@@ -346,20 +347,20 @@ pub async fn handle_merge_intent(
     now: i64,
 ) -> Option<ServerMsg> {
     match msg {
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id,
             child_id,
             resolutions,
-        } => Some(pull(room, repo, ctx, request_id, child_id, resolutions, now).await),
-        ClientMsg::MergePush {
+        }) => Some(pull(room, repo, ctx, request_id, child_id, resolutions, now).await),
+        ClientMsg::MergePush(MergePushInput {
             request_id,
             template_id,
             resolutions,
-        } => Some(push(room, repo, ctx, request_id, template_id, resolutions, now).await),
-        ClientMsg::MergeRevert {
+        }) => Some(push(room, repo, ctx, request_id, template_id, resolutions, now).await),
+        ClientMsg::MergeRevert(MergeRevertInput {
             request_id,
             child_id,
-        } => Some(revert(room, repo, ctx, request_id, child_id, now).await),
+        }) => Some(revert(room, repo, ctx, request_id, child_id, now).await),
         _ => None,
     }
 }
@@ -548,18 +549,18 @@ async fn pull(
     }
     // A conflicted first call writes nothing: the conflict set is the reply.
     if first_call && !plan.conflicts.is_empty() {
-        return ServerMsg::MergeResult {
+        return ServerMsg::MergeResult(MergeResultReply {
             request_id,
             outcome: pull_outcome(child_id, &plan),
-        };
+        });
     }
-    let applied = ServerMsg::MergeResult {
+    let applied = ServerMsg::MergeResult(MergeResultReply {
         request_id,
         outcome: MergeOutcome::Pull {
             child_id,
             status: MergePullStatus::Applied,
         },
-    };
+    });
     if writes_nothing(&update) {
         return applied;
     }
@@ -624,13 +625,13 @@ async fn revert(
     if !update_authorized(&update, &docs.child_access, &inputs, ctx, &docs.child) {
         return merge_error(request_id, MergeErrorKind::Forbidden);
     }
-    let applied = ServerMsg::MergeResult {
+    let applied = ServerMsg::MergeResult(MergeResultReply {
         request_id,
         outcome: MergeOutcome::Revert {
             child_id,
             status: MergeRevertStatus::Applied,
         },
-    };
+    });
     if writes_nothing(&update) {
         return applied;
     }
@@ -973,11 +974,11 @@ async fn push(
             }
         }
     }
-    ServerMsg::MergeResult {
+    ServerMsg::MergeResult(MergeResultReply {
         request_id,
         outcome: MergeOutcome::Push {
             template_id,
             instances: outcomes,
         },
-    }
+    })
 }

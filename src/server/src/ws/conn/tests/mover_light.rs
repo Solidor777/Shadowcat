@@ -5,7 +5,7 @@
 //! disc-admitted per sample for an observer or a GM see-as, and gone when nothing reaches.
 
 use super::*;
-use crate::ws::protocol::{LightSample, PosSample, VisionSample};
+use crate::ws::protocol::{LightSample, MoveStreamReply, PosSample, VisionSample};
 use tokio::sync::Semaphore;
 
 /// A light sample at `pos` with dim reach `dim`, identified by `t_ms` alone.
@@ -32,7 +32,7 @@ fn lamp(t_ms: f64, pos: [f64; 2], dim: f64) -> LightSample {
 /// A stranger's two-sample walk starting in the observer's view at (50,60) and ending behind
 /// the x=100 wall at (250,50), carrying a torch whose reach at the far sample is `far_dim`.
 fn torch_walk(scene: Uuid, now: i64, far_dim: f64) -> ServerMsg {
-    ServerMsg::MoveStream {
+    ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0x71),
         token_id: crate::test_ids::test_uuid(0x72),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -57,7 +57,7 @@ fn torch_walk(scene: Uuid, now: i64, far_dim: f64) -> ServerMsg {
         ]),
         cost: Some(2.0),
         truncated: Some(false),
-    }
+    })
 }
 
 /// The recipient's clip of `frame`: `(position sample count, light sample t_ms list)`, or
@@ -76,12 +76,12 @@ async fn clip_for(
         &crate::data::document::WorldCapDefaults::default(),
     )
     .await?;
-    let ServerMsg::MoveStream {
+    let ServerMsg::MoveStream(MoveStreamReply {
         samples,
         mover_light,
         mover_vision,
         ..
-    } = out
+    }) = out
     else {
         panic!("clip returns a MoveStream")
     };
@@ -167,11 +167,11 @@ async fn recipient_reached_by_neither_token_nor_glow_gets_no_frame() {
         setup_dark_clip_room(Some((50.0, 50.0)), Some(wall())).await;
     let now = crate::ws::time::now_millis();
     let mut frame = torch_walk(scene_id, now, 10.0);
-    if let ServerMsg::MoveStream {
+    if let ServerMsg::MoveStream(MoveStreamReply {
         samples,
         mover_light,
         ..
-    } = &mut frame
+    }) = &mut frame
     {
         samples[0].pos = [150.0, 60.0];
         let lamps = mover_light.as_mut().unwrap();
@@ -190,11 +190,11 @@ async fn glow_only_recipient_gets_a_frame_with_no_position_samples() {
         setup_dark_clip_room(Some((50.0, 50.0)), Some(wall())).await;
     let now = crate::ws::time::now_millis();
     let mut frame = torch_walk(scene_id, now, 300.0);
-    if let ServerMsg::MoveStream {
+    if let ServerMsg::MoveStream(MoveStreamReply {
         samples,
         mover_light,
         ..
-    } = &mut frame
+    }) = &mut frame
     {
         samples[0].pos = [150.0, 60.0];
         let lamps = mover_light.as_mut().unwrap();
@@ -209,13 +209,13 @@ async fn glow_only_recipient_gets_a_frame_with_no_position_samples() {
     )
     .await
     .expect("the glow reaches, so the frame is delivered");
-    let ServerMsg::MoveStream {
+    let ServerMsg::MoveStream(MoveStreamReply {
         samples,
         mover_light,
         stop,
         duration_ms,
         ..
-    } = out
+    }) = out
     else {
         panic!("clip returns a MoveStream")
     };
@@ -241,11 +241,11 @@ async fn glow_only_recipient_gets_a_frame_with_no_position_samples() {
 async fn an_unlit_token_in_line_of_sight_streams_only_to_darkvision_and_the_gm() {
     let dark_walk = |scene: Uuid, now: i64| {
         let mut frame = torch_walk(scene, now, 0.0);
-        if let ServerMsg::MoveStream {
+        if let ServerMsg::MoveStream(MoveStreamReply {
             samples,
             mover_light,
             ..
-        } = &mut frame
+        }) = &mut frame
         {
             samples[0].pos = [250.0, 50.0];
             samples[1].pos = [350.0, 50.0];
@@ -364,7 +364,7 @@ async fn timed_egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
     let now = crate::ws::time::now_millis();
 
     let a_req = crate::test_ids::test_uuid(0xA11);
-    let a_frame = ServerMsg::MoveStream {
+    let a_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: a_req,
         token_id: crate::test_ids::test_uuid(0xA),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -389,7 +389,7 @@ async fn timed_egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
         ]),
         cost: Some(2.0),
         truncated: Some(false),
-    };
+    });
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0xA),
         crate::ws::room::ActiveStream {
@@ -434,7 +434,7 @@ async fn timed_egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
     );
 
     let r_start = now + 100;
-    let r_frame = ServerMsg::MoveStream {
+    let r_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0xB11),
         token_id: crate::test_ids::test_uuid(0xE002),
         mover: obs_ctx.user_id,
@@ -465,7 +465,7 @@ async fn timed_egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
         mover_light: None,
         cost: Some(0.1),
         truncated: Some(false),
-    };
+    });
     let r_arc = Arc::new(r_frame);
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0xE002),
@@ -534,7 +534,7 @@ async fn timed_egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches
     let now = crate::ws::time::now_millis();
 
     let a_req = crate::test_ids::test_uuid(0xA11);
-    let a_frame = ServerMsg::MoveStream {
+    let a_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: a_req,
         token_id: crate::test_ids::test_uuid(0xA),
         mover: crate::test_ids::test_uuid(0xAABB),
@@ -559,7 +559,7 @@ async fn timed_egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches
         ]),
         cost: Some(0.0),
         truncated: Some(false),
-    };
+    });
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0xA),
         crate::ws::room::ActiveStream {
@@ -604,7 +604,7 @@ async fn timed_egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches
     );
 
     let r_start = now + 100;
-    let r_frame = ServerMsg::MoveStream {
+    let r_frame = ServerMsg::MoveStream(MoveStreamReply {
         request_id: crate::test_ids::test_uuid(0xB11),
         token_id: crate::test_ids::test_uuid(0xE002),
         mover: obs_ctx.user_id,
@@ -633,7 +633,7 @@ async fn timed_egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches
         mover_light: None,
         cost: Some(0.1),
         truncated: Some(false),
-    };
+    });
     let r_arc = Arc::new(r_frame);
     room.register_stream_for_test(
         crate::test_ids::test_uuid(0xE002),

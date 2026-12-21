@@ -9,22 +9,20 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::chat::{ActorOwnerRef, Audience, WireRecalcOp};
-use crate::data::command::{Command, Operation};
-use crate::data::engine::{AudioChannel, DoorState, RegionShape};
+use crate::data::command::Command;
+use crate::data::engine::AudioChannel;
 use crate::data::search::SearchHit;
 use crate::merge::MergeConflict;
 
-/// Default `ClientMsg::DrawTable.count` when the field is omitted on the wire.
-fn default_draw_count() -> u32 {
-    1
-}
+mod input;
+mod reply;
+
+pub use input::*;
+pub use reply::*;
 
 /// Client -> server frames.
 ///
@@ -42,107 +40,43 @@ fn default_draw_count() -> u32 {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     /// First frame after upgrade: names the world and the client's last known seq.
-    Hello {
-        /// The world to join.
-        world: Uuid,
-        /// Highest seq the client has applied; `None` = cold start (full sync).
-        last_seq: Option<i64>,
-    },
+    Hello(HelloInput),
     /// A proposed write: a client-chosen `intent_id` for correlation plus the
     /// ops to apply. The server authorizes/validates/sequences them through the
     /// one write path; success broadcasts an `Event`, failure returns `Reject`.
-    Intent {
-        /// Client-chosen correlation token echoed on `Event`/`Reject`.
-        intent_id: Uuid,
-        /// The proposed operations, applied all-or-nothing.
-        ops: Vec<Operation>,
-    },
+    Intent(IntentInput),
     /// Explicit gap recovery from the client's sequence guard.
-    ResyncRequest {
-        /// The first seq to replay, INCLUSIVE — the next seq the client has
-        /// not yet applied (both resync tiers deliver `seq >= from_seq`).
-        from_seq: i64,
-    },
+    ResyncRequest(ResyncRequestInput),
     /// Time calibration ping carrying the client's send timestamp.
-    TimePing {
-        /// Client send timestamp, echoed back in `TimePong`.
-        client_t0: i64,
-    },
+    TimePing(TimePingInput),
     /// Heartbeat reply.
     Pong,
     /// A full-text search request, correlated by `request_id`. Opens a live
     /// top-N subscription keyed by `request_id`: the initial `SearchResult` is
     /// followed by `SearchUpdate`s on change until `Unsubscribe`.
-    Search {
-        /// Correlation token for the result/update/error frames.
-        request_id: Uuid,
-        /// Raw query text (sanitized server-side into an FTS MATCH).
-        query: String,
-        /// Maximum hits.
-        limit: u32,
-        /// Narrows the ranked candidates to the listed doc_types; empty (the
-        /// default when a client omits the field) = every type. Refused with
-        /// `SearchError` above `data::search::MAX_SEARCH_DOC_TYPES` entries.
-        #[serde(default)]
-        doc_types: Vec<String>,
-    },
+    Search(SearchInput),
     /// Cancel a live search subscription (idempotent; unknown id ignored).
-    Unsubscribe {
-        /// The live search to cancel.
-        request_id: Uuid,
-    },
+    Unsubscribe(UnsubscribeInput),
     /// Subscribe to a derived scene channel (the channel names `compute_derived`
     /// matches; the `"identity"` channel exists only in debug builds); unknown channels yield
     /// SceneError.
     /// `as_user` (see-as-player) is **GM-only**: it views the channel as that user; the
     /// server rejects it for non-GMs and resolves the target's role server-side. Omitted/None =
     /// the connection's own view.
-    SceneSubscribe {
-        /// Correlation token for the derived pushes/errors.
-        request_id: Uuid,
-        /// Channel name (e.g. "vision").
-        channel: String,
-        /// GM-only see-as-player target; `None` = the connection's own view.
-        #[serde(default)]
-        #[ts(optional)]
-        as_user: Option<Uuid>,
-        /// The level to scope explored-fog accumulation/emission to (`None` ⇒ implicit ground,
-        /// `""` on the wire's internal representation — see `enrich_vision_explored`).
-        /// Consulted only for the `"vision"` channel; ignored by every other channel.
-        #[serde(default)]
-        #[ts(optional)]
-        level: Option<String>,
-    },
+    SceneSubscribe(SceneSubscribeInput),
     /// Cancel a derived subscription by request id.
-    SceneUnsubscribe {
-        /// The derived subscription to cancel.
-        request_id: Uuid,
-    },
+    SceneUnsubscribe(SceneUnsubscribeInput),
     /// A transient location ping at scene coords. Relayed out-of-band to the world
     /// room with the sender stamped; never sequenced, logged, or a document (#3).
     /// Coordinates are not validated; the scene must exist in this world and grant the sender
     /// READ (silent drop otherwise); rate-limited per connection.
-    ScenePing {
-        /// Scene the ping lands on (must grant the sender READ).
-        scene: Uuid,
-        /// Scene-coordinate x.
-        x: f64,
-        /// Scene-coordinate y.
-        y: f64,
-    },
+    ScenePing(ScenePingInput),
     /// A transient emote over a token. Relayed out-of-band to the world room with the
     /// sender stamped; never sequenced, logged, or a document (mirrors `ScenePing`).
     /// The token must be parented to `scene` and effectively owned by the sender
     /// (a GM is exempt from the ownership half) — silent drop otherwise; rate-limited
     /// per user on its own budget. `emote` must be 1..=16 bytes (1–4 emoji graphemes).
-    Emote {
-        /// Scene the token stands on.
-        scene: Uuid,
-        /// Token the emote plays over (must be effectively owned by the sender).
-        token: Uuid,
-        /// The emote glyph(s); 1..=16 bytes.
-        emote: String,
-    },
+    Emote(EmoteInput),
     /// A transient shared-ruler update: the sender's measured route preview on `scene`, relayed
     /// out-of-band to the world room with the sender stamped (`ServerMsg::Ruler`); never
     /// sequenced, logged, or a document (mirrors `ScenePing`). The scene must exist in this world
@@ -157,22 +91,7 @@ pub enum ClientMsg {
     /// relayed as the canonical stop (`active: false`, no points; `ws::ruler::canonical`). A
     /// READ-only spectator may send one (unlike `PlayVfx`, which refuses spectators). Every room
     /// member, the sender's own connections included, receives the points unclipped.
-    RulerUpdate {
-        /// Scene the ruler is measured on (must grant the sender READ).
-        scene: Uuid,
-        /// The route preview's vertices in scene coordinates, start through goal; a list longer
-        /// than `ws::ruler::MAX_RULER_POINTS` fails to deserialize.
-        #[serde(deserialize_with = "crate::ws::ruler::deserialize_points")]
-        points: Vec<(f64, f64)>,
-        /// `false` ends the sender's ruler; an absent value reads as `false`.
-        #[serde(default)]
-        active: bool,
-        /// Opaque token naming the sending connection, relayed unchanged on `ServerMsg::Ruler`
-        /// so the originating client can recognize its own frame; an absent value reads as
-        /// empty, which no client treats as its own.
-        #[serde(default)]
-        origin: String,
-    },
+    RulerUpdate(RulerUpdateInput),
     /// GM-only: purge `scene::explored::ExploredSet` memory (the persisted `explored_fog`
     /// rows), scoped to `scene` and, when present, to one `user` and/or one `level`. Refused
     /// with a generic `Error { code: Forbidden }` for a non-GM sender or for a scene absent
@@ -180,19 +99,7 @@ pub enum ClientMsg {
     /// On success the matching rows are deleted and `ServerMsg::ExploredFogReset` is broadcast
     /// out-of-band to the room so every affected connection's next `"vision"` push reflects the
     /// cleared memory.
-    ResetExploredFog {
-        /// The scene whose explored memory is reset.
-        scene: Uuid,
-        /// Limit the reset to one user's memory; `None` clears every user's.
-        #[serde(default)]
-        #[ts(optional)]
-        user: Option<Uuid>,
-        /// Limit the reset to one level (`scene::elevation::level_of`'s id); `None` clears
-        /// every level.
-        #[serde(default)]
-        #[ts(optional)]
-        level: Option<String>,
-    },
+    ResetExploredFog(ResetExploredFogInput),
     /// A one-shot grid pathfinding request, correlated by `request_id`. `start`/`waypoints` are
     /// scene coords; `waypoints`' LAST element is the goal. The route is mask-bounded for non-GM
     /// requesters.
@@ -204,237 +111,80 @@ pub enum ClientMsg {
     /// separate ownership scan in `handle_pathfind`, which naming a token neither replaces nor
     /// satisfies. When absent, `footprint_radius` (grid units) is honored and the result is an
     /// explicitly hypothetical preview carrying no preview-equals-execution guarantee.
-    Pathfind {
-        /// Correlation token for `PathResult`/`PathError`.
-        request_id: Uuid,
-        /// Scene to route on.
-        scene: Uuid,
-        /// Route origin, scene coords.
-        start: (f64, f64),
-        /// Intermediate points; the LAST element is the goal, scene coords.
-        waypoints: Vec<(f64, f64)>,
-        /// Mover radius in grid units, on `scene::footprint::resolve_footprint_cells`'s
-        /// convention (a hex scene's radius is the circumscribing radius of the authored hex
-        /// count, never a square approximation). IGNORED when `token` is named.
-        footprint_radius: f64,
-        /// The token the route is for; authorized server-side and the source
-        /// of the authoritative footprint (see the variant doc).
-        #[serde(default)]
-        #[ts(optional)]
-        token: Option<Uuid>,
-    },
+    Pathfind(PathfindInput),
     /// A server-authoritative move request: the client submits the previewed cell-center scene
     /// points (start … goal) for a token it controls. The server validates, executes the move,
     /// and broadcasts `MoveStream` out-of-band to the scene on success, or replies `MoveError`
     /// to the originator on failure. `path` carries the exact route preview so the server can
     /// reproduce the animation.
-    MoveRequest {
-        /// Correlation token for `MoveError` (success echoes via `MoveStream`).
-        request_id: Uuid,
-        /// Scene the token moves on.
-        scene: Uuid,
-        /// The token to move (must be effectively owned by the requester).
-        token_id: Uuid,
-        /// Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a
-        /// tuple so the TS binding emits `[number, number][]` (array literal, not tuple object).
-        path: Vec<[f64; 2]>,
-    },
+    MoveRequest(MoveRequestInput),
     /// Author a chat message. The server sanitizes `content` and CONSTRUCTS the
     /// stored message doc (server-authoritative ingest). The sole message-
     /// authoring path — a client `Create` of a `message` doc is rejected.
     /// `request_id` correlates a rejection back to the sender via `ChatError`
     /// (success is confirmed by the broadcast `Event` echo, same as `Intent`).
-    SendMessage {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// Target channel id.
-        channel: String,
-        /// Raw message text (sanitized server-side).
-        content: String,
-        /// Optional in-character attribution (authz-checked server-side).
-        #[serde(default)]
-        actor_owner: Option<ActorOwnerRef>,
-        /// Visibility policy (public / gm-only / whisper).
-        #[serde(default)]
-        audience: Audience,
-        /// Opaque, module-owned payload stored verbatim as the message document's `system`
-        /// band. The server never inspects its shape; it is bounded only by the structural
-        /// size cap every document's `system` band gets, and it inherits the message's own
-        /// audience-derived permissions. `None` stores `{}`.
-        #[serde(default)]
-        #[ts(optional, type = "unknown")]
-        system: Option<serde_json::Value>,
-    },
+    SendMessage(SendMessageInput),
     /// Edit an existing message the requester owns (or any, if GM). The server
     /// re-runs the sanitize+command pipeline; audience/channel are frozen.
     /// `request_id` correlates a rejection back to the sender via `ChatError`.
-    EditMessage {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// The message to edit.
-        message_id: Uuid,
-        /// Replacement text (re-sanitized server-side).
-        content: String,
-    },
+    EditMessage(EditMessageInput),
     /// Soft-delete a message the requester owns (or any, if GM): the doc stays
     /// in the sequenced log as a tombstone (content cleared, deleted_at set).
     /// `request_id` correlates a rejection back to the sender via `ChatError`.
-    DeleteMessage {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// The message to tombstone.
-        message_id: Uuid,
-    },
+    DeleteMessage(DeleteMessageInput),
     /// GM-only roll correction: locates the targeted `RollEmbed` by `roll_id`
     /// (never by array index) and re-derives it via the dice engine's
     /// `recalculate`, appending an auditable `recalc_history` entry. Same
     /// asymmetric reply protocol as `SendMessage`; a non-GM sender is
     /// rejected via a correlated `ChatError`.
-    RecalcRoll {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// The message carrying the targeted roll.
-        message_id: Uuid,
-        /// The targeted roll's stable id (`Segment::RollEmbed::roll_id`).
-        roll_id: Uuid,
-        /// The targeted mutation(s) to apply.
-        ops: Vec<WireRecalcOp>,
-    },
+    RecalcRoll(RecalcRollInput),
     /// GM-only reveal or conceal: replaces a stored message's `audience` and
     /// readership permissions (`chat::handle_revise_audience`). Same asymmetric
     /// reply protocol as `SendMessage`; a non-GM sender is rejected via a
     /// correlated `ChatError`.
-    ReviseAudience {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// The message whose audience changes.
-        message_id: Uuid,
-        /// The replacement readership (public / gm-only / whisper).
-        audience: Audience,
-    },
+    ReviseAudience(ReviseAudienceInput),
     /// Draw one or more rows from a `table` document, posted as ONE
     /// `MessageKind::Roll` message (`Segment::TableDraw`, recursive through
     /// any nested draws). Same asymmetric reply protocol as `SendMessage`;
     /// a refusal (unknown table, no READ, cycle, etc.) is a correlated
     /// `ChatError` to the sender only. See `tables::handle_draw_table`.
-    DrawTable {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// The table to draw from.
-        table_id: Uuid,
-        /// Target channel id.
-        channel: String,
-        /// Number of top-level draws (`1..=tables::MAX_TOP_LEVEL_DRAWS`).
-        #[serde(default = "default_draw_count")]
-        count: u32,
-        /// Optional in-character attribution (authz-checked server-side).
-        #[serde(default)]
-        actor_owner: Option<ActorOwnerRef>,
-        /// Visibility policy (public / gm-only / whisper).
-        #[serde(default)]
-        audience: Audience,
-    },
+    DrawTable(DrawTableInput),
     /// GM-only: tell every connected member's client to open a shared note. Authors no document
     /// and is never sequenced or logged; the server relays `ServerMsg::PresentNote` out-of-band.
     /// A refusal (not a GM, unknown note, note not shared with players, rate limit) is a
     /// correlated `ChatError` to the sender only, the same asymmetric reply protocol as
     /// `SendMessage`. See `notes::handle_present_note`.
-    PresentNote {
-        /// Correlation token for a `ChatError` rejection.
-        request_id: Uuid,
-        /// The `note` document to present.
-        note_id: Uuid,
-    },
+    PresentNote(PresentNoteInput),
     /// Activate a combat: pauses any other active combat on its scene in the same command;
     /// a combat with `turn == None` initializes (round 1, first turn), one with a turn resumes.
     /// A rejection replies `CombatError`, correlated by `request_id`; success is confirmed by
     /// the broadcast `Event` echo.
-    CombatStart {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatStart(CombatInput),
     /// Deactivate a combat; nothing else runs. Same reply protocol as `CombatStart`.
-    CombatPause {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatPause(CombatInput),
     /// Run end-of-combat effect cleanup, then delete the combat (children cascade). Same reply
     /// protocol as `CombatStart`.
-    CombatEnd {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatEnd(CombatInput),
     /// End the current turn (GM, or its owner under `OwnerMayEnd`). Same reply protocol as
     /// `CombatStart`.
-    CombatAdvance {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatAdvance(CombatInput),
     /// Step back one turn record (GM). Same reply protocol as `CombatStart`.
-    CombatRewind {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatRewind(CombatInput),
     /// Skip to the first turn of the next round (GM only, never the current turn's owner).
     /// Same reply protocol as `CombatStart`.
-    CombatAdvanceRound {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatAdvanceRound(CombatInput),
     /// Step back to the first turn of the current round, or of the previous round when already
     /// on a round's first turn (GM only). Same reply protocol as `CombatStart`.
-    CombatRewindRound {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatRewindRound(CombatInput),
     /// Roll initiative for the named combatants on `channel`; posts one message per roll. Same
     /// reply protocol as `CombatStart`.
-    CombatRoll {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-        /// Chat channel the results post to (dice settings resolve per channel).
-        channel: String,
-        /// The rolls.
-        rolls: Vec<CombatRollEntry>,
-    },
+    CombatRoll(CombatRollInput),
     /// Adjust one tracked resource; the server clamps to `[0, max]`. Same reply protocol as
     /// `CombatStart`.
-    CombatResource {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-        /// Target combatant.
-        combatant_id: Uuid,
-        /// Registry key.
-        resource: String,
-        /// Delta or set.
-        op: ResourceOp,
-    },
+    CombatResource(CombatResourceInput),
     /// Rebuild `order` from initiative without rolling (GM). Same reply protocol as
     /// `CombatStart`.
-    CombatSort {
-        /// Correlation token for `CombatError`.
-        request_id: Uuid,
-        /// The combat.
-        combat_id: Uuid,
-    },
+    CombatSort(CombatInput),
     /// Pull the named instance's template into it: the server computes the 3-way
     /// merge from LIVE documents and, when conflict-free, commits it under
     /// `WriteOrigin::TemplateMerge`. Replies `MergeResult`/`MergeError` correlated by
@@ -446,17 +196,7 @@ pub enum ClientMsg {
     /// means "keep the child side of every conflict" (all-mine). The server holds no
     /// session state: a resolutions call RECOMPUTES the merge and rejects a path set
     /// that no longer matches the current conflicts (`MergeErrorKind::StaleResolutions`).
-    MergePull {
-        /// Correlation token for `MergeResult`/`MergeError`.
-        request_id: Uuid,
-        /// The instance to merge the template into.
-        child_id: Uuid,
-        /// Second-call resolutions: the current conflict paths to take the template
-        /// side of; every OTHER current conflict keeps the child side.
-        #[serde(default)]
-        #[ts(optional)]
-        resolutions: Option<Vec<String>>,
-    },
+    MergePull(MergePullInput),
     /// Push the named template into every same-world instance of it. Same reply
     /// protocol as `MergePull`; the outcome reports each VISIBLE instance
     /// individually (`PushInstanceOutcome`) — an instance the pusher cannot see is
@@ -465,43 +205,21 @@ pub enum ClientMsg {
     /// child-wins. `resolutions` keys on the INSTANCE id; an instance
     /// absent from the map keeps the child side of every one of its conflicts
     /// (all-mine), mirroring `MergePull`'s empty list.
-    MergePush {
-        /// Correlation token for `MergeResult`/`MergeError`.
-        request_id: Uuid,
-        /// The template to push.
-        template_id: Uuid,
-        /// Second-call resolutions, per instance: the current conflict paths to take
-        /// the template side of.
-        #[serde(default)]
-        #[ts(optional)]
-        resolutions: Option<BTreeMap<Uuid, Vec<String>>>,
-    },
+    MergePush(MergePushInput),
     /// Reset the named instance's mergeable bands to its template (placement paths
     /// kept). Never conflicts — there is nothing to reconcile — so it always applies
     /// and answers `MergeOutcome::Revert`. Same reply protocol as `MergePull`.
-    MergeRevert {
-        /// Correlation token for `MergeResult`/`MergeError`.
-        request_id: Uuid,
-        /// The instance to reset.
-        child_id: Uuid,
-    },
+    MergeRevert(MergeRevertInput),
     /// GM-only audio transport control (play/pause/seek/skip/gain), applied to the world's
     /// `audio-state` singleton under `WriteOrigin::AudioTransport`. No `request_id`: transport
     /// ops are fire-and-forget from the wire's perspective — success is the broadcast `Event`
     /// echo of the `audio-state` Update; failure is a connection-local `AudioError`.
-    AudioTransport {
-        /// The transport operation to apply.
-        op: AudioOp,
-    },
+    AudioTransport(AudioTransportInput),
     /// Set (or clear) this connection's spatial-audio listening token, independent of the
     /// connection's own owned tokens — a GM preview seam (see `scene::audibility::select_listener`).
     /// Applies to every current and future `"audibility"` scene subscription on this connection;
     /// takes effect on the next debounced re-eval (`ws::conn`'s existing scene-channel sweep).
-    AudioListenAs {
-        /// The token to listen as, or `None` to clear the override (falls back to
-        /// `select_listener`'s owned-token rule).
-        token: Option<Uuid>,
-    },
+    AudioListenAs(AudioListenAsInput),
     /// A one-shot VFX playback request at scene coords — relayed out-of-band to the world room
     /// with the sender stamped, exactly like `ScenePing`; never sequenced, logged, or a document.
     /// `scene` must exist and grant the sender READ; `x`/`y` finite and inside
@@ -511,37 +229,7 @@ pub enum ClientMsg {
     /// (a spectator is refused — a one-shot is a table gesture like a ping); rate-limited per
     /// user on its own budget, separate from ping/emote/message. Silent drop on any denial — no
     /// error frame, so a non-reader never learns whether `scene` exists.
-    PlayVfx {
-        /// Scene the effect plays on (must grant the sender READ).
-        scene: Uuid,
-        /// The spritesheet or animated-source asset id.
-        asset: String,
-        /// Scene-coordinate x.
-        x: f64,
-        /// Scene-coordinate y.
-        y: f64,
-        /// Uniform scale multiplier; `None` = the asset's native scale (1).
-        #[serde(default)]
-        #[ts(optional)]
-        scale: Option<f64>,
-        /// Rotation in degrees; `None` = unrotated.
-        #[serde(default)]
-        #[ts(optional)]
-        rotation: Option<f64>,
-        /// Playback duration cap in ms; `None` = one loop of the asset.
-        #[serde(default)]
-        #[ts(optional)]
-        duration_ms: Option<u32>,
-        /// Paired sound asset id; carried through to `ServerMsg::Vfx` and played back through
-        /// `AudioApi.playOneShot` by the relaying client.
-        #[serde(default)]
-        #[ts(optional)]
-        sound: Option<String>,
-        /// Elevation the effect plays at; the render layer filters by the viewed level.
-        #[serde(default)]
-        #[ts(optional)]
-        elevation: Option<f64>,
-    },
+    PlayVfx(PlayVfxInput),
     /// A door-toggle request: flip the named wall's `WallEngine::door` between
     /// `Closed` and `Open`. Handled by `ws::room::Room::toggle_door`, which authorizes the
     /// request itself (a non-GM must effectively control a token PHYSICALLY NEAR the door
@@ -553,19 +241,7 @@ pub enum ClientMsg {
     /// from the request, and a mismatch is refused. A rejection replies `DoorToggleError`,
     /// correlated by `request_id`; success is confirmed by the broadcast `Event` echo of the
     /// wall's Update (the same asymmetric reply protocol as `SendMessage`).
-    ToggleDoor {
-        /// Correlation token for `DoorToggleError`.
-        request_id: Uuid,
-        /// Scene the wall is expected to be on; checked against the wall's derived
-        /// `parent_id`, never used to select anything.
-        scene_id: Uuid,
-        /// The wall whose door state flips.
-        wall_id: Uuid,
-        /// The target state. A non-GM may name `Closed`/`Open` only (never `Locked`, and a
-        /// wall currently `Locked` refuses a non-GM in either direction); a GM may also
-        /// set/clear `Locked`.
-        to: DoorState,
-    },
+    ToggleDoor(ToggleDoorInput),
     /// A module-placed effect request: place the effect set the named module declared
     /// (`modules::PlacementDecl`) over the area `shape`. Handled by `ws::room::Room::place_effect`,
     /// which resolves the declaration from the world's enabled modules, checks the sender against
@@ -573,22 +249,7 @@ pub enum ClientMsg {
     /// `WriteOrigin::ModulePlacement`. The frame carries the area only: behavior, cost and triggers
     /// come from the manifest, never from the client. A rejection replies `PlaceEffectError`,
     /// correlated by `request_id`; success is confirmed by the broadcast `Event` of the Create.
-    PlaceEffect {
-        /// Correlation token for `PlaceEffectError`.
-        request_id: Uuid,
-        /// The installed module's folder id that declares the placement.
-        module: String,
-        /// The `PlacementDecl::id` within that module.
-        placement: String,
-        /// The scene the region is created on.
-        scene_id: Uuid,
-        /// The area the sender chose, scene units.
-        shape: RegionShape,
-        /// The caster token, required when the declaration's `who` is `caster_owner`.
-        #[serde(default)]
-        #[ts(optional)]
-        caster: Option<Uuid>,
-    },
+    PlaceEffect(PlaceEffectInput),
     /// The answer to a `ServerMsg::PortalOffer`: pick destination `choice` (an index into the
     /// offer's options) or decline with `None`. Handled by `ws::room::Room::handle_choose_portal`,
     /// which accepts only the token's effective owner or a GM, and only while the offer is
@@ -597,24 +258,12 @@ pub enum ClientMsg {
     /// `request_id`; success is confirmed by the broadcast `Event` of the teleport's commit
     /// (a decline commits nothing and replies nothing). A non-GM's accept is refused while the
     /// session is paused (`ws::session_pause::blocks_msg`).
-    ChoosePortal {
-        /// Correlation token for `PortalChoiceError`.
-        request_id: Uuid,
-        /// The offer being answered (`ServerMsg::PortalOffer::offer_id`).
-        offer_id: Uuid,
-        /// The chosen option's `PortalOfferOption::index`, or `None` to decline.
-        choice: Option<u32>,
-    },
+    ChoosePortal(ChoosePortalInput),
     /// Re-issue the portal offer for a token standing in a `PortalChoice` region, so a player
     /// who declined or lost the offer need not step out and back in. Handled by
     /// `ws::room::Room::handle_open_portal` under the same owner-or-GM rule as `ChoosePortal`.
     /// The offer arrives as a `ServerMsg::PortalOffer`; a refusal replies `PortalChoiceError`.
-    OpenPortal {
-        /// Correlation token for `PortalChoiceError`.
-        request_id: Uuid,
-        /// The token that stands in the portal region.
-        token: Uuid,
-    },
+    OpenPortal(OpenPortalInput),
 }
 
 /// One option of a `ServerMsg::PortalOffer`: what the chooser shows for one destination. The
@@ -663,7 +312,7 @@ pub struct PortalOfferOption {
 /// let json = serde_json::to_value(&op).unwrap();
 /// assert_eq!(json, serde_json::json!({ "type": "stop_all" }));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AudioOp {
@@ -749,7 +398,7 @@ pub enum AudioOp {
 /// let json = serde_json::to_value(&entry).unwrap();
 /// assert_eq!(json["notation"], "1d20+3");
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CombatRollEntry {
     /// The combatant to roll initiative for.
@@ -775,7 +424,7 @@ pub struct CombatRollEntry {
 /// let json = serde_json::to_value(&op).unwrap();
 /// assert_eq!(json, serde_json::json!({ "kind": "delta", "amount": -2.5 }));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ResourceOp {
@@ -900,25 +549,30 @@ impl ClientMsg {
     /// # Examples
     ///
     /// ```
-    /// use shadowcat::ws::protocol::ClientMsg;
+    /// use shadowcat::ws::protocol::{ClientMsg, CombatInput};
     /// use uuid::Uuid;
     ///
-    /// let start = ClientMsg::CombatStart { request_id: Uuid::nil(), combat_id: Uuid::nil() };
+    /// let start = ClientMsg::CombatStart(CombatInput {
+    ///     request_id: Uuid::nil(),
+    ///     combat_id: Uuid::nil(),
+    /// });
     /// assert_eq!(start.combat_request_id(), Some(Uuid::nil()));
     /// assert_eq!(ClientMsg::Pong.combat_request_id(), None);
     /// ```
     pub fn combat_request_id(&self) -> Option<Uuid> {
         match self {
-            ClientMsg::CombatStart { request_id, .. }
-            | ClientMsg::CombatPause { request_id, .. }
-            | ClientMsg::CombatEnd { request_id, .. }
-            | ClientMsg::CombatAdvance { request_id, .. }
-            | ClientMsg::CombatRewind { request_id, .. }
-            | ClientMsg::CombatAdvanceRound { request_id, .. }
-            | ClientMsg::CombatRewindRound { request_id, .. }
-            | ClientMsg::CombatSort { request_id, .. }
-            | ClientMsg::CombatRoll { request_id, .. }
-            | ClientMsg::CombatResource { request_id, .. } => Some(*request_id),
+            ClientMsg::CombatStart(CombatInput { request_id, .. })
+            | ClientMsg::CombatPause(CombatInput { request_id, .. })
+            | ClientMsg::CombatEnd(CombatInput { request_id, .. })
+            | ClientMsg::CombatAdvance(CombatInput { request_id, .. })
+            | ClientMsg::CombatRewind(CombatInput { request_id, .. })
+            | ClientMsg::CombatAdvanceRound(CombatInput { request_id, .. })
+            | ClientMsg::CombatRewindRound(CombatInput { request_id, .. })
+            | ClientMsg::CombatSort(CombatInput { request_id, .. })
+            | ClientMsg::CombatRoll(CombatRollInput { request_id, .. })
+            | ClientMsg::CombatResource(CombatResourceInput { request_id, .. }) => {
+                Some(*request_id)
+            }
             _ => None,
         }
     }
@@ -984,7 +638,7 @@ pub enum AssetOp {
 /// let json = serde_json::to_value(&sample).unwrap();
 /// assert_eq!(json["pos"], serde_json::json!([3.0, 4.0]));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct PosSample {
     /// Elapsed time in milliseconds from `MoveStream.start_server_ms`.
@@ -1009,7 +663,7 @@ pub struct PosSample {
 /// let json = serde_json::to_value(&sample).unwrap();
 /// assert_eq!(json["polygons"][0].as_array().unwrap().len(), 3);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct VisionSample {
     /// Elapsed time in milliseconds — matches the corresponding `PosSample.t_ms`.
@@ -1056,7 +710,7 @@ pub struct VisionSample {
 /// let json = serde_json::to_value(&sample).unwrap();
 /// assert_eq!(json["dim"], 10.0);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct LightSample {
     /// Elapsed time in milliseconds — matches the corresponding `PosSample.t_ms`.
@@ -1106,7 +760,7 @@ pub struct LightSample {
 /// let json = serde_json::to_value(MergePullStatus::Applied).unwrap();
 /// assert_eq!(json, serde_json::json!("applied"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum MergePullStatus {
@@ -1128,7 +782,7 @@ pub enum MergePullStatus {
 /// let json = serde_json::to_value(MergeRevertStatus::Applied).unwrap();
 /// assert_eq!(json, serde_json::json!("applied"));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum MergeRevertStatus {
@@ -1150,7 +804,7 @@ pub enum MergeRevertStatus {
 /// let json = serde_json::to_value(PushInstanceStatus::Excluded).unwrap();
 /// assert_eq!(json, serde_json::json!("excluded"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum PushInstanceStatus {
@@ -1180,7 +834,7 @@ pub enum PushInstanceStatus {
 /// let json = serde_json::to_value(&outcome).unwrap();
 /// assert_eq!(json["status"], "applied");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct PushInstanceOutcome {
     /// The instance this entry reports.
@@ -1208,7 +862,7 @@ pub struct PushInstanceOutcome {
 /// let json = serde_json::to_value(&outcome).unwrap();
 /// assert_eq!(json["kind"], "revert");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MergeOutcome {
@@ -1428,12 +1082,7 @@ pub enum ServerMsg {
     },
     /// Results for the `Search` with this `request_id`. Documents are already
     /// filtered for the recipient.
-    SearchResult {
-        /// The originating search's correlation token.
-        request_id: Uuid,
-        /// Per-recipient-filtered hits, rank order.
-        hits: Vec<SearchHit>,
-    },
+    SearchResult(SearchResultReply),
     /// The `Search` with this `request_id` failed.
     SearchError {
         /// The failed search's correlation token.
@@ -1610,24 +1259,7 @@ pub enum ServerMsg {
     /// `arrested` is true when an arrest region truncated the route before the requested goal,
     /// `truncated` when the mover's movement budget did — the player-facing route never silently
     /// ends short without telling the client why.
-    PathResult {
-        /// The originating pathfind's correlation token.
-        request_id: Uuid,
-        /// Ordered cell-center scene points, start through goal inclusive.
-        path: Vec<(f64, f64)>,
-        /// Total route cost in cells (multiply by `grid.distance.perCell`).
-        cost: f64,
-        /// True when an arrest region truncated the route short of the goal.
-        arrested: bool,
-        /// True when the mover's movement budget truncated the route short of
-        /// the goal (Hard enforcement; reaches only the requester's own preview).
-        truncated: bool,
-        /// The named token's remaining movement budget in cells, present iff the requester can
-        /// READ the combat's combatant for that token (`BudgetGate::enforced`) — regardless of
-        /// enforcement mode, so a GM or a `Warn`/`None` mover still sees the number. `None` when
-        /// the token names no combatant, the caller cannot read it, or no combat is running.
-        budget_cells: Option<f64>,
-    },
+    PathResult(PathResultReply),
     /// The `Pathfind` with this `request_id` failed (unreachable / invalid request / search exceeded).
     PathError {
         /// The failed pathfind's correlation token.
@@ -1682,12 +1314,7 @@ pub enum ServerMsg {
     /// notification — this frame only correlates it, and may arrive before OR after that `Event`
     /// (`egress_loop` is `biased;` on this connection's own reply channel, ahead of the room
     /// broadcast channel).
-    CombatResult {
-        /// The confirmed combat intent's correlation token.
-        request_id: Uuid,
-        /// The committed command's sequence number — matches the broadcast `Event`'s `seq`.
-        seq: i64,
-    },
+    CombatResult(CombatResultReply),
     /// A `ToggleDoor` request was rejected. Addressed to the originating connection only;
     /// never broadcast. For a non-GM caller `message` is ONE uniform wording ("door
     /// rejected") across every refusal reason — a distinguishable wording would disclose
@@ -1757,68 +1384,11 @@ pub enum ServerMsg {
     /// samples whose light reaches them. A recipient reached by the glow alone gets a GLOW-ONLY
     /// frame — `samples` empty, `mover_light` present, `stop`/`duration_ms` at the last admitted
     /// light sample — and a recipient reached by neither receives nothing.
-    MoveStream {
-        /// Correlates with the originating `MoveRequest`.
-        request_id: Uuid,
-        /// The token being moved.
-        token_id: Uuid,
-        /// The user who owns the move (mover's user id).
-        mover: Uuid,
-        /// The scene in which the move occurs.
-        scene: Uuid,
-        /// Authoritative server wall-clock time (ms) at which the animation starts.
-        /// INVARIANT: must be set before send so all clients sync to the same origin.
-        start_server_ms: f64,
-        /// Total wall-clock animation budget in milliseconds.
-        duration_ms: f64,
-        /// Final resting position (scene coords) after the move completes.
-        stop: [f64; 2],
-        /// Ordered position samples along the route (t=0 is start, t=duration_ms is stop).
-        /// INVARIANT: at least one of `samples`/`mover_light` is non-empty — the frame as
-        /// broadcast always carries samples (the first at t_ms == 0.0, the starting
-        /// cell-center); a per-recipient clip may empty them and keep only the admitted light
-        /// (the glow-only frame), or suppress the frame outright when both would be empty.
-        samples: Vec<PosSample>,
-        /// Per-sample vision polygons for the mover only. `None` for observers, who receive
-        /// server-clipped position samples and render against their existing authoritative fog;
-        /// the client computes no vision. Sending mover vision to observers would leak geometry.
-        mover_vision: Option<Vec<VisionSample>>,
-        /// Per-sample carried-light timeline (`LightSample`): the mover's enabled emission
-        /// raycast at each sample position, computed only in an environment-lit scene. Full
-        /// for the mover and a plain GM; every other recipient keeps only the samples whose
-        /// dim-reach disc intersects their own vision at that instant (the same per-instant
-        /// vision the position clip reads), and receives `None` when no sample does.
-        mover_light: Option<Vec<LightSample>>,
-        /// Total terrain-weighted movement cost accumulated over the executed move. The
-        /// movement-budget gate (`move_exec::MoveGateInputs::budget`) consumes this quantity; it
-        /// equals the route preview's cost (`PathResult.cost`) for the same route.
-        /// `Some(cost)` for the mover and a GM (trusted, full information); `None` for a
-        /// clipped observer, mirroring `mover_vision`'s null-for-observers treatment — the
-        /// authoritative cost may reflect secret-region (`gm_only`) terrain the observer's
-        /// clipped `samples` don't show, and disclosing it would let an observer detect hidden
-        /// terrain by comparing the visible portion of the move against the reported total.
-        cost: Option<f64>,
-        /// `true` when the move stopped before the requested goal — wall, mask,
-        /// region-impassable, or region-arrest. The authoritative answer: a client cannot
-        /// derive it from `stop` alone, because a region-arrest on the FINAL step ends the
-        /// move AT the goal coordinate and so is indistinguishable from an untruncated move
-        /// by geometry.
-        /// `Some(flag)` for the mover and a GM (trusted, full information); `None` for a
-        /// clipped observer, on the same grounds as `cost` — the observer's `samples` and
-        /// `stop` are already clipped to what they witnessed, so a truthful `truncated` would
-        /// disclose whether anything blocked the token BEYOND their vision, revealing the
-        /// presence of a wall or a `gm_only` region they cannot see.
-        truncated: Option<bool>,
-    },
+    MoveStream(MoveStreamReply),
     /// The outcome of a `MergePull`/`MergePush`/`MergeRevert` with this `request_id`.
     /// Addressed to the originating connection only; never broadcast — a merge that
     /// committed additionally arrives as the ordinary broadcast `Event` echo.
-    MergeResult {
-        /// The originating intent's correlation token.
-        request_id: Uuid,
-        /// What the merge did (or, for a conflicted first call, would need resolved).
-        outcome: MergeOutcome,
-    },
+    MergeResult(MergeResultReply),
     /// A `MergePull`/`MergePush`/`MergeRevert` with this `request_id` was rejected.
     /// Addressed to the originating connection only; never broadcast.
     MergeError {
@@ -1913,3 +1483,5 @@ impl ServerMsg {
 
 #[cfg(test)]
 mod protocol_tests;
+#[cfg(test)]
+pub(crate) mod wire_samples;

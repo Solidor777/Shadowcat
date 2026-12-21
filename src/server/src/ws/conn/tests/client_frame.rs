@@ -30,7 +30,7 @@ fn send_message_with_content(content_bytes: usize) -> String {
 fn a_frame_at_the_depth_cap_parses_and_one_level_deeper_is_refused() {
     let at_cap = nested_send_message(MAX_CLIENT_MSG_DEPTH - 1);
     assert!(
-        matches!(parse_client_msg(&at_cap), Ok(ClientMsg::SendMessage { .. })),
+        matches!(parse_client_msg(&at_cap), Ok(ClientMsg::SendMessage(_))),
         "exactly MAX_CLIENT_MSG_DEPTH levels is admitted"
     );
     let past_cap = nested_send_message(MAX_CLIENT_MSG_DEPTH);
@@ -60,7 +60,7 @@ fn brackets_inside_strings_and_escapes_do_not_count_toward_depth() {
         crate::test_ids::test_uuid(1),
     );
     assert!(
-        matches!(parse_client_msg(&frame), Ok(ClientMsg::SendMessage { .. })),
+        matches!(parse_client_msg(&frame), Ok(ClientMsg::SendMessage(_))),
         "string content, including an escaped quote and an escaped backslash, is not structure"
     );
 }
@@ -92,7 +92,7 @@ fn an_intent_frame_may_exceed_the_non_intent_cap() {
     );
     assert!(frame.len() > MAX_NON_INTENT_FRAME_BYTES);
     assert!(
-        matches!(parse_client_msg(&frame), Ok(ClientMsg::Intent { .. })),
+        matches!(parse_client_msg(&frame), Ok(ClientMsg::Intent(_))),
         "an intent is bounded by the transport frame cap, not the non-intent cap"
     );
 }

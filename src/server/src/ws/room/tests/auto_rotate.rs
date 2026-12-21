@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::data::command::FieldChange;
+use crate::ws::protocol::MoveStreamReply;
 use serde_json::json;
 
 /// The `world-settings` document id `movement_scene_with_wall` publishes.
@@ -235,7 +236,9 @@ async fn streamed_facing_vision_looks_along_the_bearing_the_move_commits() {
     )
     .await;
     let res = move_down(&h, &h.player).await.unwrap();
-    let crate::ws::protocol::ServerMsg::MoveStream { mover_vision, .. } = res.frame.as_ref() else {
+    let crate::ws::protocol::ServerMsg::MoveStream(MoveStreamReply { mover_vision, .. }) =
+        res.frame.as_ref()
+    else {
         panic!("frame must be a MoveStream");
     };
     let last = mover_vision

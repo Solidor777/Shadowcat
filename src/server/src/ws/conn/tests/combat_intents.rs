@@ -16,7 +16,10 @@ use crate::data::engine::combat::{
     ResourceRegistryEngine, TurnControl,
 };
 use crate::data::membership::PermissionContext;
-use crate::ws::protocol::{CombatRollEntry, ResourceOp};
+use crate::ws::protocol::{
+    CombatInput, CombatResourceInput, CombatResultReply, CombatRollEntry, CombatRollInput,
+    ResourceOp,
+};
 use crate::ws::room::{Room, RoomRegistry};
 
 /// A GM + player, a scene, a player-owned actor-linked token, a `resource-registry` defining
@@ -431,13 +434,13 @@ async fn combat_harness() -> Harness {
 /// success check this module used before a combat intent answered its
 /// originator on success.
 trait CombatIntentSucceeded {
-    /// `true` iff `self` is `Some(ServerMsg::CombatResult { .. })`.
+    /// `true` iff `self` is `Some(ServerMsg::CombatResult(_))`.
     fn succeeded(&self) -> bool;
 }
 
 impl CombatIntentSucceeded for Option<ServerMsg> {
     fn succeeded(&self) -> bool {
-        matches!(self, Some(ServerMsg::CombatResult { .. }))
+        matches!(self, Some(ServerMsg::CombatResult(_)))
     }
 }
 
@@ -560,10 +563,10 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -614,10 +617,10 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatAdvance {
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -645,10 +648,10 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatPause {
+        ClientMsg::CombatPause(CombatInput {
             request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -658,10 +661,10 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatEnd {
+        ClientMsg::CombatEnd(CombatInput {
             request_id: crate::test_ids::test_uuid(4),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -693,10 +696,10 @@ async fn non_boundary_combat_intents_fire_no_region_triggers() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -709,14 +712,14 @@ async fn non_boundary_combat_intents_fire_no_region_triggers() {
     );
 
     for (i, msg) in [
-        ClientMsg::CombatResource {
+        ClientMsg::CombatResource(CombatResourceInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".to_string(),
             op: ResourceOp::Delta { amount: -1.0 },
-        },
-        ClientMsg::CombatRoll {
+        }),
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
             channel: "general".to_string(),
@@ -730,11 +733,11 @@ async fn non_boundary_combat_intents_fire_no_region_triggers() {
                     notation: "1d20".to_string(),
                 },
             ],
-        },
-        ClientMsg::CombatSort {
+        }),
+        ClientMsg::CombatSort(CombatInput {
             request_id: crate::test_ids::test_uuid(4),
             combat_id: h.combat,
-        },
+        }),
     ]
     .into_iter()
     .enumerate()
@@ -765,10 +768,10 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -778,10 +781,10 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatAdvance {
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(7),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -797,10 +800,10 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatAdvance {
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -810,10 +813,10 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatAdvance {
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(8),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -822,10 +825,10 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatAdvance {
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(9),
             combat_id: crate::test_ids::test_uuid(0xDEAD),
-        },
+        }),
         0,
         &h.rate,
     )
@@ -854,7 +857,7 @@ async fn roll_uses_the_channel_dice_context_and_posts_a_gm_only_message_for_hidd
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -862,7 +865,7 @@ async fn roll_uses_the_channel_dice_context_and_posts_a_gm_only_message_for_hidd
                 combatant_id: h.hidden_npc,
                 notation: "1d20".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -877,7 +880,7 @@ async fn roll_uses_the_channel_dice_context_and_posts_a_gm_only_message_for_hidd
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -885,7 +888,7 @@ async fn roll_uses_the_channel_dice_context_and_posts_a_gm_only_message_for_hidd
                 combatant_id: h.hidden_npc,
                 notation: "101d6".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -899,7 +902,7 @@ async fn roll_uses_the_channel_dice_context_and_posts_a_gm_only_message_for_hidd
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -907,7 +910,7 @@ async fn roll_uses_the_channel_dice_context_and_posts_a_gm_only_message_for_hidd
                 combatant_id: h.hidden_npc,
                 notation: "1d20".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -926,7 +929,7 @@ async fn combat_roll_to_an_unregistered_channel_is_refused() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "nowhere".into(),
@@ -934,7 +937,7 @@ async fn combat_roll_to_an_unregistered_channel_is_refused() {
                 combatant_id: h.player_combatant,
                 notation: "1d20".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -959,12 +962,12 @@ async fn combat_roll_with_empty_rolls_is_refused_not_a_vacuous_success() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
             rolls: vec![],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -983,26 +986,26 @@ async fn combat_roll_with_empty_rolls_is_refused_not_a_vacuous_success() {
 async fn resource_authz_is_gm_or_owner() {
     let h = combat_harness().await;
 
-    let own = ClientMsg::CombatResource {
+    let own = ClientMsg::CombatResource(CombatResourceInput {
         request_id: Uuid::nil(),
         combat_id: h.combat,
         combatant_id: h.player_combatant,
         resource: "movement".into(),
         op: ResourceOp::Set { value: 3.0 },
-    };
+    });
     assert!(
         handle_combat_intent(&h.room, h.repo.as_ref(), &h.player, own, 0, &h.rate)
             .await
             .succeeded()
     );
 
-    let other = ClientMsg::CombatResource {
+    let other = ClientMsg::CombatResource(CombatResourceInput {
         request_id: Uuid::nil(),
         combat_id: h.combat,
         combatant_id: h.hidden_npc,
         resource: "movement".into(),
         op: ResourceOp::Set { value: 3.0 },
-    };
+    });
     assert!(matches!(
         handle_combat_intent(&h.room, h.repo.as_ref(), &h.player, other, 0, &h.rate).await,
         Some(ServerMsg::CombatError { .. })
@@ -1023,10 +1026,10 @@ async fn combat_dispatch_is_rate_limited() {
             &h.room,
             h.repo.as_ref(),
             &h.gm,
-            ClientMsg::CombatSort {
+            ClientMsg::CombatSort(CombatInput {
                 request_id: crate::test_ids::test_uuid(i),
                 combat_id: h.combat,
-            },
+            }),
             0,
             &rate,
         )
@@ -1037,10 +1040,10 @@ async fn combat_dispatch_is_rate_limited() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatSort {
+        ClientMsg::CombatSort(CombatInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
-        },
+        }),
         0,
         &rate,
     )
@@ -1194,14 +1197,14 @@ async fn gm_rewind_recreates_a_deleted_event_combatant_and_rebuilds_the_order() 
     h.set_combat_engine(engine).await;
 
     for (i, msg) in [
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
-        },
-        ClientMsg::CombatAdvance {
+        }),
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
-        },
+        }),
     ]
     .into_iter()
     .enumerate()
@@ -1226,10 +1229,10 @@ async fn gm_rewind_recreates_a_deleted_event_combatant_and_rebuilds_the_order() 
                 &h.room,
                 h.repo.as_ref(),
                 &h.gm,
-                ClientMsg::CombatRewind {
+                ClientMsg::CombatRewind(CombatInput {
                     request_id: crate::test_ids::test_uuid(10 + u128::from(i)),
                     combat_id: h.combat,
-                },
+                }),
                 0,
                 &h.rate,
             )
@@ -1301,10 +1304,10 @@ async fn gm_sort_rewrites_the_order_from_current_initiatives_and_players_are_ref
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatSort {
+        ClientMsg::CombatSort(CombatInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -1323,10 +1326,10 @@ async fn gm_sort_rewrites_the_order_from_current_initiatives_and_players_are_ref
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatSort {
+        ClientMsg::CombatSort(CombatInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -1365,14 +1368,14 @@ async fn a_per_user_override_refuses_the_owner_of_an_unreadable_combatant() {
     h.set_combat_engine(running).await;
 
     for msg in [
-        ClientMsg::CombatResource {
+        ClientMsg::CombatResource(CombatResourceInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".into(),
             op: ResourceOp::Set { value: 1.0 },
-        },
-        ClientMsg::CombatRoll {
+        }),
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             channel: "table".into(),
@@ -1380,11 +1383,11 @@ async fn a_per_user_override_refuses_the_owner_of_an_unreadable_combatant() {
                 combatant_id: h.player_combatant,
                 notation: "1d20".into(),
             }],
-        },
-        ClientMsg::CombatAdvance {
+        }),
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
-        },
+        }),
     ] {
         assert!(
             matches!(
@@ -1425,13 +1428,13 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
             &h.room,
             h.repo.as_ref(),
             &h.player,
-            ClientMsg::CombatResource {
+            ClientMsg::CombatResource(CombatResourceInput {
                 request_id: crate::test_ids::test_uuid(1),
                 combat_id: h.combat,
                 combatant_id: h.player_combatant,
                 resource: "movement".into(),
                 op: ResourceOp::Set { value: 1.0 },
-            },
+            }),
             0,
             &h.rate,
         )
@@ -1450,7 +1453,7 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
             &h.room,
             h.repo.as_ref(),
             &h.player,
-            ClientMsg::CombatRoll {
+            ClientMsg::CombatRoll(CombatRollInput {
                 request_id: crate::test_ids::test_uuid(2),
                 combat_id: h.combat,
                 channel: "table".into(),
@@ -1458,7 +1461,7 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
                     combatant_id: h.player_combatant,
                     notation: "1d20".into(),
                 }],
-            },
+            }),
             0,
             &h.rate,
         )
@@ -1479,10 +1482,10 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
             &h.room,
             h.repo.as_ref(),
             &h.player,
-            ClientMsg::CombatAdvance {
+            ClientMsg::CombatAdvance(CombatInput {
                 request_id: crate::test_ids::test_uuid(3),
                 combat_id: h.combat,
-            },
+            }),
             0,
             &h.rate,
         )
@@ -1517,14 +1520,14 @@ async fn a_combatant_owner_without_write_capability_may_end_its_turn_but_not_wri
     let before = h.player_movement().await;
 
     for msg in [
-        ClientMsg::CombatResource {
+        ClientMsg::CombatResource(CombatResourceInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".into(),
             op: ResourceOp::Set { value: 1.0 },
-        },
-        ClientMsg::CombatRoll {
+        }),
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             channel: "table".into(),
@@ -1532,7 +1535,7 @@ async fn a_combatant_owner_without_write_capability_may_end_its_turn_but_not_wri
                 combatant_id: h.player_combatant,
                 notation: "1d20".into(),
             }],
-        },
+        }),
     ] {
         assert!(
             matches!(
@@ -1565,10 +1568,10 @@ async fn a_combatant_owner_without_write_capability_may_end_its_turn_but_not_wri
             &h.room,
             h.repo.as_ref(),
             &h.player,
-            ClientMsg::CombatAdvance {
+            ClientMsg::CombatAdvance(CombatInput {
                 request_id: crate::test_ids::test_uuid(3),
                 combat_id: h.combat,
-            },
+            }),
             0,
             &h.rate,
         )
@@ -1605,14 +1608,14 @@ async fn write_capability_without_ownership_does_not_admit_a_combat_intent() {
     h.set_combat_engine(running).await;
 
     for msg in [
-        ClientMsg::CombatResource {
+        ClientMsg::CombatResource(CombatResourceInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".into(),
             op: ResourceOp::Set { value: 1.0 },
-        },
-        ClientMsg::CombatRoll {
+        }),
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             channel: "table".into(),
@@ -1620,11 +1623,11 @@ async fn write_capability_without_ownership_does_not_admit_a_combat_intent() {
                 combatant_id: h.player_combatant,
                 notation: "1d20".into(),
             }],
-        },
-        ClientMsg::CombatAdvance {
+        }),
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
-        },
+        }),
     ] {
         assert!(
             matches!(
@@ -1686,7 +1689,7 @@ async fn roll_notation_references_resolve_against_each_combatants_host() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "general".into(),
@@ -1694,7 +1697,7 @@ async fn roll_notation_references_resolve_against_each_combatants_host() {
                 combatant_id: h.player_combatant,
                 notation: "1d1+init".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -1726,7 +1729,7 @@ async fn roll_notation_references_resolve_against_each_combatants_host() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "general".into(),
@@ -1734,7 +1737,7 @@ async fn roll_notation_references_resolve_against_each_combatants_host() {
                 combatant_id: h.hidden_npc,
                 notation: "1d1+init".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -1812,7 +1815,7 @@ async fn roll_notation_resolves_against_the_token_embedded_actor_copy() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "general".into(),
@@ -1820,7 +1823,7 @@ async fn roll_notation_resolves_against_the_token_embedded_actor_copy() {
                 combatant_id,
                 notation: "1d1+init".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -1854,15 +1857,15 @@ async fn combat_result_reaches_only_the_originator_and_matches_the_broadcast_seq
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
     .await;
-    let Some(ServerMsg::CombatResult { request_id, seq }) = reply else {
+    let Some(ServerMsg::CombatResult(CombatResultReply { request_id, seq })) = reply else {
         panic!("expected a CombatResult, got {reply:?}");
     };
     assert_eq!(request_id, crate::test_ids::test_uuid(1));
@@ -1890,10 +1893,10 @@ async fn a_rejected_combat_intent_never_yields_a_combat_result() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatStart {
+        ClientMsg::CombatStart(CombatInput {
             request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
-        },
+        }),
         0,
         &h.rate,
     )
@@ -1973,7 +1976,7 @@ async fn a_gm_group_roll_stamps_every_member_and_posts_one_message() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -1981,7 +1984,7 @@ async fn a_gm_group_roll_stamps_every_member_and_posts_one_message() {
                 combatant_id: group,
                 notation: "1d20".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -2053,7 +2056,7 @@ async fn a_deleted_group_leaves_its_members_rollable() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -2067,7 +2070,7 @@ async fn a_deleted_group_leaves_its_members_rollable() {
                     notation: "1d20".into(),
                 },
             ],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -2087,7 +2090,7 @@ async fn a_player_cannot_roll_a_group_holding_a_combatant_they_do_not_own() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -2095,7 +2098,7 @@ async fn a_player_cannot_roll_a_group_holding_a_combatant_they_do_not_own() {
                 combatant_id: group,
                 notation: "1d20".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -2113,7 +2116,7 @@ async fn a_player_may_roll_a_group_of_only_their_own_combatants() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -2121,7 +2124,7 @@ async fn a_player_may_roll_a_group_of_only_their_own_combatants() {
                 combatant_id: group,
                 notation: "1d20".into(),
             }],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -2139,7 +2142,7 @@ async fn naming_a_group_and_its_member_in_one_roll_is_a_duplicate() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::CombatRoll {
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: Uuid::nil(),
             combat_id: h.combat,
             channel: "table".into(),
@@ -2153,7 +2156,7 @@ async fn naming_a_group_and_its_member_in_one_roll_is_a_duplicate() {
                     notation: "1d20".into(),
                 },
             ],
-        },
+        }),
         0,
         &h.rate,
     )
@@ -2235,34 +2238,34 @@ async fn send_combat(
 
 /// `CombatStart` message builder for `send_combat`.
 fn start_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
-    ClientMsg::CombatStart {
+    ClientMsg::CombatStart(CombatInput {
         request_id,
         combat_id,
-    }
+    })
 }
 
 /// `CombatAdvance` message builder for `send_combat`.
 fn advance_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
-    ClientMsg::CombatAdvance {
+    ClientMsg::CombatAdvance(CombatInput {
         request_id,
         combat_id,
-    }
+    })
 }
 
 /// `CombatAdvanceRound` message builder for `send_combat`.
 fn advance_round_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
-    ClientMsg::CombatAdvanceRound {
+    ClientMsg::CombatAdvanceRound(CombatInput {
         request_id,
         combat_id,
-    }
+    })
 }
 
 /// `CombatRewindRound` message builder for `send_combat`.
 fn rewind_round_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
-    ClientMsg::CombatRewindRound {
+    ClientMsg::CombatRewindRound(CombatInput {
         request_id,
         combat_id,
-    }
+    })
 }
 
 /// The combat's `combat-history` document and its parsed engine.

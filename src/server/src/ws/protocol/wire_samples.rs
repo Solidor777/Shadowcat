@@ -1,0 +1,57 @@
+//! One JSON sample per `ClientMsg` kind and per reply that carries a named type, with every field
+//! filled, for tests that go over the whole message list.
+
+/// One frame per `ClientMsg` kind, as a client sends it.
+pub(crate) const CLIENT_FRAMES: &[&str] = &[
+    r#"{"type":"hello","world":"00000000-0000-0000-0000-000000000001","last_seq":7}"#,
+    r#"{"type":"intent","intent_id":"00000000-0000-0000-0000-000000000001","ops":[{"op":"move","doc_id":"00000000-0000-0000-0000-000000000002","parent_id":"00000000-0000-0000-0000-000000000003","old_parent_id":null}]}"#,
+    r#"{"type":"resync_request","from_seq":7}"#,
+    r#"{"type":"time_ping","client_t0":9}"#,
+    r#"{"type":"pong"}"#,
+    r#"{"type":"search","request_id":"00000000-0000-0000-0000-000000000001","query":"goblin","limit":5,"doc_types":["actor"]}"#,
+    r#"{"type":"unsubscribe","request_id":"00000000-0000-0000-0000-000000000001"}"#,
+    r#"{"type":"scene_subscribe","request_id":"00000000-0000-0000-0000-000000000001","channel":"vision","as_user":"00000000-0000-0000-0000-000000000002","level":"upper"}"#,
+    r#"{"type":"scene_unsubscribe","request_id":"00000000-0000-0000-0000-000000000001"}"#,
+    r#"{"type":"scene_ping","scene":"00000000-0000-0000-0000-000000000001","x":1.5,"y":2.5}"#,
+    r#"{"type":"emote","scene":"00000000-0000-0000-0000-000000000001","token":"00000000-0000-0000-0000-000000000002","emote":"!"}"#,
+    r#"{"type":"ruler_update","scene":"00000000-0000-0000-0000-000000000001","points":[[0.5,1.5],[2.5,3.5]],"active":true,"origin":"tab-1"}"#,
+    r#"{"type":"reset_explored_fog","scene":"00000000-0000-0000-0000-000000000001","user":"00000000-0000-0000-0000-000000000002","level":"upper"}"#,
+    r#"{"type":"pathfind","request_id":"00000000-0000-0000-0000-000000000001","scene":"00000000-0000-0000-0000-000000000002","start":[0.5,0.5],"waypoints":[[1.5,0.5]],"footprint_radius":0.5,"token":"00000000-0000-0000-0000-000000000003"}"#,
+    r#"{"type":"move_request","request_id":"00000000-0000-0000-0000-000000000001","scene":"00000000-0000-0000-0000-000000000002","token_id":"00000000-0000-0000-0000-000000000003","path":[[0.5,0.5],[1.5,0.5]]}"#,
+    r#"{"type":"send_message","request_id":"00000000-0000-0000-0000-000000000001","channel":"main","content":"hi","actor_owner":{"kind":"actor","actor_id":"00000000-0000-0000-0000-000000000002"},"audience":{"kind":"whisper","recipients":["00000000-0000-0000-0000-000000000003"]},"system":{"card":1}}"#,
+    r#"{"type":"edit_message","request_id":"00000000-0000-0000-0000-000000000001","message_id":"00000000-0000-0000-0000-000000000002","content":"hi again"}"#,
+    r#"{"type":"delete_message","request_id":"00000000-0000-0000-0000-000000000001","message_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"recalc_roll","request_id":"00000000-0000-0000-0000-000000000001","message_id":"00000000-0000-0000-0000-000000000002","roll_id":"00000000-0000-0000-0000-000000000003","ops":[{"kind":"replace_die","id":0,"natural":6}]}"#,
+    r#"{"type":"revise_audience","request_id":"00000000-0000-0000-0000-000000000001","message_id":"00000000-0000-0000-0000-000000000002","audience":{"kind":"gm_only"}}"#,
+    r#"{"type":"draw_table","request_id":"00000000-0000-0000-0000-000000000001","table_id":"00000000-0000-0000-0000-000000000002","channel":"main","count":2,"actor_owner":{"kind":"token_instance","token_id":"00000000-0000-0000-0000-000000000003"},"audience":{"kind":"public"}}"#,
+    r#"{"type":"present_note","request_id":"00000000-0000-0000-0000-000000000001","note_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_start","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_pause","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_end","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_advance","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_rewind","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_advance_round","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_rewind_round","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"combat_roll","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002","channel":"main","rolls":[{"combatant_id":"00000000-0000-0000-0000-000000000003","notation":"1d20"}]}"#,
+    r#"{"type":"combat_resource","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002","combatant_id":"00000000-0000-0000-0000-000000000003","resource":"hp","op":{"kind":"delta","amount":-1.5}}"#,
+    r#"{"type":"combat_sort","request_id":"00000000-0000-0000-0000-000000000001","combat_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"merge_pull","request_id":"00000000-0000-0000-0000-000000000001","child_id":"00000000-0000-0000-0000-000000000002","resolutions":["/system/hp"]}"#,
+    r#"{"type":"merge_push","request_id":"00000000-0000-0000-0000-000000000001","template_id":"00000000-0000-0000-0000-000000000002","resolutions":{"00000000-0000-0000-0000-000000000003":["/system/hp"]}}"#,
+    r#"{"type":"merge_revert","request_id":"00000000-0000-0000-0000-000000000001","child_id":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"audio_transport","op":{"type":"seek","id":"00000000-0000-0000-0000-000000000001","position_ms":250}}"#,
+    r#"{"type":"audio_listen_as","token":"00000000-0000-0000-0000-000000000001"}"#,
+    r#"{"type":"play_vfx","scene":"00000000-0000-0000-0000-000000000001","asset":"spark","x":1.5,"y":2.5,"scale":1.5,"rotation":45.5,"duration_ms":500,"sound":"zap","elevation":5.5}"#,
+    r#"{"type":"toggle_door","request_id":"00000000-0000-0000-0000-000000000001","scene_id":"00000000-0000-0000-0000-000000000002","wall_id":"00000000-0000-0000-0000-000000000003","to":"open"}"#,
+    r#"{"type":"place_effect","request_id":"00000000-0000-0000-0000-000000000001","module":"demo","placement":"web","scene_id":"00000000-0000-0000-0000-000000000002","shape":{"kind":"circle","points":[1.5,2.5,3.5]},"caster":"00000000-0000-0000-0000-000000000003"}"#,
+    r#"{"type":"choose_portal","request_id":"00000000-0000-0000-0000-000000000001","offer_id":"00000000-0000-0000-0000-000000000002","choice":1}"#,
+    r#"{"type":"open_portal","request_id":"00000000-0000-0000-0000-000000000001","token":"00000000-0000-0000-0000-000000000002"}"#,
+];
+
+/// One frame per `ServerMsg` reply whose fields are a named type.
+pub(crate) const REPLY_FRAMES: &[&str] = &[
+    r#"{"type":"combat_result","request_id":"00000000-0000-0000-0000-000000000001","seq":7}"#,
+    r#"{"type":"path_result","request_id":"00000000-0000-0000-0000-000000000001","path":[[0.5,1.5]],"cost":2.5,"arrested":true,"truncated":false,"budget_cells":3.5}"#,
+    r#"{"type":"search_result","request_id":"00000000-0000-0000-0000-000000000001","hits":[]}"#,
+    r#"{"type":"merge_result","request_id":"00000000-0000-0000-0000-000000000001","outcome":{"kind":"revert","child_id":"00000000-0000-0000-0000-000000000002","status":"applied"}}"#,
+    r#"{"type":"move_stream","request_id":"00000000-0000-0000-0000-000000000001","token_id":"00000000-0000-0000-0000-000000000002","mover":"00000000-0000-0000-0000-000000000003","scene":"00000000-0000-0000-0000-000000000004","start_server_ms":10.5,"duration_ms":20.5,"stop":[1.5,2.5],"samples":[{"t_ms":0.5,"pos":[0.5,0.5]}],"mover_vision":[{"t_ms":0.5,"polygons":[[[0.5,0.5]]]}],"mover_light":[{"t_ms":0.5,"pos":[0.5,0.5],"bright":5.5,"dim":10.5,"intensity":0.5,"falloff":"linear","color":255,"polygons":[]}],"cost":1.5,"truncated":true}"#,
+];

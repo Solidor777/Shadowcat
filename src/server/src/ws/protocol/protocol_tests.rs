@@ -37,11 +37,11 @@ fn asset_changed_is_out_of_band_and_serializes_snake_case() {
 
 #[test]
 fn scene_ping_round_trips_and_is_out_of_band() {
-    let c = ClientMsg::ScenePing {
+    let c = ClientMsg::ScenePing(ScenePingInput {
         scene: Uuid::from_u128(1),
         x: 10.0,
         y: 20.0,
-    };
+    });
     let s = serde_json::to_string(&c).unwrap();
     assert!(s.contains("\"type\":\"scene_ping\""), "got {s}");
     let _back: ClientMsg = serde_json::from_str(&s).unwrap();
@@ -62,11 +62,11 @@ fn scene_ping_round_trips_and_is_out_of_band() {
 
 #[test]
 fn emote_round_trips_and_is_out_of_band() {
-    let c = ClientMsg::Emote {
+    let c = ClientMsg::Emote(EmoteInput {
         scene: Uuid::from_u128(1),
         token: Uuid::from_u128(2),
         emote: "😀".to_string(),
-    };
+    });
     let s = serde_json::to_string(&c).unwrap();
     assert!(s.contains("\"type\":\"emote\""), "got {s}");
     let _back: ClientMsg = serde_json::from_str(&s).unwrap();
@@ -91,19 +91,19 @@ fn emote_round_trips_and_is_out_of_band() {
 
 #[test]
 fn ruler_round_trips_defaults_active_to_false_and_is_out_of_band() {
-    let c = ClientMsg::RulerUpdate {
+    let c = ClientMsg::RulerUpdate(RulerUpdateInput {
         scene: Uuid::from_u128(1),
         points: vec![(1.5, 2.5), (3.0, 4.0)],
         active: true,
         origin: "conn-a".to_string(),
-    };
+    });
     let s = serde_json::to_string(&c).unwrap();
     assert!(s.contains("\"type\":\"ruler_update\""), "got {s}");
     assert!(s.contains("\"points\":[[1.5,2.5],[3.0,4.0]]"), "got {s}");
     let back: ClientMsg = serde_json::from_str(&s).unwrap();
     assert!(matches!(
         back,
-        ClientMsg::RulerUpdate { active: true, ref origin, .. } if origin == "conn-a"
+        ClientMsg::RulerUpdate(RulerUpdateInput { active: true, ref origin, .. }) if origin == "conn-a"
     ));
 
     // An absent `active` reads as false (the stop signal), never true.
@@ -113,7 +113,7 @@ fn ruler_round_trips_defaults_active_to_false_and_is_out_of_band() {
     let parsed: ClientMsg = serde_json::from_value(no_active).unwrap();
     assert!(matches!(
         parsed,
-        ClientMsg::RulerUpdate { active: false, ref origin, .. } if origin.is_empty()
+        ClientMsg::RulerUpdate(RulerUpdateInput { active: false, ref origin, .. }) if origin.is_empty()
     ));
 
     let sv = ServerMsg::Ruler {
@@ -135,19 +135,19 @@ fn ruler_round_trips_defaults_active_to_false_and_is_out_of_band() {
 
 #[test]
 fn client_hello_round_trips_and_is_tagged() {
-    let m = ClientMsg::Hello {
+    let m = ClientMsg::Hello(HelloInput {
         world: Uuid::from_u128(7),
         last_seq: Some(3),
-    };
+    });
     let s = serde_json::to_string(&m).unwrap();
     assert!(s.contains("\"type\":\"hello\""));
     let back: ClientMsg = serde_json::from_str(&s).unwrap();
     assert!(matches!(
         back,
-        ClientMsg::Hello {
+        ClientMsg::Hello(HelloInput {
             last_seq: Some(3),
             ..
-        }
+        })
     ));
 }
 
@@ -187,12 +187,12 @@ fn error_code_serializes_snake_case() {
 
 #[test]
 fn search_frames_round_trip() {
-    let req = ClientMsg::Search {
+    let req = ClientMsg::Search(SearchInput {
         request_id: Uuid::from_u128(1),
         query: "dragon".into(),
         limit: 20,
         doc_types: Vec::new(),
-    };
+    });
     let s = serde_json::to_string(&req).unwrap();
     assert!(s.contains("\"type\":\"search\""));
     let _back: ClientMsg = serde_json::from_str(&s).unwrap();
@@ -213,14 +213,14 @@ fn search_doc_types_default_empty_and_live_frames_round_trip() {
     )
     .unwrap();
     match bare {
-        ClientMsg::Search { doc_types, .. } => {
+        ClientMsg::Search(SearchInput { doc_types, .. }) => {
             assert!(doc_types.is_empty());
         }
         _ => panic!("expected Search"),
     }
-    let unsub = ClientMsg::Unsubscribe {
+    let unsub = ClientMsg::Unsubscribe(UnsubscribeInput {
         request_id: Uuid::from_u128(1),
-    };
+    });
     assert!(serde_json::to_string(&unsub)
         .unwrap()
         .contains("\"type\":\"unsubscribe\""));
@@ -240,7 +240,7 @@ fn search_frame_parses_with_doc_types() {
     )
     .unwrap();
     match req {
-        ClientMsg::Search { doc_types, .. } => {
+        ClientMsg::Search(SearchInput { doc_types, .. }) => {
             assert_eq!(doc_types, vec!["note".to_string(), "table".to_string()]);
         }
         _ => panic!("expected Search"),
@@ -249,36 +249,36 @@ fn search_frame_parses_with_doc_types() {
 
 #[test]
 fn pathfind_frames_round_trip() {
-    let req = ClientMsg::Pathfind {
+    let req = ClientMsg::Pathfind(PathfindInput {
         request_id: Uuid::from_u128(1),
         scene: Uuid::from_u128(2),
         start: (50.0, 50.0),
         waypoints: vec![(150.0, 50.0), (250.0, 50.0)],
         footprint_radius: 0.5,
         token: None,
-    };
+    });
     let s = serde_json::to_string(&req).unwrap();
     assert!(s.contains("\"type\":\"pathfind\""), "got {s}");
     let back: ClientMsg = serde_json::from_str(&s).unwrap();
-    assert!(matches!(back, ClientMsg::Pathfind { .. }));
+    assert!(matches!(back, ClientMsg::Pathfind(_)));
 
-    let ok = ServerMsg::PathResult {
+    let ok = ServerMsg::PathResult(PathResultReply {
         request_id: Uuid::from_u128(1),
         path: vec![(50.0, 50.0)],
         cost: 2.0,
         arrested: true,
         truncated: false,
         budget_cells: Some(6.0),
-    };
+    });
     let json = serde_json::to_string(&ok).unwrap();
     assert!(json.contains("\"type\":\"path_result\""));
     let back: ServerMsg = serde_json::from_str(&json).unwrap();
     match back {
-        ServerMsg::PathResult {
+        ServerMsg::PathResult(PathResultReply {
             arrested,
             budget_cells,
             ..
-        } => {
+        }) => {
             assert!(arrested);
             assert_eq!(budget_cells, Some(6.0));
         }
@@ -296,12 +296,12 @@ fn pathfind_frames_round_trip() {
 
 #[test]
 fn scene_frames_round_trip() {
-    let sub = ClientMsg::SceneSubscribe {
+    let sub = ClientMsg::SceneSubscribe(SceneSubscribeInput {
         request_id: Uuid::from_u128(1),
         channel: "identity".into(),
         as_user: None,
         level: None,
-    };
+    });
     let j = serde_json::to_value(&sub).unwrap();
     assert_eq!(j["type"], "scene_subscribe");
     assert_eq!(j["channel"], "identity");
@@ -320,16 +320,16 @@ fn scene_frames_round_trip() {
 
 #[test]
 fn move_request_round_trip() {
-    let req = ClientMsg::MoveRequest {
+    let req = ClientMsg::MoveRequest(MoveRequestInput {
         request_id: Uuid::from_u128(1),
         scene: Uuid::from_u128(2),
         token_id: Uuid::from_u128(3),
         path: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]],
-    };
+    });
     let wire = serde_json::to_string(&req).unwrap();
     assert!(wire.contains("\"type\":\"move_request\""), "got {wire}");
     let back: ClientMsg = serde_json::from_str(&wire).unwrap();
-    assert!(matches!(back, ClientMsg::MoveRequest { .. }));
+    assert!(matches!(back, ClientMsg::MoveRequest(_)));
 
     // Server replies with MoveError (rejection path) or MoveStream (success path); no MoveExecuted.
     let err = ServerMsg::MoveError {
@@ -345,12 +345,12 @@ fn place_effect_frames_round_trip_and_the_caster_is_optional() {
     let wire = r#"{"type":"place_effect","request_id":"00000000-0000-0000-0000-000000000001","module":"spells","placement":"ball","scene_id":"00000000-0000-0000-0000-000000000002","shape":{"kind":"circle","points":[0,0,3]}}"#;
     let msg: ClientMsg = serde_json::from_str(wire).unwrap();
     match &msg {
-        ClientMsg::PlaceEffect {
+        ClientMsg::PlaceEffect(PlaceEffectInput {
             module,
             placement,
             caster,
             ..
-        } => {
+        }) => {
             assert_eq!(module, "spells");
             assert_eq!(placement, "ball");
             assert!(caster.is_none());
@@ -393,7 +393,7 @@ fn move_stream_round_trips_and_is_tagged() {
         rotation: Some(45.0),
         polygons: vec![vec![[-600.0, -600.0], [600.0, -600.0], [600.0, 600.0]]],
     }]);
-    let msg = ServerMsg::MoveStream {
+    let msg = ServerMsg::MoveStream(MoveStreamReply {
         request_id: Uuid::from_u128(1),
         token_id: Uuid::from_u128(2),
         mover: Uuid::from_u128(3),
@@ -406,14 +406,14 @@ fn move_stream_round_trips_and_is_tagged() {
         mover_light: in_light.clone(),
         cost: Some(3.5),
         truncated: Some(true),
-    };
+    });
     let wire = serde_json::to_string(&msg).unwrap();
     // Tag must be snake_case.
     assert!(wire.contains("\"type\":\"move_stream\""), "got {wire}");
     // Deserializes back; each field survives the round-trip.
     let back: ServerMsg = serde_json::from_str(&wire).unwrap();
     match back {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             request_id,
             token_id,
             mover,
@@ -426,7 +426,7 @@ fn move_stream_round_trips_and_is_tagged() {
             mover_light,
             cost,
             truncated,
-        } => {
+        }) => {
             assert_eq!(request_id, Uuid::from_u128(1));
             assert_eq!(token_id, Uuid::from_u128(2));
             assert_eq!(mover, Uuid::from_u128(3));
@@ -454,7 +454,7 @@ fn move_stream_round_trips_and_is_tagged() {
         t_ms: 0.0,
         pos: [0.0, 0.0],
     }];
-    let msg_no_vision = ServerMsg::MoveStream {
+    let msg_no_vision = ServerMsg::MoveStream(MoveStreamReply {
         request_id: Uuid::from_u128(1),
         token_id: Uuid::from_u128(2),
         mover: Uuid::from_u128(3),
@@ -467,17 +467,17 @@ fn move_stream_round_trips_and_is_tagged() {
         mover_light: None,
         cost: None,
         truncated: None,
-    };
+    });
     let wire2 = serde_json::to_string(&msg_no_vision).unwrap();
     let back2: ServerMsg = serde_json::from_str(&wire2).unwrap();
     match back2 {
-        ServerMsg::MoveStream {
+        ServerMsg::MoveStream(MoveStreamReply {
             mover_vision,
             mover_light,
             cost,
             truncated,
             ..
-        } => {
+        }) => {
             assert_eq!(
                 mover_vision, None,
                 "observer path: mover_vision must round-trip as None"
@@ -507,14 +507,14 @@ fn send_message_frame_parses() {
     let raw = r#"{"type":"send_message","request_id":"00000000-0000-0000-0000-0000000000aa","channel":"all","content":"hi","actor_owner":null}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::SendMessage {
+        ClientMsg::SendMessage(SendMessageInput {
             request_id,
             channel,
             content,
             actor_owner,
             audience,
             system,
-        } => {
+        }) => {
             assert_eq!(request_id, Uuid::from_u128(0xaa));
             assert_eq!(channel, "all");
             assert_eq!(content, "hi");
@@ -535,7 +535,7 @@ fn send_message_frame_carries_an_opaque_system_payload() {
     let raw = r#"{"type":"send_message","request_id":"00000000-0000-0000-0000-0000000000aa","channel":"all","content":"hi","actor_owner":null,"system":{"k":[1,{"z":true}]}}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::SendMessage { system, .. } => {
+        ClientMsg::SendMessage(SendMessageInput { system, .. }) => {
             assert_eq!(system, Some(serde_json::json!({"k": [1, {"z": true}]})));
         }
         _ => panic!("wrong variant"),
@@ -549,7 +549,7 @@ fn edit_and_delete_frames_carry_request_id() {
     )
     .unwrap();
     match edit {
-        ClientMsg::EditMessage { request_id, .. } => {
+        ClientMsg::EditMessage(EditMessageInput { request_id, .. }) => {
             assert_eq!(request_id, Uuid::from_u128(0xab))
         }
         _ => panic!("wrong variant"),
@@ -559,7 +559,7 @@ fn edit_and_delete_frames_carry_request_id() {
     )
     .unwrap();
     match del {
-        ClientMsg::DeleteMessage { request_id, .. } => {
+        ClientMsg::DeleteMessage(DeleteMessageInput { request_id, .. }) => {
             assert_eq!(request_id, Uuid::from_u128(0xac))
         }
         _ => panic!("wrong variant"),
@@ -571,12 +571,12 @@ fn recalc_roll_frame_parses() {
     let raw = r#"{"type":"recalc_roll","request_id":"00000000-0000-0000-0000-0000000000ad","message_id":"00000000-0000-0000-0000-000000000001","roll_id":"00000000-0000-0000-0000-000000000002","ops":[{"kind":"reroll_dice","ids":[1,2]},{"kind":"replace_die","id":3,"natural":6},{"kind":"remove_dice","ids":[4]}]}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::RecalcRoll {
+        ClientMsg::RecalcRoll(RecalcRollInput {
             request_id,
             message_id,
             roll_id,
             ops,
-        } => {
+        }) => {
             assert_eq!(request_id, Uuid::from_u128(0xad));
             assert_eq!(message_id, Uuid::from_u128(1));
             assert_eq!(roll_id, Uuid::from_u128(2));
@@ -603,11 +603,11 @@ fn revise_audience_frame_parses() {
     let raw = r#"{"type":"revise_audience","request_id":"00000000-0000-0000-0000-0000000000af","message_id":"00000000-0000-0000-0000-000000000001","audience":{"kind":"gm_only"}}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::ReviseAudience {
+        ClientMsg::ReviseAudience(ReviseAudienceInput {
             request_id,
             message_id,
             audience,
-        } => {
+        }) => {
             assert_eq!(request_id, Uuid::from_u128(0xaf));
             assert_eq!(message_id, Uuid::from_u128(1));
             assert_eq!(audience, crate::chat::Audience::GmOnly);
@@ -621,14 +621,14 @@ fn draw_table_frame_parses() {
     let raw = r#"{"type":"draw_table","request_id":"00000000-0000-0000-0000-0000000000ae","table_id":"00000000-0000-0000-0000-000000000003","channel":"general","count":2,"actor_owner":null,"audience":{"kind":"public"}}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::DrawTable {
+        ClientMsg::DrawTable(DrawTableInput {
             request_id,
             table_id,
             channel,
             count,
             actor_owner,
             audience,
-        } => {
+        }) => {
             assert_eq!(request_id, Uuid::from_u128(0xae));
             assert_eq!(table_id, Uuid::from_u128(3));
             assert_eq!(channel, "general");
@@ -645,7 +645,7 @@ fn draw_table_frame_defaults_count_to_one_when_omitted() {
     let raw = r#"{"type":"draw_table","request_id":"00000000-0000-0000-0000-0000000000af","table_id":"00000000-0000-0000-0000-000000000004","channel":"general"}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::DrawTable { count, .. } => assert_eq!(count, 1),
+        ClientMsg::DrawTable(DrawTableInput { count, .. }) => assert_eq!(count, 1),
         other => panic!("wrong variant: {other:?}"),
     }
 }
@@ -668,7 +668,7 @@ fn send_message_frame_parses_whisper_audience() {
     let raw = r#"{"type":"send_message","request_id":"00000000-0000-0000-0000-0000000000aa","channel":"all","content":"psst","actor_owner":null,"audience":{"kind":"whisper","recipients":["00000000-0000-0000-0000-000000000001"]}}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::SendMessage { audience, .. } => {
+        ClientMsg::SendMessage(SendMessageInput { audience, .. }) => {
             assert_eq!(
                 audience,
                 crate::chat::Audience::Whisper {
@@ -685,7 +685,7 @@ fn send_message_frame_parses_gm_only_audience() {
     let raw = r#"{"type":"send_message","request_id":"00000000-0000-0000-0000-0000000000aa","channel":"gm","content":"for your eyes only","actor_owner":null,"audience":{"kind":"gm_only"}}"#;
     let msg: ClientMsg = serde_json::from_str(raw).unwrap();
     match msg {
-        ClientMsg::SendMessage { audience, .. } => {
+        ClientMsg::SendMessage(SendMessageInput { audience, .. }) => {
             assert_eq!(audience, crate::chat::Audience::GmOnly);
         }
         _ => panic!("wrong variant"),
@@ -697,11 +697,13 @@ fn combat_intents_round_trip_snake_case_tags() {
     let v = serde_json::json!({ "type": "combat_roll", "request_id": Uuid::nil(), "combat_id": Uuid::nil(), "channel": "table",
         "rolls": [{ "combatant_id": Uuid::nil(), "notation": "1d20+3" }] });
     let m: ClientMsg = serde_json::from_value(v).unwrap();
-    assert!(matches!(m, ClientMsg::CombatRoll { ref rolls, .. } if rolls.len() == 1));
+    assert!(
+        matches!(m, ClientMsg::CombatRoll(CombatRollInput { ref rolls, .. }) if rolls.len() == 1)
+    );
     let v = serde_json::json!({ "type": "combat_resource", "request_id": Uuid::nil(), "combat_id": Uuid::nil(), "combatant_id": Uuid::nil(),
         "resource": "movement", "op": { "kind": "delta", "amount": -5.0 } });
     assert!(
-        matches!(serde_json::from_value::<ClientMsg>(v).unwrap(), ClientMsg::CombatResource { op: ResourceOp::Delta { amount }, .. } if amount == -5.0)
+        matches!(serde_json::from_value::<ClientMsg>(v).unwrap(), ClientMsg::CombatResource(CombatResourceInput { op: ResourceOp::Delta { amount }, .. }) if amount == -5.0)
     );
     let e = ServerMsg::CombatError {
         request_id: Uuid::nil(),
@@ -711,10 +713,10 @@ fn combat_intents_round_trip_snake_case_tags() {
     assert_eq!(serde_json::to_value(&e).unwrap()["type"], "combat_error");
     assert_eq!(serde_json::to_value(&e).unwrap()["reason"], "paused");
 
-    let r = ServerMsg::CombatResult {
+    let r = ServerMsg::CombatResult(CombatResultReply {
         request_id: Uuid::nil(),
         seq: 7,
-    };
+    });
     let v = serde_json::to_value(&r).unwrap();
     assert_eq!(v["type"], "combat_result");
     assert_eq!(v["seq"], 7);
@@ -724,59 +726,59 @@ fn combat_intents_round_trip_snake_case_tags() {
 fn combat_start_pause_end_advance_rewind_sort_round_trip() {
     for (variant, tag) in [
         (
-            ClientMsg::CombatStart {
+            ClientMsg::CombatStart(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_start",
         ),
         (
-            ClientMsg::CombatPause {
+            ClientMsg::CombatPause(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_pause",
         ),
         (
-            ClientMsg::CombatEnd {
+            ClientMsg::CombatEnd(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_end",
         ),
         (
-            ClientMsg::CombatAdvance {
+            ClientMsg::CombatAdvance(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_advance",
         ),
         (
-            ClientMsg::CombatRewind {
+            ClientMsg::CombatRewind(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_rewind",
         ),
         (
-            ClientMsg::CombatAdvanceRound {
+            ClientMsg::CombatAdvanceRound(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_advance_round",
         ),
         (
-            ClientMsg::CombatRewindRound {
+            ClientMsg::CombatRewindRound(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_rewind_round",
         ),
         (
-            ClientMsg::CombatSort {
+            ClientMsg::CombatSort(CombatInput {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),
-            },
+            }),
             "combat_sort",
         ),
     ] {
@@ -801,13 +803,13 @@ fn merge_intents_and_replies_round_trip() {
     .unwrap();
     assert!(matches!(
         pull,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             resolutions: None,
             ..
-        }
+        })
     ));
 
-    let push = ClientMsg::MergePush {
+    let push = ClientMsg::MergePush(MergePushInput {
         request_id: Uuid::from_u128(3),
         template_id: Uuid::from_u128(4),
         resolutions: Some(
@@ -815,12 +817,12 @@ fn merge_intents_and_replies_round_trip() {
                 .into_iter()
                 .collect(),
         ),
-    };
+    });
     let wire = serde_json::to_string(&push).unwrap();
     assert!(wire.contains("\"type\":\"merge_push\""), "got {wire}");
     let back: ClientMsg = serde_json::from_str(&wire).unwrap();
     assert!(
-        matches!(&back, ClientMsg::MergePush { resolutions: Some(r), .. } if r[&Uuid::from_u128(5)] == ["/system/hp"])
+        matches!(&back, ClientMsg::MergePush(MergePushInput { resolutions: Some(r), .. }) if r[&Uuid::from_u128(5)] == ["/system/hp"])
     );
 
     let conflict = crate::merge::MergeConflict {
@@ -830,13 +832,13 @@ fn merge_intents_and_replies_round_trip() {
         child: None,
         parent_kind: crate::merge::ParentKind::Set,
     };
-    let result = ServerMsg::MergeResult {
+    let result = ServerMsg::MergeResult(MergeResultReply {
         request_id: Uuid::from_u128(6),
         outcome: MergeOutcome::Pull {
             child_id: Uuid::from_u128(2),
             status: MergePullStatus::Conflicts(vec![conflict]),
         },
-    };
+    });
     let j = serde_json::to_value(&result).unwrap();
     assert_eq!(j["type"], "merge_result");
     assert_eq!(j["outcome"]["kind"], "pull");
@@ -844,13 +846,13 @@ fn merge_intents_and_replies_round_trip() {
     let back: ServerMsg = serde_json::from_value(j).unwrap();
     assert!(matches!(
         back,
-        ServerMsg::MergeResult {
+        ServerMsg::MergeResult(MergeResultReply {
             outcome: MergeOutcome::Pull {
                 status: MergePullStatus::Conflicts(_),
                 ..
             },
             ..
-        }
+        })
     ));
 
     let err = ServerMsg::MergeError {
@@ -918,22 +920,22 @@ fn merge_unknown_resolution_serializes_snake_case_and_round_trips() {
 
 #[test]
 fn combat_resource_set_op_round_trips() {
-    let m = ClientMsg::CombatResource {
+    let m = ClientMsg::CombatResource(CombatResourceInput {
         request_id: Uuid::from_u128(1),
         combat_id: Uuid::from_u128(2),
         combatant_id: Uuid::from_u128(3),
         resource: "movement".into(),
         op: ResourceOp::Set { value: 10.0 },
-    };
+    });
     let s = serde_json::to_string(&m).unwrap();
     assert!(s.contains("\"kind\":\"set\""), "got {s}");
     let back: ClientMsg = serde_json::from_str(&s).unwrap();
     assert!(matches!(
         back,
-        ClientMsg::CombatResource {
+        ClientMsg::CombatResource(CombatResourceInput {
             op: ResourceOp::Set { value },
             ..
-        } if value == 10.0
+        }) if value == 10.0
     ));
 }
 
@@ -970,11 +972,11 @@ fn welcome_carries_caps_role_and_requirements() {
 
 #[test]
 fn portal_frames_round_trip_snake_case() {
-    let accept = ClientMsg::ChoosePortal {
+    let accept = ClientMsg::ChoosePortal(ChoosePortalInput {
         request_id: Uuid::from_u128(1),
         offer_id: Uuid::from_u128(2),
         choice: Some(3),
-    };
+    });
     let v = serde_json::to_value(&accept).unwrap();
     assert_eq!(
         v,
@@ -987,10 +989,10 @@ fn portal_frames_round_trip_snake_case() {
     );
     assert!(matches!(
         serde_json::from_value::<ClientMsg>(v).unwrap(),
-        ClientMsg::ChoosePortal {
+        ClientMsg::ChoosePortal(ChoosePortalInput {
             choice: Some(3),
             ..
-        }
+        })
     ));
     let decline: ClientMsg = serde_json::from_value(serde_json::json!({
         "type": "choose_portal",
@@ -1001,12 +1003,12 @@ fn portal_frames_round_trip_snake_case() {
     .unwrap();
     assert!(matches!(
         decline,
-        ClientMsg::ChoosePortal { choice: None, .. }
+        ClientMsg::ChoosePortal(ChoosePortalInput { choice: None, .. })
     ));
-    let open = serde_json::to_value(ClientMsg::OpenPortal {
+    let open = serde_json::to_value(ClientMsg::OpenPortal(OpenPortalInput {
         request_id: Uuid::from_u128(1),
         token: Uuid::from_u128(4),
-    })
+    }))
     .unwrap();
     assert_eq!(open["type"], "open_portal");
 
@@ -1046,12 +1048,12 @@ fn portal_frames_round_trip_snake_case() {
 fn toggle_door_frames_round_trip_snake_case() {
     // The intent: `{"type":"toggle_door", request_id, scene_id, wall_id, to}` with the
     // `DoorState` spelled snake_case.
-    let m = ClientMsg::ToggleDoor {
+    let m = ClientMsg::ToggleDoor(ToggleDoorInput {
         request_id: Uuid::from_u128(1),
         scene_id: Uuid::from_u128(2),
         wall_id: Uuid::from_u128(3),
         to: crate::data::engine::DoorState::Open,
-    };
+    });
     let v = serde_json::to_value(&m).unwrap();
     assert_eq!(
         v,
@@ -1065,10 +1067,10 @@ fn toggle_door_frames_round_trip_snake_case() {
     );
     assert!(matches!(
         serde_json::from_value::<ClientMsg>(v).unwrap(),
-        ClientMsg::ToggleDoor {
+        ClientMsg::ToggleDoor(ToggleDoorInput {
             to: crate::data::engine::DoorState::Open,
             ..
-        }
+        })
     ));
 
     // The refusal: sender-only, correlated by request_id, one message string.
@@ -1080,4 +1082,25 @@ fn toggle_door_frames_round_trip_snake_case() {
         serde_json::to_value(&e).unwrap()["type"],
         "door_toggle_error"
     );
+}
+
+/// Every client frame parses and serializes back to the same JSON.
+#[test]
+fn every_client_message_kind_keeps_its_wire_form() {
+    assert_eq!(wire_samples::CLIENT_FRAMES.len(), 42);
+    for sample in wire_samples::CLIENT_FRAMES {
+        let msg: ClientMsg = serde_json::from_str(sample).expect(sample);
+        let expected: serde_json::Value = serde_json::from_str(sample).unwrap();
+        assert_eq!(serde_json::to_value(&msg).unwrap(), expected);
+    }
+}
+
+/// Every reply frame with a named type parses and serializes back to the same JSON.
+#[test]
+fn every_reply_with_a_named_type_keeps_its_wire_form() {
+    for sample in wire_samples::REPLY_FRAMES {
+        let msg: ServerMsg = serde_json::from_str(sample).expect(sample);
+        let expected: serde_json::Value = serde_json::from_str(sample).unwrap();
+        assert_eq!(serde_json::to_value(&msg).unwrap(), expected);
+    }
 }

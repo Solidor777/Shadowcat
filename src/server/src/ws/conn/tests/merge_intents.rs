@@ -17,7 +17,8 @@ use crate::data::DataError;
 use crate::merge::{MergeBase, ParentKind};
 use crate::ws::conn::merge_intents::{commit_error, handle_merge_intent};
 use crate::ws::protocol::{
-    MergeErrorKind, MergeOutcome, MergePullStatus, MergeRevertStatus, PushInstanceStatus,
+    MergeErrorKind, MergeOutcome, MergePullInput, MergePullStatus, MergePushInput,
+    MergeResultReply, MergeRevertInput, MergeRevertStatus, PushInstanceStatus,
 };
 use crate::ws::room::{Room, RoomRegistry};
 
@@ -279,10 +280,10 @@ async fn player_pullable(h: &Harness, template_id: Uuid, child_id: Uuid) -> (Uui
 /// Extract the single `Pull` outcome's status from a `MergeResult` reply.
 fn pull_status(reply: ServerMsg) -> MergePullStatus {
     match reply {
-        ServerMsg::MergeResult {
+        ServerMsg::MergeResult(MergeResultReply {
             outcome: MergeOutcome::Pull { status, .. },
             ..
-        } => status,
+        }) => status,
         other => panic!("expected a MergeResult::Pull, got {other:?}"),
     }
 }
@@ -313,11 +314,11 @@ async fn pull_clean_applies_and_refreshes_base() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -357,11 +358,11 @@ async fn pull_conflicted_reports_then_resolutions_apply() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -381,11 +382,11 @@ async fn pull_conflicted_reports_then_resolutions_apply() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: child,
             resolutions: Some(vec!["/system/hp".to_string()]),
-        },
+        }),
         0,
     )
     .await
@@ -416,11 +417,11 @@ async fn pull_resolutions_off_surface_path_is_unknown_resolution() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: Some(vec!["/permissions/default".to_string()]),
-        },
+        }),
         0,
     )
     .await
@@ -459,11 +460,11 @@ async fn pull_resolutions_made_stale_by_an_interleaving_edit() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -478,11 +479,11 @@ async fn pull_resolutions_made_stale_by_an_interleaving_edit() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: child,
             resolutions: Some(vec!["/system/hp".to_string()]),
-        },
+        }),
         0,
     )
     .await
@@ -524,11 +525,11 @@ async fn pull_forbidden_for_non_owner_non_gm() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: crate::test_ids::test_uuid(0xE143),
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -553,11 +554,11 @@ async fn pull_allowed_for_gm() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -614,11 +615,11 @@ async fn pull_forbidden_when_the_computed_update_exceeds_the_requesters_capabili
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -632,11 +633,11 @@ async fn pull_forbidden_when_the_computed_update_exceeds_the_requesters_capabili
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -665,23 +666,23 @@ async fn revert_applies_to_a_conflicted_instance_without_asking() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergeRevert {
+        ClientMsg::MergeRevert(MergeRevertInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
     match reply {
-        ServerMsg::MergeResult {
+        ServerMsg::MergeResult(MergeResultReply {
             outcome:
                 MergeOutcome::Revert {
                     status: MergeRevertStatus::Applied,
                     ..
                 },
             ..
-        } => {}
+        }) => {}
         other => panic!("expected MergeResult::Revert Applied, got {other:?}"),
     }
     assert_eq!(
@@ -707,10 +708,10 @@ async fn revert_forbidden_for_non_owner() {
         &h.room,
         h.repo.as_ref(),
         &h.bystander,
-        ClientMsg::MergeRevert {
+        ClientMsg::MergeRevert(MergeRevertInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
-        },
+        }),
         0,
     )
     .await
@@ -732,11 +733,11 @@ async fn pull_not_found_and_not_an_instance() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: crate::test_ids::test_uuid(0xDEAD),
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -755,11 +756,11 @@ async fn pull_not_found_and_not_an_instance() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: crate::test_ids::test_uuid(0xE191),
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -868,19 +869,19 @@ async fn push_mixed_visibility_and_capability_outcomes() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = reply
+    }) = reply
     else {
         panic!("expected a MergeResult::Push");
     };
@@ -938,7 +939,7 @@ async fn push_resolutions_second_call_applies() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: Some(
@@ -946,15 +947,15 @@ async fn push_resolutions_second_call_applies() {
                     .into_iter()
                     .collect(),
             ),
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = reply
+    }) = reply
     else {
         panic!("expected a MergeResult::Push");
     };
@@ -984,7 +985,7 @@ async fn push_resolutions_for_an_invisible_instance_is_unknown_resolution() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: Some(
@@ -992,7 +993,7 @@ async fn push_resolutions_for_an_invisible_instance_is_unknown_resolution() {
                     .into_iter()
                     .collect(),
             ),
-        },
+        }),
         0,
     )
     .await
@@ -1019,11 +1020,11 @@ async fn push_forbidden_for_non_template_owner() {
         &h.room,
         h.repo.as_ref(),
         &h.bystander,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1040,11 +1041,11 @@ async fn push_not_found_for_a_missing_template() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: crate::test_ids::test_uuid(0xDEAD),
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1099,11 +1100,11 @@ async fn push_corrupt_base_fails_closed_before_any_write() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1161,11 +1162,11 @@ async fn merge_commits_broadcast_and_redact_like_a_client_update() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1302,11 +1303,11 @@ async fn pull_hides_a_gm_only_conflict_from_a_non_gm_owner_and_applies_child_win
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1343,11 +1344,11 @@ async fn pull_reports_the_gm_only_conflict_to_a_gm() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1414,11 +1415,11 @@ async fn push_hides_an_owner_or_gm_conflict_from_a_non_owner_pusher() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1428,10 +1429,10 @@ async fn push_hides_an_owner_or_gm_conflict_from_a_non_owner_pusher() {
         !wire.contains("S2") && !wire.contains("S3"),
         "the hidden values never appear in the frame: {wire}"
     );
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = reply
+    }) = reply
     else {
         panic!("expected a MergeResult::Push");
     };
@@ -1485,19 +1486,19 @@ async fn push_hides_an_owner_or_gm_conflict_from_a_non_owner_pusher() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(2),
             template_id: template2,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = reply
+    }) = reply
     else {
         panic!("expected a MergeResult::Push");
     };
@@ -1555,11 +1556,11 @@ async fn template_merge_whole_collection_write_carries_no_embedded_base() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1727,11 +1728,11 @@ async fn pull_withholds_a_hidden_embedded_conflict_behind_a_dropped_sibling() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -1851,11 +1852,11 @@ async fn pull_withholds_a_hidden_template_side_conflict_behind_a_template_reorde
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -2011,19 +2012,19 @@ async fn a_stranger_instance_owner_never_receives_base_even_after_a_gm_push() {
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = &reply
+    }) = &reply
     else {
         panic!("expected a MergeResult::Push, got {reply:?}");
     };
@@ -2101,11 +2102,11 @@ async fn pull_never_moves_template_hidden_values_and_stores_the_full_snapshot() 
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -2154,11 +2155,11 @@ async fn pull_never_moves_template_hidden_values_and_stores_the_full_snapshot() 
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: child2,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -2200,10 +2201,10 @@ async fn revert_keeps_the_instances_values_on_template_hidden_paths() {
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergeRevert {
+        ClientMsg::MergeRevert(MergeRevertInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
-        },
+        }),
         0,
     )
     .await
@@ -2212,10 +2213,10 @@ async fn revert_keeps_the_instances_values_on_template_hidden_paths() {
     assert!(!wire.contains("S2") && !wire.contains("N2"), "{wire}");
     assert!(matches!(
         reply,
-        ServerMsg::MergeResult {
+        ServerMsg::MergeResult(MergeResultReply {
             outcome: MergeOutcome::Revert { .. },
             ..
-        }
+        })
     ));
     assert_eq!(
         h.get(child).await.system,
@@ -2297,11 +2298,11 @@ async fn push_never_moves_template_hidden_values_into_an_instance_the_pusher_can
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -2311,10 +2312,10 @@ async fn push_never_moves_template_hidden_values_into_an_instance_the_pusher_can
         !wire.contains("S2") && !wire.contains("M2") && !wire.contains("M3"),
         "no hidden value on either side appears in the frame: {wire}"
     );
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = reply
+    }) = reply
     else {
         panic!("expected a MergeResult::Push");
     };
@@ -2383,11 +2384,11 @@ async fn pull_resolution_under_an_ancestor_descendant_conflict_is_rejected_not_f
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
@@ -2402,11 +2403,11 @@ async fn pull_resolution_under_an_ancestor_descendant_conflict_is_rejected_not_f
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: child,
             resolutions: Some(vec!["/system/obj/x".into()]),
-        },
+        }),
         0,
     )
     .await
@@ -2429,11 +2430,11 @@ async fn pull_resolution_under_an_ancestor_descendant_conflict_is_rejected_not_f
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(3),
             child_id: child,
             resolutions: Some(vec![]),
-        },
+        }),
         0,
     )
     .await
@@ -2473,15 +2474,15 @@ async fn pull_against_an_unreadable_template_is_not_found() {
     h.create(inst).await;
 
     for msg in [
-        ClientMsg::MergePull {
+        ClientMsg::MergePull(MergePullInput {
             request_id: crate::test_ids::test_uuid(1),
             child_id: child,
             resolutions: None,
-        },
-        ClientMsg::MergeRevert {
+        }),
+        ClientMsg::MergeRevert(MergeRevertInput {
             request_id: crate::test_ids::test_uuid(2),
             child_id: child,
-        },
+        }),
     ] {
         let reply = handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, msg, 0)
             .await
@@ -2507,10 +2508,12 @@ async fn pull_on_an_in_sync_instance_publishes_nothing() {
     )
     .await;
     h.set_system(template, json!({ "hp": 12 })).await;
-    let pull = |request_id: u128| ClientMsg::MergePull {
-        request_id: crate::test_ids::test_uuid(request_id),
-        child_id: child,
-        resolutions: None,
+    let pull = |request_id: u128| {
+        ClientMsg::MergePull(MergePullInput {
+            request_id: crate::test_ids::test_uuid(request_id),
+            child_id: child,
+            resolutions: None,
+        })
     };
 
     let first = handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, pull(1), 0)
@@ -2561,11 +2564,11 @@ async fn gm_pull_then_player_pull_on_an_in_sync_instance_publishes_nothing() {
             &h.room,
             h.repo.as_ref(),
             ctx,
-            ClientMsg::MergePull {
+            ClientMsg::MergePull(MergePullInput {
                 request_id: crate::test_ids::test_uuid(request),
                 child_id: child,
                 resolutions: None,
-            },
+            }),
             0,
         )
     };
@@ -2660,19 +2663,19 @@ async fn gm_push_of_a_gm_only_template_value_never_reaches_the_instance_owner() 
         &h.room,
         h.repo.as_ref(),
         &h.gm,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = &reply
+    }) = &reply
     else {
         panic!("expected a MergeResult::Push, got {reply:?}");
     };
@@ -2822,19 +2825,19 @@ async fn non_owner_template_owner_push_reports_a_template_deleted_child_conflict
         &h.room,
         h.repo.as_ref(),
         &h.player,
-        ClientMsg::MergePush {
+        ClientMsg::MergePush(MergePushInput {
             request_id: crate::test_ids::test_uuid(1),
             template_id: template,
             resolutions: None,
-        },
+        }),
         0,
     )
     .await
     .expect("a reply");
-    let ServerMsg::MergeResult {
+    let ServerMsg::MergeResult(MergeResultReply {
         outcome: MergeOutcome::Push { instances, .. },
         ..
-    } = reply
+    }) = reply
     else {
         panic!("expected a MergeResult::Push, got {reply:?}");
     };
@@ -2923,11 +2926,11 @@ async fn a_pull_cannot_clear_a_rotation_lock_for_a_player() {
                 &h.room,
                 h.repo.as_ref(),
                 &ctx,
-                ClientMsg::MergePull {
+                ClientMsg::MergePull(MergePullInput {
                     request_id: crate::test_ids::test_uuid(n),
                     child_id: child,
                     resolutions: None,
-                },
+                }),
                 0,
             )
             .await

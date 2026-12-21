@@ -1351,7 +1351,7 @@ pub struct Falloff {
 ///
 /// assert_ne!(FalloffCurve::Linear, FalloffCurve::None);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "camelCase")]
 pub enum FalloffCurve {

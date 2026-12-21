@@ -71,7 +71,7 @@ pub enum PlaylistMode {
 ///
 /// assert_ne!(AudioChannel::Music, AudioChannel::Ambience);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/engine/")]
 #[serde(rename_all = "lowercase")]
 pub enum AudioChannel {

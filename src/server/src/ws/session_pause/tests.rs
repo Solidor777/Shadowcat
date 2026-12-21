@@ -4,7 +4,10 @@
 
 use super::*;
 use crate::data::engine::ENGINE_DOC_TYPES;
-use crate::ws::protocol::{CombatRollEntry, ResourceOp};
+use crate::ws::protocol::{
+    ChoosePortalInput, CombatInput, CombatResourceInput, CombatRollEntry, CombatRollInput,
+    MoveRequestInput, OpenPortalInput, ResourceOp, ScenePingInput, ToggleDoorInput,
+};
 
 /// The two lists must name the same document types: a type in `ENGINE_DOC_TYPES` with no entry
 /// would default to `Free` silently, and an entry naming no engine type is stale.
@@ -67,45 +70,45 @@ fn intent_ops_are_classified_by_doc_type_and_position_write() {
 fn blocks_msg_names_the_move_and_combat_requests_only() {
     let id = Uuid::nil();
     let blocked = [
-        ClientMsg::MoveRequest {
+        ClientMsg::MoveRequest(MoveRequestInput {
             request_id: id,
             scene: id,
             token_id: id,
             path: Vec::new(),
-        },
-        ClientMsg::CombatStart {
+        }),
+        ClientMsg::CombatStart(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatPause {
+        }),
+        ClientMsg::CombatPause(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatEnd {
+        }),
+        ClientMsg::CombatEnd(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatAdvance {
+        }),
+        ClientMsg::CombatAdvance(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatRewind {
+        }),
+        ClientMsg::CombatRewind(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatAdvanceRound {
+        }),
+        ClientMsg::CombatAdvanceRound(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatRewindRound {
+        }),
+        ClientMsg::CombatRewindRound(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatSort {
+        }),
+        ClientMsg::CombatSort(CombatInput {
             request_id: id,
             combat_id: id,
-        },
-        ClientMsg::CombatRoll {
+        }),
+        ClientMsg::CombatRoll(CombatRollInput {
             request_id: id,
             combat_id: id,
             channel: "main".into(),
@@ -113,14 +116,14 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
                 combatant_id: id,
                 notation: "1d20".into(),
             }],
-        },
-        ClientMsg::CombatResource {
+        }),
+        ClientMsg::CombatResource(CombatResourceInput {
             request_id: id,
             combat_id: id,
             combatant_id: id,
             resource: "hp".into(),
             op: ResourceOp::Delta { amount: -1.0 },
-        },
+        }),
     ];
     // Every `Combat*` variant declared on `ClientMsg` is one of the combat requests above, so a
     // new combat intent cannot reach the wire without joining `ClientMsg::combat_request_id`.
@@ -129,7 +132,7 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
     let client_msg = &client_msg[..client_msg.find("\n}\n").unwrap()];
     let declared = client_msg
         .lines()
-        .filter(|l| l.starts_with("    Combat") && l.ends_with('{'))
+        .filter(|l| l.starts_with("    Combat") && l.contains('('))
         .count();
     let classified = blocked
         .iter()
@@ -144,36 +147,36 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
         assert!(paused_reply(m).is_some());
     }
     // An accepting portal choice teleports the token, a position write like a move.
-    let accept = ClientMsg::ChoosePortal {
+    let accept = ClientMsg::ChoosePortal(ChoosePortalInput {
         request_id: id,
         offer_id: id,
         choice: Some(0),
-    };
+    });
     assert!(blocks_msg(&accept));
     assert!(paused_reply(&accept).is_some());
     let free = [
         // Declining an offer moves nothing; asking for an offer commits nothing.
-        ClientMsg::ChoosePortal {
+        ClientMsg::ChoosePortal(ChoosePortalInput {
             request_id: id,
             offer_id: id,
             choice: None,
-        },
-        ClientMsg::OpenPortal {
+        }),
+        ClientMsg::OpenPortal(OpenPortalInput {
             request_id: id,
             token: id,
-        },
-        ClientMsg::ToggleDoor {
+        }),
+        ClientMsg::ToggleDoor(ToggleDoorInput {
             request_id: id,
             scene_id: id,
             wall_id: id,
             to: crate::data::engine::DoorState::Open,
-        },
+        }),
         ClientMsg::Pong,
-        ClientMsg::ScenePing {
+        ClientMsg::ScenePing(ScenePingInput {
             scene: id,
             x: 0.0,
             y: 0.0,
-        },
+        }),
     ];
     for m in &free {
         assert!(!blocks_msg(m), "{m:?} stays allowed while paused");
@@ -186,31 +189,31 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
 #[test]
 fn paused_replies_are_correlated_and_typed() {
     let id = Uuid::from_u128(7);
-    let mv = paused_reply(&ClientMsg::MoveRequest {
+    let mv = paused_reply(&ClientMsg::MoveRequest(MoveRequestInput {
         request_id: id,
         scene: Uuid::nil(),
         token_id: Uuid::nil(),
         path: Vec::new(),
-    });
+    }));
     assert!(matches!(
         mv,
         Some(ServerMsg::MoveError { request_id, reason: Some(RejectReason::Paused), .. })
             if request_id == id
     ));
-    let portal = paused_reply(&ClientMsg::ChoosePortal {
+    let portal = paused_reply(&ClientMsg::ChoosePortal(ChoosePortalInput {
         request_id: id,
         offer_id: Uuid::nil(),
         choice: Some(1),
-    });
+    }));
     assert!(matches!(
         portal,
         Some(ServerMsg::PortalChoiceError { request_id, reason: Some(RejectReason::Paused), .. })
             if request_id == id
     ));
-    let combat = paused_reply(&ClientMsg::CombatAdvance {
+    let combat = paused_reply(&ClientMsg::CombatAdvance(CombatInput {
         request_id: id,
         combat_id: Uuid::nil(),
-    });
+    }));
     assert!(matches!(
         combat,
         Some(ServerMsg::CombatError { request_id, reason: Some(RejectReason::Paused), .. })

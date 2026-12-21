@@ -45,7 +45,7 @@ use crate::data::DataError;
 /// assert_eq!(change.path, "/system/hp");
 /// assert!(!change.remove);
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct FieldChange {
     /// JSON pointer to the field, e.g. `/system/hp`.
@@ -97,7 +97,7 @@ fn is_false(b: &bool) -> bool {
 /// assert_eq!(parent_id, None);
 /// assert_eq!(old_parent_id, Some(uuid::Uuid::nil()));
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Operation {
