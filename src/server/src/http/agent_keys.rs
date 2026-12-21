@@ -8,6 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
+use tower_sessions::Session;
 use uuid::Uuid;
 
 use crate::agent::keys::{AgentKeyView, MintedAgentKey, MAX_LABEL_CHARS};
@@ -73,7 +74,8 @@ pub async fn list(
     Ok(Json(state.repo.list_agent_keys(user.id).await?))
 }
 
-/// `POST /api/me/agent-keys`: makes a key. The answer is the only time the key is shown.
+/// `POST /api/me/agent-keys`: makes a key. The answer is the only time the key is shown. 401 when the
+/// login ended while the request was on its way.
 ///
 /// # Examples
 ///
@@ -104,13 +106,18 @@ pub async fn list(
 /// };
 /// let user = AuthUser { id, username: "gm".into(), role: ServerRole::User };
 /// use shadowcat::http::agent_keys::{create, NewAgentKey};
+/// let store = shadowcat::auth::session::SqlxSqliteStore::new(
+///     state.repo.pool().clone(),
+///     state.repo.pool().clone(),
+/// );
+/// let no_login = tower_sessions::Session::new(None, std::sync::Arc::new(store), None);
 /// let body = axum::Json(NewAgentKey { label: "laptop".into() });
-/// let made = create(user, axum::extract::State(state), body).await.unwrap();
-/// assert!(made.0.key.starts_with("sck_"));
+/// assert!(create(user, no_login, axum::extract::State(state), body).await.is_err());
 /// # }
 /// ```
 pub async fn create(
     user: AuthUser,
+    session: Session,
     State(state): State<AppState>,
     Json(body): Json<NewAgentKey>,
 ) -> Result<Json<MintedAgentKey>, AppError> {
@@ -120,11 +127,12 @@ pub async fn create(
             "the label needs 1 to {MAX_LABEL_CHARS} characters"
         )));
     }
+    let session = session.id().ok_or(AppError::Unauthorized)?;
     let made = state
         .repo
-        .create_agent_key(user.id, label, now_millis())
+        .create_agent_key(user.id, session, label, now_millis())
         .await?;
-    Ok(Json(made))
+    made.map(Json).ok_or(AppError::Unauthorized)
 }
 
 /// `DELETE /api/me/agent-keys/{id}`: revokes a key. A key of someone else is as unknown as one that

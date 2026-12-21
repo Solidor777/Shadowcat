@@ -4,6 +4,8 @@ use reqwest::{Client, Method, StatusCode};
 use shadowcat::auth::role::ServerRole;
 use shadowcat::data::document::WorldRole;
 use shadowcat_test_support::{self as common, Harness};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
 use uuid::Uuid;
 
 /// The answer to one call: its status and its body.
@@ -27,13 +29,31 @@ async fn read_world(h: &Harness, key: &str) -> Answer {
     call(h, Method::GET, &path, key).await
 }
 
-/// A key of `user`, straight from the repository.
-async fn key_of(h: &Harness, user: Uuid) -> String {
+/// Makes a key from the login `cookie`.
+async fn key_of(h: &Harness, cookie: &str) -> String {
+    let made = Client::new()
+        .post(format!("http://{}/api/me/agent-keys", h.addr))
+        .header("cookie", cookie)
+        .json(&serde_json::json!({ "label": "laptop" }));
+    let (status, body) = answer(made).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let made: serde_json::Value = serde_json::from_str(&body).unwrap();
+    made["key"].as_str().unwrap().to_string()
+}
+
+/// A server admin who has joined no world, logged in: the login cookie.
+async fn add_admin(h: &Harness) -> String {
+    let hash = shadowcat::auth::password::hash_password("pw").unwrap();
     h.repo
-        .create_agent_key(user, "laptop", 0)
+        .create_user("boss", Some(&hash), ServerRole::Admin, 0)
         .await
-        .unwrap()
-        .key
+        .unwrap();
+    let login = Client::new()
+        .post(format!("http://{}/api/login", h.addr))
+        .json(&serde_json::json!({ "username": "boss", "password": "pw" }));
+    let res = login.send().await.unwrap();
+    let cookie = res.headers()["set-cookie"].to_str().unwrap();
+    cookie.split(';').next().unwrap().to_string()
 }
 
 /// `key` with another secret of the same length.
@@ -45,14 +65,16 @@ fn with_wrong_secret(key: &str) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_key_is_refused() {
     let h = common::spawn().await;
-    let key = key_of(&h, h.user).await;
+    let key = key_of(&h, &h.cookie).await;
     assert_eq!(read_world(&h, &key).await.0, StatusCode::OK);
 
     let wrong = read_world(&h, &with_wrong_secret(&key)).await;
     assert_eq!(wrong.0, StatusCode::UNAUTHORIZED);
     let unknown = format!("sck_{}_{}", Uuid::new_v4().simple(), "0".repeat(64));
     assert_eq!(read_world(&h, &unknown).await, wrong);
-    assert_eq!(read_world(&h, "nonsense").await, wrong);
+    for malformed in ["sck_nonsense", "nonsense"] {
+        assert_eq!(read_world(&h, malformed).await, wrong);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -79,11 +101,11 @@ async fn a_revoked_key_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_password_change_revokes_every_key() {
     let h = common::spawn().await;
-    let (other, _) = h.add_player("second-gm").await;
+    let (other, others_login) = h.add_player("second-gm").await;
     let gm = WorldRole::Gm;
     h.repo.upsert_member(h.world, other, gm).await.unwrap();
-    let others = key_of(&h, other).await;
-    let mine = [key_of(&h, h.user).await, key_of(&h, h.user).await];
+    let others = key_of(&h, &others_login).await;
+    let mine = [key_of(&h, &h.cookie).await, key_of(&h, &h.cookie).await];
 
     let url = format!("http://{}/api/account/password", h.addr);
     let body =
@@ -96,37 +118,55 @@ async fn a_password_change_revokes_every_key() {
     assert_eq!(read_world(&h, &others).await.0, StatusCode::OK);
 
     // An admin sets the other GM's password.
-    let hash = shadowcat::auth::password::hash_password("mock-admin-password-1").unwrap();
-    h.repo
-        .create_user("boss", Some(&hash), ServerRole::Admin, 0)
-        .await
-        .unwrap();
-    let admin = Client::builder().cookie_store(true).build().unwrap();
-    let login = serde_json::json!({ "username": "boss", "password": "mock-admin-password-1" });
-    let login = admin
-        .post(format!("http://{}/api/login", h.addr))
-        .json(&login);
-    assert!(answer(login).await.0.is_success());
-    let reset = admin
+    let reset = Client::new()
         .post(format!("http://{}/api/users/{other}/password", h.addr))
+        .header("cookie", add_admin(&h).await)
         .json(&serde_json::json!({ "password": "mock-new-password-2" }));
     assert_eq!(answer(reset).await.0, StatusCode::NO_CONTENT);
     assert_eq!(read_world(&h, &others).await.0, StatusCode::UNAUTHORIZED);
 }
 
+/// The server asks for the body (`100 Continue`) once it has checked the login, so the password
+/// changes exactly between that check and the insert.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_asked_for_before_a_password_change_is_not_made_after_it() {
+    let h = common::spawn().await;
+    let mut stream = BufReader::new(TcpStream::connect(&h.addr).await.unwrap());
+    let body = r#"{"label":"laptop"}"#;
+    let head = format!(
+        "POST /api/me/agent-keys HTTP/1.1\r\nhost: {}\r\ncookie: {}\r\n\
+         content-type: application/json\r\ncontent-length: {}\r\n\
+         expect: 100-continue\r\nconnection: close\r\n\r\n",
+        h.addr,
+        h.cookie,
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut line = String::new();
+    stream.read_line(&mut line).await.unwrap();
+    assert!(line.starts_with("HTTP/1.1 100"), "{line}");
+
+    h.repo.set_user_password(h.user, "mock-hash").await.unwrap();
+    stream.write_all(body.as_bytes()).await.unwrap();
+    let mut rest = String::new();
+    stream.read_to_string(&mut rest).await.unwrap();
+    assert!(rest.trim_start().starts_with("HTTP/1.1 401"), "{rest}");
+    assert!(h.repo.list_agent_keys(h.user).await.unwrap().is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_of_a_player_is_refused() {
     let h = common::spawn().await;
-    let (player, _) = h.add_player("p").await;
-    let key = key_of(&h, player).await;
+    let (_, player) = h.add_player("p").await;
+    let key = key_of(&h, &player).await;
     assert_eq!(read_world(&h, &key).await.0, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_stops_working_when_its_gm_is_demoted() {
     let h = common::spawn().await;
-    let (second, _) = h.add_player("second-gm").await;
-    let key = key_of(&h, second).await;
+    let (second, login) = h.add_player("second-gm").await;
+    let key = key_of(&h, &login).await;
     for (role, status) in [
         (WorldRole::Gm, StatusCode::OK),
         (WorldRole::Player, StatusCode::FORBIDDEN),
@@ -139,8 +179,7 @@ async fn a_key_stops_working_when_its_gm_is_demoted() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_admin_key_works_in_a_world_the_admin_never_joined() {
     let h = common::spawn().await;
-    let admin = h.repo.create_user("boss", None, ServerRole::Admin, 0);
-    let key = key_of(&h, admin.await.unwrap()).await;
+    let key = key_of(&h, &add_admin(&h).await).await;
     assert_eq!(read_world(&h, &key).await.0, StatusCode::OK);
 
     let nowhere = format!("/api/worlds/{}/snapshot", Uuid::new_v4());
@@ -151,8 +190,7 @@ async fn an_admin_key_works_in_a_world_the_admin_never_joined() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_opens_no_account_admin_login_or_key_route() {
     let h = common::spawn().await;
-    let admin = h.repo.create_user("boss", None, ServerRole::Admin, 0);
-    let key = key_of(&h, admin.await.unwrap()).await;
+    let key = key_of(&h, &add_admin(&h).await).await;
     let export = format!("/api/worlds/{}/export", h.world);
     for (method, path) in [
         (Method::GET, "/api/me"),
@@ -177,14 +215,14 @@ async fn a_key_opens_no_account_admin_login_or_key_route() {
 #[tokio::test(flavor = "multi_thread")]
 async fn failed_keys_are_rate_limited_per_address() {
     let h = common::spawn_with(|c| c.login_per_min_per_ip = Some(3)).await;
-    let good = key_of(&h, h.user).await;
+    let good = key_of(&h, &h.cookie).await;
     for _ in 0..3 {
         // Another id each time, so that only the address can use up its failures.
         let unknown = format!("sck_{}_{}", Uuid::new_v4().simple(), "0".repeat(64));
         let refused = read_world(&h, &unknown).await;
         assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
     }
-    for key in ["nonsense", &good] {
+    for key in ["sck_nonsense", &good] {
         let limited = read_world(&h, key).await;
         assert_eq!(limited.0, StatusCode::TOO_MANY_REQUESTS);
     }
@@ -193,8 +231,8 @@ async fn failed_keys_are_rate_limited_per_address() {
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_secrets_are_rate_limited_per_key() {
     let h = common::spawn_with(|c| c.login_per_min_per_identity = Some(2)).await;
-    let guessed = key_of(&h, h.user).await;
-    let spared = key_of(&h, h.user).await;
+    let guessed = key_of(&h, &h.cookie).await;
+    let spared = key_of(&h, &h.cookie).await;
     for status in [
         StatusCode::UNAUTHORIZED,
         StatusCode::UNAUTHORIZED,
@@ -213,7 +251,7 @@ async fn good_calls_do_not_use_up_the_failure_budget() {
         c.login_per_min_per_identity = Some(3);
     })
     .await;
-    let key = key_of(&h, h.user).await;
+    let key = key_of(&h, &h.cookie).await;
     for _ in 0..5 {
         assert_eq!(read_world(&h, &key).await.0, StatusCode::OK);
     }
@@ -225,13 +263,16 @@ async fn a_bad_key_does_not_fall_back_to_the_cookie() {
     let url = format!("http://{}/api/worlds/{}/snapshot", h.addr, h.world);
     let cookie_only = answer(h.client.get(&url)).await;
     assert_eq!(cookie_only.0, StatusCode::OK);
-    for header in ["Bearer nonsense", "bearer", "Bearer "] {
+    for (header, status) in [
+        ("Bearer sck_nonsense", StatusCode::UNAUTHORIZED),
+        ("bearer sck_", StatusCode::UNAUTHORIZED),
+        // What a proxy that signs people in can add to every call of a browser.
+        ("Bearer mock-proxy-token", StatusCode::OK),
+        ("Basic bW9jazptb2Nr", StatusCode::OK),
+    ] {
         let both = h.client.get(&url).header("authorization", header);
-        assert_eq!(answer(both).await.0, StatusCode::UNAUTHORIZED, "{header:?}");
+        assert_eq!(answer(both).await.0, status, "{header}");
     }
-    // What a browser adds by itself behind a proxy that asks for a password.
-    let basic = h.client.get(&url).basic_auth("mock-user", Some("mock"));
-    assert_eq!(answer(basic).await.0, StatusCode::OK);
 }
 
 #[tokio::test(flavor = "multi_thread")]

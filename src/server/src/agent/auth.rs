@@ -99,15 +99,19 @@ pub enum WorldFrom {
     PathId,
 }
 
-/// The key in the request's `Authorization` header. `Ok(None)` when the request brings none.
+/// The key in the request's `Authorization` header, or `None` when the header is missing or holds
+/// something else.
 ///
-/// Only the `Bearer` form is a key. A browser adds `Basic` to every request by itself when a proxy in
-/// front of the server asks for a password, and that person comes in with the login cookie.
+/// Only `Bearer sck_…` is a key. A proxy in front of the server can put its own password or token in
+/// this header on every request of a browser, and that person comes in with the login cookie.
 fn bearer(req: &Request) -> Option<&[u8]> {
     let value = req.headers().get(AUTHORIZATION)?.as_bytes();
     let (scheme, rest) = value.split_at_checked(6)?;
-    let named = scheme.eq_ignore_ascii_case(b"bearer");
-    (named && rest.first().is_none_or(|b| *b == b' ')).then(|| rest.trim_ascii())
+    let key = rest.trim_ascii_start();
+    let is_key = scheme.eq_ignore_ascii_case(b"bearer")
+        && key.len() < rest.len()
+        && key.starts_with(keys::PREFIX.as_bytes());
+    is_key.then_some(key)
 }
 
 /// Lets a request in that carries the key of a GM of the world it is for, and passes on one that

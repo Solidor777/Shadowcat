@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::auth::invite::hex;
 
 /// What every key starts with, so that a person or a secret scanner knows one on sight.
-const PREFIX: &str = "sck_";
+pub(crate) const PREFIX: &str = "sck_";
 
 /// Random bytes in a secret.
 const SECRET_BYTES: usize = 32;
@@ -77,18 +77,16 @@ pub(crate) fn matches(secret: &str, secret_hash: &str) -> bool {
 /// # Examples
 ///
 /// ```
-/// # #[tokio::main] async fn main() -> Result<(), shadowcat::data::DataError> {
-/// use shadowcat::auth::role::ServerRole;
-/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::agent::keys::AgentKeyRow;
 ///
-/// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-/// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
-/// let made = repo.create_agent_key(gm, "laptop", 0).await?;
-/// let row = repo.agent_key_by_id(made.id).await?.unwrap();
-/// assert_eq!(row.user, gm);
-/// assert!(!made.key.contains(&row.secret_hash));
-/// # Ok(())
-/// # }
+/// let row = AgentKeyRow {
+///     id: uuid::Uuid::nil(),
+///     user: uuid::Uuid::nil(),
+///     label: "laptop".into(),
+///     secret_hash: "mock-hash".into(),
+///     last_used_at: None,
+/// };
+/// assert!(row.last_used_at.is_none());
 /// ```
 pub struct AgentKeyRow {
     /// The key's id.

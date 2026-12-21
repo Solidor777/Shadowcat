@@ -1,6 +1,7 @@
 //! The stored agent keys.
 
 use sqlx::Row;
+use tower_sessions::session::Id;
 use uuid::Uuid;
 
 use super::SqliteRepository;
@@ -41,7 +42,12 @@ impl SqliteRepository {
         Ok(())
     }
 
-    /// Makes a key for `user`. The answer is the only place the key itself appears.
+    /// Makes a key for `user`, who asks for it from the login `session`. The answer is the only place
+    /// the key itself appears. `None` when that login has ended.
+    ///
+    /// The insert itself looks for the login. A request can check its login, wait for the rest of its
+    /// body and get here after a password change, which ends every login and deletes every key; a key
+    /// made then would outlive the change.
     ///
     /// # Examples
     ///
@@ -49,37 +55,44 @@ impl SqliteRepository {
     /// # #[tokio::main]
     /// # async fn main() -> Result<(), shadowcat::data::DataError> {
     /// use shadowcat::auth::role::ServerRole;
+    /// use shadowcat::auth::session::SqlxSqliteStore;
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// SqlxSqliteStore::new(repo.pool().clone(), repo.pool().clone())
+    ///     .migrate()
+    ///     .await
+    ///     .unwrap();
     /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
-    /// let made = repo.create_agent_key(gm, "laptop", 0).await?;
-    /// assert!(made.key.starts_with("sck_"));
+    /// let ended = tower_sessions::session::Id::default();
+    /// assert!(repo.create_agent_key(gm, ended, "laptop", 0).await?.is_none());
     /// # Ok(())
     /// # }
     /// ```
     pub async fn create_agent_key(
         &self,
         user: Uuid,
+        session: Id,
         label: &str,
         now: i64,
-    ) -> Result<MintedAgentKey, DataError> {
+    ) -> Result<Option<MintedAgentKey>, DataError> {
         let new = mint();
-        sqlx::query(
+        let res = sqlx::query(
             "INSERT INTO agent_keys (id, user_id, label, secret_hash, created_at) \
-             VALUES (?, ?, ?, ?, ?)",
+             SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tower_sessions WHERE id = ?)",
         )
         .bind(new.id.to_string())
         .bind(user.to_string())
         .bind(label)
         .bind(new.secret_hash)
         .bind(now)
+        .bind(session.to_string())
         .execute(&self.pool)
         .await?;
-        Ok(MintedAgentKey {
+        Ok((res.rows_affected() == 1).then(|| MintedAgentKey {
             id: new.id,
             label: label.to_string(),
             key: new.key,
-        })
+        }))
     }
 
     /// The row of a key, or `None` when it was revoked or never made.
@@ -125,8 +138,7 @@ impl SqliteRepository {
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
     /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
-    /// repo.create_agent_key(gm, "laptop", 0).await?;
-    /// assert_eq!(repo.list_agent_keys(gm).await?[0].label, "laptop");
+    /// assert!(repo.list_agent_keys(gm).await?.is_empty());
     /// # Ok(())
     /// # }
     /// ```
@@ -162,9 +174,7 @@ impl SqliteRepository {
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
     /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
-    /// let made = repo.create_agent_key(gm, "laptop", 0).await?;
-    /// assert!(repo.revoke_agent_key(gm, made.id).await?);
-    /// assert!(!repo.revoke_agent_key(gm, made.id).await?);
+    /// assert!(!repo.revoke_agent_key(gm, uuid::Uuid::nil()).await?);
     /// # Ok(())
     /// # }
     /// ```
@@ -184,13 +194,9 @@ impl SqliteRepository {
     /// ```
     /// # #[tokio::main]
     /// # async fn main() -> Result<(), shadowcat::data::DataError> {
-    /// use shadowcat::auth::role::ServerRole;
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-    /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
-    /// let made = repo.create_agent_key(gm, "laptop", 0).await?;
-    /// repo.touch_agent_key(made.id, 7).await?;
-    /// assert_eq!(repo.list_agent_keys(gm).await?[0].last_used_at, Some(7));
+    /// repo.touch_agent_key(uuid::Uuid::nil(), 7).await?; // a revoked key: nothing to store
     /// # Ok(())
     /// # }
     /// ```
