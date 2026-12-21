@@ -1,0 +1,302 @@
+# Command interface and agent door: design
+
+Status: written from the owner's answers in the 2026-12-20 design conversation. The owner approved it on 2026-12-21. Nothing is built yet.
+
+## What and why
+
+Every operation a user or a GM can do can also be done through tools: by an agent, by a script in any language, by a module, and by the tests. The owner's words (2026-12-14): "every operation a user or gm can do can also be done through tools / interfaces to allow for scripting, modding, and mcp tools for agents. I imagine this can be re used for the tests."
+
+The owner's example of use: "if I was running a world on my local computer, then opened [an agent in a terminal], and asked it to port some effects from a book I had purchased to my local world". No browser tab is open in that example.
+
+The agent door speaks MCP (the Model Context Protocol, an open standard for giving agents tools). It is part of the Rust server, not an add-on.
+
+## Three projects, one interface
+
+The conversation grew into three projects. The owner accepted this order. Each later project gets its own design. This document designs project 1 in full and fixes the parts of the interface that projects 2 and 3 depend on, so the interface is designed once.
+
+1. **This document: the command list and the agent door in the Rust server.**
+2. **A server home for module JavaScript:** hooks and module commands, in a separate isolated JavaScript server that the Rust program starts and watches.
+3. **Open-ups and moves:** combat opened with hooks, effects split between Rust and module code, seeded conditions and factions moved to a default module, hard-coded rule words turned into settings.
+
+## Decided by the owner
+
+Each line is the owner's pick or the owner's words from 2026-12-20.
+
+- The Rust core is system-agnostic. "It assumes nothing about how a game is played. It just manages data, and responds to commands that modify that data or request new data." Things tied to a game system, and every UI surface, are modules.
+- "Everything should run on the server by default. But not everything on the server needs to be in the rust backend."
+- Rust serves the JavaScript server and the clients. "It does not reach into the javascript and call javascript commands." Hooks are allowed: Rust says it is about to process something, JavaScript hands data back, Rust processes it.
+- Tools come in two groups: server tools that need no browser tab, and tab tools for things that only exist in a tab.
+- There is one core command interface. UI modules and agents call the same commands. Modules can supply extra tools.
+- Only the GM runs agents for now. The agent acts as the GM who created its key. A key belongs to a user and works only in a world where that user is the GM.
+- People can connect and change a world from a terminal, with no browser tab open.
+- "The hooks and tools should be exposed for other things, like python scripts as well, so people can make tools and tests with them."
+- An outside program with a GM key may answer a "before" hook, under a time limit. A program that keeps missing the limit is switched off.
+- Safety is a dry run and an undo. There are no approval prompts.
+- The first project includes a new kind of test with no browser. Every tool gets a test as it is built.
+- The interface is built as one list that everything comes from (approach A below).
+- Passing a call along is inside the rule that Rust does not call JavaScript commands: an agent's call to a tab tool, and later a browser's call to a module command. A client made the call and Rust only carries it. Rust never starts such a call itself.
+- The no-browser tests move into the push gate.
+- A new gate script fails when a command in the list has no test.
+- The plan runs native: one session builds it phase by phase, with one full review at the end.
+- Combat stays in Rust as the shipped default and is opened up. Rolled initiative is the default. "We would still need to expose direct setting of turns."
+- Effects: Rust keeps the plain timer; module TypeScript on the server owns what an effect does; two hooks join them, one before the countdown and one after.
+- The JavaScript server is a separate process that Rust starts. One click starts everything. It is isolated in two layers so it reaches the computer only through Rust.
+
+## Goals, non-goals, anti-goals
+
+Goals:
+- One list of commands. The browser's messages, the agent's tools, the generated TypeScript types and the reference docs all come from it.
+- Adding an operation without its tool is a build error.
+- An agent or script can do GM work in a world with no tab open.
+- A bad agent run is cheap to fix.
+- A tool behaves exactly as the same operation does from the browser, because both run the same code.
+- Test-only code leaves shipped builds.
+
+Non-goals for project 1:
+- Agents for players. The door is built so that this is one rule change later.
+- Server admin work through the agent door (creating worlds and accounts, backups, certificates).
+- Module code on the server, hooks, and the JavaScript server. Those are project 2.
+- Moving any feature out of Rust. That is project 3.
+
+Anti-goals:
+- A second list of tools kept in step with the first by hand.
+- A tool that can do what its user could not do in the browser.
+- A key that can change its own account's password or make more keys.
+- A save that waits on a browser tab.
+
+## Approaches considered
+
+- **A. One list, and everything comes from it. Picked by the owner.** The existing message list grows into the command list. Modules add entries at run time.
+- **B. A hand-written tool layer on top of the existing messages and routes,** with a check for gaps. Quickest. Turned down: two lists to keep in step, and module tools would need a second mechanism.
+- **C. A few general tools** (read, write, search, send a raw message). Turned down: an agent must know the internals, nothing describes what an operation needs, and modules have nowhere to add tools.
+
+For who the agent is, three choices were offered: the agent acts as an existing user (picked), the agent is its own seated member, or any local program is trusted as GM. For safety, three were offered: nothing extra, dry run and undo (picked), or approval prompts in the browser.
+
+## How things work today (read in the code)
+
+- `ClientMsg` in `src/server/src/ws/protocol.rs` is one Rust enum with 42 kinds. It is tagged on `type`, and its TypeScript types are generated by `ts-rs` into `src/types/generated`. It has doc comments but no machine-readable input shapes.
+- Some requests get a reply matched by `request_id` (`CombatResult`, `PathResult`, the error kinds). Many get none on success: for `Intent`, `SendMessage`, `EditMessage`, `DeleteMessage`, `RecalcRoll`, `DrawTable`, `ToggleDoor`, `PlaceEffect` and `PresentNote`, success is only the broadcast `Event`.
+- The handlers are arms of one loop in `handle_socket` (`src/server/src/ws/conn.rs`). They answer through a per-connection channel, and the per-recipient filter runs in the egress task.
+- Document writes exist twice: the `Intent` message, and web routes that create, patch and delete a document and return the stored command.
+- Document changes go in as an `Intent` carrying operations. Each applied change is stored as a `StoredCommand` in `world_events.command_json`, with the author and the old value beside the new one.
+- `Operation::invert` builds the reverse of an operation. Nothing calls it. A set that created a new key inverts to a set of `null`, not to a removal. `Repository::apply_command` is documented as the trusted path for undo and replay; it skips the capability, schema and size checks and still runs the engine-body check. Nothing in production calls it either.
+- Other operations live on web routes in `src/server/src/http/mod.rs`: reading documents, assets, members, invites, enabled modules, and the admin and account routes. World export is an admin route.
+- A person logs in with `POST /api/login` and gets a session cookie. `AuthUser` reads it, and `AdminUser` wraps `AuthUser`. There is no key or token for programs. A server admin is treated as GM in every world (`permission_context`).
+- A suite with no browser already exists: 13 test files in `src/client/core/src/e2e` start `test_server` and speak the WebSocket protocol. It runs in CI only.
+- `AppContext` in `src/client/ui-kit/src/appContext.ts` (about 75 members) is what UI modules call in the browser.
+- Ten combat messages exist. None sets the turn to a chosen combatant. A GM can already write a combat document's fields directly, but a direct write runs none of the turn steps.
+- Backups cover the whole server and are admin-only. There is no dry run.
+
+## Project 1 design
+
+### The command list
+
+Each command is declared once in Rust. An entry holds:
+
+- a name, in lower case with underscores (`combat_advance`);
+- a one-paragraph description written for an agent;
+- the input shape and the result shape, generated from the Rust types;
+- whether it changes things;
+- where it runs: on the server or in a tab;
+- whether it supports a dry run.
+
+The existing `ClientMsg` kinds are the starting entries. Each kind's fields become a named type so a shape can be generated from it. A build error results when a kind has no entry. The mechanism (a macro, or a function with one arm per kind) is the builder's choice.
+
+Seven kinds are connection plumbing and are marked as such, not offered as tools: `Hello`, `ResyncRequest`, `TimePing`, `Pong`, `Unsubscribe`, `SceneSubscribe`, `SceneUnsubscribe`.
+
+The permission checks do not move. Each entry owns its handler as a function, and both the socket loop and the agent door call that function. The handlers are pulled out of the loop in `handle_socket` to make this possible. An agent sees results filtered exactly as that GM's own connection would.
+
+Document writes are one entry. The agent's write tool runs the `Intent` path and takes the real operations, old values included, so the server's check against overwriting someone else's change stays real. The web routes that write documents stay for the callers they have. Project 1 adds no simplified "set fields" tool.
+
+Operations that live on web routes today get entries too, and keep their routes. In scope are the routes a GM uses inside a world: reading and querying documents, the world snapshot, assets and asset folders, members, invites, capability defaults, enabled modules and schemas. Out of scope are the admin routes (world export among them), account routes (password, profile, avatar), login, logout and setup. Some of these routes carry no world in their path; the server finds the world from the document or asset before it checks the key.
+
+The list is also open at run time. An entry can be added while the server runs, with the same fields. Project 1 uses this for tab tools. Project 2 uses it for module commands. The browser reaches a run-time entry through one new message, "call a command", that names the entry and carries its input.
+
+### Results and errors
+
+Every tool call has an id. The server records that id on each stored command the call causes, as it records `intent_id` for a browser intent today. A call that changes documents returns the commands it caused: their sequence numbers and operations. A call that has a matching reply today returns that reply too. A read returns its data. A refusal comes back as a tool error that carries the typed reason the server already uses (`forbidden`, `conflict`, `invalid`, `paused` and the per-feature error kinds). Large results are cut to a stated size with a way to ask for the rest; the builder sets the size.
+
+### The agent door
+
+- The server answers MCP at one path on its normal address and port, using the standard's HTTP transport. The path follows the route-prefix rule.
+- The path names the world. One connection works in one world.
+- The program sends its key in the `Authorization` request header. The server does not offer the standard's optional sign-in flow, only the key.
+- A connection joins the world's room as the key's user, so the session pause, eviction and every permission check apply as they do to a tab.
+- An agent connection has its own rate budgets, the same size as a tab's, so a long import does not use up the GM's own.
+- An agent connection alone does not show the GM as online. The roster shows an agent mark.
+- The connection lists the server tools, and the tab tools when a tab of that user is open in that world.
+- It works with no tab open.
+
+### Keys
+
+- A user creates a key on their own settings screen. It is shown once, with one line to paste into a terminal.
+- The server stores only a hash. Keys can be listed (with the last time each was used) and revoked.
+- A key works only in a world where its user is the GM. Everywhere else the server refuses it. A GM who is demoted or removed loses the connection through the existing eviction count.
+- A key cannot call the account, admin, login or key routes. Keys get their own check, separate from `AuthUser`, and only the routes in the command list accept one.
+- A server admin is GM in every world, so an admin's key works in every world.
+- Failed keys are rate-limited as failed logins are.
+- Over plain HTTP a key is accepted from any address, as logins are (owner ruling, 2026-09-29). The hosting docs say a key sent over plain HTTP can be read on the network.
+
+### Server tools and tab tools
+
+Server tools are the server entries of the list.
+
+Tab tools are entries that a browser tab registers when it joins: the core client registers its own, and a UI module registers more through `ModuleContext` with the same fields (name, description, input shape, a handler). When an agent calls a tab tool, the server passes the call to one tab of the key's user and passes the answer back. Rust starts none of these calls itself: it relays a call the agent made, as it relays a ping. The owner confirmed this reading of the rule.
+
+- With several tabs open, the call goes to the tab that was focused most recently. A call can name a tab from a "list tabs" tool.
+- With no tab open, the call fails with an error that says a tab must be open.
+- A tab gets an id when it joins and tells the server when it gains focus. Both are new messages.
+- A tab tool has a time limit. A tab that does not answer in time produces an error, and nothing on the server waits on it.
+- Tab tools never save through a side path. A tab tool that changes the world does it by sending ordinary commands.
+
+Which tab tools ship first: every `AppContext` operation that does more than send a server message (open or close a panel, open a document's sheet, change the viewed scene, read or set the selection), plus "what badges does this token show", which replaces a test-only attribute. The builder lists every `AppContext` member and sorts each into: already a server command, a tab tool, or not an operation. A member that fits none of these comes to the owner.
+
+### Dry run
+
+Any command that changes documents can be called in a check-only mode. The server runs every check the real call runs and reports what would change, or the refusal. It saves nothing, sends nothing to other clients, and starts no follow-on work (no link fetch, no sound, no trigger). Commands that change no documents (a ping, a ruler update) report that a dry run does not apply.
+
+- Every command that changes documents supports it. None is left out.
+- Where the result depends on a roll (a dice roll, a table draw), the report says so, because the real call will roll again.
+- A dry run of a move returns the route and where it would stop.
+- Follow-on work is named in the report, not started.
+
+### Sessions and undo
+
+- Each agent connection is a session with an id. Every stored command a session causes records that id, including changes the server makes on its behalf (a turn change, a trigger).
+- Tools list a session's changes and reverse them: the whole session, or back to a chosen point. The GM gets the same in the browser: a list of agent sessions with an undo action. That screen is a module surface like any other.
+- Undo is for the GM only. It applies the reverse of each change, newest first, through `Repository::apply_command`, the path the code keeps for this purpose. A normal GM write cannot reverse a chat message, a turn change or a sound state, because those are written under server-only origins.
+- Undo covers every document change the session caused, chat messages and turn changes included.
+- A change is reversed only if the fields it would restore still hold the values the session wrote. If someone has changed one since, that change is skipped and reported, and the rest go on. A reverse that fails a check that path still runs is skipped and reported the same way.
+- `Operation::invert` must reverse a set that created a new key by removing the key, before undo ships.
+- `apply_command` does not run the rule that keeps a wall's visibility in step with its scene. Undo must leave walls correct.
+- Asset uploads and deletes are outside the log. Undo says so when a session touched assets. Deleted files already go to the server trash.
+- The roster shows when an agent is connected for a GM.
+
+### Events for outside programs
+
+A script or a test needs to see what happened. Two ways:
+- a tool that returns the events after a given sequence number, waiting up to a time limit when there are none; when the number is older than the server still holds, the tool says there is a gap;
+- the existing WebSocket accepts a key in place of the cookie, so a script can follow the live stream with the documented protocol.
+
+"Before" hooks for outside programs belong to project 2, with the rest of the hook protocol.
+
+### New combat commands
+
+- `combat_set_turn`: makes a chosen combatant the current one. It runs the same turn-end and turn-start steps as a normal advance (effect countdown, the history record, region triggers, the movement budget), so nothing is skipped. It does not change the order or the round. Combatants between the old and the new are not given a turn, so their turn steps do not run. It writes a history record as any turn entry does, so a rewind can return to it, and it drops any redo records as an advance after a rewind does. The GM may pick any combatant in the combat, a hidden or defeated one included: the skip rule does not apply to a direct choice.
+- `combat_set_order`: sets the order directly, with no roll.
+- A round still ends through the existing advance-round command.
+
+Both are GM commands in project 1. Project 3 adds the hooks that let a game system decide who may call them and who goes next.
+
+### Describing data shapes
+
+An agent must know what a document looks like before it writes one. A "describe shapes" tool returns, for a document type, the shape of the part the Rust server checks strictly (generated from the Rust types) and whatever the world's enabled modules have declared for the game-system part. Until a system module declares its shapes, an agent learns that part by reading existing documents.
+
+### Tests
+
+- **Tool tests with no browser.** The existing no-browser suite in `src/client/core/src/e2e` gains them, using its server start-up (`server-process.ts`, `test_server`). A test sets up a world through the existing routes, makes a key, connects with a standard MCP client library, calls tools and checks the world. Each command has at least one test of a successful call and one of a refusal. That suite runs in CI only today. The owner decided it moves into the push gate, whole. Its entry in `scripts/gates.toml`, the workflow and the gate table in the project instructions change together.
+- **A check that every entry in the list has a test in that suite.** This is a new gate script. The owner said yes.
+- **One example in Python,** run beside that suite against the same server, to prove the door is not tied to one language.
+- **Browser tests** build their world and read its state through the tools where a tool exists, in place of hand-written route calls. Admin setup stays on the routes.
+- **Layout measuring stays as page code.** It measures the page and is not an operation.
+- Rust tests of the handlers stay as they are.
+
+### Test-only code leaves shipped builds
+
+- Server (`TlsRuntime::disabled`, `PortMapRuntime::disabled`, `RoomRegistry::with_capacity`, `WsState::with_broadcast_capacity`, `SniffListener::in_flight`, `LoadedCert`'s `certified_key`): they move behind a build switch that the tests and the test server turn on. The released program is built without it. These are public functions with doc examples, and `TlsRuntime::disabled` appears in 29 files; the gate commands run with no switch today. So the examples, the gate commands in `scripts/gates.toml` and the workflow change together.
+- Dock debug items (`debugApi`, `debugPoppedOutGroupPanels`, `debugPoppedOutOriginGroups`): one unit-test file uses them and no browser test does. They leave the shipped bundle and stay reachable from that test.
+- `badgesForTest` and the `data-token-badges` attribute: replaced by the token-badges tab tool. The one browser test that reads the attribute calls the tool.
+- `MockBackend` stays, documented as the kit module authors use for their own tests. It is already absent from the bundle, as is `flushSessionState`.
+
+### Documents to change
+
+- `docs/design/ARCHITECTURE.md`: the command list becomes an invariant; the new libraries join the technology table.
+- `docs/site/protocol.md`: the agent door, keys, tab tools, dry run, sessions and undo.
+- A tool reference generated from the list.
+- `docs/TODO.md`: the "MCP commands" section is replaced by what remains.
+- The codebase skills for realtime sync, combat, the client shell and server operations.
+
+### Phases
+
+Execution method: native.
+
+1. Checks before building (below).
+2. The command list over the existing messages: entries, descriptions, shapes, the build error for a missing entry.
+3. Handlers pulled out of the socket loop; keys and the agent door with the server tools; the first tool tests.
+4. Entries for the web-route operations.
+5. Dry run.
+6. Sessions and undo, with the two screens.
+7. Tab tools, module registration, and the token-badges tool.
+8. The two combat commands.
+9. Browser tests move to the tools; test-only code leaves shipped builds; docs and skills.
+
+### Checks before building
+
+Each is a short trial whose result can change the plan.
+
+- The Rust MCP library mounts inside the existing `axum` 0.8 server and builds on the project's Rust version. Its manifest asks for Rust 1.88.
+- A terminal agent connects with a key in a header. Some users report a client dropping a configured header; that report concerned servers that also offer the optional sign-in flow, which this server does not.
+- Shapes generate for the existing message types, including ids and the tagged enum.
+- The release binary stays under the 60 MiB gate with the new libraries. It is 26.2 MiB today.
+- Whether `world_events` rows are ever pruned. Undo reaches back only as far as the rows do.
+- How long the existing no-browser suite takes on a developer machine, before it joins the push gate.
+
+### Libraries
+
+- `rmcp`, the Rust MCP library. Licence: Apache-2.0 in its manifest; its licence file says the project is moving from MIT to Apache-2.0. Both are on the allowed list.
+- `schemars`, for generating shapes. Licence: MIT.
+- An MCP client library for the TypeScript tests. Its licence is to be confirmed before it is added.
+
+## What projects 2 and 3 take from this design
+
+Project 2, a server home for module JavaScript:
+- Module commands are run-time entries in the same list. The agent sees them as tools; the browser calls them through "call a command".
+- Hooks are one protocol. The JavaScript server is its first user. An outside program with a GM key can register too. Each answer has a time limit.
+- Hooks run during a dry run and are told it is one.
+- Rules that run for every step or every cell are data, not hook calls.
+- The JavaScript server is a separate process, started and watched by Rust, isolated in two layers: the runtime grants no file, network, environment or program access, and the operating system fences the process (AppContainer on Windows, Landlock on Linux, Seatbelt on macOS). This points to Deno (MIT) over Node.
+- `ARCHITECTURE.md` section 5 rejects "Bun / Node as a server runtime — pure-Rust server; no JS on the server". Project 2 revises it.
+- The 2026-12-14 document-hooks design placed a JavaScript engine inside the Rust process. Project 2 replaces that part and keeps the hook names and behaviour.
+- Today's validators are WebAssembly built from Rust, which conflicts with "authors write only JavaScript or TypeScript". Project 2 settles it.
+
+Project 3, open-ups and moves:
+- Combat gets hooks for who is next, the skip rule, round end and who may end a turn.
+- Effects: the countdown, the save alongside the turn change, the rewind record and notice secrecy stay in Rust. What an effect does moves to module code. This replaces decision D17 of the 2026-08-28 combat design.
+- The nine seeded conditions and three factions move to a default module.
+- Hard-coded rule words, such as the terrain-exempt movement tags, become settings.
+
+## Calls made for the owner to check
+
+1. Server admin work and account routes stay out of the agent door.
+2. The world is named in the door's path; a key belongs to the user, not to one world.
+3. A key works over plain HTTP from any address, as logins do.
+4. (Confirmed by the owner.) A tab tool call is a relay of the agent's call, and so is the browser's "call a command" for a module command in project 2. Neither is Rust calling JavaScript on its own.
+5. With several tabs open, a tab tool goes to the most recently focused one.
+6. Undo skips a change that someone else has since overwritten, and reports it.
+7. Outside programs follow events through a tool and through the WebSocket with a key.
+8. (Approved by the owner.) A new gate script checks that every command has a test.
+9. One Python example runs beside the no-browser suite.
+10. Small asset files travel inside a tool call; large ones go through the existing upload routes, which accept the key. The builder sets the size limit.
+11. The tool tests join the existing TypeScript no-browser suite.
+12. "Before" hooks for outside programs wait for project 2.
+13. The agent's write tool takes the real operations with old values. There is no simplified write tool in project 1.
+14. A tool call that changes documents returns the commands it caused.
+15. Undo reverses everything the session wrote to documents, chat messages and turn changes included, through the trusted path, for the GM only.
+16. An admin's key works in every world, because the server treats an admin as GM everywhere.
+17. An agent connection has its own rate budgets and does not show the GM as online.
+18. `combat_set_turn` gives no turn to the combatants it passes over, and may pick a hidden or defeated combatant.
+19. Every command that changes documents supports a dry run.
+
+## Left to the builder
+
+- How an entry is declared in Rust and how the build error is produced.
+- Names of the tools, kept in step with the message names.
+- How the dry run is carried out inside the save path.
+- Where the session id is stored on a command.
+- The size limits for results and inline assets, and the tab tool time limit.
+- The layout of the two screens, within the existing settings surfaces.
+- The build switch for test-only server code.
+
+## Found along the way
+
+An effect marked unreadable is still sent to every reader of its host. It is logged in `docs/OPEN_BUGS.md`. Agents make it easier to reach, because no screen creates an effect today.
