@@ -1091,8 +1091,8 @@ pub trait Repository: Send + Sync {
         seq: i64,
     ) -> Result<Vec<StoredCommand>, DataError>;
 
-    /// The changes by anyone but `author` after number `after` that change, move, delete or make
-    /// one of `documents`, or put a document into one of them; oldest first.
+    /// The changes after number `after`, by anyone, that change, move, delete or make one of
+    /// `documents`, or put a document into one of them; oldest first.
     ///
     /// # Examples
     ///
@@ -1103,14 +1103,13 @@ pub trait Repository: Send + Sync {
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
     /// let nil = uuid::Uuid::nil();
-    /// assert!(repo.changed_by_others(nil, nil, 0, &[nil]).await?.is_empty());
+    /// assert!(repo.changes_touching(nil, 0, &[nil]).await?.is_empty());
     /// # Ok(())
     /// # }
     /// ```
-    async fn changed_by_others(
+    async fn changes_touching(
         &self,
         world: Uuid,
-        author: Uuid,
         after: i64,
         documents: &[Uuid],
     ) -> Result<Vec<Command>, DataError>;

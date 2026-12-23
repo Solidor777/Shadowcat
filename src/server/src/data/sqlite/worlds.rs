@@ -232,6 +232,32 @@ impl SqliteRepository {
         Ok(())
     }
 
+    /// Whether this world holds explored areas of `scene`, also when the scene itself is gone.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let (world, scene, user) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    /// assert!(!repo.has_explored_fog(world, scene).await?);
+    /// repo.set_explored(world, scene, "", user, &[1]).await?;
+    /// assert!(repo.has_explored_fog(world, scene).await?);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn has_explored_fog(&self, world: Uuid, scene: Uuid) -> Result<bool, DataError> {
+        let row =
+            sqlx::query("SELECT 1 FROM explored_fog WHERE world_id = ? AND scene_id = ? LIMIT 1")
+                .bind(world.to_string())
+                .bind(scene.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(row.is_some())
+    }
+
     /// GM-only fog reset: delete every `explored_fog` row for `scene`, optionally narrowed to
     /// one `level` and/or one `user`. A FOURTH purge trigger alongside `delete_document_tx`
     /// (scene delete), `delete_world` (world delete) and `delete_user` (user delete) — none of

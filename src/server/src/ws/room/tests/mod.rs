@@ -277,16 +277,13 @@ impl Repository for DeleteMidHydration<'_> {
     ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
         self.inner.own_changes_after(world, author, seq).await
     }
-    async fn changed_by_others(
+    async fn changes_touching(
         &self,
         world: Uuid,
-        author: Uuid,
         after: i64,
         documents: &[Uuid],
     ) -> Result<Vec<crate::data::command::Command>, DataError> {
-        self.inner
-            .changed_by_others(world, author, after, documents)
-            .await
+        self.inner.changes_touching(world, after, documents).await
     }
     async fn folder_has_files(&self, folder: Uuid) -> Result<bool, DataError> {
         self.inner.folder_has_files(folder).await

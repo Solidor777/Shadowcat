@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use super::fields::{put_back, Found};
-use crate::data::command::Operation;
+use crate::data::command::{Command, Operation};
 use crate::data::document::Document;
 use crate::data::engine::{
     COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, TABLE_DOC_TYPE,
@@ -342,12 +342,14 @@ impl Builder<'_> {
         Ok(())
     }
 
-    /// Puts the values back that the change had replaced.
+    /// Puts the values back that the change had replaced, the last document first: steps are
+    /// taken back in the reverse of their order, so a combat that was turned off before another
+    /// was turned on is turned on again after that one is off.
     async fn put_values_back(&mut self) -> Result<(), DataError> {
         let change = self.change;
         for DocTrace {
             doc: id, fields, ..
-        } in &change.record.docs
+        } in change.record.docs.iter().rev()
         {
             let Some(doc) = self.repo.get_document(*id).await? else {
                 let doc_type = change.type_of(*id);
@@ -406,39 +408,36 @@ impl Builder<'_> {
         Ok(out)
     }
 
-    /// Notes that `doc` takes with it what other people had put into it, when they had.
-    async fn note_contents_of_others(
-        &mut self,
-        doc: &Document,
-        going: &[Document],
-        created: &HashSet<Uuid>,
-    ) -> Result<(), DataError> {
-        if going.iter().all(|inner| created.contains(&inner.id)) {
-            return Ok(());
-        }
-        let ids: Vec<Uuid> = going.iter().map(|inner| inner.id).collect();
-        let command = &self.change.stored.command;
-        let others = self
-            .repo
-            .changed_by_others(command.world_id, command.author, self.change.root, &ids)
-            .await?;
+    /// Notes that `doc` takes with it what other people had put into it, and each document
+    /// going with it that they had changed. `others` are their changes since the first change.
+    fn note_work_of_others(&mut self, doc: &Document, going: &[Document], others: &[&Command]) {
+        let ids: HashSet<Uuid> = going.iter().map(|inner| inner.id).collect();
         let put_in = |id: &Uuid, parent: &Option<Uuid>| {
             ids.contains(id) && parent.is_some_and(|parent| ids.contains(&parent))
         };
-        let theirs = others
-            .iter()
-            .flat_map(|command| &command.ops)
-            .any(|op| match op {
-                Operation::Create { doc } => put_in(&doc.id, &doc.parent_id),
-                Operation::Move {
-                    doc_id, parent_id, ..
-                } => put_in(doc_id, parent_id),
-                _ => false,
-            });
+        let ops = || others.iter().flat_map(|command| &command.ops);
+        let theirs = ops().any(|op| match op {
+            Operation::Create { doc } => put_in(&doc.id, &doc.parent_id),
+            Operation::Move {
+                doc_id, parent_id, ..
+            } => put_in(doc_id, parent_id),
+            _ => false,
+        });
         if theirs {
             self.note(UndoWarningKind::RemovedInside, doc.id, &doc.doc_type, None);
         }
-        Ok(())
+        for inner in going {
+            let changed = ops()
+                .any(|op| matches!(op, Operation::Update { doc_id, .. } if *doc_id == inner.id));
+            if changed {
+                self.note(
+                    UndoWarningKind::ChangedSince,
+                    inner.id,
+                    &inner.doc_type,
+                    None,
+                );
+            }
+        }
     }
 
     /// Whether `ctx` may delete all of `documents`.
@@ -458,7 +457,12 @@ impl Builder<'_> {
 
     /// Whether a person may take back a document they made without the right to delete it: it is
     /// still theirs, nobody else has changed it or put anything into it, and nothing in it stays.
-    async fn is_untouched(&self, doc: &Document, going: &HashSet<Uuid>) -> Result<bool, DataError> {
+    async fn is_untouched(
+        &self,
+        doc: &Document,
+        going: &HashSet<Uuid>,
+        others: &[&Command],
+    ) -> Result<bool, DataError> {
         let command = &self.change.stored.command;
         if doc.owner != Some(command.author) || self.repo.folder_has_files(doc.id).await? {
             return Ok(false);
@@ -469,15 +473,11 @@ impl Builder<'_> {
         if children.iter().any(stays) {
             return Ok(false);
         }
-        let root = self.change.root;
-        let others = self
-            .repo
-            .changed_by_others(command.world_id, command.author, root, &[doc.id])
-            .await?;
-        Ok(others.is_empty())
+        Ok(!others.iter().any(|other| other.touches(&[doc.id])))
     }
 
-    /// Takes away the documents that the change had made.
+    /// Takes away the documents that the change had made. One that holds a document older than
+    /// the change stays, so that nothing the change did not make goes with it.
     async fn take_created_away(&mut self) -> Result<(), DataError> {
         let change = self.change;
         let made: Vec<&Document> = change
@@ -499,19 +499,53 @@ impl Builder<'_> {
             }
         }
 
+        let mut contents_of = Vec::with_capacity(there.len());
+        for doc in &there {
+            contents_of.push(self.with_contents(doc, &created).await?);
+        }
+        let ids: Vec<Uuid> = contents_of
+            .iter()
+            .flatten()
+            .map(|inner| inner.id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let command = &change.stored.command;
+        let since = if ids.is_empty() {
+            Vec::new()
+        } else {
+            let world = command.world_id;
+            self.repo.changes_touching(world, change.root, &ids).await?
+        };
+        let made_since: HashSet<Uuid> = since
+            .iter()
+            .flat_map(|later| &later.ops)
+            .filter_map(|op| match op {
+                Operation::Create { doc } => Some(doc.id),
+                _ => None,
+            })
+            .collect();
+        let others: Vec<&Command> = since
+            .iter()
+            .filter(|later| later.author != command.author)
+            .collect();
+
         let mut going: HashSet<Uuid> = HashSet::new();
         let mut taken: Vec<Document> = Vec::new();
-        for doc in &there {
+        for (doc, contents) in there.iter().zip(contents_of) {
             if going.contains(&doc.id) {
                 continue;
             }
-            let contents = self.with_contents(doc, &created).await?;
+            let older =
+                |inner: &Document| !created.contains(&inner.id) && !made_since.contains(&inner.id);
+            if contents.iter().any(older) {
+                continue;
+            }
             // To delete something again takes the right to; to take back what one made may not.
             if !change.is_redo() && !self.may_delete(&contents).await? {
                 continue;
             }
-            self.note_contents_of_others(doc, &contents, &created)
-                .await?;
+            self.note_work_of_others(doc, &contents, &others);
             going.extend(contents.iter().map(|inner| inner.id));
             taken.extend(contents);
         }
@@ -525,7 +559,7 @@ impl Builder<'_> {
             if going.contains(&doc.id) {
                 continue;
             }
-            if self.is_untouched(doc, &going).await? {
+            if self.is_untouched(doc, &going, &others).await? {
                 going.insert(doc.id);
                 taken.push(doc.clone());
             } else {

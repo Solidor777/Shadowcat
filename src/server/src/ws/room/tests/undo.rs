@@ -753,6 +753,45 @@ async fn linked_tokens_get_their_old_pictures() {
 }
 
 #[tokio::test]
+async fn what_the_server_changed_needs_a_right_once_someone_changed_it_again() {
+    let p = play().await;
+    let folders = [5, 6].map(|id| p.doc(id, "asset_folder"));
+    p.make(&p.gm, folders.to_vec()).await;
+    p.picture(Some(test_uuid(5))).await;
+    p.picture(Some(test_uuid(6))).await;
+    let spare = p.picture(None).await;
+    let pool = |folder: u128| {
+        json!({
+            "kind": "randomVariant",
+            "filter": { "folder": test_uuid(folder), "tags": [] },
+            "fallback": { "kind": "image", "asset": spare },
+        })
+    };
+    let mut actor = p.doc(1, "actor");
+    actor.owner = Some(p.player.user_id);
+    actor
+        .permissions
+        .users
+        .insert(p.player.user_id, DocRole::Owner);
+    actor.engine.as_mut().unwrap()["visual"] = pool(5);
+    // The token stands for the player's actor, but it is the other GM's.
+    let mut token = p.doc_in(3, "token", 2);
+    token.engine.as_mut().unwrap()["actor_id"] = json!(test_uuid(1));
+    token.owner = Some(p.other.user_id);
+    p.make(&p.gm, vec![actor]).await;
+    p.make(&p.gm, vec![p.doc(2, "scene"), token]).await;
+
+    // The player's new pool draws the token again, as the server.
+    let change = p.set(&p.player, 1, "/engine/visual", pool(6)).await;
+    p.set(&p.other, 3, "/name", json!("Theirs")).await;
+    let refused = p.ask(&p.player, change).await.err();
+    assert!(
+        matches!(refused, Some(UndoRefusal::Forbidden(_))),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
 async fn the_drawn_text_of_a_note_follows_its_source() {
     let p = play().await;
     p.make(&p.gm, vec![p.doc(1, "note")]).await;
@@ -968,4 +1007,259 @@ async fn a_room_opened_later_can_put_it_back() {
         .unwrap();
     p.back(&p.gm, change).await;
     assert!(p.find(1).await.is_some());
+}
+
+/// The move of document id from one parent to another; None is the top level.
+fn moved(id: u128, from: Option<u128>, to: Option<u128>) -> Operation {
+    Operation::Move {
+        doc_id: test_uuid(id),
+        parent_id: to.map(test_uuid),
+        old_parent_id: from.map(test_uuid),
+    }
+}
+
+#[tokio::test]
+async fn a_new_note_that_holds_an_older_one_stays() {
+    let p = play().await;
+    p.make(&p.other, vec![p.doc(3, "note"), p.doc_in(2, "note", 3)])
+        .await;
+    let made = p.make(&p.gm, vec![p.doc(1, "note")]).await;
+    let into = p.change(&p.gm, vec![moved(2, Some(3), Some(1))]).await;
+    p.delete(&p.other, 3).await;
+    let done = p.ask(&p.gm, into).await.unwrap();
+    assert!(done.now.is_none());
+    let done = p.ask(&p.gm, made).await.unwrap();
+    assert!(done.now.is_none());
+    let notes: Vec<_> = done.notes.iter().map(|n| (n.kind, n.document)).collect();
+    assert_eq!(notes, [(UndoWarningKind::Kept, test_uuid(1))]);
+    assert_eq!(p.stored(2).await.parent_id, Some(test_uuid(1)));
+}
+
+#[tokio::test]
+async fn a_note_that_cannot_go_back_keeps_the_new_one_it_lies_in() {
+    let p = play().await;
+    let mut inner = p.doc_in(2, "note", 3);
+    inner.system = json!({ "mechanics": { "version": "old" } });
+    p.make(&p.other, vec![p.doc(3, "note"), inner]).await;
+    let version = p
+        .update(2, &[("/system/mechanics/version", Some(json!(1)))])
+        .await;
+    let made = Operation::Create {
+        doc: p.doc(1, "note"),
+    };
+    let change = p
+        .change(&p.gm, vec![made, moved(2, Some(3), Some(1)), version])
+        .await;
+    p.demand_version("note").await;
+    let refusal = p.ask(&p.gm, change).await.unwrap_err();
+    assert!(matches!(refusal, UndoRefusal::Impossible(_)), "{refusal:?}");
+    assert!(p.find(1).await.is_some());
+    assert_eq!(p.stored(2).await.parent_id, Some(test_uuid(1)));
+}
+
+#[tokio::test]
+async fn a_refused_value_does_not_turn_away_what_goes_back_under_it() {
+    let p = play().await;
+    let mut held = p.doc_in(6, "note", 4);
+    held.system = json!({ "mechanics": { "version": "old" } });
+    let mut inner = p.doc_in(7, "note", 6);
+    inner.system = json!({ "mechanics": { "version": 1 } });
+    p.make(&p.gm, vec![p.doc(4, "note"), p.doc(5, "note"), held, inner])
+        .await;
+    let version = p
+        .update(6, &[("/system/mechanics/version", Some(json!(1)))])
+        .await;
+    let ops = vec![moved(6, Some(4), Some(5)), moved(7, Some(6), None), version];
+    let change = p.change(&p.gm, ops).await;
+    p.demand_version("note").await;
+    let (_, notes) = p.back(&p.gm, change).await;
+    assert_eq!(notes, [(UndoWarningKind::NotValid, test_uuid(6), None)]);
+    assert_eq!(p.stored(7).await.parent_id, Some(test_uuid(6)));
+}
+
+#[tokio::test]
+async fn what_goes_back_under_a_document_that_goes_back_stays() {
+    let p = play().await;
+    let older = vec![
+        p.doc(4, "note"),
+        p.doc_in(5, "note", 4),
+        p.doc_in(6, "note", 5),
+    ];
+    p.make(&p.other, older).await;
+    let before = p.all().await;
+    let made = Operation::Create {
+        doc: p.doc(1, "note"),
+    };
+    let ops = vec![made, moved(5, Some(4), Some(1)), moved(6, Some(5), Some(1))];
+    let change = p.change(&p.gm, ops).await;
+    let (_, notes) = p.back(&p.gm, change).await;
+    assert_eq!(notes, []);
+    assert_eq!(p.all().await, before);
+}
+
+#[tokio::test]
+async fn what_others_put_in_is_named_each_time_it_goes() {
+    let p = play().await;
+    let change = p.make(&p.gm, vec![p.doc(1, "note")]).await;
+    p.make(&p.other, vec![p.doc_in(2, "note", 1)]).await;
+    let (undone, _) = p.back(&p.gm, change).await;
+    let (redone, _) = p.back(&p.gm, undone).await;
+    let (_, notes) = p.back(&p.gm, redone).await;
+    let inside = (UndoWarningKind::RemovedInside, test_uuid(1), None);
+    assert_eq!(notes, [inside]);
+}
+
+#[tokio::test]
+async fn a_new_document_others_changed_since_goes_with_a_note() {
+    let p = play().await;
+    let change = p.make(&p.gm, vec![p.doc(1, "note")]).await;
+    p.set(&p.other, 1, "/name", json!("Rumour")).await;
+    let (_, notes) = p.back(&p.gm, change).await;
+    assert_eq!(notes, [(UndoWarningKind::ChangedSince, test_uuid(1), None)]);
+    assert!(p.find(1).await.is_none());
+}
+
+#[tokio::test]
+async fn a_region_put_back_knows_who_stands_in_it() {
+    let (p, h) = trapped().await;
+    let inside = || async {
+        let scene = h.room.scene.read().await;
+        let regions = scene.region_membership_of(h.token_id);
+        regions.map(|regions| regions.len()).unwrap_or(0)
+    };
+    let change = p.delete(&p.gm, 3).await;
+    move_token(h, vec![h.start, h.adj]).await;
+    assert_eq!(inside().await, 0);
+    p.back(&p.gm, change).await;
+    assert_eq!(inside().await, 1);
+}
+
+#[tokio::test]
+async fn a_combat_switched_with_a_bad_document_is_switched_back() {
+    let p = play().await;
+    let combat = |id: u128, active: bool| {
+        let mut combat = p.doc(id, "combat");
+        let engine = combat.engine.as_mut().unwrap();
+        engine["scene_id"] = json!(test_uuid(2));
+        engine["active"] = json!(active);
+        combat
+    };
+    let mut actor = p.doc(30, "actor");
+    actor.system = json!({ "mechanics": { "version": "old" } });
+    let docs = vec![
+        p.doc(2, "scene"),
+        combat(10, true),
+        combat(20, false),
+        actor,
+    ];
+    p.make(&p.gm, docs).await;
+    let ops = vec![
+        p.update(10, &[("/engine/active", Some(json!(false)))])
+            .await,
+        p.update(20, &[("/engine/active", Some(json!(true)))]).await,
+        p.update(30, &[("/system/mechanics/version", Some(json!(1)))])
+            .await,
+    ];
+    let change = p.change(&p.gm, ops).await;
+    p.demand_version("actor").await;
+    let (_, notes) = p.back(&p.gm, change).await;
+    assert_eq!(notes, [(UndoWarningKind::NotValid, test_uuid(30), None)]);
+    assert_eq!(p.value(10, "/engine/active").await, Some(json!(true)));
+    assert_eq!(p.value(20, "/engine/active").await, Some(json!(false)));
+}
+
+#[tokio::test]
+async fn a_dry_run_leaves_a_running_glide_alone() {
+    use crate::agent::session::AgentSession;
+    use crate::commands::call::{in_call, CallMode, CallScope};
+
+    let (p, h) = trapped().await;
+    let token = serde_json::to_value(p.repo.get_document(h.token_id).await.unwrap()).unwrap();
+    let raise = Operation::Update {
+        doc_id: h.token_id,
+        changes: vec![FieldChange {
+            path: "/engine/elevation".into(),
+            old: token
+                .pointer("/engine/elevation")
+                .cloned()
+                .unwrap_or(Value::Null),
+            new: json!(5),
+            remove: false,
+        }],
+    };
+    let change = p.change(&p.gm, vec![raise]).await;
+    move_token(h, vec![h.start, h.adj]).await;
+    let gliding = || async { h.room.moving.lock().await.contains_key(&h.token_id) };
+    assert!(gliding().await);
+    let session = AgentSession::new(Uuid::new_v4(), p.gm.user_id, p.world, 0);
+    let scope = Arc::new(CallScope::new(Arc::new(session), CallMode::DryRun));
+    in_call(scope, p.ask(&p.gm, change)).await.unwrap();
+    assert!(gliding().await);
+}
+
+#[tokio::test]
+async fn a_validator_that_faults_in_a_try_is_counted_like_any_other_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    write_room_faulting_module(dir.path(), "mod-x", "item");
+    let (repo, world, gm) = repo_with_world().await;
+    let repo: &'static SqliteRepository = Box::leak(Box::new(repo.with_modules_dir(dir.path())));
+    let room = RoomRegistry::new()
+        .get_or_create(repo, world)
+        .await
+        .unwrap()
+        .unwrap();
+    let p = Play {
+        repo,
+        world,
+        room,
+        gm,
+        other: gm,
+        player: gm,
+    };
+    let mut actor = p.doc(1, "actor");
+    actor.system = json!({ "mechanics": { "version": "old" } });
+    p.make(&p.gm, vec![actor, room_item_doc(2, world)]).await;
+    let ops = vec![
+        p.update(1, &[("/system/mechanics/version", Some(json!(1)))])
+            .await,
+        p.update(2, &[("/system/hp", Some(json!(3)))]).await,
+    ];
+    let change = p.change(&p.gm, ops).await;
+    p.demand_version("actor").await;
+    let module = crate::modules::WorldModuleEntry {
+        id: "mod-x".into(),
+        validators_enabled: true,
+    };
+    repo.set_world_enabled_modules(world, &[module])
+        .await
+        .unwrap();
+    for _ in 1..crate::sandbox::VALIDATOR_FAULT_LIMIT {
+        let create = Operation::Create {
+            doc: room_item_doc(3, world),
+        };
+        let origin = WriteOrigin::Client;
+        let refused = repo.apply_intent(&gm, world, vec![create], 1, origin).await;
+        assert!(matches!(refused, Err(DataError::Validator(_))));
+    }
+    let refusal = p.ask(&p.gm, change).await.unwrap_err();
+    assert!(matches!(refusal, UndoRefusal::NotNow(_)), "{refusal:?}");
+    let entries = repo.world_enabled_modules(world).await.unwrap();
+    assert!(!entries[0].validators_enabled);
+}
+
+#[tokio::test]
+async fn a_document_whose_owner_left_the_server_returns_without_one() {
+    let p = play().await;
+    let mut note = p.doc(1, "note");
+    note.owner = Some(p.player.user_id);
+    p.make(&p.gm, vec![note]).await;
+    let change = p.delete(&p.gm, 1).await;
+    let pool = p.repo.pool().clone();
+    crate::auth::session::SqlxSqliteStore::new(pool.clone(), pool)
+        .migrate()
+        .await
+        .unwrap();
+    p.repo.delete_user(p.player.user_id).await.unwrap();
+    p.back(&p.gm, change).await;
+    assert_eq!(p.stored(1).await.owner, None);
 }

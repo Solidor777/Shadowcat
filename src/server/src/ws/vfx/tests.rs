@@ -369,10 +369,9 @@ impl Repository for StubRepo {
     ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
         unimplemented!()
     }
-    async fn changed_by_others(
+    async fn changes_touching(
         &self,
         _world: Uuid,
-        _author: Uuid,
         _after: i64,
         _documents: &[Uuid],
     ) -> Result<Vec<crate::data::command::Command>, DataError> {

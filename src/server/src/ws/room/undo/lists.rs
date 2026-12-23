@@ -95,7 +95,10 @@ fn names_of(list: &[Value]) -> Option<Vec<String>> {
     (different.len() == names.len()).then_some(names)
 }
 
-/// The `present` list with one change to it taken back, which had turned `before` into `after`:
+/// The `present` list with one change to it taken back, which had turned `before` into `after`.
+///
+/// When every entry of the three lists is an object with an `id`, or every entry is a string,
+/// entries are matched by that id or that string:
 ///
 /// - an entry the change added goes out;
 /// - an entry it removed goes in again, right after the nearest entry that stood before it and is
@@ -103,9 +106,12 @@ fn names_of(list: &[Value]) -> Option<Vec<String>> {
 /// - an entry it altered gets its old value;
 /// - every other entry stays as it is and where it is.
 ///
-/// Two entries are the same when they are objects with an equal `id`, or else when their values are
-/// equal. `None` when the change only changed the order of the entries, or when a list holds an entry twice: the
-/// lists cannot be matched entry by entry then.
+/// Any other list, of numbers say, means something by the places of its entries: a point list, a
+/// set of scores. It is merged place by place, and only when the change replaced entries in their
+/// places and the list still has its length.
+///
+/// `None` when the lists cannot be matched entry by entry: the change only changed the order, a
+/// list holds an entry twice, or an entry the change replaced was replaced again since.
 ///
 /// # Examples
 ///
@@ -114,6 +120,16 @@ fn names_of(list: &[Value]) -> Option<Vec<String>> {
 /// let merged = merge_list(&[json!("a")], &[json!("a"), json!("b")], &present)?;
 /// ```
 pub(crate) fn merge_list(before: &[Value], after: &[Value], present: &[Value]) -> Option<Merged> {
+    let lists = [before, after, present];
+    let all = |test: fn(&Value) -> bool| lists.iter().all(|list| list.iter().all(test));
+    let has_id = |entry: &Value| {
+        entry
+            .as_object()
+            .is_some_and(|object| object.contains_key("id"))
+    };
+    if !all(has_id) && !all(Value::is_string) {
+        return merge_in_place(before, after, present);
+    }
     let (old_names, new_names, now_names) =
         (names_of(before)?, names_of(after)?, names_of(present)?);
     let old: HashMap<&String, &Value> = old_names.iter().zip(before).collect();
@@ -134,6 +150,11 @@ pub(crate) fn merge_list(before: &[Value], after: &[Value], present: &[Value]) -
     if !touched && !before.is_empty() {
         return None;
     }
+    // The entries the change kept, in its order and in the old one: the change turned the order
+    // round too, and the merge keeps the order of now.
+    let kept_old = old_names.iter().filter(|name| new.contains_key(name));
+    let kept_new = new_names.iter().filter(|name| old.contains_key(name));
+    changed_since |= !kept_old.eq(kept_new);
     for (name, entry) in now_names.iter().zip(present) {
         let value = match (old.get(name), new.get(name)) {
             (was, Some(made)) => {
@@ -151,7 +172,12 @@ pub(crate) fn merge_list(before: &[Value], after: &[Value], present: &[Value]) -
         list.push(value);
     }
     for (index, (name, entry)) in old_names.iter().zip(before).enumerate() {
-        if new.contains_key(name) || names.contains(&name) {
+        if new.contains_key(name) {
+            continue;
+        }
+        // Someone put the entry back since: theirs stays.
+        if let Some(at) = names.iter().position(|there| *there == name) {
+            changed_since |= !values_semantically_eq(&list[at], entry);
             continue;
         }
         let at = old_names[..index]
@@ -165,6 +191,36 @@ pub(crate) fn merge_list(before: &[Value], after: &[Value], present: &[Value]) -
     Some(Merged {
         list,
         changed_since,
+    })
+}
+
+/// `merge_list` for a list whose entries mean something by their places: each entry the change
+/// replaced gets its old value, and the others stay as they are now. `None` when the lengths differ
+/// or an entry the change replaced holds something else now.
+///
+/// # Examples
+///
+/// ```text
+/// // Scores: the change made the second 13; someone made the first 11 since.
+/// let merged = merge_in_place(&[json!(10), json!(12)], &[json!(10), json!(13)], &present)?;
+/// ```
+fn merge_in_place(before: &[Value], after: &[Value], present: &[Value]) -> Option<Merged> {
+    if before.len() != after.len() || present.len() != after.len() {
+        return None;
+    }
+    let mut list = present.to_vec();
+    for (index, (was, made)) in before.iter().zip(after).enumerate() {
+        if values_semantically_eq(was, made) {
+            continue;
+        }
+        if !values_semantically_eq(&present[index], made) {
+            return None;
+        }
+        list[index] = was.clone();
+    }
+    Some(Merged {
+        list,
+        changed_since: false,
     })
 }
 

@@ -966,6 +966,24 @@ impl Room {
         Ok(command)
     }
 
+    /// Disables the validator whose fault `error` is, once its faults in a row reach
+    /// `VALIDATOR_FAULT_LIMIT`. The ONE auto-disable funnel: every guarded write path reaches it
+    /// through `commit_ops_locked`'s error arm, and an undo's trial writes call it directly, so
+    /// the `VALIDATOR_FAULT_LIMIT` check exists here and nowhere else (never beside a single
+    /// ingress call site). The caller holds `publish_guard`, so the disable runs through the
+    /// `_locked` form inline — no re-acquisition, no deadlock. Room-less paths (`import_world`,
+    /// `create_world`) never reach here: they record fault streaks only and never auto-disable, a
+    /// deliberate policy — a bulk import must not flip a world's settings as a side effect of
+    /// being read in.
+    pub(crate) async fn disable_at_fault_limit(&self, repo: &dyn Repository, error: &DataError) {
+        if let DataError::Validator(fault) = error {
+            if fault.consecutive >= crate::sandbox::VALIDATOR_FAULT_LIMIT {
+                self.disable_faulting_validator_locked(repo, &fault.module)
+                    .await;
+            }
+        }
+    }
+
     /// Gate-free authoritative write tail: apply_intent → ECS-hydrate → ring/seq →
     /// broadcast Event → stats. No move gate runs here; `publish` runs the gate and
     /// delegates here; the server-authoritative move executor calls here directly.
@@ -1009,21 +1027,7 @@ impl Room {
                 applied.stored
             }
             Err(e) => {
-                // The ONE auto-disable funnel: every guarded write path reaches
-                // this error arm, so the `VALIDATOR_FAULT_LIMIT` check exists
-                // here and nowhere else (never beside a single ingress call
-                // site). The caller's `publish_guard` is held, so the disable
-                // runs through the `_locked` form inline — no re-acquisition,
-                // no deadlock. Room-less paths (`import_world`, `create_world`)
-                // never reach here: they record fault streaks only and never
-                // auto-disable, a deliberate policy — a bulk import must not
-                // flip a world's settings as a side effect of being read in.
-                if let DataError::Validator(fault) = &e {
-                    if fault.consecutive >= crate::sandbox::VALIDATOR_FAULT_LIMIT {
-                        self.disable_faulting_validator_locked(repo, &fault.module)
-                            .await;
-                    }
-                }
+                self.disable_at_fault_limit(repo, &e).await;
                 return Err(e);
             }
         };

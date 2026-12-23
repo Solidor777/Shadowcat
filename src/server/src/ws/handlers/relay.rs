@@ -22,19 +22,27 @@ use crate::ws::{scene_broadcast_permitted, AUDIO_RATE_PER_MIN, VFX_RATE_PER_MIN}
 /// Pings, and emotes, one person may send in a minute. Each kind has its own budget.
 const SIGNALS_PER_MIN: usize = 30;
 
-/// Whether `scene` may be targeted by `ClientMsg::ResetExploredFog`: the doc must exist, be a
-/// `"scene"` document, and belong to THIS room's world — mirrors `scene_broadcast_permitted`'s
-/// scene-ownership check (no `cap::READ` requirement: the caller is already known to be a GM,
-/// who has full authority over the world's own scenes).
+/// Whether `scene` may be targeted by `ClientMsg::ResetExploredFog`: a `"scene"` document of
+/// THIS room's world — mirrors `scene_broadcast_permitted`'s scene-ownership check (no
+/// `cap::READ` requirement: the caller is already known to be a GM, who has full authority over
+/// the world's own scenes). A deleted scene qualifies while this world holds explored areas of
+/// it: they stay after the delete so that the scene can come back with them, and this reset is
+/// how they go.
 pub(crate) async fn reset_explored_fog_scene_ok(
     scene: Uuid,
     world_id: Uuid,
-    repo: &dyn crate::data::repository::Repository,
+    repo: &SqliteRepository,
 ) -> bool {
-    let Ok(Some(doc)) = repo.get_document(scene).await else {
-        return false;
-    };
-    doc.doc_type == "scene" && crate::data::document::world_of(&doc) == Some(world_id)
+    match crate::data::repository::Repository::get_document(repo, scene).await {
+        Ok(Some(doc)) => {
+            doc.doc_type == "scene" && crate::data::document::world_of(&doc) == Some(world_id)
+        }
+        Ok(None) => repo
+            .has_explored_fog(world_id, scene)
+            .await
+            .unwrap_or(false),
+        Err(_) => false,
+    }
 }
 
 /// Resolve and apply a GM-only explored-fog reset (`ClientMsg::ResetExploredFog`). Refused with

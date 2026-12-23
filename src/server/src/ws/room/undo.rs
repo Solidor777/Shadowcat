@@ -14,6 +14,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use super::Room;
+use crate::commands::call::{dry_run, note_follow_on};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
@@ -152,16 +153,18 @@ fn ops_of(groups: &[Group]) -> Vec<Operation> {
 }
 
 /// Takes out of `run` what lies under a document that is left out: it goes to the top level when it
-/// can stand alone, and is left out too when it cannot.
+/// can stand alone, and is left out too when it cannot. A document whose way back is taken out
+/// stays in its parent, which is added to `stuck`.
 ///
 /// # Examples
 ///
 /// ```text
-/// without_parents(&mut run, &mut left_out, &mut notes);
+/// without_parents(&mut run, &mut left_out, &mut stuck, &mut notes);
 /// ```
 fn without_parents(
     run: &mut Vec<Group>,
     left_out: &mut HashSet<Uuid>,
+    stuck: &mut Vec<Uuid>,
     notes: &mut Vec<UndoWarning>,
 ) {
     run.retain_mut(|group| {
@@ -190,10 +193,15 @@ fn without_parents(
                 note(UndoWarningKind::NoParent);
                 false
             }
-            Operation::Move { parent_id, .. } => {
+            Operation::Move {
+                parent_id,
+                old_parent_id,
+                ..
+            } => {
                 let there = !parent_id.is_some_and(|parent| left_out.contains(&parent));
                 if !there {
                     note(UndoWarningKind::NoParent);
+                    stuck.extend(*old_parent_id);
                 }
                 there
             }
@@ -289,6 +297,18 @@ impl Room {
 
         let mut by_server: HashSet<Uuid> = record.by_server.iter().copied().collect();
         by_server.extend(root.undo.iter().flat_map(|record| &record.by_server));
+        // What the server changed for the person goes back without their right only while no one
+        // else has changed it since: the work of others on it is theirs to keep.
+        if !by_server.is_empty() {
+            let ids: Vec<Uuid> = by_server.iter().copied().collect();
+            let since = repo
+                .changes_touching(self.world_id, root.command.seq, &ids)
+                .await
+                .map_err(not_now)?;
+            for later in since.iter().filter(|later| later.author != ctx.user_id) {
+                by_server.retain(|id| !later.touches(&[*id]));
+            }
+        }
         let change = Change {
             stored: &stored,
             record,
@@ -428,13 +448,49 @@ impl Room {
         let command = self
             .commit_ops_locked(repo, ctx, ops, req.ts, WriteOrigin::Undo, tag)
             .await?;
-        for token in self.placed_tokens(&command).await {
-            // The token is where it is to be now, so a glide that still runs ends.
-            self.moving.lock().await.remove(&token);
-            self.settle_region_membership(token).await;
+        if dry_run() {
+            note_follow_on("record which regions the tokens stand in");
+        } else {
+            let placed = self.placed_tokens(&command).await;
+            for token in &placed {
+                // The token is where it is to be now, so a glide that still runs ends.
+                self.moving.lock().await.remove(token);
+            }
+            for token in self.standing_tokens(&command, placed).await {
+                self.settle_region_membership(token).await;
+            }
         }
         self.after_write(repo, ctx, before, req.ts).await;
         Ok(command)
+    }
+
+    /// `placed`, and the tokens that stand where `command` made, changed or moved a region: on its
+    /// scene, or the token that carries it.
+    async fn standing_tokens(&self, command: &Command, mut placed: Vec<Uuid>) -> Vec<Uuid> {
+        let scene = self.scene.read().await;
+        let mut scenes: HashSet<Uuid> = HashSet::new();
+        for op in &command.ops {
+            let id = match op {
+                Operation::Create { doc } => doc.id,
+                Operation::Update { doc_id, .. } | Operation::Move { doc_id, .. } => *doc_id,
+                Operation::Delete { .. } => continue,
+            };
+            let region = scene
+                .scene_entity_doc(id)
+                .filter(|doc| doc.doc_type == "region");
+            let Some(parent) = region.and_then(|doc| doc.parent_id) else {
+                continue;
+            };
+            if scene.token_position(parent).is_some() {
+                placed.push(parent);
+            } else {
+                scenes.insert(parent);
+            }
+        }
+        placed.extend(scenes.into_iter().flat_map(|id| scene.scene_token_ids(id)));
+        placed.sort();
+        placed.dedup();
+        placed
     }
 
     /// The tokens that `command` made or gave another place.
@@ -478,10 +534,15 @@ impl Room {
         };
         let mut accepted: Vec<Group> = Vec::new();
         let mut left_out: HashSet<Uuid> = HashSet::new();
-        // The next run to try is the last one.
+        let mut stuck: Vec<Uuid> = Vec::new();
+        // The next run to try is the last one. The runs keep the order of the groups, so every
+        // way back is settled before a deletion that comes after it.
         let mut runs = vec![groups];
         while let Some(mut run) = runs.pop() {
-            without_parents(&mut run, &mut left_out, notes);
+            without_parents(&mut run, &mut left_out, &mut stuck, notes);
+            self.keep_holders(repo, &mut run, &stuck, notes)
+                .await
+                .map_err(not_now)?;
             if run.is_empty() {
                 continue;
             }
@@ -499,10 +560,25 @@ impl Room {
                 .await;
             match verdict {
                 Ok(_) => accepted = tried,
-                Err(error) if !at_fault(&error) => return Err(not_now(error)),
+                Err(error) if !at_fault(&error) => {
+                    self.disable_at_fault_limit(repo, &error).await;
+                    return Err(not_now(error));
+                }
                 Err(_) if run.len() == 1 => {
                     for group in run {
-                        left_out.insert(group.doc);
+                        // A document that is there already stays there, and what goes back
+                        // under it can.
+                        let returning = group
+                            .ops
+                            .iter()
+                            .any(|op| matches!(op, Operation::Create { .. }));
+                        if returning {
+                            left_out.insert(group.doc);
+                        }
+                        stuck.extend(group.ops.iter().filter_map(|op| match op {
+                            Operation::Move { old_parent_id, .. } => *old_parent_id,
+                            _ => None,
+                        }));
                         notes.push(UndoWarning {
                             kind: UndoWarningKind::NotValid,
                             document: group.doc,
@@ -521,6 +597,44 @@ impl Room {
         Ok(accepted)
     }
 
+    /// Takes out of `run` the deletion of a document that holds one of `stuck`: a document that
+    /// stays where it is because its way back was left out would go along with it.
+    async fn keep_holders(
+        &self,
+        repo: &dyn Repository,
+        run: &mut Vec<Group>,
+        stuck: &[Uuid],
+        notes: &mut Vec<UndoWarning>,
+    ) -> Result<(), DataError> {
+        if stuck.is_empty() {
+            return Ok(());
+        }
+        let mut holders: HashSet<Uuid> = HashSet::new();
+        for start in stuck {
+            let mut next = Some(*start);
+            while let Some(id) = next.filter(|id| holders.insert(*id)) {
+                next = repo.get_document(id).await?.and_then(|doc| doc.parent_id);
+            }
+        }
+        run.retain(|group| {
+            let deletes = group
+                .ops
+                .iter()
+                .any(|op| matches!(op, Operation::Delete { .. }));
+            let holds = deletes && holders.contains(&group.doc);
+            if holds {
+                notes.push(UndoWarning {
+                    kind: UndoWarningKind::Kept,
+                    document: group.doc,
+                    doc_type: group.doc_type.clone(),
+                    field: None,
+                });
+            }
+            !holds
+        });
+        Ok(())
+    }
+
     /// Brings the files back into the folders that `command` made again, and says so to everyone. A
     /// failure is logged: the documents are back already.
     async fn return_files(&self, repo: &dyn Repository, command: &Command, files: &[MovedFiles]) {
@@ -537,6 +651,9 @@ impl Room {
             .collect();
         if moved.is_empty() {
             return;
+        }
+        if dry_run() {
+            return note_follow_on("bring the files back into the folders that come back");
         }
         match repo.return_files(self.world_id, &moved).await {
             Ok(assets) => {

@@ -47,12 +47,12 @@ fn merge_list_cases() {
         ),
         // An entry the change added and someone took out since: there is nothing to do.
         (json!([]), json!(["b"]), json!(["z"]), json!(["z"]), false),
-        // Whole numbers are the same however they are stored.
+        // Numbers stand in their places. Whole numbers are the same however they are stored.
         (
-            json!([1]),
-            json!([1, 2]),
-            json!([1.0, 2.0, 3]),
-            json!([1.0, 3]),
+            json!([10, 12, 14]),
+            json!([10, 13, 14]),
+            json!([11.0, 13.0, 14]),
+            json!([11.0, 12, 14]),
             false,
         ),
         // Entries with an id: added, removed, altered.
@@ -92,6 +92,22 @@ fn merge_list_cases() {
             json!([]),
             true,
         ),
+        // The entry the change removed is back with other values.
+        (
+            json!([id("a", 1), id("b", 1)]),
+            json!([id("a", 1)]),
+            json!([id("a", 1), id("b", 7)]),
+            json!([id("a", 1), id("b", 7)]),
+            true,
+        ),
+        // The change also turned the order round; the order of now stays, with a note.
+        (
+            json!(["a", "b", "c"]),
+            json!(["c", "b", "a", "d"]),
+            json!(["c", "b", "a", "d", "e"]),
+            json!(["c", "b", "a", "e"]),
+            true,
+        ),
     ];
     for (before, after, present, wanted, changed_since) in cases {
         let case = format!("{before} -> {after}, now {present}");
@@ -102,12 +118,19 @@ fn merge_list_cases() {
 }
 
 #[test]
-fn a_changed_order_and_a_repeated_entry_cannot_be_merged() {
+fn a_changed_order_a_repeated_entry_and_moved_numbers_cannot_be_merged() {
     let cases = [
         (json!(["a", "b"]), json!(["b", "a"]), json!(["b", "a", "z"])),
         (json!(["a", "a"]), json!(["a"]), json!(["a", "z"])),
         (json!(["a"]), json!(["a", "b", "b"]), json!(["a", "z"])),
         (json!(["a"]), json!(["a", "b"]), json!(["a", "z", "z"])),
+        // Numbers whose places changed: a point list moved as a whole since, or one that grew.
+        (
+            json!([1, 2, 3, 4, 5, 6]),
+            json!([1, 2, 9, 10, 5, 6]),
+            json!([2, 3, 10, 11, 6, 7]),
+        ),
+        (json!([1]), json!([1, 2]), json!([1, 2, 3])),
     ];
     for (before, after, present) in cases {
         assert_eq!(merged(before.clone(), after, present), None, "{before}");

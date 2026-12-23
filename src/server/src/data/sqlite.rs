@@ -1903,6 +1903,17 @@ impl Repository for SqliteRepository {
                 }
                 Operation::Create { doc } => {
                     check_command_scope(doc, world_id)?;
+                    // A saved document that comes back keeps its owner while the account is
+                    // there; a deleted account has no row for `owner_id` to name.
+                    if let Some(owner) = doc.owner.filter(|_| origin.keeps_saved_state()) {
+                        let account = sqlx::query("SELECT 1 FROM users WHERE id = ?")
+                            .bind(owner.to_string())
+                            .fetch_optional(&mut *tx)
+                            .await?;
+                        if account.is_none() {
+                            doc.owner = None;
+                        }
+                    }
                     // Random-variant token art resolves to a concrete visual first, so the
                     // derived `base` snapshot, validation, storage and broadcast all see the
                     // drawn value and no token document ever stores a pool.
@@ -2322,19 +2333,27 @@ impl Repository for SqliteRepository {
                     let mut kept = Self::moved_ids(&lifted);
                     authoritative_ops.extend(lifted);
                     // A document that this command moves out from under the deleted one stays:
-                    // the walk reads the stored tree, which no op has changed yet.
-                    if !destinations.is_empty() {
+                    // the walk reads the stored tree, which no op has changed yet. A document
+                    // that stays keeps what lies in it, so a move under it is a move out too,
+                    // and the walk runs again until nothing more stays.
+                    while !destinations.is_empty() {
                         let mut under: std::collections::HashSet<Uuid> =
                             Self::descendants_first(&mut tx, doc.id, &kept)
                                 .await?
                                 .into_iter()
                                 .collect();
                         under.insert(doc.id);
-                        kept.extend(destinations.iter().filter_map(|(id, to)| {
-                            let leaves =
-                                under.contains(id) && !to.is_some_and(|to| under.contains(&to));
-                            leaves.then_some(*id)
-                        }));
+                        let leaving: Vec<Uuid> = destinations
+                            .iter()
+                            .filter(|(id, to)| {
+                                under.contains(id) && !to.is_some_and(|to| under.contains(&to))
+                            })
+                            .map(|(id, _)| *id)
+                            .collect();
+                        if leaving.is_empty() {
+                            break;
+                        }
+                        kept.extend(leaving);
                     }
                     for desc in Self::descendants_first(&mut tx, doc.id, &kept).await? {
                         let cur = Self::load_document(&mut *tx, desc).await?.ok_or_else(|| {
@@ -3239,14 +3258,13 @@ impl Repository for SqliteRepository {
         SqliteRepository::own_changes_after(self, world, author, seq).await
     }
 
-    async fn changed_by_others(
+    async fn changes_touching(
         &self,
         world: Uuid,
-        author: Uuid,
         after: i64,
         documents: &[Uuid],
     ) -> Result<Vec<Command>, DataError> {
-        SqliteRepository::changed_by_others(self, world, author, after, documents).await
+        SqliteRepository::changes_touching(self, world, after, documents).await
     }
 
     async fn folder_has_files(&self, folder: Uuid) -> Result<bool, DataError> {

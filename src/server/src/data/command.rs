@@ -295,6 +295,32 @@ impl UnsequencedCommand {
 }
 
 impl Command {
+    /// Whether the command changes, moves, deletes or makes one of `documents`, or puts a document
+    /// into one of them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::command::Command;
+    ///
+    /// let nil = uuid::Uuid::nil();
+    /// let empty = Command { seq: 1, world_id: nil, author: nil, ts: 0, ops: vec![] };
+    /// assert!(!empty.touches(&[nil]));
+    /// ```
+    pub fn touches(&self, documents: &[Uuid]) -> bool {
+        let names = |id: &Uuid| documents.contains(id);
+        self.ops.iter().any(|op| match op {
+            Operation::Create { doc } => {
+                names(&doc.id) || doc.parent_id.as_ref().is_some_and(names)
+            }
+            Operation::Update { doc_id, .. } => names(doc_id),
+            Operation::Delete { doc } => names(&doc.id),
+            Operation::Move {
+                doc_id, parent_id, ..
+            } => names(doc_id) || parent_id.as_ref().is_some_and(names),
+        })
+    }
+
     /// Inverse as an unsequenced command (re-applied gets a fresh seq).
     ///
     /// # Examples

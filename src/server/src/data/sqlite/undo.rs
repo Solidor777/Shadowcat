@@ -11,26 +11,6 @@ use super::*;
 use crate::data::asset::Asset;
 use crate::data::undo_record::{UndoKind, UNDO_KEPT};
 
-/// Whether `command` changes, moves, deletes or makes one of `documents`, or puts a document into
-/// one of them.
-///
-/// # Examples
-///
-/// ```text
-/// if touches(&stored.command, documents) { out.push(stored.command); }
-/// ```
-fn touches(command: &Command, documents: &[Uuid]) -> bool {
-    let names = |id: &Uuid| documents.contains(id);
-    command.ops.iter().any(|op| match op {
-        Operation::Create { doc } => names(&doc.id) || doc.parent_id.as_ref().is_some_and(names),
-        Operation::Update { doc_id, .. } => names(doc_id),
-        Operation::Delete { doc } => names(&doc.id),
-        Operation::Move {
-            doc_id, parent_id, ..
-        } => names(doc_id) || parent_id.as_ref().is_some_and(names),
-    })
-}
-
 impl SqliteRepository {
     /// `Repository::stored_command`.
     pub(super) async fn stored_command(
@@ -86,22 +66,19 @@ impl SqliteRepository {
         Ok(changes)
     }
 
-    /// `Repository::changed_by_others`.
-    pub(super) async fn changed_by_others(
+    /// `Repository::changes_touching`.
+    pub(super) async fn changes_touching(
         &self,
         world: Uuid,
-        author: Uuid,
         after: i64,
         documents: &[Uuid],
     ) -> Result<Vec<Command>, DataError> {
         let ids: Vec<String> = documents.iter().map(Uuid::to_string).collect();
         let mut rows = sqlx::query(
-            "SELECT command_json FROM world_events WHERE world_id = ? AND seq > ? \
-             AND author_id <> ? ORDER BY seq",
+            "SELECT command_json FROM world_events WHERE world_id = ? AND seq > ? ORDER BY seq",
         )
         .bind(world.to_string())
         .bind(after)
-        .bind(author.to_string())
         .fetch(&self.pool);
         let mut commands = Vec::new();
         while let Some(row) = rows.try_next().await? {
@@ -111,7 +88,7 @@ impl SqliteRepository {
                 continue;
             }
             let command = StoredCommand::from_stored_json(&json)?.command;
-            if touches(&command, documents) {
+            if command.touches(documents) {
                 commands.push(command);
             }
         }

@@ -355,3 +355,40 @@ async fn reset_explored_fog_user_scoped_reset_still_works_under_individual_pooli
         None
     );
 }
+
+#[tokio::test]
+async fn reset_explored_fog_clears_a_deleted_scene_of_this_world_only() {
+    let (repo, room, gm_ctx, _player_ctx, scene_id) = gm_room().await;
+    let user = Uuid::new_v4();
+    repo.set_explored(room.world_id, scene_id, "", user, &[1, 2, 3])
+        .await
+        .unwrap();
+    let elsewhere = Uuid::new_v4();
+    repo.set_explored(Uuid::new_v4(), elsewhere, "", user, &[4])
+        .await
+        .unwrap();
+    let scene = repo.get_document(scene_id).await.unwrap().unwrap();
+    let delete = crate::data::command::Operation::Delete { doc: scene };
+    room.publish(repo.as_ref(), &gm_ctx, vec![delete], 1, WriteOrigin::Client)
+        .await
+        .unwrap();
+    let reset = |scene| {
+        handle_reset_explored_fog(
+            &room,
+            repo.as_ref(),
+            &gm_ctx,
+            room.world_id,
+            scene,
+            None,
+            None,
+        )
+    };
+    assert!(reset(scene_id).await.is_none());
+    assert_eq!(repo.get_explored(scene_id, "", user).await.unwrap(), None);
+    assert!(reset(elsewhere).await.is_some());
+    assert!(repo
+        .get_explored(elsewhere, "", user)
+        .await
+        .unwrap()
+        .is_some());
+}
