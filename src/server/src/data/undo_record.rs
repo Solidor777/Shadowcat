@@ -43,7 +43,7 @@ const EMBEDDED: &str = "embedded";
 ///
 /// /// Whether a person can take the change back by itself.
 /// fn stands_alone(kind: UndoKind) -> bool {
-///     !matches!(kind, UndoKind::SpentFor { .. })
+///     !matches!(kind, UndoKind::SpentFor { .. } | UndoKind::Hop { .. })
 /// }
 /// assert!(stands_alone(UndoKind::Own));
 /// ```
@@ -54,6 +54,22 @@ pub enum UndoKind {
     Own,
     /// The new position a move gave a token.
     Move,
+    /// A door that the person turned (`Room::toggle_door`).
+    Door,
+    /// A region that the person placed from a module's declaration (`Room::place_declared`).
+    Placed {
+        /// The token the placement was cast from, when the request named one.
+        caster: Option<Uuid>,
+    },
+    /// The hop of a portal the person chose for a token (`Room::handle_choose_portal`).
+    Portal,
+    /// The hop of a fixed portal that a region gave a token. It is never taken back on its own.
+    Hop {
+        /// The number of the change that moved the token onto the portal, which the hop is taken
+        /// back with. `None` when the token was sent away where it stood: at a turn or round, or
+        /// by a region that another token carries.
+        after: Option<i64>,
+    },
     /// The movement that a move spent. It is taken back with that move and never on its own.
     SpentFor {
         /// The number of the change that holds the move's new position.
@@ -70,6 +86,26 @@ pub enum UndoKind {
         /// The movement that was given back or spent again.
         spent: Option<Spent>,
     },
+}
+
+impl UndoKind {
+    /// Whether a change of this kind is an item of its own in the person's history, and not part of
+    /// another one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::undo_record::UndoKind;
+    ///
+    /// assert!(UndoKind::Own.is_first_change());
+    /// assert!(!UndoKind::Hop { after: Some(4) }.is_first_change());
+    /// ```
+    pub fn is_first_change(self) -> bool {
+        match self {
+            Self::Own | Self::Move | Self::Door | Self::Placed { .. } | Self::Portal => true,
+            Self::Hop { .. } | Self::SpentFor { .. } | Self::Reversal { .. } => false,
+        }
+    }
 }
 
 /// The movement a combatant spent on one move.
@@ -162,7 +198,7 @@ pub struct DocTrace {
     pub doc: Uuid,
     /// The values that differ.
     pub fields: Vec<FieldTrace>,
-    /// Where a token stood before, when the change moved it.
+    /// Where a token stood before, when the change moved it, also only to another scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
 }
@@ -598,6 +634,17 @@ fn change(path: &str, current: Option<&Value>, target: Option<&Value>) -> FieldC
     }
 }
 
+/// Whether `path` is one of the values that say where on its scene a token is.
+///
+/// # Examples
+///
+/// ```text
+/// assert!(is_place("/engine/x") && !is_place("/engine/rotation"));
+/// ```
+pub(crate) fn is_place(path: &str) -> bool {
+    matches!(path, "/engine/x" | "/engine/y" | "/engine/elevation")
+}
+
 /// Gathers a record while a change is written.
 pub(crate) struct UndoDraft {
     /// What kind of change it is.
@@ -677,6 +724,7 @@ impl UndoDraft {
     ) -> Result<UndoRecord, DataError> {
         let mut whole = HashSet::new();
         let mut updated = Vec::new();
+        let mut reparented = HashSet::new();
         let mut by_server = Vec::new();
         let (mut seen, mut named) = (HashSet::new(), HashSet::new());
         for op in ops {
@@ -691,7 +739,16 @@ impl UndoDraft {
                     }
                     *doc_id
                 }
-                Operation::Move { doc_id, .. } => *doc_id,
+                Operation::Move { doc_id, .. } => {
+                    reparented.insert(*doc_id);
+                    let token = after
+                        .get(doc_id)
+                        .is_some_and(|doc| doc.doc_type == TOKEN_DOC_TYPE);
+                    if token && seen.insert(*doc_id) {
+                        updated.push(*doc_id);
+                    }
+                    *doc_id
+                }
             };
             if !self.sent.contains(&id) && named.insert(id) {
                 by_server.push(id);
@@ -706,16 +763,12 @@ impl UndoDraft {
                 continue;
             }
             let fields = trace(before, &serde_json::to_value(now)?);
-            if fields.is_empty() {
+            let moved = now.doc_type == TOKEN_DOC_TYPE
+                && (reparented.contains(&id)
+                    || fields.iter().any(|field| is_place(field.path.as_str())));
+            if fields.is_empty() && !moved {
                 continue;
             }
-            let moved = now.doc_type == TOKEN_DOC_TYPE
-                && fields.iter().any(|field| {
-                    matches!(
-                        field.path.as_str(),
-                        "/engine/x" | "/engine/y" | "/engine/elevation"
-                    )
-                });
             docs.push(DocTrace {
                 doc: id,
                 fields,

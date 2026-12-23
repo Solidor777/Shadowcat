@@ -12,6 +12,7 @@ use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::data::snapshot::WriteTag;
+use crate::data::undo_record::UndoKind;
 use crate::ws::protocol::ServerMsg;
 
 /// Names, in the report of a dry run, the effect of `trigger` that the real call fires.
@@ -53,6 +54,9 @@ pub(crate) struct TriggerReport {
     /// token has not yet entered, so a stationary token's `entered` centre cell cannot
     /// re-fire the Enter triggers of an unrelated region it already occupies.
     pub enter_only: Option<Vec<Uuid>>,
+    /// The number of the change that moved the token here, so that a hop is taken back with it.
+    /// `None` for a token that did not move itself.
+    pub moved_by: Option<i64>,
 }
 
 /// One fired (event, round, combatant, region, trigger-index) tuple — the
@@ -158,6 +162,24 @@ pub(super) struct TriggerEffectPlan<'a> {
     /// anti-loop guard; `false` only on a teleport destination's own
     /// re-fire).
     pub(super) allow_teleport: bool,
+    /// The tag of the commit when it moves the token: a chosen portal's hop is
+    /// the person's own change (`UndoKind::Portal`), any other is
+    /// `UndoKind::Hop`. A commit that moves nothing has no tag.
+    pub(super) hop_tag: WriteTag,
+}
+
+/// The tag of a fixed portal's hop: `after` is the change that moved the token onto it.
+///
+/// # Examples
+///
+/// ```text
+/// let tag = hop_tag(Some(moved.seq));
+/// ```
+fn hop_tag(after: Option<i64>) -> WriteTag {
+    WriteTag {
+        undo: Some(UndoKind::Hop { after }),
+        ..WriteTag::default()
+    }
 }
 
 /// The post-commit tail of one combat intent — everything
@@ -264,6 +286,7 @@ impl Room {
             arrest_stop,
             occupancy,
             enter_only,
+            moved_by,
         } = report;
         let entered: &[(i32, i32)] = &entered;
         use crate::scene::regions;
@@ -379,6 +402,7 @@ impl Room {
                 secrecy_rows: &secrecy_rows,
                 combat_hint: None,
                 allow_teleport,
+                hop_tag: hop_tag(moved_by),
             },
             ts,
         )
@@ -424,6 +448,7 @@ impl Room {
             secrecy_rows,
             combat_hint,
             allow_teleport,
+            hop_tag,
         } = plan;
         if fired.is_empty() {
             return;
@@ -802,15 +827,13 @@ impl Room {
         if ops.is_empty() {
             return;
         }
+        let tag = if teleported.is_some() {
+            hop_tag
+        } else {
+            WriteTag::default()
+        };
         match self
-            .commit_ops_locked(
-                repo,
-                ctx,
-                ops,
-                ts,
-                WriteOrigin::Trigger,
-                WriteTag::default(),
-            )
+            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Trigger, tag)
             .await
         {
             Err(err) => {
@@ -856,6 +879,8 @@ impl Room {
                                 entered,
                                 arrest_stop: None,
                                 enter_only: None,
+                                // No hop can follow this one.
+                                moved_by: None,
                             },
                             ts,
                             false,
@@ -1053,7 +1078,7 @@ impl Room {
     /// (`fire_region_triggers` applies them). Only token ops are candidates — a region-doc
     /// edit never reaches here, so editing a region never re-fires its triggers.
     ///
-    /// `tokens` are the candidates `publish` resolved PRE-commit through
+    /// `seq` is the number of that batch. `tokens` are the candidates `publish` resolved PRE-commit through
     /// `SceneEcs::token_move`: a Create always candidates; an Update only when its applied
     /// post-image position differs from the committed one (the same comparison the move gate
     /// makes, so a wholesale `/engine` write is evaluated on its post-image too). Footprint
@@ -1068,6 +1093,7 @@ impl Room {
         repo: &dyn Repository,
         ctx: &PermissionContext,
         tokens: Vec<Uuid>,
+        seq: i64,
         ts: i64,
     ) {
         // One report per candidate token, resolved post-commit under one read guard.
@@ -1093,6 +1119,7 @@ impl Room {
                     entered: cells,
                     arrest_stop: None,
                     enter_only: None,
+                    moved_by: Some(seq),
                 });
             }
         }
@@ -1156,6 +1183,7 @@ impl Room {
                     arrest_stop: None,
                     occupancy: vec![occ.cell],
                     enter_only: Some(occ.enter_regions),
+                    moved_by: None,
                 },
                 ts,
                 allow_teleport,
@@ -1363,6 +1391,7 @@ impl Room {
                     secrecy_rows: &rows,
                     combat_hint: Some(snap.combat.id),
                     allow_teleport: true,
+                    hop_tag: hop_tag(None),
                 },
                 ts,
             )

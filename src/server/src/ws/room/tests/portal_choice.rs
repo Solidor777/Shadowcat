@@ -11,9 +11,9 @@ use crate::ws::protocol::PortalOfferOption;
 use serde_json::json;
 
 /// One `PortalOffer` frame's fields, as a test reads them.
-struct Offer {
+pub(super) struct Offer {
     /// The id an answer names.
-    offer_id: Uuid,
+    pub(super) offer_id: Uuid,
     /// The token the offer is for.
     token: Uuid,
     /// The options as sent.
@@ -25,7 +25,7 @@ struct Offer {
 }
 
 /// Drains every buffered broadcast off `rx` and returns each `PortalOffer` frame, in order.
-fn offers(rx: &mut tokio::sync::broadcast::Receiver<RoomEvent>) -> Vec<Offer> {
+pub(super) fn offers(rx: &mut tokio::sync::broadcast::Receiver<RoomEvent>) -> Vec<Offer> {
     use tokio::sync::broadcast::error::TryRecvError;
     let mut out = Vec::new();
     loop {
@@ -57,7 +57,7 @@ fn offers(rx: &mut tokio::sync::broadcast::Receiver<RoomEvent>) -> Vec<Offer> {
 }
 
 /// Creates a world-readable scene named `name`, for a cross-scene destination.
-async fn place_named_scene(h: &MovementHandle, id: u128, name: &str) -> Uuid {
+pub(super) async fn place_named_scene(h: &MovementHandle, id: u128, name: &str) -> Uuid {
     let scene_id = crate::test_ids::test_uuid(id);
     let mut scene = crate::data::document::tests::world_scoped_doc(h.world_id, scene_id, "scene");
     scene.owner = Some(h.gm.user_id);
@@ -105,13 +105,13 @@ async fn place_secret_region(
 }
 
 /// A `portal_choice` trigger list with `options` (each already a JSON option).
-fn choice_triggers(options: serde_json::Value) -> serde_json::Value {
+pub(super) fn choice_triggers(options: serde_json::Value) -> serde_json::Value {
     json!([{ "on": "enter", "effect": {
         "type": "portal_choice", "prompt": "Where to?", "options": options } }])
 }
 
 /// A same-scene option with no revealed scene name.
-fn plain_option(label: &str, x: f64, y: f64) -> serde_json::Value {
+pub(super) fn plain_option(label: &str, x: f64, y: f64) -> serde_json::Value {
     json!({ "label": label, "target": { "x": x, "y": y } })
 }
 
@@ -221,7 +221,14 @@ async fn an_accepted_choice_commits_the_same_ops_as_a_fixed_teleport_to_that_tar
         (h, rx, offer)
     };
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(1), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(1),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
 
@@ -251,13 +258,27 @@ async fn an_accepted_choice_commits_the_same_ops_as_a_fixed_teleport_to_that_tar
 async fn declining_commits_nothing_and_uses_the_offer_up() {
     let (h, _rx, offer) = offered().await;
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, None, now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            None,
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
     assert_eq!(token_xy(&h).await, h.adj);
     let again = h
         .room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await;
     assert!(
         matches!(again, Err(portal::PortalChoiceError::UnknownOffer)),
@@ -280,23 +301,51 @@ async fn every_refusal_reads_the_same_to_a_player_and_differs_for_a_gm() {
 
     // Unknown offer id.
     let unknown = uniform_refusal(
-        room.handle_choose_portal(&h.repo, &h.player, Uuid::from_u128(1), Some(0), now())
-            .await,
+        room.handle_choose_portal(
+            &h.repo,
+            &h.player,
+            Uuid::from_u128(1),
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
+        .await,
     );
     // A user who controls nothing: refused, and the offer stands for its owner.
     let wrong_user = uniform_refusal(
-        room.handle_choose_portal(&h.repo, &stranger(), offer.offer_id, Some(0), now())
-            .await,
+        room.handle_choose_portal(
+            &h.repo,
+            &stranger(),
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
+        .await,
     );
     // Index out of range (consumes the offer).
     let bad_index = uniform_refusal(
-        room.handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(9), now())
-            .await,
+        room.handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(9),
+            now(),
+            Uuid::new_v4(),
+        )
+        .await,
     );
     // A second answer to the consumed offer.
     let second = uniform_refusal(
-        room.handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
-            .await,
+        room.handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
+        .await,
     );
     assert_eq!(
         [&wrong_user, &bad_index, &second],
@@ -311,15 +360,29 @@ async fn every_refusal_reads_the_same_to_a_player_and_differs_for_a_gm() {
         .unwrap();
     let fresh = offers(&mut rx2).remove(0);
     let expired = uniform_refusal(
-        room.handle_choose_portal(&h.repo, &h.player, fresh.offer_id, Some(0), ttl_past)
-            .await,
+        room.handle_choose_portal(
+            &h.repo,
+            &h.player,
+            fresh.offer_id,
+            Some(0),
+            ttl_past,
+            Uuid::new_v4(),
+        )
+        .await,
     );
     assert_eq!(expired, unknown);
 
     // A GM sees which refusal it was.
     let gm_text = portal::portal_choice_wire_message(
         &room
-            .handle_choose_portal(&h.repo, &h.gm, Uuid::from_u128(1), Some(0), now())
+            .handle_choose_portal(
+                &h.repo,
+                &h.gm,
+                Uuid::from_u128(1),
+                Some(0),
+                now(),
+                Uuid::new_v4(),
+            )
             .await
             .unwrap_err(),
         WorldRole::Gm,
@@ -332,11 +395,25 @@ async fn a_stranger_cannot_burn_the_offer_before_its_owner_answers() {
     let (h, _rx, offer) = offered().await;
     assert!(h
         .room
-        .handle_choose_portal(&h.repo, &stranger(), offer.offer_id, None, now())
+        .handle_choose_portal(
+            &h.repo,
+            &stranger(),
+            offer.offer_id,
+            None,
+            now(),
+            Uuid::new_v4()
+        )
         .await
         .is_err());
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .expect("the owner's answer still works");
     assert_eq!(token_xy(&h).await, (450.0, 450.0));
@@ -346,7 +423,14 @@ async fn a_stranger_cannot_burn_the_offer_before_its_owner_answers() {
 async fn a_gm_may_choose_on_a_players_behalf() {
     let (h, _rx, offer) = offered().await;
     h.room
-        .handle_choose_portal(&h.repo, &h.gm, offer.offer_id, Some(1), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.gm,
+            offer.offer_id,
+            Some(1),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
     assert_eq!(token_xy(&h).await, (450.0, 650.0));
@@ -389,7 +473,14 @@ async fn an_offer_dies_when_the_token_is_moved_out_of_the_region() {
     gm_place_out_of_the_region(&h).await;
     let result = h
         .room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await;
     assert!(matches!(result, Err(portal::PortalChoiceError::TokenMoved)));
     assert_eq!(token_xy(&h).await, (50.0, 250.0), "the token stays put");
@@ -407,14 +498,28 @@ async fn a_new_offer_replaces_the_tokens_previous_one() {
     assert_ne!(first.offer_id, second.offer_id);
     let stale = h
         .room
-        .handle_choose_portal(&h.repo, &h.player, first.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            first.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await;
     assert!(matches!(
         stale,
         Err(portal::PortalChoiceError::UnknownOffer)
     ));
     h.room
-        .handle_choose_portal(&h.repo, &h.player, second.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            second.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
 }
@@ -424,7 +529,14 @@ async fn open_portal_re_offers_after_a_decline_and_refuses_a_stranger_or_a_token
 ) {
     let (h, _rx, offer) = offered().await;
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, None, now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            None,
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
 
@@ -546,7 +658,14 @@ async fn choosing_a_missing_destination_notices_the_gm_and_moves_nothing() {
     move_token(&h, vec![h.start, h.adj]).await;
     let offer = offers(&mut rx).remove(0);
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
     assert_eq!(token_xy(&h).await, h.adj);
@@ -580,7 +699,14 @@ async fn a_chosen_destination_that_offers_another_portal_is_refused_as_chained()
     move_token(&h, vec![h.start, h.adj]).await;
     let offer = offers(&mut rx).remove(0);
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
     assert_eq!(token_xy(&h).await, (250.0, 50.0));
@@ -650,7 +776,14 @@ async fn a_move_right_after_a_chosen_portal_hop_is_accepted() {
     move_token(&h, vec![h.start, h.adj]).await;
     let offer = offers(&mut rx).remove(0);
     h.room
-        .handle_choose_portal(&h.repo, &h.player, offer.offer_id, Some(0), now())
+        .handle_choose_portal(
+            &h.repo,
+            &h.player,
+            offer.offer_id,
+            Some(0),
+            now(),
+            Uuid::new_v4(),
+        )
         .await
         .unwrap();
     assert_eq!(token_xy(&h).await, (450.0, 450.0));

@@ -1134,6 +1134,7 @@ impl Room {
                 arrest_stop: outcome.arrested.then_some(outcome.stop),
                 occupancy: vec![stop_cell],
                 enter_only: None,
+                moved_by: Some(moved.seq),
             },
             ts,
             true,
@@ -1214,16 +1215,61 @@ impl Room {
         req: ToggleDoorInputs,
     ) -> Result<(), DoorToggleError> {
         let ToggleDoorInputs {
+            request_id,
             scene_id,
             wall_id,
             to,
             ts,
-            ..
         } = req;
-        let is_gm = ctx.world_role == crate::data::document::WorldRole::Gm;
-
         let _guard = self.publish_guard.lock().await;
 
+        let old_door = self.door_check(repo, ctx, scene_id, wall_id, to).await?;
+
+        let new_door = serde_json::to_value(to).map_err(DataError::from)?;
+        self.commit_ops_locked(
+            repo,
+            ctx,
+            vec![Operation::Update {
+                doc_id: wall_id,
+                changes: vec![FieldChange {
+                    remove: false,
+                    path: "/engine/door".into(),
+                    old: old_door,
+                    new: new_door,
+                }],
+            }],
+            ts,
+            WriteOrigin::DoorToggle,
+            WriteTag {
+                intent_id: Some(request_id),
+                undo: Some(UndoKind::Door),
+                ..WriteTag::default()
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The rule for turning a door: whether `ctx` may set wall `wall_id` to `to` (the
+    /// ownership, reach, visible-cells, wall-visibility and state-machine clauses of
+    /// `toggle_door`; a GM passes them all), and the door state the wall holds now. The caller
+    /// holds `publish_guard`. `toggle_door` asks it for a toggle, and an undo of a toggle asks it
+    /// for the state it puts back.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let old_door = room.door_check(repo, ctx, scene_id, wall_id, DoorState::Open).await?;
+    /// ```
+    pub(crate) async fn door_check(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        scene_id: Uuid,
+        wall_id: Uuid,
+        to: eng::DoorState,
+    ) -> Result<serde_json::Value, DoorToggleError> {
+        let is_gm = ctx.world_role == crate::data::document::WorldRole::Gm;
         // The world capability defaults feed the visible-cells clause's `visible_cells_cached` (its
         // observer-vision source admission reads them under the scene read guard, and a read
         // guard is never held across an await, so the fetch happens first) — the same call
@@ -1347,25 +1393,6 @@ impl Room {
                 .and_then(|e| e.get("door").cloned())
                 .unwrap_or(serde_json::Value::Null);
         } // scene read guard dropped — commit_ops_locked takes the write guard itself
-
-        let new_door = serde_json::to_value(to).map_err(DataError::from)?;
-        self.commit_ops_locked(
-            repo,
-            ctx,
-            vec![Operation::Update {
-                doc_id: wall_id,
-                changes: vec![FieldChange {
-                    remove: false,
-                    path: "/engine/door".into(),
-                    old: old_door,
-                    new: new_door,
-                }],
-            }],
-            ts,
-            WriteOrigin::DoorToggle,
-            WriteTag::default(),
-        )
-        .await?;
-        Ok(())
+        Ok(old_door)
     }
 }

@@ -275,7 +275,7 @@ pub(crate) async fn choose_portal(call: &CallCtx<'_>, input: ChoosePortalInput) 
         Ok(()) => {
             let repo = call.state.repo.as_ref();
             call.room
-                .handle_choose_portal(repo, call.ctx, offer_id, choice, call.now)
+                .handle_choose_portal(repo, call.ctx, offer_id, choice, call.now, request_id)
                 .await
         }
         Err(e) => Err(e),

@@ -22,14 +22,14 @@ use crate::data::engine::DoorState;
 use serde_json::json;
 
 /// The near door's segment (see the module doc).
-const NEAR_SEG: (f64, f64, f64, f64) = (150.0, 100.0, 150.0, 200.0);
+pub(super) const NEAR_SEG: (f64, f64, f64, f64) = (150.0, 100.0, 150.0, 200.0);
 /// The far door's segment (see the module doc).
 const FAR_SEG: (f64, f64, f64, f64) = (300.0, 100.0, 400.0, 100.0);
 
 /// Publish a door-carrying wall into `h`'s scene. `door: None` authors no `door`
 /// key at all (an ordinary wall). `gm_only` hides the `/engine` band from
 /// non-GMs via the property-override tier.
-async fn place_door_wall(
+pub(super) async fn place_door_wall(
     h: &MovementHandle,
     id: u128,
     seg: (f64, f64, f64, f64),
@@ -100,7 +100,7 @@ async fn place_sight_wall(h: &MovementHandle, id: u128) {
 }
 
 /// A `ToggleDoor` request against `h`'s scene/wall.
-fn toggle_req(
+pub(super) fn toggle_req(
     h: &MovementHandle,
     wall_id: Uuid,
     to: DoorState,
@@ -115,7 +115,7 @@ fn toggle_req(
 }
 
 /// The wall's currently-stored `door` state, read from the hydrated ECS mirror.
-async fn stored_door(h: &MovementHandle, wall_id: Uuid) -> Option<String> {
+pub(super) async fn stored_door(h: &MovementHandle, wall_id: Uuid) -> Option<String> {
     h.room
         .scene()
         .read()

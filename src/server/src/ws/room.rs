@@ -680,33 +680,23 @@ impl Room {
             .await
     }
 
-    /// The shared body of `publish` and `publish_intent`: the move gate, the guarded commit and
-    /// the post-commit hooks, with `tag` forwarded to `commit_ops_locked`.
-    async fn publish_correlated(
+    /// The write rules a non-GM's own document change meets beyond the store's rights: a token's
+    /// position never changes (a move is a request, `execute_move`), a token turns only under its
+    /// lock and the scene's turn rule (`rotation_refusal`), and a token is made only in a cell the
+    /// person sees or has seen as the scene's movement rule says. `publish_correlated` runs it on
+    /// every intent, and an undo of a person's own change runs it on what it writes. A GM passes.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// room.player_write_gate(repo, ctx, &ops).await?; // Err(DataError::Forbidden) on a refusal
+    /// ```
+    pub(crate) async fn player_write_gate(
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
-        ops: Vec<Operation>,
-        ts: i64,
-        origin: WriteOrigin,
-        tag: WriteTag,
-    ) -> Result<Command, DataError> {
-        let _guard = self.publish_guard.lock().await;
-        // A non-GM may not CHANGE a token's position. Gated movement is request-only and
-        // server-executed (`ClientMsg::MoveRequest` → `execute_move`), the only path that can
-        // gate each step, arrest a token partway, and stream the authoritative trajectory. A
-        // client-authored position write can do none of those, so it is refused rather than
-        // validated — strictly stricter than the traversal gate this replaces, leaving
-        // `execute_move` the SOLE implementation of the per-cell traversal decision.
-        //
-        // `token_move` yields (scene, committed_start, post_image_end) over the whole /engine
-        // band with all changes applied in array order, so a wholesale `/engine` write or
-        // duplicate `/engine/x` entries cannot present a safe target while committing a moved
-        // one. It does NOT itself test whether the position changed, so the comparison is here:
-        // a write that re-states the same coordinates is not a move. Bitwise inequality, not an
-        // epsilon window — an epsilon would grant a free sub-threshold teleport per op.
-        //
-        // GMs are exempt: a GM places a token where they choose, walls included.
+        ops: &[Operation],
+    ) -> Result<(), DataError> {
         if ctx.world_role != crate::data::document::WorldRole::Gm {
             // Pending Revealed-mode checks deferred past the ECS read borrow: (scene_id,
             // cells, visible_set). Revealed mode requires an async get_explored call which
@@ -726,7 +716,7 @@ impl Room {
             // once, ahead of the guard, and only when this batch contains a token Create (which
             // reads the mask) or a token rotation write under the `OwnTurn` rule (which resolves
             // the caller's standing on the token's combatant); every other batch skips the fetch.
-            let needs_world_defaults = self.batch_needs_world_defaults(&ops).await;
+            let needs_world_defaults = self.batch_needs_world_defaults(ops).await;
             let world_defaults = if needs_world_defaults {
                 Some(repo.world_cap_defaults(self.world_id).await?)
             } else {
@@ -742,8 +732,23 @@ impl Room {
                     (uuid::Uuid, bool, String),
                     std::collections::BTreeSet<(i32, i32)>,
                 > = std::collections::HashMap::new();
-                for op in &ops {
+                for op in ops {
                     if let Operation::Update { doc_id, changes } = op {
+                        // A non-GM may not CHANGE a token's position. Gated movement is request-only and
+                        // server-executed (`ClientMsg::MoveRequest` → `execute_move`), the only path that can
+                        // gate each step, arrest a token partway, and stream the authoritative trajectory. A
+                        // client-authored position write can do none of those, so it is refused rather than
+                        // validated — strictly stricter than the traversal gate this replaces, leaving
+                        // `execute_move` the SOLE implementation of the per-cell traversal decision.
+                        //
+                        // `token_move` yields (scene, committed_start, post_image_end) over the whole /engine
+                        // band with all changes applied in array order, so a wholesale `/engine` write or
+                        // duplicate `/engine/x` entries cannot present a safe target while committing a moved
+                        // one. It does NOT itself test whether the position changed, so the comparison is here:
+                        // a write that re-states the same coordinates is not a move. Bitwise inequality, not an
+                        // epsilon window — an epsilon would grant a free sub-threshold teleport per op.
+                        //
+                        // GMs are exempt: a GM places a token where they choose, walls included.
                         if let Some((_, a0, a1)) = scene.token_move(*doc_id, changes) {
                             if a0 != a1 {
                                 return Err(DataError::Forbidden);
@@ -918,6 +923,22 @@ impl Room {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// The shared body of `publish` and `publish_intent`: the move gate, the guarded commit and
+    /// the post-commit hooks, with `tag` forwarded to `commit_ops_locked`.
+    async fn publish_correlated(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        ops: Vec<Operation>,
+        ts: i64,
+        origin: WriteOrigin,
+        tag: WriteTag,
+    ) -> Result<Command, DataError> {
+        let _guard = self.publish_guard.lock().await;
+        self.player_write_gate(repo, ctx, &ops).await?;
         // Placement/teleport trigger candidates: a token Create always candidates; a token
         // Update only when its applied post-image position differs from the committed one —
         // the SAME comparison the move gate above makes, evaluated through `token_move` so a
@@ -960,7 +981,7 @@ impl Room {
             return Ok(command);
         }
         if !placement_tokens.is_empty() {
-            self.fire_placement_triggers(repo, ctx, placement_tokens, ts)
+            self.fire_placement_triggers(repo, ctx, placement_tokens, command.seq, ts)
                 .await;
         }
         Ok(command)

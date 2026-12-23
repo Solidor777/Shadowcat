@@ -108,7 +108,7 @@ pub(super) async fn link_actor(
     actor_id
 }
 
-/// The committed `message` documents on the region channel, in commit order.
+/// The committed `message` documents on the region channel, in the order of their ids.
 pub(super) async fn region_notices(h: &MovementHandle) -> Vec<Document> {
     let mut docs = h.repo.query_documents(h.world_id, "message").await.unwrap();
     docs.retain(|d| {
@@ -2534,7 +2534,7 @@ async fn drag_carrier(h: &MovementHandle, carrier: Uuid, from_x: f64, to_x: f64)
         .unwrap();
 }
 
-/// The notice texts on the region channel, in commit order.
+/// The notice texts on the region channel, in the order of the notices' ids.
 async fn notice_texts(h: &MovementHandle) -> Vec<String> {
     region_notices(h).await.iter().map(notice_text).collect()
 }

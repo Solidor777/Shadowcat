@@ -9,7 +9,7 @@ use futures_util::TryStreamExt;
 
 use super::*;
 use crate::data::asset::Asset;
-use crate::data::undo_record::{UndoKind, UNDO_KEPT};
+use crate::data::undo_record::UNDO_KEPT;
 
 impl SqliteRepository {
     /// `Repository::stored_command`.
@@ -51,12 +51,12 @@ impl SqliteRepository {
         while let Some(row) = rows.try_next().await? {
             let stored =
                 StoredCommand::from_stored_json(row.get::<String, _>("command_json").as_str())?;
-            let follows = matches!(
-                stored.undo.as_ref().map(|record| record.kind),
-                Some(UndoKind::Reversal { .. } | UndoKind::SpentFor { .. })
-            );
+            let begins = stored
+                .undo
+                .as_ref()
+                .is_some_and(|record| record.kind.is_first_change());
             changes.push(stored);
-            if !follows {
+            if begins {
                 first += 1;
                 if first == UNDO_KEPT {
                     break;

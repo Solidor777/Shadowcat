@@ -3658,6 +3658,9 @@ mod rotation_gate;
 mod session_pause;
 mod shared_fog;
 mod undo;
+mod undo_hops;
+mod undo_moves;
+mod undo_scene;
 
 // ---------- Room::disable_faulting_validator_locked ----------
 

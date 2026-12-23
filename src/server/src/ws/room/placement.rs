@@ -20,6 +20,7 @@ use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::data::snapshot::WriteTag;
+use crate::data::undo_record::UndoKind;
 use crate::data::DataError;
 use crate::modules::{engine_compat_ok, ModuleScanCache, PlacementDecl, PlacementWho};
 use crate::scene::placed_regions::PLACEMENT_EXPIRES_AT_KEY;
@@ -41,6 +42,16 @@ pub(crate) struct PlaceEffectInputs {
     pub caster: Option<Uuid>,
     /// Server-authoritative commit timestamp.
     pub ts: i64,
+}
+
+/// Where a placement goes: the part of `PlaceEffectInputs` that `Room::placement_check` judges.
+pub(crate) struct PlacedArea<'a> {
+    /// The scene the region is created on.
+    pub scene_id: Uuid,
+    /// The area the sender chose.
+    pub shape: &'a eng::RegionShape,
+    /// The caster token, required of a non-GM when the declaration's `who` is `caster_owner`.
+    pub caster: Option<Uuid>,
 }
 
 /// Why a `ClientMsg::PlaceEffect` was refused. `Display` yields ONE wording for every variant
@@ -128,8 +139,30 @@ impl Room {
         cache: &Arc<ModuleScanCache>,
         req: PlaceEffectInputs,
     ) -> Result<(), PlaceEffectError> {
+        let decl = self
+            .placement_decl(repo, modules_dir, cache, &req.module, &req.placement)
+            .await?;
+        self.place_declared(repo, ctx, &decl, req).await
+    }
+
+    /// The declaration `placement` of `module`, which must be enabled in this world,
+    /// engine-compatible and installed; every miss is one `PlaceEffectError::UnknownPlacement`.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let decl = room.placement_decl(repo, modules_dir, cache, "spells", "open_zone").await?;
+    /// ```
+    pub(crate) async fn placement_decl(
+        &self,
+        repo: &dyn Repository,
+        modules_dir: &Path,
+        cache: &Arc<ModuleScanCache>,
+        module: &str,
+        placement: &str,
+    ) -> Result<PlacementDecl, PlaceEffectError> {
         let enabled = repo.world_enabled_modules(self.world_id).await?;
-        if !enabled.iter().any(|e| e.id == req.module) {
+        if !enabled.iter().any(|e| e.id == module) {
             return Err(PlaceEffectError::UnknownPlacement);
         }
         // Blocking filesystem I/O off the async worker, the `welcome_capability_requirements`
@@ -139,12 +172,11 @@ impl Room {
         let installed = tokio::task::spawn_blocking(move || scan.get_or_scan(&dir))
             .await
             .unwrap_or_default();
-        let decl = installed
+        installed
             .into_iter()
-            .find(|m| m.id == req.module && engine_compat_ok(m))
-            .and_then(|m| m.placements.into_iter().find(|d| d.id == req.placement))
-            .ok_or(PlaceEffectError::UnknownPlacement)?;
-        self.place_declared(repo, ctx, &decl, req).await
+            .find(|m| m.id == module && engine_compat_ok(m))
+            .and_then(|m| m.placements.into_iter().find(|d| d.id == placement))
+            .ok_or(PlaceEffectError::UnknownPlacement)
     }
 
     /// Place `decl` over `req.shape`: authorize the sender against `decl.who` (a GM always
@@ -170,44 +202,13 @@ impl Room {
         decl: &PlacementDecl,
         req: PlaceEffectInputs,
     ) -> Result<(), PlaceEffectError> {
-        let is_gm = ctx.world_role == WorldRole::Gm;
-        if !is_gm && (ctx.world_role != WorldRole::Player || decl.who == PlacementWho::Gm) {
-            return Err(PlaceEffectError::NotPermitted);
-        }
-
-        // A non-GM needs READ on the target scene, the admission every scene-addressed relay
-        // applies (`ws::scene_broadcast_permitted`); a refusal reads as an unknown scene.
-        if !is_gm
-            && !crate::ws::scene_broadcast_permitted(req.scene_id, ctx, self.world_id, repo).await
-        {
-            return Err(PlaceEffectError::UnknownScene);
-        }
-
         let _guard = self.publish_guard.lock().await;
-        {
-            let ecs = self.scene.read().await;
-            if !ecs.scene_grid_sizes().contains_key(&req.scene_id) {
-                return Err(PlaceEffectError::UnknownScene);
-            }
-            if !is_gm && decl.who == PlacementWho::CasterOwner {
-                let owned = req.caster.is_some_and(|token| {
-                    ecs.token_scene_and_effective_owner(token)
-                        == Some((req.scene_id, Some(ctx.user_id)))
-                });
-                if !owned {
-                    return Err(PlaceEffectError::CasterNotOwned);
-                }
-            }
-        } // scene read guard dropped — commit_ops_locked takes the write guard itself
-
-        if !decl.admits(&req.shape) {
-            return Err(PlaceEffectError::AreaRefused);
-        }
-        if decl.max_range_cells.is_some() {
-            self.check_caster_range(decl, ctx, &req).await?;
-        }
-        let region = decl.region_engine(req.shape);
-        region.validate().map_err(PlaceEffectError::InvalidRegion)?;
+        let area = PlacedArea {
+            scene_id: req.scene_id,
+            shape: &req.shape,
+            caster: req.caster,
+        };
+        let region = self.placement_check(repo, ctx, decl, &area).await?;
 
         let mut placement = serde_json::json!({
             "module": req.module, "id": decl.id, "by": ctx.user_id
@@ -243,10 +244,73 @@ impl Room {
             vec![Operation::Create { doc }],
             req.ts,
             WriteOrigin::ModulePlacement,
-            WriteTag::default(),
+            WriteTag {
+                intent_id: Some(req.request_id),
+                undo: Some(UndoKind::Placed { caster: req.caster }),
+                ..WriteTag::default()
+            },
         )
         .await?;
         Ok(())
+    }
+
+    /// The rule for placing `decl`: whether `ctx` may place it over `area` (a GM always passes
+    /// `decl.who`; a spectator never does), with the scene there and, for a non-GM, readable by
+    /// them, the area clamped by `PlacementDecl::admits` and in range of the caster. Returns the
+    /// region the declaration builds over the area, validated. The caller holds `publish_guard`,
+    /// so the caster-ownership read and the commit serialize against every other write.
+    /// `place_declared` asks it for a new placement, and a redo of a placement for the saved area.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let region = room.placement_check(repo, ctx, &decl, &area).await?;
+    /// ```
+    pub(crate) async fn placement_check(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        decl: &PlacementDecl,
+        area: &PlacedArea<'_>,
+    ) -> Result<eng::RegionEngine, PlaceEffectError> {
+        let is_gm = ctx.world_role == WorldRole::Gm;
+        if !is_gm && (ctx.world_role != WorldRole::Player || decl.who == PlacementWho::Gm) {
+            return Err(PlaceEffectError::NotPermitted);
+        }
+
+        // A non-GM needs READ on the target scene, the admission every scene-addressed relay
+        // applies (`ws::scene_broadcast_permitted`); a refusal reads as an unknown scene.
+        if !is_gm
+            && !crate::ws::scene_broadcast_permitted(area.scene_id, ctx, self.world_id, repo).await
+        {
+            return Err(PlaceEffectError::UnknownScene);
+        }
+
+        {
+            let ecs = self.scene.read().await;
+            if !ecs.scene_grid_sizes().contains_key(&area.scene_id) {
+                return Err(PlaceEffectError::UnknownScene);
+            }
+            if !is_gm && decl.who == PlacementWho::CasterOwner {
+                let owned = area.caster.is_some_and(|token| {
+                    ecs.token_scene_and_effective_owner(token)
+                        == Some((area.scene_id, Some(ctx.user_id)))
+                });
+                if !owned {
+                    return Err(PlaceEffectError::CasterNotOwned);
+                }
+            }
+        } // scene read guard dropped — commit_ops_locked takes the write guard itself
+
+        if !decl.admits(area.shape) {
+            return Err(PlaceEffectError::AreaRefused);
+        }
+        if decl.max_range_cells.is_some() {
+            self.check_caster_range(decl, ctx, area).await?;
+        }
+        let region = decl.region_engine(area.shape.clone());
+        region.validate().map_err(PlaceEffectError::InvalidRegion)?;
+        Ok(region)
     }
 
     /// Enforce `decl.max_range_cells` against the caster the request names. The caster must be on
@@ -260,7 +324,7 @@ impl Room {
         &self,
         decl: &PlacementDecl,
         ctx: &PermissionContext,
-        req: &PlaceEffectInputs,
+        req: &PlacedArea<'_>,
     ) -> Result<(), PlaceEffectError> {
         let is_gm = ctx.world_role == WorldRole::Gm;
         if is_gm && req.caster.is_none() {
@@ -283,7 +347,7 @@ impl Room {
         let wu_per_cell = ecs
             .resolve_grid_shape(req.scene_id, cell)
             .world_units_per_cell();
-        if decl.within_range(pos, &req.shape, wu_per_cell) {
+        if decl.within_range(pos, req.shape, wu_per_cell) {
             Ok(())
         } else {
             Err(PlaceEffectError::OutOfRange)

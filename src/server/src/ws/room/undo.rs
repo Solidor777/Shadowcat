@@ -27,8 +27,32 @@ use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarnin
 mod build;
 mod fields;
 mod lists;
+mod scene;
 
 use build::{build, may_stand_alone, Change, Group, Need, Plan};
+
+/// Where the installed modules are: their folder and the scan cache that reads it. The redo of a
+/// placed effect asks its module's declaration again.
+///
+/// # Examples
+///
+/// ```
+/// use std::sync::Arc;
+/// use shadowcat::modules::ModuleScanCache;
+/// use shadowcat::ws::room::undo::ModuleSource;
+///
+/// let dir = std::env::temp_dir();
+/// let cache = Arc::new(ModuleScanCache::new());
+/// let modules = ModuleSource { dir: &dir, cache: &cache };
+/// assert_eq!(modules.dir, dir.as_path());
+/// ```
+#[derive(Clone, Copy)]
+pub struct ModuleSource<'a> {
+    /// The folder of installed modules.
+    pub dir: &'a std::path::Path,
+    /// The scan cache that reads it.
+    pub cache: &'a std::sync::Arc<crate::modules::ModuleScanCache>,
+}
 
 /// A request to put one change back.
 ///
@@ -113,6 +137,21 @@ fn impossible() -> UndoRefusal {
 /// ```
 fn not_now(error: DataError) -> UndoRefusal {
     UndoRefusal::NotNow(error.to_string())
+}
+
+/// The refusal for an error of a check of rights: `text` when the person lacks the right, and the
+/// failure itself when the check could not be made.
+///
+/// # Examples
+///
+/// ```text
+/// verdict.map_err(|error| refused_by(error, "you may not change that any more"))?;
+/// ```
+fn refused_by(error: DataError, text: &str) -> UndoRefusal {
+    match error {
+        DataError::Forbidden => UndoRefusal::Forbidden(text.to_string()),
+        error => not_now(error),
+    }
 }
 
 /// Whether `error` says that a value in the write is at fault, and not something around it.
@@ -219,6 +258,10 @@ impl Room {
     /// Values go back also when someone has changed them since; the notes say where. What is gone
     /// is left out, and so is a document that does not pass the world's checks any more.
     ///
+    /// A move, a door, a placed effect and a portal hop were made under a rule of their own, which
+    /// undo asks again in the place of the person's rights: the rule for moving the token, for
+    /// turning the door, or the module's declaration for a placement made again.
+    ///
     /// # Errors
     ///
     /// An `UndoRefusal`. Nothing was written then.
@@ -233,7 +276,8 @@ impl Room {
     /// use shadowcat::data::membership::PermissionContext;
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// use shadowcat::ws::protocol::ChangeRef;
-    /// use shadowcat::ws::room::undo::{UndoRefusal, UndoRequest};
+    /// use shadowcat::modules::ModuleScanCache;
+    /// use shadowcat::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
     /// use shadowcat::ws::room::RoomRegistry;
     /// use uuid::Uuid;
     ///
@@ -242,12 +286,14 @@ impl Room {
     /// let world = repo.create_world_owned("MOCK_WORLD", gm, 0).await?;
     /// let room = RoomRegistry::new().get_or_create(&repo, world.id).await?.unwrap();
     /// let ctx = PermissionContext { user_id: gm, world_role: WorldRole::Gm };
+    /// let (dir, cache) = (std::env::temp_dir(), std::sync::Arc::new(ModuleScanCache::new()));
+    /// let modules = ModuleSource { dir: &dir, cache: &cache };
     /// let request = UndoRequest {
     ///     request_id: Uuid::new_v4(),
     ///     change: ChangeRef { seq: 99, change: Uuid::new_v4() },
     ///     ts: 0,
     /// };
-    /// let refusal = room.put_back(&repo, &ctx, request).await.unwrap_err();
+    /// let refusal = room.put_back(&repo, &ctx, modules, request).await.unwrap_err();
     /// assert!(matches!(refusal, UndoRefusal::Impossible(_))); // there is no such change
     /// # Ok(())
     /// # }
@@ -256,25 +302,24 @@ impl Room {
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
+        modules: ModuleSource<'_>,
         req: UndoRequest,
     ) -> Result<PutBack, UndoRefusal> {
         let _guard = self.publish_guard.lock().await;
         let (stored, root) = self.own_change(repo, ctx, req.change).await?;
-        let record = stored.undo.as_ref().ok_or_else(impossible)?;
-
         let later = repo
             .own_changes_after(self.world_id, ctx.user_id, root.command.seq)
             .await
             .map_err(not_now)?;
+        let stored = scene::with_hops(stored, &later);
+        let record = stored.undo.as_ref().ok_or_else(impossible)?;
         let is_reversal = |change: &StoredCommand| {
             matches!(change.undo.as_ref().map(|r| r.kind),
                 Some(UndoKind::Reversal { root: of, .. }) if of == root.command.seq)
         };
         let first_changes = later.iter().filter(|change| {
-            !matches!(
-                change.undo.as_ref().map(|record| record.kind),
-                Some(UndoKind::Reversal { .. } | UndoKind::SpentFor { .. })
-            )
+            let record = change.undo.as_ref();
+            record.is_some_and(|record| record.kind.is_first_change())
         });
         if first_changes.count() >= UNDO_KEPT {
             return Err(impossible());
@@ -309,18 +354,57 @@ impl Room {
                 by_server.retain(|id| !later.touches(&[*id]));
             }
         }
+        let first = scene::first_kind(&root).ok_or_else(impossible)?;
         let change = Change {
             stored: &stored,
             record,
             root: root.command.seq,
             by_server,
+            placed: matches!(first, UndoKind::Placed { .. }),
         };
-        let plan = build(repo, ctx, &change).await.map_err(not_now)?;
-        self.check_needs(repo, ctx, &plan.needs).await?;
+        let mut spent = None;
+        let plan = match first {
+            UndoKind::Move | UndoKind::Portal => {
+                let (groups, notes, moved) =
+                    self.moved_plan(repo, ctx, &change, &later, first).await?;
+                spent = moved;
+                Plan {
+                    groups,
+                    needs: Vec::new(),
+                    notes,
+                    files: Vec::new(),
+                }
+            }
+            _ => {
+                let plan = build(repo, ctx, &change).await.map_err(not_now)?;
+                match first {
+                    UndoKind::Door => self.door_rule(repo, ctx, &plan).await?,
+                    UndoKind::Placed { caster } if change.is_redo() => {
+                        self.placement_rule(repo, ctx, modules, &plan, caster)
+                            .await?;
+                    }
+                    UndoKind::Placed { .. } => {}
+                    _ => {
+                        self.check_needs(repo, ctx, &plan.needs).await?;
+                        // A token that comes back stands where it stood before the person's
+                        // own change, so the rule for placing a new one does not apply.
+                        let ops: Vec<Operation> = ops_of(&plan.groups)
+                            .into_iter()
+                            .filter(|op| !matches!(op, Operation::Create { .. }))
+                            .collect();
+                        let verdict = self.player_write_gate(repo, ctx, &ops).await;
+                        verdict.map_err(|error| {
+                            refused_by(error, "you may not change that any more")
+                        })?;
+                    }
+                }
+                plan
+            }
+        };
         let kind = UndoKind::Reversal {
             root: root.command.seq,
             undone: !change.is_redo(),
-            spent: None,
+            spent,
         };
         self.write_plan(repo, ctx, plan, kind, req).await
     }
@@ -342,13 +426,21 @@ impl Room {
             })
             .ok_or_else(impossible)?;
         let root = match stored.undo.as_ref().map(|record| record.kind) {
-            Some(UndoKind::Own) => stored.clone(),
+            Some(
+                UndoKind::Own
+                | UndoKind::Move
+                | UndoKind::Door
+                | UndoKind::Placed { .. }
+                | UndoKind::Portal,
+            ) => stored.clone(),
             Some(UndoKind::Reversal { root, .. }) => repo
                 .stored_command(self.world_id, root)
                 .await
                 .map_err(not_now)?
                 .ok_or_else(impossible)?,
-            Some(UndoKind::Move | UndoKind::SpentFor { .. }) | None => return Err(impossible()),
+            Some(UndoKind::SpentFor { .. } | UndoKind::Hop { .. }) | None => {
+                return Err(impossible());
+            }
         };
         Ok((stored, root))
     }
@@ -367,15 +459,7 @@ impl Room {
                 let wanted = std::slice::from_ref(or);
                 verdict = repo.check_rights(ctx, self.world_id, wanted).await;
             }
-            match verdict {
-                Ok(()) => {}
-                Err(DataError::Forbidden) => {
-                    return Err(UndoRefusal::Forbidden(
-                        "you may not change that any more".to_string(),
-                    ));
-                }
-                Err(error) => return Err(not_now(error)),
-            }
+            verdict.map_err(|error| refused_by(error, "you may not change that any more"))?;
         }
         Ok(())
     }

@@ -14,7 +14,7 @@ use crate::data::snapshot::WriteTag;
 use crate::data::undo_record::{Spent, UndoKind, UNDO_KEPT};
 use crate::test_ids::test_uuid;
 use crate::ws::protocol::{AssetOp, ChangeRef, UndoWarningKind};
-use crate::ws::room::undo::{PutBack, UndoRefusal, UndoRequest};
+use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
 
 /// A world with two GMs and a player in it.
 struct Play {
@@ -30,6 +30,15 @@ struct Play {
     other: PermissionContext,
     /// A player.
     player: PermissionContext,
+    /// The folder of installed modules.
+    modules_dir: &'static std::path::Path,
+    /// The scan cache that reads it.
+    cache: Arc<crate::modules::ModuleScanCache>,
+}
+
+/// An empty folder of installed modules that lives as long as the test.
+fn no_modules() -> &'static std::path::Path {
+    Box::leak(Box::new(tempfile::tempdir().unwrap())).path()
 }
 
 /// The test world.
@@ -61,6 +70,8 @@ async fn play() -> Play {
         gm,
         other,
         player,
+        modules_dir: no_modules(),
+        cache: Arc::new(crate::modules::ModuleScanCache::new()),
     }
 }
 
@@ -147,7 +158,11 @@ impl Play {
             change,
             ts: 2,
         };
-        self.room.put_back(self.repo, who, request).await
+        let modules = ModuleSource {
+            dir: self.modules_dir,
+            cache: &self.cache,
+        };
+        self.room.put_back(self.repo, who, modules, request).await
     }
 
     /// Puts `change` back. Returns the new change and what was noted.
@@ -421,6 +436,8 @@ async fn trapped() -> (Play, &'static MovementHandle) {
         gm: h.gm,
         other: h.gm,
         player: h.player,
+        modules_dir: no_modules(),
+        cache: Arc::new(crate::modules::ModuleScanCache::new()),
     };
     (play, h)
 }
@@ -1215,6 +1232,8 @@ async fn a_validator_that_faults_in_a_try_is_counted_like_any_other_fault() {
         gm,
         other: gm,
         player: gm,
+        modules_dir: no_modules(),
+        cache: Arc::new(crate::modules::ModuleScanCache::new()),
     };
     let mut actor = p.doc(1, "actor");
     actor.system = json!({ "mechanics": { "version": "old" } });

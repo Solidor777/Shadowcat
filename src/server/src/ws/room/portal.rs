@@ -15,6 +15,8 @@ use crate::data::document::{Document, WorldRole};
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
+use crate::data::snapshot::WriteTag;
+use crate::data::undo_record::UndoKind;
 use crate::ws::protocol::{PortalOfferOption, ServerMsg};
 
 /// How long a portal offer stays answerable, in milliseconds. An offer is a moment, not data:
@@ -189,6 +191,9 @@ impl Room {
     /// VFX, posts the GM notice for a refused destination and fires the destination's `Enter`
     /// effects with teleporting disallowed, exactly as a fixed portal does.
     ///
+    /// The hop is the person's own change (`UndoKind::Portal`) with `request_id` as its intent id,
+    /// so it can be put back. A declined offer writes nothing.
+    ///
     /// A paused session's refusal of a non-GM accept happens before this call, in
     /// `ws::session_pause::msg_refusal`.
     pub(crate) async fn handle_choose_portal(
@@ -198,6 +203,7 @@ impl Room {
         offer_id: Uuid,
         choice: Option<u32>,
         ts: i64,
+        request_id: Uuid,
     ) -> Result<(), PortalChoiceError> {
         let _guard = self.publish_guard.lock().await;
         let token = {
@@ -262,6 +268,11 @@ impl Room {
                 secrecy_rows: &[],
                 combat_hint: None,
                 allow_teleport: true,
+                hop_tag: WriteTag {
+                    intent_id: Some(request_id),
+                    undo: Some(UndoKind::Portal),
+                    ..WriteTag::default()
+                },
             },
             ts,
         )

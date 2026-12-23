@@ -23,7 +23,7 @@ async fn next_event(
 /// bound to any combatant exercises the free-movement case.
 pub(super) struct BudgetHandle {
     inner: MovementHandle,
-    combat_id: Uuid,
+    pub(super) combat_id: Uuid,
     pub(super) combatant_id: Uuid,
     /// The world's `resource-registry` singleton (defines the `movement` binding).
     registry_id: Uuid,
@@ -92,7 +92,7 @@ impl BudgetHandle {
     }
 
     /// The player's combatant's current `movement` resource value.
-    async fn resource_current(&self) -> f64 {
+    pub(super) async fn resource_current(&self) -> f64 {
         self.resource_for(self.token_id).await
     }
 
@@ -161,7 +161,7 @@ impl BudgetHandle {
 
     /// Removes the player's combatant's `movement` resource entry entirely
     /// (`BudgetUnresolvable`'s "no such resource entry" case).
-    async fn remove_resource_entry(&self) {
+    pub(super) async fn remove_resource_entry(&self) {
         self.room
             .publish(
                 &self.repo,

@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::fields::{put_back, Found};
@@ -42,14 +43,14 @@ pub(crate) fn may_stand_alone(doc_type: &str) -> bool {
     .contains(&doc_type)
 }
 
-/// What is to be written to one document.
+/// What is to be written to one document, with what must be written along with it or not at all.
 #[derive(Debug, Clone)]
 pub(super) struct Group {
     /// The document.
     pub(super) doc: Uuid,
     /// Its type.
     pub(super) doc_type: String,
-    /// Its operations.
+    /// The operations. A token's hold the movement that goes back with it.
     pub(super) ops: Vec<Operation>,
 }
 
@@ -83,6 +84,9 @@ pub(super) struct Change<'a> {
     pub(super) root: i64,
     /// The documents that only the server's own operations changed, in the first change too.
     pub(super) by_server: HashSet<Uuid>,
+    /// Whether the first change placed an effect: its region is the person's who placed it
+    /// (`/system/placement/by`), and it has no owner.
+    pub(super) placed: bool,
 }
 
 impl Change<'_> {
@@ -347,9 +351,10 @@ impl Builder<'_> {
     /// was turned on is turned on again after that one is off.
     async fn put_values_back(&mut self) -> Result<(), DataError> {
         let change = self.change;
+        let traces = change.record.docs.iter().rev();
         for DocTrace {
             doc: id, fields, ..
-        } in change.record.docs.iter().rev()
+        } in traces.filter(|trace| !trace.fields.is_empty())
         {
             let Some(doc) = self.repo.get_document(*id).await? else {
                 let doc_type = change.type_of(*id);
@@ -464,7 +469,13 @@ impl Builder<'_> {
         others: &[&Command],
     ) -> Result<bool, DataError> {
         let command = &self.change.stored.command;
-        if doc.owner != Some(command.author) || self.repo.folder_has_files(doc.id).await? {
+        let owner = if self.change.placed {
+            let by = doc.system.pointer("/placement/by").and_then(Value::as_str);
+            by.and_then(|by| Uuid::parse_str(by).ok())
+        } else {
+            doc.owner
+        };
+        if owner != Some(command.author) || self.repo.folder_has_files(doc.id).await? {
             return Ok(false);
         }
         let children = self.repo.query_children(doc.id).await?;
