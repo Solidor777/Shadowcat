@@ -211,6 +211,23 @@ export type { ServerUser, WorldMember, ProfileUpdate, MintedInvite, InviteEntry,
 export { listTrash, emptyTrash, deleteTrashEntry, TrashEntryGoneError } from "./trash-rest";
 export type { TrashEntry, ListTrashOptions, EmptyTrashResult } from "./trash-rest";
 export {
+  createWorldBackup,
+  deleteWorldBackup,
+  getBackupDocument,
+  listBackupDocuments,
+  listBackupTypes,
+  listWorldBackups,
+  restoreWorldBackup,
+  updateWorldBackup,
+} from "./world-backup-rest";
+export type {
+  BackupDocumentsQuery,
+  NewWorldBackup,
+  WorldBackupChange,
+  WorldBackupQuery,
+  WorldRestoreRequest,
+} from "./world-backup-rest";
+export {
   adminBackup,
   listBackups,
   deleteBackup,

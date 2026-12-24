@@ -1,0 +1,348 @@
+//! The backups and checkpoints of a world: what a GM of it, or a program with a GM's key, makes,
+//! reads, renames, puts back and deletes. Each handler is also a tool.
+//!
+//! Every handler reads under the folder of the world in its path, so an item of another world is
+//! one that does not exist.
+#![deny(missing_docs)]
+#![deny(clippy::missing_docs_in_private_items)]
+
+use std::sync::Arc;
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use uuid::Uuid;
+
+use crate::agent::auth::Caller;
+use crate::agent::route_tools::{LIST_DEFAULT, LIST_MAX};
+use crate::checkpoint::{
+    BackupFault, BackupFilter, BackupScope, BackupTypeCount, CheckpointEntry, CheckpointPage,
+    CheckpointStore, Made, MakeBackup, SavedId, SavedPage, SavedRow,
+};
+use crate::data::document::Document;
+use crate::data::repository::SavedDocument;
+use crate::http::error::AppError;
+use crate::http::routes::require_gm;
+use crate::http::AppState;
+use crate::ws::room::{RestoreOf, RestoreReport};
+use crate::ws::time::now_millis;
+
+/// How long a caller is told to wait on a server with no backup folder.
+const NO_STORE_RETRY_SECS: u64 = 60;
+
+/// What to back up, and how to find it again.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct NewBackup {
+    /// What to back up.
+    scope: BackupScope,
+    /// Its name; without one, the server names it.
+    #[serde(default)]
+    name: Option<String>,
+    /// Its tags.
+    #[serde(default)]
+    tags: Vec<String>,
+}
+
+/// Which saved items to list.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupList {
+    /// Part of a name, in any case.
+    #[serde(default)]
+    q: Option<String>,
+    /// Comma-separated tags; every one must be present.
+    #[serde(default)]
+    tags: Option<String>,
+    /// A backup of this type, or a checkpoint that holds one.
+    #[serde(default)]
+    doc_type: Option<String>,
+    /// `world`, `type`, `documents`, `settings` (checkpoints) or `single` (backups). Without it,
+    /// no settings checkpoint is listed.
+    #[serde(default)]
+    scope: Option<String>,
+    /// Only what the server made, or only what a person asked for.
+    #[serde(default)]
+    automatic: Option<bool>,
+    /// The saved versions of this document, instead of the whole list.
+    #[serde(default)]
+    document: Option<Uuid>,
+    /// Rows to skip.
+    #[serde(default)]
+    offset: Option<u32>,
+    /// Rows to return: 50 without it, at most 200.
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+/// Which documents of a saved item to list.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct DocumentFilter {
+    /// Part of a document's name, in any case.
+    #[serde(default)]
+    pub(crate) q: Option<String>,
+    /// Only documents of this type.
+    #[serde(default)]
+    pub(crate) doc_type: Option<String>,
+    /// Documents to skip.
+    #[serde(default)]
+    pub(crate) offset: Option<u32>,
+    /// Documents to return: 50 without it, at most 200.
+    #[serde(default)]
+    pub(crate) limit: Option<u32>,
+}
+
+/// What to change of a saved item. A field that is left out stays.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupChange {
+    /// Its new name.
+    #[serde(default)]
+    pub(crate) name: Option<String>,
+    /// All its tags from now on.
+    #[serde(default)]
+    pub(crate) tags: Option<Vec<String>>,
+}
+
+/// Which documents of a saved item to put back.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct RestoreRequest {
+    /// The documents to put back; without it, all the item holds, and a checkpoint of the world
+    /// puts the world back.
+    #[serde(default)]
+    pub(crate) documents: Option<Vec<Uuid>>,
+    /// Whether what sat under a named document in the checkpoint goes back with it; true without
+    /// it.
+    #[serde(default)]
+    pub(crate) children: Option<bool>,
+}
+
+/// The server's backup store.
+fn store(state: &AppState) -> Result<Arc<CheckpointStore>, AppError> {
+    let store = state.ws.rooms.checkpoints().cloned();
+    store.ok_or(AppError::Unavailable {
+        retry_after_secs: NO_STORE_RETRY_SECS,
+    })
+}
+
+/// The error a caller gets for `fault`.
+fn of_fault(fault: BackupFault) -> AppError {
+    match fault {
+        BackupFault::NotFound => AppError::NotFound,
+        BackupFault::Damaged { .. } | BackupFault::Invalid(_) => {
+            AppError::Unprocessable(fault.to_string())
+        }
+        BackupFault::Io(error) => {
+            tracing::error!(%error, "a backup file could not be read or written");
+            AppError::Internal
+        }
+        BackupFault::Data(error) => error.into(),
+    }
+}
+
+/// The saved item `text` names. A text that is no id names nothing.
+fn saved_id(text: &str) -> Result<SavedId, AppError> {
+    text.parse().map_err(|_| AppError::NotFound)
+}
+
+/// The rows to return for a `limit` a caller asked for.
+fn page_size(limit: Option<u32>) -> u32 {
+    limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX)
+}
+
+/// `POST /api/worlds/{id}/backups`: a backup or a checkpoint of `scope`.
+pub(crate) async fn create(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path(world): Path<Uuid>,
+    Json(new): Json<NewBackup>,
+) -> Result<Json<Made>, AppError> {
+    require_gm(&state, &user, world).await?;
+    let request = MakeBackup {
+        world,
+        scope: new.scope,
+        name: new.name,
+        tags: new.tags,
+        made_by: user.id,
+        automatic: None,
+        server: None,
+        port_forwarding: None,
+        now: now_millis(),
+    };
+    let made = store(&state)?.make(state.repo.as_ref(), request).await;
+    made.map(Json).map_err(of_fault)
+}
+
+/// `GET /api/worlds/{id}/backups`: one page of what is saved.
+pub(crate) async fn list(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path(world): Path<Uuid>,
+    Query(wanted): Query<BackupList>,
+) -> Result<Json<SavedPage>, AppError> {
+    require_gm(&state, &user, world).await?;
+    let tags = wanted.tags.as_deref().unwrap_or_default();
+    let filter = BackupFilter {
+        q: wanted.q,
+        tags: tags
+            .split(',')
+            .filter(|tag| !tag.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        doc_type: wanted.doc_type,
+        scope: wanted.scope,
+        automatic: wanted.automatic,
+        document: wanted.document,
+        offset: wanted.offset.unwrap_or(0),
+        limit: page_size(wanted.limit),
+    };
+    let page = store(&state)?.list(world, &filter).await;
+    page.map(Json).map_err(of_fault)
+}
+
+/// `GET /api/worlds/{id}/backup-types`: how many documents of each type there are to back up.
+pub(crate) async fn types(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path(world): Path<Uuid>,
+) -> Result<Json<Vec<BackupTypeCount>>, AppError> {
+    require_gm(&state, &user, world).await?;
+    Ok(Json(state.repo.document_types(world).await?))
+}
+
+/// `GET /api/worlds/{id}/backups/{item}/documents`: the documents a saved item holds.
+pub(crate) async fn documents(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path((world, item)): Path<(Uuid, String)>,
+    Query(wanted): Query<DocumentFilter>,
+) -> Result<Json<CheckpointPage>, AppError> {
+    require_gm(&state, &user, world).await?;
+    let store = store(&state)?;
+    let entries = match saved_id(&item)? {
+        SavedId::Checkpoint(id) => store.entries(world, id).await.map_err(of_fault)?,
+        SavedId::Backup(id) => {
+            let saved = store.read(world, id).await.map_err(of_fault)?;
+            vec![CheckpointEntry {
+                backup: id,
+                document: id.document,
+                doc_type: saved.document.doc_type,
+                name: saved.document.name,
+                parent_id: saved.document.parent_id,
+                named: saved.named,
+            }]
+        }
+    };
+    let q = wanted.q.map(|q| q.to_lowercase());
+    let mut matching = entries.into_iter().filter(|entry| {
+        let name = entry.name.as_deref().unwrap_or_default().to_lowercase();
+        wanted
+            .doc_type
+            .as_ref()
+            .is_none_or(|t| *t == entry.doc_type)
+            && q.as_ref().is_none_or(|q| name.contains(q))
+    });
+    let (offset, limit) = (wanted.offset.unwrap_or(0), page_size(wanted.limit));
+    let entries = matching
+        .by_ref()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
+    let next_offset = matching.next().map(|_| offset.saturating_add(limit));
+    Ok(Json(CheckpointPage {
+        entries,
+        next_offset,
+    }))
+}
+
+/// The documents `ids` of a saved item, or all it holds, with the scope of the checkpoint;
+/// `None` for a single backup.
+async fn read_item(
+    store: &CheckpointStore,
+    world: Uuid,
+    item: SavedId,
+    ids: Option<Vec<Uuid>>,
+    children: bool,
+) -> Result<(Option<BackupScope>, Vec<SavedDocument>), AppError> {
+    match item {
+        SavedId::Checkpoint(id) => {
+            let read = store.read_checkpoint(world, id, ids, children).await;
+            let (scope, saved) = read.map_err(of_fault)?;
+            Ok((Some(scope), saved))
+        }
+        SavedId::Backup(id) => {
+            if ids.is_some_and(|ids| ids.iter().any(|named| *named != id.document)) {
+                return Err(AppError::NotFound);
+            }
+            let saved = store.read(world, id).await.map_err(of_fault)?;
+            Ok((None, vec![saved]))
+        }
+    }
+}
+
+/// `GET /api/worlds/{id}/backups/{item}/documents/{document}`: a document as it was saved, with
+/// nothing left out.
+pub(crate) async fn document(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path((world, item, document)): Path<(Uuid, String, Uuid)>,
+) -> Result<Json<Document>, AppError> {
+    require_gm(&state, &user, world).await?;
+    let store = store(&state)?;
+    let ids = Some(vec![document]);
+    let (_, mut saved) = read_item(&store, world, saved_id(&item)?, ids, false).await?;
+    let saved = saved.pop().ok_or(AppError::NotFound)?;
+    Ok(Json(saved.document))
+}
+
+/// `PATCH /api/worlds/{id}/backups/{item}`: a new name, new tags, or both.
+pub(crate) async fn update(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path((world, item)): Path<(Uuid, String)>,
+    Json(change): Json<BackupChange>,
+) -> Result<Json<SavedRow>, AppError> {
+    require_gm(&state, &user, world).await?;
+    let (store, item) = (store(&state)?, saved_id(&item)?);
+    let row = store.update(world, item, change.name, change.tags).await;
+    row.map(Json).map_err(of_fault)
+}
+
+/// `POST /api/worlds/{id}/backups/{item}/restore`: the documents of a saved item as they were
+/// saved. Every backup it needs is read before anything is written, so a damaged one refuses the
+/// whole restore.
+pub(crate) async fn restore(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path((world, item)): Path<(Uuid, String)>,
+    Json(wanted): Json<RestoreRequest>,
+) -> Result<Json<RestoreReport>, AppError> {
+    let ctx = require_gm(&state, &user, world).await?;
+    let store = store(&state)?;
+    let whole = wanted.documents.is_none();
+    let children = wanted.children.unwrap_or(true);
+    let item = saved_id(&item)?;
+    let (scope, saved) = read_item(&store, world, item, wanted.documents, children).await?;
+    let what = if whole && scope == Some(BackupScope::World) {
+        RestoreOf::World(saved)
+    } else {
+        RestoreOf::Documents(saved)
+    };
+    let room = state.ws.rooms.get_or_create(state.repo.as_ref(), world);
+    let room = room.await?.ok_or(AppError::NotFound)?;
+    let report = room
+        .restore(state.repo.as_ref(), &ctx, what, now_millis())
+        .await?;
+    Ok(Json(report))
+}
+
+/// `DELETE /api/worlds/{id}/backups/{item}`: the item goes to the trash.
+pub(crate) async fn delete(
+    Caller { user, .. }: Caller,
+    State(state): State<AppState>,
+    Path((world, item)): Path<(Uuid, String)>,
+) -> Result<StatusCode, AppError> {
+    require_gm(&state, &user, world).await?;
+    let (store, item) = (store(&state)?, saved_id(&item)?);
+    store.delete(world, item).await.map_err(of_fault)?;
+    Ok(StatusCode::NO_CONTENT)
+}

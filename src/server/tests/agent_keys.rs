@@ -77,6 +77,47 @@ async fn a_wrong_key_is_refused() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_player_reaches_no_backup() {
+    let h = common::spawn().await;
+    let (_, login) = h.add_player("pl").await;
+    let world = format!("http://{}/api/worlds/{}", h.addr, h.world);
+    let item = Uuid::new_v4();
+    let scope = serde_json::json!({ "scope": { "kind": "world" } });
+    let calls = [
+        (Method::POST, "backups".to_string(), Some(scope)),
+        (Method::GET, "backups".to_string(), None),
+        (Method::GET, "backup-types".to_string(), None),
+        (Method::GET, format!("backups/{item}/documents"), None),
+        (
+            Method::GET,
+            format!("backups/{item}/documents/{item}"),
+            None,
+        ),
+        (
+            Method::PATCH,
+            format!("backups/{item}"),
+            Some(serde_json::json!({})),
+        ),
+        (
+            Method::POST,
+            format!("backups/{item}/restore"),
+            Some(serde_json::json!({})),
+        ),
+        (Method::DELETE, format!("backups/{item}"), None),
+    ];
+    for (method, path, body) in calls {
+        let mut request = Client::new()
+            .request(method.clone(), format!("{world}/{path}"))
+            .header("cookie", &login);
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let (status, _) = answer(request).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+}
+
 /// A key of someone who runs a world of their own and is a player in the harness world.
 async fn key_of_another_gm(h: &Harness) -> String {
     let (other, login) = h.add_player("second-gm").await;

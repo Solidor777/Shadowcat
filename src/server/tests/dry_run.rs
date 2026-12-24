@@ -108,6 +108,27 @@ async fn rows(h: &Harness) -> Vec<String> {
     all
 }
 
+/// The files of the backup folder, by their paths under it.
+fn saved_files(h: &Harness) -> Vec<std::path::PathBuf> {
+    let mut folders = vec![h.assets_dir.join("world-backups")];
+    let mut files = Vec::new();
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
 /// The next message on `tab` that is not about who is online.
 async fn next_frame(tab: &mut Ws) -> Value {
     loop {
@@ -127,11 +148,11 @@ async fn assert_untouched<F: Future>(h: &Harness, key: &str, dry: F) -> F::Outpu
     tab.send(Message::Text(clock.to_string())).await.unwrap();
     while next_frame(&mut tab).await["type"] != "time_pong" {}
     let room = h.ws.rooms.get(h.world).unwrap();
-    let before = (room.current_seq(), rows(h).await);
+    let before = (room.current_seq(), rows(h).await, saved_files(h));
 
     let answer = dry.await;
 
-    assert_eq!((room.current_seq(), rows(h).await), before);
+    assert_eq!((room.current_seq(), rows(h).await, saved_files(h)), before);
     let mark = json!({ "scene": test_doc_id(SCENE), "x": 1.0, "y": 1.0 });
     call(h, key, "scene_ping", mark).await;
     let first = next_frame(&mut tab).await;
@@ -723,6 +744,39 @@ async fn a_folder_delete_keeps_its_files() {
     assert_eq!(kept(), before);
     tried(&h, &key, "asset_folder_delete", input).await;
     assert!(kept().is_empty(), "{:?}", kept());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_of_documents_and_of_the_world() {
+    let (h, key) = world().await;
+    create(&h, &key, vec![doc(&h, 2, "item")]).await;
+    let scope = json!({ "scope": { "kind": "world" } });
+    let made = call(&h, &key, "backup_create", scope).await;
+    let item = made["data"]["row"]["id"].clone();
+    let rename = |old: Value, new: &str| update(2, "/name", old, json!(new));
+
+    call(
+        &h,
+        &key,
+        "intent",
+        json!({ "ops": [rename(Value::Null, "Bent")] }),
+    )
+    .await;
+    let named = json!({ "item": item, "documents": [test_doc_id(2)] });
+    tried(&h, &key, "backup_restore", named).await;
+
+    call(
+        &h,
+        &key,
+        "intent",
+        json!({ "ops": [rename(Value::Null, "Bent")] }),
+    )
+    .await;
+    create(&h, &key, vec![doc(&h, 3, "item")]).await;
+    let whole = json!({ "item": item });
+    let (report, _) = tried(&h, &key, "backup_restore", whole).await;
+    let ops = report["would_change"].to_string();
+    assert!(ops.contains("\"delete\""), "{ops}");
 }
 
 /// A command that is offered with a dry run and is not tried in this file fails here.

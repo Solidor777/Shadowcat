@@ -74,7 +74,7 @@ pub enum RestoreOf {
 /// };
 /// assert_eq!(report.changed, 1);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct RestoreReport {
     /// Documents that were there and were written over or moved.

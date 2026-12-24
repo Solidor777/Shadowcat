@@ -34,6 +34,8 @@ new one; the server refuses it with `conflict` when someone has changed the fiel
 - To see what a call would do without doing it, set `dry_run` where the tool has it.
 - The answer of a change lists what was saved, with the number of each change. Use events_wait with the \
 last number you know to follow what others do.
+- Before risky work made of many calls, make a checkpoint with backup_create, and put it back with \
+backup_restore when the work went wrong.
 - A long answer is cut. Its last line says how to read the rest with read_rest.";
 
 /// Serves the protocol for every world. It holds nothing between two requests: the program behind a

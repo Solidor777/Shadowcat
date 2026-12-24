@@ -7,7 +7,7 @@
 //! small files. A deletion moves files into one `removed-<id>` folder and sends that folder to the
 //! trash as one entry.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,7 +20,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use uuid::Uuid;
 
 use super::files::{
-    document_text, file_len, pack, read_content, read_facts, read_line, read_list, write_facts,
+    document_text, file_len, pack, read_content, read_facts, read_lines, read_list, write_facts,
     write_file, BackupFacts, CheckpointFacts, CheckpointList, WorldDir, BACKUP_FORMAT,
 };
 use super::{
@@ -383,13 +383,60 @@ impl CheckpointStore {
                 };
                 let found = list.entries.iter().enumerate();
                 if let Some((index, entry)) = { found }.find(|(_, e)| e.backup == backup) {
+                    let mut read = read_lines(&world, id, &[(index, backup)])?;
+                    let document = read.pop().ok_or(BackupFault::NotFound)?;
                     return Ok(SavedDocument {
-                        document: read_line(&world, id, index, &backup)?,
+                        document,
                         named: entry.named,
                     });
                 }
             }
             Err(BackupFault::NotFound)
+        })
+        .await
+    }
+
+    /// The scope of `checkpoint` and the documents it holds, each with its hash checked, in the
+    /// order of its list: all of them, or those of `documents`, with `children` also with what
+    /// sat under them in it. The documents file is read once.
+    ///
+    /// # Errors
+    ///
+    /// `BackupFault::NotFound` when the checkpoint does not hold a named document.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(store: &shadowcat::checkpoint::CheckpointStore)
+    /// # -> Result<(), shadowcat::checkpoint::BackupFault> {
+    /// let (world, checkpoint) = (uuid::Uuid::nil(), uuid::Uuid::nil());
+    /// let (scope, saved) = store.read_checkpoint(world, checkpoint, None, true).await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn read_checkpoint(
+        &self,
+        world: Uuid,
+        checkpoint: Uuid,
+        documents: Option<Vec<Uuid>>,
+        children: bool,
+    ) -> Result<(BackupScope, Vec<SavedDocument>), BackupFault> {
+        let world = self.world(world);
+        blocking(move || {
+            let facts: CheckpointFacts = read_facts(&world, &world.checkpoint(checkpoint))?;
+            let entries = read_list(&world, checkpoint)?.entries;
+            let chosen = chosen(&entries, documents, children)?;
+            let listed = entries.iter().enumerate();
+            let wanted: Vec<_> = listed
+                .filter(|(_, e)| chosen.as_ref().is_none_or(|ids| ids.contains(&e.document)))
+                .map(|(index, e)| (index, e.backup))
+                .collect();
+            let read = read_lines(&world, checkpoint, &wanted)?;
+            let saved = read.into_iter().zip(&wanted);
+            let saved = saved.map(|(document, (index, _))| SavedDocument {
+                document,
+                named: entries[*index].named,
+            });
+            Ok((facts.scope, saved.collect()))
         })
         .await
     }
@@ -816,12 +863,12 @@ fn all_rows(world: &WorldDir) -> Result<Vec<SavedRow>, BackupFault> {
     Ok(rows)
 }
 
-/// The order of a list: damaged files first, then the newest first.
-fn row_order(row: &SavedRow) -> (bool, i64, String) {
+/// The order of a list: damaged files, then checkpoints, then backups, each newest first.
+fn row_order(row: &SavedRow) -> (u8, i64, String) {
     match row {
-        SavedRow::Damaged { file, .. } => (false, 0, file.clone()),
-        SavedRow::Checkpoint(v) => (true, -v.made_at, v.id.to_string()),
-        SavedRow::Backup(v) => (true, -v.made_at, v.id.to_string()),
+        SavedRow::Damaged { file, .. } => (0, 0, file.clone()),
+        SavedRow::Checkpoint(v) => (1, -v.made_at, v.id.to_string()),
+        SavedRow::Backup(v) => (2, -v.made_at, v.id.to_string()),
     }
 }
 
@@ -891,6 +938,35 @@ fn versions(world: &WorldDir, document: Uuid) -> Result<Vec<SavedRow>, BackupFau
     }
     rows.extend(held.into_values().map(SavedRow::Backup));
     Ok(rows)
+}
+
+/// The documents of `entries` that `documents` asks for, or `None` for all of them.
+fn chosen(
+    entries: &[CheckpointEntry],
+    documents: Option<Vec<Uuid>>,
+    children: bool,
+) -> Result<Option<HashSet<Uuid>>, BackupFault> {
+    let Some(documents) = documents else {
+        return Ok(None);
+    };
+    let held: HashSet<Uuid> = entries.iter().map(|e| e.document).collect();
+    if !documents.iter().all(|id| held.contains(id)) {
+        return Err(BackupFault::NotFound);
+    }
+    let mut under: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for entry in entries {
+        if let Some(parent) = entry.parent_id.filter(|_| children) {
+            under.entry(parent).or_default().push(entry.document);
+        }
+    }
+    let mut chosen = HashSet::new();
+    let mut next = documents;
+    while let Some(id) = next.pop() {
+        if chosen.insert(id) {
+            next.extend(under.get(&id).into_iter().flatten());
+        }
+    }
+    Ok(Some(chosen))
 }
 
 /// Whether a row passes `filter`. A damaged file always does, so that no filter hides it.

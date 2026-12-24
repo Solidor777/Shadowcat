@@ -18,13 +18,14 @@ pub mod routes;
 pub mod scheme;
 pub mod throttle;
 pub mod trash;
+pub mod world_backups;
 pub mod world_bundle;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{any_service, delete, get, post, put};
+use axum::routing::{any_service, delete, get, patch, post, put};
 use axum::Router;
 
 use crate::agent::auth::{accept_agent_key, WorldFrom};
@@ -341,6 +342,34 @@ pub async fn router(state: AppState) -> Router {
         // The code travels in the BODY: a path segment is recorded by the trace
         // span's `uri`, browser history, `Referer`, and proxy logs.
         .route("/api/invites/accept", post(routes::accept_invite))
+        .route(
+            "/api/worlds/{id}/backups",
+            get(world_backups::list)
+                .post(world_backups::create)
+                .layer(agents_in(WorldFrom::PathId)),
+        )
+        .route(
+            "/api/worlds/{id}/backup-types",
+            get(world_backups::types).layer(agents_in(WorldFrom::PathId)),
+        )
+        .route(
+            "/api/worlds/{id}/backups/{item}",
+            patch(world_backups::update)
+                .delete(world_backups::delete)
+                .layer(agents_in(WorldFrom::PathId)),
+        )
+        .route(
+            "/api/worlds/{id}/backups/{item}/documents",
+            get(world_backups::documents).layer(agents_in(WorldFrom::PathId)),
+        )
+        .route(
+            "/api/worlds/{id}/backups/{item}/documents/{document}",
+            get(world_backups::document).layer(agents_in(WorldFrom::PathId)),
+        )
+        .route(
+            "/api/worlds/{id}/backups/{item}/restore",
+            post(world_backups::restore).layer(agents_in(WorldFrom::PathId)),
+        )
         .route(
             "/api/worlds/{id}/capability-defaults",
             get(routes::get_world_capability_defaults)
