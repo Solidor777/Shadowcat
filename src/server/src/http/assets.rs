@@ -520,10 +520,10 @@ pub async fn upload(
         .join(world.to_string())
         .join(id.to_string());
     // Unique temp sibling in the same directory: stream network bytes to disk
-    // BEFORE acquiring the backup quiesce barrier below. These routes disable
+    // BEFORE acquiring the write barrier below. These routes disable
     // `DefaultBodyLimit`, so a slow multipart upload has no timeout — holding
     // a write-preferring `tokio::sync::RwLock`'s read side across that wait
-    // would queue an admin `write()` (i.e. `/api/admin/backup`) behind it.
+    // would queue the audio sweep's `write()`, and every later reader, behind it.
     let tmp_path = final_path.with_file_name(format!("{id}.{}.tmp", uuid::Uuid::new_v4()));
     let max = state.config.effective_max_bytes(ctx.world_role);
 
@@ -574,11 +574,9 @@ pub async fn upload(
             derived_tags: vec![],
             meta: processed.meta,
         };
-        // Read-side of the backup quiesce barrier, acquired only around the
-        // rename+DB-commit pair below — the one critical section the quiesce
-        // exists to keep non-interleaving with an in-server backup's VACUUM +
-        // assets copy. Concurrent asset writes share the read side freely;
-        // this serializes nothing between uploads.
+        // Read side of the write barrier, acquired only around the rename+DB-commit pair below,
+        // so the audio sweep never sees it half done. Concurrent asset writes share the read
+        // side freely; this serializes nothing between uploads.
         let _read_permit = state.write_barrier.read().await;
         commit_staged_asset(
             &state.repo,
@@ -1185,12 +1183,11 @@ pub(crate) async fn replace_file(
 /// then derived-tag refresh and the `Replaced` broadcast. `processed` is the
 /// pipeline's verdict on the bytes staged at `tmp_path`.
 ///
-/// Read-side of the backup quiesce barrier is acquired only around the
-/// DB-commit + rename pair — the one critical section the quiesce exists to
-/// keep non-interleaving with an in-server backup's VACUUM + assets copy —
-/// never across the caller's network-bound stream or CPU-bound conversion:
+/// Read side of the write barrier is acquired only around the DB-commit + rename pair — the
+/// section the audio sweep's swap must not interleave with — never across the caller's
+/// network-bound stream or CPU-bound conversion:
 /// a slow uploader holding a write-preferring `tokio::sync::RwLock`'s read
-/// side open would queue an admin `write()` behind it indefinitely.
+/// side open would queue the sweep's `write()` behind it indefinitely.
 ///
 /// Commits to the DB BEFORE swapping the live file. If the DB write fails the
 /// live bytes are untouched and the record stays consistent (tmp is removed).
@@ -1251,11 +1248,9 @@ pub(super) async fn commit_replacement(
 
 /// Remove asset `id`'s row, its canonical + sibling files, and broadcast
 /// `Deleted` — the single delete tail shared by the `DELETE /api/assets/{uuid}`
-/// route and the folder purge. Holds the read side of the backup quiesce
-/// barrier across the row-removal + unlink pair: without it a backup could
-/// capture the row gone but the file still present (or vice versa), and in
-/// the row-gone/file-still-present ordering the backup's manifest would
-/// reference a file the DB no longer knows about. Returns `false` when a
+/// route and the folder purge. Holds the read side of the write barrier across the
+/// row-removal + unlink pair: without it the audio sweep could rename a new derivative into
+/// place after the files left, and nothing would ever remove it. Returns `false` when a
 /// racing delete already removed the row (nothing left to unlink or
 /// broadcast — that delete already did both). Authorization is the caller's.
 pub(super) async fn delete_asset_files_and_row(
@@ -1288,7 +1283,7 @@ pub(super) async fn delete_asset_files_and_row(
 /// Undo-exempt.
 ///
 /// `existing` (the pre-delete read) backs only `require_gm`'s authorization and the initial
-/// `NotFound` check: `write_barrier`'s read side excludes a backup's write side, not a racing
+/// `NotFound` check: `write_barrier`'s read side excludes the audio sweep's write side, not a racing
 /// `replace` on the same id, so `existing.version` can be stale by the time the row is actually
 /// removed — `delete_asset_files_and_row` reads the row `DELETE ... RETURNING *` actually removed
 /// for every post-delete use, so the broadcast always carries the truly deleted version.

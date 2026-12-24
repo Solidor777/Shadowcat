@@ -1,8 +1,14 @@
 use super::*;
 
+/// A writer pool on a fresh in-memory database.
+async fn memory_pool() -> SqlitePool {
+    let options = parse_connect_options("sqlite::memory:").expect("parse url");
+    connect_pool_with_options(options).await.expect("open pool")
+}
+
 #[tokio::test]
 async fn opens_a_single_connection_pool_with_foreign_keys_enabled() {
-    let pool = connect_pool("sqlite::memory:").await.expect("open pool");
+    let pool = memory_pool().await;
     assert_eq!(pool.options().get_max_connections(), 1);
     let row: (i64,) = sqlx::query_as("PRAGMA foreign_keys;")
         .fetch_one(&pool)
@@ -16,14 +22,14 @@ async fn opens_a_single_connection_pool_with_foreign_keys_enabled() {
 /// database and the next connection would open an empty one.
 #[tokio::test]
 async fn the_writer_pool_never_reaps_its_connection() {
-    let pool = connect_pool("sqlite::memory:").await.expect("open pool");
+    let pool = memory_pool().await;
     assert_eq!(pool.options().get_idle_timeout(), None);
     assert_eq!(pool.options().get_max_lifetime(), None);
 }
 
 #[tokio::test]
 async fn in_memory_pool_answers_select_one() {
-    let pool = connect_pool("sqlite::memory:").await.expect("open pool");
+    let pool = memory_pool().await;
     let row: (i64,) = sqlx::query_as("SELECT 1")
         .fetch_one(&pool)
         .await

@@ -329,8 +329,8 @@ async fn a_failed_swap_is_skipped_and_completed_by_the_next_pass() {
     );
 }
 
-/// The swap takes the write side of the write barrier: while the write side is held (a backup or a
-/// restore), the sweep stages its files and then waits, and it completes once the barrier frees.
+/// The swap takes the write side of the write barrier: while the write side is held, the sweep stages its
+/// files and then waits, and it completes once the barrier frees.
 #[tokio::test]
 async fn timed_the_swap_waits_for_the_write_barrier() {
     let (repo, world) = repo_with_world().await;

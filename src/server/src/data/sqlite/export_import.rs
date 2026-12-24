@@ -337,8 +337,7 @@ impl SqliteRepository {
     /// exported by a trusted admin from another one. Holds the pool's single
     /// writer connection for the entire call, including the asset-rename
     /// loop — every other server write (chat, moves, document edits) blocks
-    /// for the whole import, the same trade-off `POST /api/admin/backup`
-    /// already accepts for its snapshot. Staged files left by a failed rename
+    /// for the whole import. Staged files left by a failed rename
     /// move into `trash`.
     ///
     /// # Examples

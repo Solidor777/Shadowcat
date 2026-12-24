@@ -73,23 +73,17 @@ fn output_within(mut c: Command) -> std::process::Output {
 }
 
 #[test]
-fn timed_tls_regenerate_is_mutually_exclusive_with_backup_restore_and_subcommands() {
+fn timed_tls_regenerate_is_mutually_exclusive_with_subcommands() {
     let dir = tempfile::tempdir().unwrap();
-    for args in [
-        vec!["--tls-regenerate", "--backup-to", "b"],
-        vec!["--tls-regenerate", "--restore-from", "b"],
-        vec!["--tls-regenerate", "audio-monitor"],
-    ] {
-        let mut c = cmd(dir.path());
-        c.args(&args);
-        let out = output_within(c);
-        assert!(!out.status.success(), "{args:?} must fail");
-        assert!(
-            stderr_of(&out).contains("mutually exclusive"),
-            "{args:?}: {}",
-            stderr_of(&out)
-        );
-    }
+    let mut c = cmd(dir.path());
+    c.args(["--tls-regenerate", "audio-monitor"]);
+    let out = output_within(c);
+    assert!(!out.status.success());
+    assert!(
+        stderr_of(&out).contains("mutually exclusive"),
+        "{}",
+        stderr_of(&out)
+    );
     // It bails BEFORE Config::load, so it never touched the filesystem.
     assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
 }
@@ -146,10 +140,10 @@ fn timed_the_retired_key_blocks_boot_and_one_shot_modes_and_the_old_flag_is_unkn
         "{}",
         stderr_of(&out)
     );
-    // Intentionally also blocks the one-shot modes (they pass through Config::load).
+    // Intentionally also blocks the one-shot mode (it passes through Config::load).
     let mut c = cmd(dir.path());
     c.env("SHADOWCAT_BEHIND_TLS_PROXY", "false")
-        .args(["--backup-to", "b"]);
+        .args(["--tls-regenerate"]);
     let out = output_within(c);
     assert!(!out.status.success());
     // The old CLI flag is rejected by clap.
@@ -221,29 +215,6 @@ fn timed_a_malformed_trusted_proxy_is_a_boot_error_naming_key_and_value() {
     assert!(
         err.to_lowercase().contains("trusted_proxies") && err.contains("not-an-ip"),
         "{err}"
-    );
-}
-
-/// The one-shot modes that touch only the database and assets never consult TLS settings, so a
-/// TLS configuration error must not stop a backup or restore.
-#[test]
-fn timed_backup_and_restore_do_not_validate_tls_settings() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut c = cmd(dir.path());
-    c.args([
-        "--db",
-        "sqlite::memory:",
-        "--tls-cert",
-        "c.pem",
-        "--backup-to",
-        "b",
-    ]);
-    let out = output_within(c);
-    assert!(!out.status.success());
-    let err = stderr_of(&out);
-    assert!(
-        err.contains("in-memory") && !err.contains("tls_key"),
-        "the backup fails for its own reason, not the TLS pairing error: {err}"
     );
 }
 

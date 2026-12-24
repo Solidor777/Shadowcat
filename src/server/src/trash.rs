@@ -330,7 +330,7 @@ impl FromStr for EntryId {
 }
 
 /// The one place production code removes files and directories. Owned by `AppState` behind an
-/// `Arc`, and built directly by the one-shot backup and restore modes, which have no `AppState`.
+/// `Arc`, and built directly by the one-shot `--tls-regenerate` mode, which has no `AppState`.
 ///
 /// # Examples
 ///
@@ -473,7 +473,7 @@ impl Trash {
 
     /// The trash the configuration describes: [`Config::trash_path`] and
     /// [`Config::trash_retention`]. The one constructor from a `Config`, so `main`, `AppState`
-    /// and the one-shot backup and restore modes agree.
+    /// and the one-shot `--tls-regenerate` mode agree.
     ///
     /// # Examples
     ///
@@ -801,7 +801,7 @@ impl Trash {
 /// Starts the hourly retention sweep: the first pass runs at once, so a restart does not wait an
 /// hour; a failed pass logs at `warn` and the loop keeps ticking. Starts nothing under
 /// [`TrashRetention::Disabled`], which has no directory to sweep. Never called from the one-shot
-/// backup and restore modes.
+/// `--tls-regenerate` mode.
 ///
 /// # Examples
 ///

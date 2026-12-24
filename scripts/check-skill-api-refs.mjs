@@ -52,7 +52,7 @@ export function findSkillFiles(skillsRoot, opts = {}) {
 // what excludes the bare `/api/rust/` and `/api/ts/` prose mentions (both documented as having
 // no index page / being generic, not point citations) without an explicit denylist, and it
 // naturally excludes every server HTTP ROUTE string a skill also cites (`/api/login`,
-// `/api/me`, `/api/worlds/{id}/schemas`, `/api/admin/backup`, ...) since none of those begin
+// `/api/me`, `/api/worlds/{id}/schemas`, `/api/admin/trash`, ...) since none of those begin
 // with `/api/rust/` or `/api/ts/`.
 const API_DOC_REF = /\/api\/(?:rust|ts)\/[\w\-./]+/g;
 

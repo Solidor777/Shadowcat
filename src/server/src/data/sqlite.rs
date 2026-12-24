@@ -289,9 +289,8 @@ impl SqliteRepository {
     /// ```
     pub async fn connect(url: &str) -> Result<Self, DataError> {
         // Server startup creates a missing database file: a first run against the default
-        // `./shadowcat.db` (or any bare path) must succeed. The one-shot backup/restore paths
-        // open their pools through `db::connect_pool` instead and never create, so a mistyped
-        // path there stays an error instead of yielding an empty database.
+        // `./shadowcat.db` (or any bare path) must succeed. Creation is asked for here only:
+        // `db::parse_connect_options` alone never creates a file.
         let connect_options = crate::db::parse_connect_options(url)?.create_if_missing(true);
         if let Ok(Some(file)) = crate::db::database_file(url) {
             if !file.exists() {

@@ -1088,7 +1088,7 @@ fn toggle_door_frames_round_trip_snake_case() {
 /// Every client frame parses and serializes back to the same JSON.
 #[test]
 fn every_client_message_kind_keeps_its_wire_form() {
-    assert_eq!(wire_samples::CLIENT_FRAMES.len(), 42);
+    assert_eq!(wire_samples::CLIENT_FRAMES.len(), 43);
     for sample in wire_samples::CLIENT_FRAMES {
         let msg: ClientMsg = serde_json::from_str(sample).expect(sample);
         let expected: serde_json::Value = serde_json::from_str(sample).unwrap();
