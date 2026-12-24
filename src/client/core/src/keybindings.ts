@@ -87,6 +87,21 @@ export function normalizeCombo(event: ComboEvent): string {
 }
 
 /**
+ * Whether the browser runs on an Apple device, where the Cmd key (`meta` in a combo) takes the
+ * place of Ctrl.
+ * @returns `true` on macOS, iOS and iPadOS.
+ * @example
+ * ```ts
+ * import { isApplePlatform } from "@shadowcat/core";
+ *
+ * const combo = isApplePlatform() ? "meta+keyz" : "ctrl+keyz";
+ * ```
+ */
+export function isApplePlatform(): boolean {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+}
+
+/**
  * Rewrites a hand-written combo into the canonical form `normalizeCombo` produces: lowercase,
  * modifiers in fixed order, main key last.
  * @param combo A combo such as `"Shift+Ctrl+KeyK"`.
@@ -198,6 +213,10 @@ export interface KeybindingOptions {
    * and rebindable but is skipped: it neither claims the key nor calls `preventDefault`, so the key
    * keeps its normal meaning. Absent means always live. */
   when?: (event: KeyboardEvent) => boolean;
+  /** Compares the default combo with the letter the event carries (`event.key`, a to z) and not
+   * with the place of the key, so a shortcut known by its letter follows the keyboard layout. A
+   * key that types no such letter, and a combo the user set, are compared by place. */
+  byLetter?: boolean;
 }
 
 /** What `register` returns. */
@@ -347,7 +366,7 @@ export class KeybindingsController {
   #dispatch(payload: KeydownPayload): false | undefined {
     let winner: Registered | undefined;
     for (const b of this.#bindings.values()) {
-      if (this.#comboOf(b) !== payload.combo) continue;
+      if (this.#comboOf(b) !== this.#pressedCombo(b, payload)) continue;
       if (b.opts.when !== undefined && !b.opts.when(payload.event)) continue;
       if (winner === undefined || b.seq < winner.seq) winner = b;
     }
@@ -355,6 +374,27 @@ export class KeybindingsController {
     payload.event.preventDefault();
     winner.opts.action();
     return false;
+  }
+
+  /**
+   * The keystroke as the combo a binding is compared with.
+   * @param b The binding.
+   * @param payload The `core:keydown` payload.
+   * @returns The combo naming the typed letter for a `byLetter` binding on its default, else the
+   * combo naming the key's place.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * declare const binding: Registered;
+   * declare const payload: KeydownPayload;
+   * this.#pressedCombo(binding, payload);
+   * ```
+   */
+  #pressedCombo(b: Registered, payload: KeydownPayload): string {
+    const { combo, event } = payload;
+    if (!b.opts.byLetter || this.#overrides.has(qualify(b.moduleId, b.bindingId)) || !/^[a-z]$/i.test(event.key ?? "")) return combo;
+    const { ctrlKey, shiftKey, altKey, metaKey } = event;
+    return normalizeCombo({ code: `key${event.key}`, ctrlKey, shiftKey, altKey, metaKey });
   }
 
   /**

@@ -293,6 +293,24 @@ describe("KeybindingsController bookkeeping", () => {
     expect(controller.serializeOverrides()).toEqual({ "m:b": "ctrl+keyl", "m:gone": null });
   });
 
+  it("byLetter follows the letter for the default combo and the key place for a user-set one", () => {
+    const { target, controller } = setup();
+    const undo = vi.fn();
+    const redo = vi.fn();
+    controller.register("m", "undo", { defaultCombo: "ctrl+keyz", labelKey: "m.undo", action: undo, byLetter: true });
+    controller.register("m", "redo", { defaultCombo: "ctrl+keyy", labelKey: "m.redo", action: redo, byLetter: true });
+    // A layout that types Z where a US keyboard has Y.
+    target.dispatchEvent(keydown({ code: "KeyY", key: "z", ctrlKey: true }));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(redo).not.toHaveBeenCalled();
+
+    controller.rebind("m", "undo", "ctrl+keyu");
+    target.dispatchEvent(keydown({ code: "KeyP", key: "u", ctrlKey: true }));
+    expect(undo).toHaveBeenCalledTimes(1);
+    target.dispatchEvent(keydown({ code: "KeyU", key: "y", ctrlKey: true }));
+    expect(undo).toHaveBeenCalledTimes(2);
+  });
+
   it("rebinding to the default clears the override", () => {
     const { controller } = setup();
     controller.register("m", "b", { defaultCombo: "KeyK", labelKey: "m.b", action: () => {} });

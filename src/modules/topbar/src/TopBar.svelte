@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type { ComponentProps } from "svelte";
+  import { onMount, type ComponentProps } from "svelte";
   import { getAppContext, sizeClass, OverflowBar, ICONS } from "@shadowcat/ui-kit";
   import LauncherMenu from "./LauncherMenu.svelte";
   import Presence from "./Presence.svelte";
   import PauseControls from "./PauseControls.svelte";
   import InvitePrompt from "./InvitePrompt.svelte";
-  import { basePath, TOUR_ANCHOR_ATTR, type KeybindingOptions, type KeybindingRegistration } from "@shadowcat/core";
+  import { notifyUndo } from "./undoNotice";
+  import { basePath, isApplePlatform, TOUR_ANCHOR_ATTR, type KeybindingOptions, type KeybindingRegistration } from "@shadowcat/core";
 
   /** TopBar props. */
   interface Props {
-    /** The topbar module's keybinding registrar, handed to the GM pause controls. */
+    /** The topbar module's keybinding registrar, for undo and redo and the GM pause controls. */
     registerKeybinding?: (bindingId: string, opts: KeybindingOptions) => KeybindingRegistration;
     /** Per-world, per-account memory of the "Invite your players" prompt's dismissal. Absent: no prompt. */
     invitePrompt?: {
@@ -75,6 +76,22 @@
       });
     }
     items.push({
+      id: "undo",
+      icon: ICONS.undo,
+      label: t("history.undo"),
+      disabled: !ctx.undo.canUndo,
+      onclick: () => void step("undo"),
+      attrs: { "data-testid": "topbar-undo" },
+    });
+    items.push({
+      id: "redo",
+      icon: ICONS.redo,
+      label: t("history.redo"),
+      disabled: !ctx.undo.canRedo,
+      onclick: () => void step("redo"),
+      attrs: { "data-testid": "topbar-redo" },
+    });
+    items.push({
       id: "settings",
       icon: ICONS.settings,
       label: t("settings.tab"),
@@ -82,6 +99,36 @@
       attrs: { "data-testid": "topbar-settings" },
     });
     return items;
+  });
+
+  /**
+   * Undoes or redoes one change and tells the person what did not go back.
+   * @param direction Which way to move in the history.
+   * @returns Resolves once the server has answered.
+   * @example
+   * ```
+   * // private function; wired to the Undo and Redo buttons and their shortcuts
+   * await step("undo");
+   * ```
+   */
+  async function step(direction: "undo" | "redo"): Promise<void> {
+    notifyUndo(ctx, direction, await ctx.undo[direction]());
+  }
+
+  onMount(() => {
+    if (!registerKeybinding) return;
+    const mod = isApplePlatform() ? "meta" : "ctrl";
+    const bindings = [
+      { id: "undo", combo: `${mod}+keyz`, labelKey: "history.undo", direction: "undo" },
+      { id: "redo", combo: `${mod}+shift+keyz`, labelKey: "history.redo", direction: "redo" },
+      { id: "redo-alt", combo: `${mod}+keyy`, labelKey: "history.redoAlt", direction: "redo" },
+    ] as const;
+    const registrations = bindings.map(({ id, combo, labelKey, direction }) =>
+      registerKeybinding(id, { defaultCombo: combo, labelKey, byLetter: true, action: () => void step(direction) }),
+    );
+    return () => {
+      for (const registration of registrations) registration.dispose();
+    };
   });
 
   /**
