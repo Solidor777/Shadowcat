@@ -1,22 +1,12 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { tick } from "svelte";
 import { render, fireEvent } from "@testing-library/svelte";
 import { buildNoteDoc } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { confirmDialog } from "@shadowcat/ui-kit";
+import { DialogHost } from "@shadowcat/ui-kit";
 import NoteTree from "./NoteTree.svelte";
 import treeSource from "./NoteTree.svelte?raw";
 import type { NoteTreeNode } from "./tree";
-
-vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
-  return { ...actual, confirmDialog: vi.fn(async () => true) };
-});
-
-afterEach(() => {
-  vi.mocked(confirmDialog).mockReset();
-  vi.mocked(confirmDialog).mockResolvedValue(true);
-});
 
 /** A rect for a 40px-tall row at `top`. */
 function rowRect(top: number): DOMRect {
@@ -108,24 +98,24 @@ describe("NoteTree row actions", () => {
   });
 
   it("Delete asks for confirmation and dispatches nothing until it is confirmed", async () => {
-    let answer!: (v: boolean) => void;
-    vi.mocked(confirmDialog).mockImplementation(() => new Promise<boolean>((res) => (answer = res)));
+    const host = render(DialogHost);
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     await openRowMenu(r);
     await fireEvent.click(r.getByRole("menuitem", { name: "Delete" }));
-    expect(confirmDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ danger: true, messageParams: { name: "N0" } }));
+    await host.findByTestId("confirm-dialog");
     expect(r.dispatched).toHaveLength(0);
-    answer(true);
+    await fireEvent.click(host.getByTestId("confirm-dialog-confirm"));
     await vi.waitFor(() => expect(r.dispatched).toHaveLength(1));
     expect(r.dispatched[0]).toEqual([{ op: "delete", doc: expect.objectContaining({ id: "n0" }) }]);
   });
 
   it("cancelling the confirmation keeps the note", async () => {
-    vi.mocked(confirmDialog).mockResolvedValue(false);
+    const host = render(DialogHost);
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     await openRowMenu(r);
     await fireEvent.click(r.getByRole("menuitem", { name: "Delete" }));
-    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    await fireEvent.click(await host.findByTestId("confirm-dialog-cancel"));
+    await vi.waitFor(() => expect(host.queryByTestId("confirm-dialog")).toBeNull());
     await tick();
     expect(r.dispatched).toHaveLength(0);
   });
@@ -134,6 +124,7 @@ describe("NoteTree row actions", () => {
 describe("NoteTree context menu", () => {
   it("right-click offers Open, Move to and Delete, and each runs the handler the row menu runs", async () => {
     const opened: unknown[] = [];
+    const host = render(DialogHost);
     const r = renderSiblings([1000, 2000], { role: "gm", canDelete: () => true, openDocument: (ref: unknown) => opened.push(ref) });
 
     await fireEvent.contextMenu(r.rows[1]);
@@ -143,9 +134,9 @@ describe("NoteTree context menu", () => {
     expect(r.getAllByTestId("note-move-target")).toHaveLength(1); // the picker the Move to item opens
     await fireEvent.contextMenu(r.rows[1]);
     await fireEvent.click(r.getByTestId("context-menu-item-delete"));
+    await fireEvent.click(await host.findByTestId("confirm-dialog-confirm"));
     await vi.waitFor(() => expect(r.dispatched).toHaveLength(1));
 
-    expect(confirmDialog).toHaveBeenCalledTimes(1);
     expect(opened).toEqual([{ docId: "n1" }]);
     expect(r.dispatched).toHaveLength(1);
     expect(r.dispatched[0]).toEqual([{ op: "delete", doc: expect.objectContaining({ id: "n1" }) }]);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade, saveOnLeave } from "@shadowcat/ui-kit";
+  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade, saveOnLeave, ContextMenu, createRowMenuTriggers, deleteEmbeddedMenuItems, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { ACTOR_SHEET_SECTION_CONTRACT, deepEqual, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode, type VisionAssignment } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
@@ -85,6 +85,8 @@
   // are one-level openable via openDocument; a deeply-nested (instanced-token) actor fails
   // safe and shows no inventory section. `/embedded/item/<i>` is the openDocument embedded ref.
   const inventory = $derived.by((): {
+    /** The embedded item's document id. */
+    id: string;
     /** The embedded item's display label, or a fallback i18n string when unnamed. */
     name: string;
     /** The `openDocument` embedded ref (`/embedded/item/<i>`) — see the comment above. */
@@ -93,10 +95,22 @@
     subscribe();
     if (!doc || systemPrefix !== "/system") return [];
     return (doc.embedded?.item ?? []).map((it, i) => ({
+      id: it.id,
       name: it.name ?? t("sheetActor.unnamedItem"),
       path: `/embedded/item/${i}`,
     }));
   });
+
+  /** The open inventory menu, or `null` when none is. */
+  let menu = $state<ContextMenuRequest | null>(null);
+  /** Right-click and long press on an inventory row, by item id. */
+  const itemMenu = createRowMenuTriggers(
+    (id) => {
+      const current = ctx.documents.get(docId);
+      return current ? deleteEmbeddedMenuItems(ctx, current, id) : [];
+    },
+    (request) => (menu = request),
+  );
 
   /** Update an engine-owned field (`/engine/<field>`).
    * @param field The field name under `/engine` to write (e.g. `"displayName"`).
@@ -274,8 +288,8 @@
     {#if inventory.length > 0}
       <h3 class="section-title">{t("sheetActor.inventory")}</h3>
       <ul class="inventory">
-        {#each inventory as item (item.path)}
-          <li><button type="button" onclick={() => ctx.openDocument({ docId, embeddedPath: item.path })}>{item.name}</button></li>
+        {#each inventory as item (item.id)}
+          <li {...itemMenu(item.id)}><button type="button" onclick={() => ctx.openDocument({ docId, embeddedPath: item.path })}>{item.name}</button></li>
         {/each}
       </ul>
     {/if}
@@ -295,6 +309,9 @@
     <p class="missing">{t("sheets.missing")}</p>
   {/if}
 </div>
+{#if menu}
+  <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
+{/if}
 
 <style lang="scss">
   .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
@@ -304,6 +321,7 @@
   .emissions { border: 1px solid var(--border); border-radius: var(--radius-1); padding: var(--space-1); }
   label, .vision-field, .movement-field { display: flex; flex-direction: column; gap: var(--gap-group); }
   .inventory { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .inventory li { display: flex; flex-direction: column; -webkit-touch-callout: none; }
   .inventory button { min-height: 44px; text-align: left; }
   .inventory button:focus-visible { outline: 2px solid var(--accent); }
   .missing { opacity: 0.7; font-style: italic; }

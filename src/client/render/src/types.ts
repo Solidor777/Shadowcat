@@ -439,6 +439,14 @@ export interface SceneTool {
   onPointerUp(p: Point, ev: PointerEvent): void;
   /** Optional teardown called on tool swap/deactivation. Clear any live overlays here. */
   onDeactivate?(): void;
+  /** The documents a context menu at `p` acts on: what the tool picks there, or the whole selection
+   * it belongs to. A tool without this keeps the right button and the held touch for itself.
+   * @param p The pointer position, in scene coordinates.
+   * @returns The documents' ids; empty opens no menu. */
+  onContextMenu?(p: Point): string[];
+  /** Drops the gesture in flight without committing it, because it opened a context menu. Every
+   * tool with `onContextMenu` implements this. */
+  onPointerCancel?(): void;
   /** `true` for a tool that authors walls: the engine draws every wall while this tool is the
    * active one, even in a scene whose `wallsVisible` is off (which otherwise draws door walls only). Absent ⇒ the tool does not affect
    * wall visibility. */

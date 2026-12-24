@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
@@ -717,13 +717,81 @@
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
+    /** The press that may open a context menu: where it started, whether it became a drag, and
+     * whether holding it already opened the menu. */
+    let press: {
+      /** The pointer's id. */
+      id: number;
+      /** Where it went down, in canvas coordinates. */
+      at: Point;
+      /** Where it went down, in viewport coordinates. */
+      start: Point;
+      /** It has travelled past the menu's slop, so it is a drag. */
+      dragged: boolean;
+      /** Holding it opened the menu. */
+      held: boolean;
+    } | null = null;
+    /** The menu entries for what the active tool picks at a canvas point.
+     * @param at The point, in canvas coordinates.
+     * @returns Delete for the picked documents; empty when nothing is picked or it may not be deleted.
+     * @example
+     * ```
+     * itemsAt({ x: 100, y: 200 });
+     * ```
+     */
+    const itemsAt = (at: Point): ContextMenuItem[] => {
+      const [first, ...rest] = engine.contextTargetsAt(at).flatMap((id) => documents.get(id) ?? []);
+      return first ? deleteMenuItems(ctx, first, rest) : [];
+    };
+    const hold = createContextMenuTrigger({
+      getItems: () => (press ? itemsAt(press.at) : []),
+      onOpen: (request) => {
+        contextMenu = request;
+        if (press) press.held = true;
+      },
+    });
     canvas.addEventListener("pointerdown", (e) => {
       canvas.setPointerCapture(e.pointerId);
       engine.dispatchPointerDown(local(e), e);
+      if (press) return;
+      press = { id: e.pointerId, at: local(e), start: { x: e.clientX, y: e.clientY }, dragged: false, held: false };
+      hold.onpointerdown(e);
     }, { signal });
-    canvas.addEventListener("pointermove", (e) => engine.dispatchPointerMove(local(e), e), { signal });
+    canvas.addEventListener("pointermove", (e) => {
+      if (press?.id === e.pointerId) {
+        hold.onpointermove(e);
+        if (!press.dragged && Math.hypot(e.clientX - press.start.x, e.clientY - press.start.y) > CONTEXT_MENU_SLOP_PX) {
+          press.dragged = true;
+          if (press.held) contextMenu = null; // the held press moved on: it is a drag
+        }
+      }
+      engine.dispatchPointerMove(local(e), e);
+    }, { signal });
     canvas.addEventListener("pointerleave", () => engine.clearHoveredToken(), { signal });
-    const up = (e: PointerEvent): void => engine.dispatchPointerUp(local(e), e);
+    // The native menu never opens one here: the right button opens ours on release, as a
+    // right-button drag keeps its own meaning. It is only kept away from what ours answers.
+    canvas.addEventListener("contextmenu", (e) => {
+      const r = canvas.getBoundingClientRect();
+      if (contextMenu || itemsAt({ x: e.clientX - r.left, y: e.clientY - r.top }).length > 0) e.preventDefault();
+    }, { signal });
+    const up = (e: PointerEvent): void => {
+      if (press?.id === e.pointerId) {
+        hold.onpointerup(e);
+        const { at, dragged, held } = press;
+        press = null;
+        if (!dragged && held) return engine.cancelPointer(e);
+        const items = !dragged && e.button === 2 ? itemsAt(at) : [];
+        if (items.length > 0) {
+          engine.cancelPointer(e);
+          // Opened a task later: the browser's own contextmenu event follows the release, and it
+          // would close a menu already under the pointer.
+          const request = { x: e.clientX, y: e.clientY, items };
+          setTimeout(() => (contextMenu = request));
+          return;
+        }
+      }
+      engine.dispatchPointerUp(local(e), e);
+    };
     canvas.addEventListener("pointerup", up, { signal });
     canvas.addEventListener("pointercancel", up, { signal });
     canvas.addEventListener("wheel", (e) => {
@@ -734,6 +802,9 @@
       engine.applyCamera();
     }, { passive: false, signal });
   }
+
+  /** The open context menu of the thing right-clicked or held on the scene, or `null`. */
+  let contextMenu = $state<ContextMenuRequest | null>(null);
 
   /** The GM view controls row, for the arrow-key group. */
   let controlsEl = $state<HTMLElement | null>(null);
@@ -823,6 +894,9 @@
     </div>
   {/if}
 </div>
+{#if contextMenu}
+  <ContextMenu items={contextMenu.items} x={contextMenu.x} y={contextMenu.y} onClose={() => (contextMenu = null)} />
+{/if}
 
 <style lang="scss">
   .stage-host {

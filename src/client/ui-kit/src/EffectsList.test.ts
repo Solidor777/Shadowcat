@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/svelte";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/svelte";
 import { DocumentStore, type WireDocument, type WireOperation, type EffectEngine } from "@shadowcat/core";
 import EffectsList from "./EffectsList.svelte";
+import DialogHost from "./DialogHost.svelte";
 import { listEffects, effectOriginText, type EffectLookup } from "./effectsList";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
 
@@ -93,6 +94,19 @@ describe("EffectsList", () => {
     const withEffect = doc("a1", "actor", { embedded: { effect: [effect("e9", "Haste")] } });
     documents.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "delete", doc: host } as WireOperation, { op: "create", doc: withEffect } as WireOperation] });
     expect((await findByTestId("effects-list:e9")).textContent).toContain("Haste");
+  });
+
+  it("a right click on an effect takes it off its holder once confirmed", async () => {
+    const bless = effect("e1", "Bless");
+    const host = doc("a1", "actor", { embedded: { effect: [bless] } });
+    const dispatchIntent = vi.fn();
+    render(DialogHost);
+    render(EffectsList, { props: { host }, context: setAppContextForTest({ documents: storeWith(host), canEdit: () => true, dispatchIntent }) });
+
+    await fireEvent.contextMenu(screen.getByTestId("effects-list:e1"));
+    await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledWith([{ op: "update", doc_id: "a1", changes: [{ path: "/embedded/effect", old: [bless], new: [] }] }]));
   });
 
   it("renders nothing without a host or effects", () => {

@@ -15,7 +15,8 @@ Delete.
 ## Contracts & seams
 
 - **Requires** `shadowcat.panel` (`PANEL_CONTRACT`); depends on `core-ui`.
-- Delete is gated by `ctx.canDelete(doc)` — never `doc.owner === ctx.selfId`.
+- Delete, from the row button or its menu, asks first and is gated by `ctx.canDelete(doc)` — never
+  `doc.owner === ctx.selfId`.
 - Quick Draw disables while `firstChannel(ctx.documents)` is `null` (the
   pre-resync window); a rejected draw's player-presentable reason
   (`DrawTableError`) surfaces via `ctx.notify`. Quick Draw always posts to

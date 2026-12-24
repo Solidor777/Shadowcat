@@ -11,6 +11,7 @@ import {
   type WireDocument,
 } from "@shadowcat/core";
 import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DialogHost } from "@shadowcat/ui-kit";
 import AudioPanel from "./AudioPanel.svelte";
 
 /** The asset id the playing-track naming test plays. */
@@ -688,5 +689,40 @@ describe("AudioPanel playlist list and token labels", () => {
     });
     expect(screen.queryByTestId("audio-listen-as")).toBeNull();
     expect(container.textContent).not.toContain("Goblin");
+  });
+});
+
+describe("AudioPanel playlist delete", () => {
+  it.each([
+    ["the row's right-click menu", async () => {
+      await fireEvent.contextMenu(screen.getByTestId("playlist-row"));
+      await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
+    }],
+    ["the row's actions button", async () => {
+      await fireEvent.click(screen.getByRole("button", { name: "audio.rowActions" }));
+      await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
+    }],
+    ["the Delete button", async () => {
+      await fireEvent.click(screen.getByTestId("playlist-delete"));
+    }],
+  ])("%s deletes only once confirmed", async (_from, ask) => {
+    const doc = { id: "pl1", scope: { kind: "world", world_id: "w1" }, doc_type: "playlist", schema_version: 1, name: "Tavern", source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: null, engine: { tracks: [], mode: "sequential", channel: "music" }, system: {}, created_at: 0, updated_at: 0 } as WireDocument;
+    const dispatchIntent = vi.fn();
+    const searchDocuments = vi.fn().mockImplementation((_q, _o, onUpdate) => {
+      onUpdate([{ document: doc }]);
+      return Promise.resolve({ unsubscribe: () => {} });
+    });
+    render(DialogHost);
+    render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(), audio: audioFixture(), searchDocuments: searchDocuments as never, canDelete: () => true, dispatchIntent }),
+    });
+    await fireEvent.input(screen.getByTestId("playlists-search"), { target: { value: "tav" } });
+    await screen.findByTestId("playlist-row");
+
+    await ask();
+    await screen.findByTestId("confirm-dialog");
+    expect(dispatchIntent).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledWith([{ op: "delete", doc }]));
   });
 });

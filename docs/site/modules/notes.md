@@ -26,7 +26,8 @@ Create (a text, image, PDF or video note), per-row Delete/Move-to, and expand/co
 ## Contracts & seams
 
 - **Requires** `shadowcat.panel` (`PANEL_CONTRACT`); depends on `core-ui`.
-- Delete is gated by `ctx.canDelete(doc)` — never `doc.owner === ctx.selfId`.
+- Delete is the shared `deleteMenuItems` entry: it asks first (also saying when the note's child notes go
+  with it) and is gated by `ctx.canDelete(doc)` — never `doc.owner === ctx.selfId`.
 - Move-to is GM-only (`Operation::Move` is GM-only server-side) and
   dispatches `buildMoveOp(doc.id, target, doc.parent_id ?? null)` from
   `@shadowcat/core` — the same builder the asset folder tree uses.

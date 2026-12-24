@@ -1,12 +1,13 @@
 import { test, expect, openPanel, login } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene, stageCanvas } from "./stage-gestures";
 
 // Token delete e2e: with one token selected, the inspector's token section ends with a
 // "Delete token" button for a GM `ctx.canDelete` allows. The button opens a confirm dialog; confirming
 // sends a full pre-image delete op, the stage's token count drops to zero and the token section goes
-// away with the selection. A second test deletes the token a region follows and finds the region in the
+// away with the selection. A right click on the token on the scene offers the same
+// delete, and one undo brings the token back. A further test deletes the token a region follows and finds the region in the
 // region tool's dormant list, where it can be removed. Observation goes through the stage host's
 // `data-token-count` and the dormant list's own test ids, never WebGL pixels.
 
@@ -125,6 +126,19 @@ test("a GM deletes the selected token from the inspector after confirming", asyn
   await expect(page.getByTestId("token-inspector-section")).toHaveCount(0);
 });
 
+test("a right click on a token on the scene deletes it, and one undo brings it back", async ({ page, account }) => {
+  await placeToken(page, account);
+  await activateTool(page, "select");
+
+  await stageCanvas(page).click({ button: "right", position: TOKEN_AT });
+  await page.getByTestId("context-menu-item-delete").click();
+  await page.getByTestId("confirm-dialog-confirm").click();
+  await expect(stageHost(page)).toHaveAttribute("data-token-count", "0", { timeout: 15_000 });
+
+  await page.getByTestId("topbar-undo").click();
+  await expect(stageHost(page)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
+});
+
 test("deleting the token a region follows lists the region as dormant, and the list deletes it", async ({ page, account }) => {
   await placeToken(page, account);
 
@@ -158,5 +172,6 @@ test("deleting the token a region follows lists the region as dormant, and the l
   // Follow is disabled with no token selected; Delete removes the region.
   await expect(list.getByTestId("region-dormant-reanchor")).toBeDisabled();
   await list.getByTestId("region-dormant-delete").click();
+  await page.getByTestId("confirm-dialog-confirm").click();
   await expect(page.getByTestId("region-dormant-list")).toHaveCount(0);
 });

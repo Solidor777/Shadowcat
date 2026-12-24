@@ -16,7 +16,8 @@ players render).
 
 ## Components
 
-- `SceneBrowserPanel.svelte` — the list + actions.
+- `SceneBrowserPanel.svelte` — the list + actions. The row menu's Delete asks first, saying that the
+  scene's tokens, walls and everything else on it go with it.
 - The row menu's "Levels…" entry views that scene (when it is not the viewed one)
   and turns on the scene-tools levels tool through `ctx.scene.requestTool("levels")`;
   the floor editor itself lives in [scene-tools](scene-tools).

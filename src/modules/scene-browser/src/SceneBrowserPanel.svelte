@@ -8,6 +8,7 @@
     ContextMenu,
     RowMenuButton,
     createContextMenuTrigger,
+    deleteMenuItems,
     sceneDisplayName,
     type ContextMenuItem,
     type ContextMenuRequest,
@@ -351,6 +352,7 @@
    */
   function menuItems(sceneId: string): ContextMenuItem[] {
     const isActive = sceneId === activeSceneId;
+    const scene = scenes.find((s) => s.id === sceneId);
     return [
       {
         id: "activate",
@@ -362,6 +364,7 @@
       { id: "configure", labelKey: "sceneBrowser.configure", action: () => configure(sceneId) },
       { id: "background", labelKey: "sceneBrowser.backgroundMenu", action: () => (pickerOpenFor = pickerOpenFor === sceneId ? null : sceneId) },
       { id: "levels", labelKey: "sceneBrowser.levelsMenu", action: () => openLevels(sceneId) },
+      ...(scene ? deleteMenuItems(ctx, scene) : []),
     ];
   }
 

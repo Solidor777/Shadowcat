@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason, saveOnLeave } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDelete, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason, saveOnLeave } from "@shadowcat/ui-kit";
   import { actorDisplayName, resolveTokenActor, templateToRegionShape, buildUpdate, deepEqual, type WireDocument, type LightEngine, type LightEmission, type WallEngine, type WallProximity, type WallSense, type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type ElevationBand } from "@shadowcat/core";
   import { wallBlocksSound } from "./wall-flags";
   import { MAX_PROXIMITY_CELLS, isValidProximityWithin } from "./server-bounds";
@@ -53,17 +53,15 @@
     ctx.dispatchIntent([buildUpdate(doc.id, [{ path, old: oldRaw, value }])]);
   }
 
-  /** Delete the document open in the editor (full pre-image op) and clear the selection.
+  /** Ask, then delete the document open in the editor and clear the selection.
    * @example
    * ```
    * deleteSelected();
    * ```
    */
-  function deleteSelected(): void {
+  async function deleteSelected(): Promise<void> {
     const doc = editingDoc;
-    if (!doc) return;
-    ctx.dispatchIntent([{ op: "delete", doc }]);
-    controller.editingEntity = null;
+    if (doc && (await confirmDelete(ctx, [doc]))) controller.editingEntity = null;
   }
 
   /** Apply an edit of a light's emission to the light it was made for. The light is read from

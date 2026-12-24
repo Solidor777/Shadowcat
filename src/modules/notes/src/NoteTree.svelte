@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     getAppContext,
-    confirmDialog,
+    deleteMenuItems,
     ContextMenu,
     Icon,
     ICONS,
@@ -186,37 +186,13 @@
     moveOpenFor = moveOpenFor === doc.id ? null : doc.id;
   }
 
-  /** Deletes a note after the shared confirm dialog; the Delete item of the row menu and the
-   * context menu both call this. Cancelling leaves the note untouched.
-   * @param doc The note to delete.
-   * @returns Resolves once the dialog is answered and, when confirmed, the delete is dispatched.
-   * @example
-   * ```
-   * // private function; wired to the Delete menu items
-   * declare const doc: WireDocument;
-   * void deleteNote(doc);
-   * ```
-   */
-  async function deleteNote(doc: WireDocument): Promise<void> {
-    const confirmed = await confirmDialog(ctx, {
-      titleKey: "notes.deleteTitle",
-      messageKey: "notes.deleteBody",
-      messageParams: { name: doc.name ?? t("sheetNote.untitled") },
-      confirmLabelKey: "notes.delete",
-      cancelLabelKey: "notes.deleteCancel",
-      danger: true,
-    });
-    if (!confirmed) return;
-    ctx.dispatchIntent([{ op: "delete", doc }]);
-  }
-
   /** The open context menu's position and items, or null when none is open. */
   let contextMenu = $state<ContextMenuRequest | null>(null);
   /** The note whose row the current gesture started on, read by the shared trigger's `getItems`. */
   let gestureDoc: WireDocument | null = null;
 
   /** The menu items for a note, shared by the row menu button and the right-click menu: the actions, under the same
-   * gates (`canDelete` for Delete, the GM role for Move to).
+   * gates (the shared Delete item's own, the GM role for Move to).
    * @param doc The note the menu opens for.
    * @returns Open, then Move to and Delete when permitted.
    * @example
@@ -229,7 +205,7 @@
   function contextItems(doc: WireDocument): ContextMenuItem[] {
     const items: ContextMenuItem[] = [{ id: "open", labelKey: "notes.open", action: () => openNote(doc) }];
     if (ctx.role === "gm") items.push({ id: "move", labelKey: "notes.moveTo", action: () => toggleMove(doc) });
-    if (ctx.canDelete(doc)) items.push({ id: "delete", labelKey: "notes.delete", action: () => void deleteNote(doc) });
+    items.push(...deleteMenuItems(ctx, doc));
     return items;
   }
 

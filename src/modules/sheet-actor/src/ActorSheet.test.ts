@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import { ACTOR_SHEET_SECTION_CONTRACT, ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DialogHost } from "@shadowcat/ui-kit";
 import ActorSheet from "./ActorSheet.svelte";
 import SectionProbe from "./__fixtures__/SectionProbe.svelte";
 import SectionProbeAlt from "./__fixtures__/SectionProbeAlt.svelte";
@@ -422,5 +423,21 @@ describe("ActorSheet frame", () => {
     const context = setAppContextForTest({ documents, canEdit: () => true });
     const { queryByRole } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     expect(queryByRole("button", { name: /close/i })).toBeNull();
+  });
+});
+
+describe("ActorSheet inventory delete", () => {
+  it("a right click on an inventory row takes the item off the actor once confirmed", async () => {
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
+    const item = envelope("w1", "item", null, {}, "i1", {}, "Knife");
+    documents.get("a1")!.embedded = { item: [item] };
+    const dispatchIntent = vi.fn();
+    render(DialogHost);
+    const { getByRole, getByTestId, findByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context: setAppContextForTest({ documents, canEdit: () => true, dispatchIntent }) });
+
+    await fireEvent.contextMenu(getByRole("button", { name: "Knife" }));
+    await fireEvent.click(getByTestId("context-menu-item-delete"));
+    await fireEvent.click(await findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledWith([{ op: "update", doc_id: "a1", changes: [{ path: "/embedded/item", old: [item], new: [] }] }]));
   });
 });

@@ -5,7 +5,8 @@
 The Audio panel: channel gain/mute sliders (kept with the user's account), the GM-only "now playing" transport
 (pause/resume/stop/next/prev/seek, plus stop-all), one volume slider with a reset and a personal mute for each
 playing sound, a recently played list with replay, and the playlists list with live search, per-row Play
-(Play all for a soundboard), Create/Delete, and open-sheet.
+(Play all for a soundboard), Create/Delete, and open-sheet. A playlist row's "…" button, right click and long
+press open a menu with Delete.
 
 ## Contributions
 
@@ -120,7 +121,7 @@ playing sound, a recently played list with replay, and the playlists list with l
   token or place sounds are not listed. Replay plays the sound on this device only, at the
   volume this user hears it at. At size 0 the list is
   hidden.
-- Delete is gated by `ctx.canDelete(doc)`, Create by `ctx.canCreate(PLAYLIST_DOC_TYPE)` — never
+- Delete asks first (`confirmDelete`, from the button or the menu) and is gated by `ctx.canDelete(doc)`, Create by `ctx.canCreate(PLAYLIST_DOC_TYPE)` — never
   `doc.owner === ctx.selfId`.
 - Search sends `ctx.searchDocuments(q, { limit: 20, docTypes: [PLAYLIST_DOC_TYPE] })` — the one
   server-side filter, no client-side re-filter.

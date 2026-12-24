@@ -3,8 +3,8 @@
   // edit, light, vision, movement, disposition, identity, emission, bars, visual and the owner
   // ring), then the speak-as control, then (GM only) the actor editors and the delete button. The Inspector panel mounts it for a single selected token.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, confirmDialog, Icon, ICONS } from "@shadowcat/ui-kit";
-  import { actorDisplayName, buildUpdate, ownerFloorApplies, resolveTokenActor, type TokenEngine, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
+  import { getAppContext, confirmDelete, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { buildUpdate, ownerFloorApplies, type TokenEngine, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
   import TokenOwnerControl from "./TokenOwnerControl.svelte";
   import TokenRotationControl from "./TokenRotationControl.svelte";
   import TokenQuickEdit from "./TokenQuickEdit.svelte";
@@ -104,32 +104,6 @@
     if (canSpeakAs) ctx.speakAsToken.select(id);
   }
 
-  /** Asks for confirmation, then deletes the token with the stored document as the pre-image.
-   * @returns Resolves once the dialog is answered and, if confirmed, the intent is dispatched.
-   * @example
-   * ```
-   * // private helper; wired to the delete button
-   * await deleteToken();
-   * ```
-   */
-  async function deleteToken(): Promise<void> {
-    const doc = token;
-    if (!doc) return;
-    const effective = resolveTokenActor(doc, ctx.documents);
-    const name = effective ? actorDisplayName(effective) : (doc.name ?? "");
-    const confirmed = await confirmDialog(
-      { t },
-      {
-        titleKey: "actors.deleteToken",
-        messageKey: "actors.deleteTokenBody",
-        messageParams: { name },
-        confirmLabelKey: "actors.deleteConfirm",
-        cancelLabelKey: "actors.deleteCancel",
-        danger: true,
-      },
-    );
-    if (confirmed) ctx.dispatchIntent([{ op: "delete", doc }]);
-  }
 </script>
 
 {#if token}
@@ -160,7 +134,7 @@
     </button>
     <TokenActorEditor tokenId={id} />
     {#if canDelete}
-      <button type="button" class="btn-danger delete" data-testid="token-delete" onclick={deleteToken}>{t("actors.deleteToken")}</button>
+      <button type="button" class="btn-danger delete" data-testid="token-delete" onclick={() => token && void confirmDelete(ctx, [token])}>{t("actors.deleteToken")}</button>
     {/if}
   </div>
 {/if}

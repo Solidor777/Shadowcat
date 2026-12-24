@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog, ICONS, ContextMenu, RowMenuButton, type IconName, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, ICONS, ContextMenu, RowMenuButton, createRowMenuTriggers, type IconName, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { firstChannel, type WireDocument, type CombatEngine } from "@shadowcat/core";
   import { rollTargets, npcRollTargets, type Row } from "./model";
   import IconButton from "./IconButton.svelte";
@@ -146,7 +146,8 @@
 
   /**
    * Deletes this combat after a confirmation. A started combat goes through `end`, which expires
-   * its combat-end effects and then deletes it; any other combat is deleted outright.
+   * its combat-end effects and then deletes it, and no undo reverses that; any other combat is
+   * deleted outright, as an undoable change.
    * @example
    * ```
    * // private function; not part of the public API — invoked from the Delete encounter button
@@ -156,7 +157,7 @@
   async function deleteEncounter(): Promise<void> {
     const confirmed = await confirmDialog(ctx, {
       titleKey: "combatTracker.deleteTitle",
-      messageKey: "combatTracker.deleteBody",
+      messageKey: engine.turn ? "combatTracker.endBody" : "combatTracker.deleteBody",
       confirmLabelKey: "combatTracker.deleteConfirm",
       cancelLabelKey: "combatTracker.cancel",
       danger: true,
@@ -224,6 +225,14 @@
   function moreItems(): ContextMenuItem[] {
     return actions.map((a) => ({ id: a.id, labelKey: a.labelKey, icon: a.icon, disabled: a.disabled, danger: a.danger, separatorBefore: a.separatorBefore, action: a.run }));
   }
+
+  /** The menu a right click or long press on the header opened, or `null`. */
+  let headerMenu = $state<ContextMenuRequest | null>(null);
+  /** The header's own menu: the encounter's Delete, as the "More actions" menu has it. */
+  const headerTrigger = createRowMenuTriggers(
+    () => moreItems().filter((item) => item.id === "delete"),
+    (request) => (headerMenu = request),
+  );
 
   // The menu is drawn only by the short header, so a layout switch closes it; otherwise it would
   // reappear already open when the panel shrinks again.
@@ -311,7 +320,7 @@
 {/snippet}
 
 <div class="header-frame">
-<header>
+<header {...headerTrigger("header")}>
   {#if short}
     {@render shortLine(true)}
     {#if menu}
@@ -322,6 +331,9 @@
   {/if}
 
   {@render metaLine(true)}
+  {#if headerMenu}
+    <ContextMenu items={headerMenu.items} x={headerMenu.x} y={headerMenu.y} onClose={() => (headerMenu = null)} />
+  {/if}
 </header>
 
 <!-- A hidden, inert copy of the full layout at this header's width; its height is reported as fullHeight. The zero-height clip keeps it out of the scrollable overflow of the dock. -->
@@ -352,6 +364,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
+    // A held touch opens the header menu, so the browser's own callout must not claim the gesture.
+    -webkit-touch-callout: none;
   }
 
   // The measuring copy takes the header's width and the full layout's natural height, and is

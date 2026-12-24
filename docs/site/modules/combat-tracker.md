@@ -28,7 +28,7 @@ system or community module contributing its own `shadowcat.panel`.
 - `CombatHeader.svelte` — the encounter switcher, reset initiative and delete
   encounter (both confirmed), tracker configuration (opens the game-settings
   panel on its combat section), and the roll-all-NPCs / roll-all-combatants
-  buttons.
+  buttons. A right click or long press on the header offers Delete encounter.
 - `CombatBottomBar.svelte` — the clock steps gated by `CombatAffordances`;
   End combat is confirmed.
 - `IconButton.svelte` — a 44px icon button with a long-press name.
@@ -38,7 +38,7 @@ system or community module contributing its own `shadowcat.panel`.
   combat has a group) opens a picker with "No group" and every group.
 - `GroupList.svelte` — the GM's group list above `AddCombatants`: one line per group with
   its colour, a name field (saved on Enter or leaving the field; an empty name restores
-  the old one) and a confirmed Delete. Deleting a group keeps its members in the combat.
+  the old one) and a confirmed Delete, also offered by a right click or long press on the line. Deleting a group keeps its members in the combat.
 - `AddCombatants.svelte` — adds the current token selection and authors
   one-off events (name, lifespan, message, hidden).
 - `model.ts` — pure helpers: `rowsFor`, `moveInOrder`, `rollTargets`,

@@ -6,6 +6,7 @@ import ToolRail from "./ToolRail.svelte";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
 import { sceneTools } from "./index";
 import InspectorPanel from "./InspectorPanel.svelte";
+import { DialogHost } from "@shadowcat/ui-kit";
 import selectionInspectorSource from "./SelectionInspector.svelte?raw";
 
 /** An app context whose registry carries the module's own contributions, so the inspector finds
@@ -158,7 +159,10 @@ test("the light editor's delete dispatches the full pre-image and closes the edi
   tools.at(-1)!.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
   tools.at(-1)!.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
   await screen.findByTestId("light-editor");
+  render(DialogHost);
   await fireEvent.click(screen.getByTestId("light-delete"));
+  await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  await vi.waitFor(() => expect(dispatched).not.toHaveLength(0));
   const op = dispatched.at(-1)![0];
   expect(op.op).toBe("delete");
   if (op.op === "delete") expect(op.doc.id).toBe("light-1");
@@ -521,7 +525,10 @@ test("the region editor's delete dispatches the full pre-image and closes the ed
   });
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("region-editor");
+  render(DialogHost);
   await fireEvent.click(screen.getByTestId("region-delete"));
+  await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  await vi.waitFor(() => expect(dispatched).not.toHaveLength(0));
   const op = dispatched.at(-1)![0];
   expect(op.op).toBe("delete");
   if (op.op === "delete") expect(op.doc.id).toBe("region-1");
@@ -625,7 +632,10 @@ test("the drawing editor's delete dispatches the full pre-image and closes the e
   });
   tools.at(-1)!.onPointerDown({ x: 1350, y: 1350 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("drawing-editor");
+  render(DialogHost);
   await fireEvent.click(screen.getByTestId("drawing-delete"));
+  await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  await vi.waitFor(() => expect(dispatched).not.toHaveLength(0));
   const op = dispatched.at(-1)![0];
   expect(op.op).toBe("delete");
   if (op.op === "delete") expect(op.doc.id).toBe("drawing-1");
@@ -656,7 +666,10 @@ test("the template editor's delete dispatches the full pre-image and closes the 
   });
   tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("template-editor");
+  render(DialogHost);
   await fireEvent.click(screen.getByTestId("template-delete"));
+  await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  await vi.waitFor(() => expect(dispatched).not.toHaveLength(0));
   const op = dispatched.at(-1)![0];
   expect(op.op).toBe("delete");
   if (op.op === "delete") expect(op.doc.id).toBe("template-1");

@@ -6,7 +6,7 @@
   // region editor (`ToolController.editingEntity`), a re-anchor to the single selected token
   // (`ToolController.setRegionAnchor`, which keeps the stored offsets) and a delete.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, disabledReason } from "@shadowcat/ui-kit";
+  import { getAppContext, disabledReason, confirmDelete, deleteMenuItems, createRowMenuTriggers, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { carrierPoseFor, type RegionEngine, type WireDocument } from "@shadowcat/core";
   import type { ToolController } from "./controller.svelte";
 
@@ -101,7 +101,7 @@
     controller.setRegionAnchor(region.id, { ...anchor, token });
   }
 
-  /** Delete the region (full pre-image op); closes its editor when it was open.
+  /** Ask, then delete the region; closes its editor when it was open.
    * @param region The dormant region.
    * @example
    * ```
@@ -109,17 +109,27 @@
    * removeRegion(region);
    * ```
    */
-  function removeRegion(region: WireDocument): void {
-    ctx.dispatchIntent([{ op: "delete", doc: region }]);
-    if (controller.editingEntity?.id === region.id) controller.editingEntity = null;
+  async function removeRegion(region: WireDocument): Promise<void> {
+    if ((await confirmDelete(ctx, [region])) && controller.editingEntity?.id === region.id) controller.editingEntity = null;
   }
+
+  /** The open row menu, or `null` when none is. */
+  let menu = $state<ContextMenuRequest | null>(null);
+  /** Right-click and long press on a row, by region id. */
+  const rowMenu = createRowMenuTriggers(
+    (id) => {
+      const region = dormant.find((r) => r.id === id);
+      return region ? deleteMenuItems(ctx, region) : [];
+    },
+    (request) => (menu = request),
+  );
 </script>
 
 {#if dormant.length > 0}
   <div class="dormant" data-testid="region-dormant-list">
     <span class="title">{t("tools.regionDormantTitle")}</span>
     {#each dormant as region (region.id)}
-      <div class="row" data-testid="region-dormant-row" data-region-id={region.id}>
+      <div class="row" data-testid="region-dormant-row" data-region-id={region.id} role="presentation" {...rowMenu(region.id)}>
         <span class="label">{rowLabel(region)}</span>
         <button type="button" class="act" data-testid="region-dormant-edit" onclick={() => editRegion(region)}>{t("tools.regionDormantEdit")}</button>
         <button
@@ -129,11 +139,14 @@
           use:disabledReason={{ disabled: selectedCarrier(region) === null, reason: t("tools.regionDormantHint") }}
           onclick={() => reanchor(region)}
         >{t("tools.regionDormantReanchor")}</button>
-        <button type="button" class="act btn-danger" data-testid="region-dormant-delete" onclick={() => removeRegion(region)}>{t("tools.delete")}</button>
+        <button type="button" class="act btn-danger" data-testid="region-dormant-delete" onclick={() => void removeRegion(region)}>{t("tools.delete")}</button>
       </div>
     {/each}
     <span class="hint">{t("tools.regionDormantHint")}</span>
   </div>
+{/if}
+{#if menu}
+  <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
 {/if}
 
 <style lang="scss">
@@ -153,6 +166,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
+    // A held touch opens the row menu, so the browser's own callout must not claim the gesture.
+    -webkit-touch-callout: none;
   }
   .label {
     flex: 1 1 100%;

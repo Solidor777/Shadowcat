@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { setAppContextForTest, fakeSceneHost, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildActorDoc, buildTokenDoc, buildTokenFromActor, type WireDocument, type WireOperation } from "@shadowcat/core";
-import { TokenSelection, SceneInteractionBridge, ActorSelection } from "@shadowcat/ui-kit";
+import { TokenSelection, SceneInteractionBridge, ActorSelection, DialogHost } from "@shadowcat/ui-kit";
 import ActorsPanel from "./ActorsPanel.svelte";
 
 // Suppress listAssets fetch: EmissionEditor calls listAssets($effect) which hits /api/... in jsdom.
@@ -632,7 +632,7 @@ describe("ActorsPanel — row menu", () => {
     await fireEvent.keyDown(document, { key: "Escape" });
     await fireEvent.contextMenu(screen.getByTestId("actor-row"));
     expect(menuLabels()).toEqual(viaButton);
-    expect(viaButton).toEqual(["Locate on scene", "Hide name from players"]);
+    expect(viaButton).toEqual(["Locate on scene", "Hide name from players", "Delete"]);
   });
 
   it("the GM's Hide name item toggles the name's owner-or-GM override", async () => {
@@ -660,6 +660,17 @@ describe("ActorsPanel — row menu", () => {
     expect(screen.getByRole("menuitemcheckbox", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
     await fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Default" }));
     expect(stored.id).toBeNull();
+  });
+
+  it("the menu's Delete removes the actor once confirmed", async () => {
+    const dispatchIntent = vi.fn();
+    const doc = owned(null);
+    render(DialogHost);
+    render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(doc), dispatchIntent, canDelete: () => true }) });
+    await fireEvent.contextMenu(screen.getByTestId("actor-row"));
+    await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledWith([{ op: "delete", doc }]));
   });
 
   it("a player gets no Default item on an actor they do not own, and no GM-only item", async () => {

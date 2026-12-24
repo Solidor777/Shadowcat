@@ -71,7 +71,7 @@ describe("TokenInspectorSection", () => {
 
     await fireEvent.click(screen.getByTestId("token-delete"));
     const dialog = await screen.findByTestId("confirm-dialog");
-    expect(dialog.textContent).toContain("actors.deleteToken");
+    expect(dialog.textContent).toContain("delete.named");
     expect(dispatchIntent).not.toHaveBeenCalled();
 
     await fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));

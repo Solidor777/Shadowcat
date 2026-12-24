@@ -343,6 +343,20 @@ describe("CombatHeader actions", () => {
     await fireEvent.click(getByTestId("combat-tracker:delete"));
     await vi.waitFor(() => expect(combatApi.calls.end).toEqual([["c1"]]));
     expect(combatApi.calls.deleteCombat).toBeUndefined();
+    expect(vi.mocked(confirmDialog).mock.lastCall?.[1].messageKey).toBe("combatTracker.endBody");
+  });
+
+  it("a right click on the header offers the encounter's Delete, to no player", async () => {
+    const c = combat();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    const gm = renderHeader({ combat: c, store: seeded(c) });
+    await fireEvent.contextMenu(gm.container.querySelector("header")!);
+    await fireEvent.click(gm.getByTestId("context-menu-item-delete"));
+    await vi.waitFor(() => expect(gm.combatApi.calls.deleteCombat).toEqual([["c1"]]));
+    cleanup();
+    const player = renderHeader({ combat: c, store: seeded(c), role: "player" });
+    await fireEvent.contextMenu(player.container.querySelector("header")!);
+    expect(player.queryByTestId("context-menu")).toBeNull();
   });
 
   it("Sort calls CombatApi.sort", async () => {

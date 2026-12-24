@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import { DocumentStore, buildTableDoc, buildTableFolderDoc, type WireDocument, type WireSearchHit } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DialogHost } from "@shadowcat/ui-kit";
 import TablesPanel from "./TablesPanel.svelte";
 import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
@@ -95,7 +96,8 @@ describe("TablesPanel context menu", () => {
     const drawTable = vi.fn(() => Promise.resolve());
     const opened: unknown[] = [];
     const dispatched: unknown[] = [];
-    const { getByTestId, queryByTestId } = render(TablesPanel, {
+    render(DialogHost);
+    const { getByTestId, queryByTestId, findByTestId } = render(TablesPanel, {
       context: setAppContextForTest({
         documents,
         canDelete: () => true,
@@ -112,10 +114,14 @@ describe("TablesPanel context menu", () => {
     await fireEvent.click(getByTestId("context-menu-item-draw"));
     await fireEvent.contextMenu(getByTestId("table-row"));
     await fireEvent.click(getByTestId("context-menu-item-delete"));
+    await fireEvent.click(await findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatched).toHaveLength(1));
 
     await fireEvent.click(getByTestId("table-open"));
     await fireEvent.click(getByTestId("table-quick-draw"));
     await fireEvent.click(getByTestId("table-delete"));
+    await fireEvent.click(await findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatched).toHaveLength(2));
     expect(opened).toEqual([{ docId: "t1" }, { docId: "t1" }]);
     expect(drawTable.mock.calls).toEqual([
       [{ tableId: "t1", channel: "general", count: 1 }],

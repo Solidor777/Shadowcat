@@ -2722,6 +2722,7 @@ export function makeSelectMoveTool(ctx: ToolContext, controller: ToolController)
   let origins = new Map<string, Point>(); // selected id -> original center at grab time
   let moved = false;
   let lastSentAt = -Infinity;
+  let toggledDoor = false; // the last press worked a door
 
   /** Center of token `id`, defaulting to `(0, 0)` when the document or its `engine.x`/`engine.y`
    * is missing (never throws) — the same fallback-to-origin convention as the measure tool's
@@ -2847,47 +2848,71 @@ export function makeSelectMoveTool(ctx: ToolContext, controller: ToolController)
     }
   };
 
+  /** The topmost scene entity other than a token under `p`: a light marker, then a wall
+   * segment, then a region, drawing or template shape. A light marker standing on a door wins,
+   * so a click on it never also flips the door.
+   * @param p The point, in scene coordinates.
+   * @returns The entity's kind and id, or `null`.
+   * @example
+   * ```
+   * declare function pickEntity(p: Point): ToolController["editingEntity"];
+   * pickEntity({ x: 0, y: 0 });
+   * ```
+   */
+  const pickEntity = (p: Point): ToolController["editingEntity"] => {
+    const scene = activeScene(ctx);
+    if (!scene) return null;
+    const inScene = (docType: string) => ctx.documents.query(docType).filter((d) => d.parent_id === scene.id);
+    const light = topLightAt(inScene("light"), p);
+    if (light) return { kind: "light", id: light };
+    // A wall the scene does not draw is not hit-testable (the render engine's wall layer reads
+    // the same `sceneShowsWalls`); a door stays pickable so it can still be toggled.
+    const wallsDrawn = sceneShowsWalls(ctx.documents.get(scene.id)?.engine as SceneEngine | undefined);
+    const wall = topWallAt(inScene("wall").filter((w) => wallsDrawn || isDoorWall(w.engine as WallEngine | undefined)), p);
+    if (wall) return { kind: "wall", id: wall };
+    const region = topRegionAt(inScene("region"), p, ctx.documents);
+    if (region) return { kind: "region", id: region };
+    const drawing = topDrawingAt(inScene("drawing"), p);
+    if (drawing) return { kind: "drawing", id: drawing };
+    const template = topTemplateAt(inScene("template"), p);
+    return template ? { kind: "template", id: template } : null;
+  };
+
   return {
+    onContextMenu(p: Point): string[] {
+      // A press on a door already works it; holding that press opens nothing more.
+      if (toggledDoor) return [];
+      const id = topTokenAt(ctx.documents.query("token"), p, ctx.documents, footprintsOf(ctx));
+      if (id) return sel?.has(id) ? [...sel.ids] : [id];
+      const entity = ctx.role === "gm" ? pickEntity(p) : null;
+      return entity ? [entity.id] : [];
+    },
+    onPointerCancel(): void {
+      if (!draggingId) return;
+      ctx.scene.setDraggingToken(null);
+      draggingId = null;
+      moved = false;
+      ctx.scene.clearOverlay();
+    },
     onPointerDown(p: Point, ev: PointerEvent): boolean {
+      toggledDoor = false;
       const id = topTokenAt(ctx.documents.query("token"), p, ctx.documents, footprintsOf(ctx));
       if (!id) {
         // Door click-to-toggle: EVERY role gets it (the wall's own pick), independent of the
         // GM-only editing selection below — the server's `Room::toggle_door` gate is the
-        // authority; `toggleDoorAt`'s own pre-check is advisory UX only. The light-over-wall
-        // precedence mirrors the editing pick's, so a click on a light marker standing on a
-        // door never also flips it.
+        // authority; `toggleDoorAt`'s own pre-check is advisory UX only. A GM's right button is
+        // left to the context menu, which acts on the door.
         const scene = activeScene(ctx);
-        const inScene = (docType: string) =>
-          scene ? ctx.documents.query(docType).filter((d) => d.parent_id === scene.id) : [];
-        // A wall the scene does not draw is not hit-testable (the render engine's wall layer
-        // reads the same `sceneShowsWalls`); a door stays pickable so it can still be toggled.
-        const wallsDrawn = scene ? sceneShowsWalls(ctx.documents.get(scene.id)?.engine as SceneEngine | undefined) : false;
-        const pickableWalls = () => inScene("wall").filter((w) => wallsDrawn || isDoorWall(w.engine as WallEngine | undefined));
-        const lightHit = topLightAt(inScene("light"), p);
-        const wallHit = !lightHit ? topWallAt(pickableWalls(), p) : null;
-        if (wallHit && scene) toggleDoorAt(ctx, scene, wallHit);
-        // GM-only scene-entity editing: a click that hits no token picks a light marker, then a
-        // wall segment, then a region/drawing/template shape, into the shared editing selection
-        // the rail editor reads. Every write path is GM-gated (the server rejects a non-GM's
-        // document write regardless; this branch only decides which editor opens, and a player
-        // gets no editor affordance).
-        if (ctx.role === "gm") {
-          const regionHit = !lightHit && !wallHit ? topRegionAt(inScene("region"), p, ctx.documents) : null;
-          const drawingHit = !lightHit && !wallHit && !regionHit ? topDrawingAt(inScene("drawing"), p) : null;
-          const templateHit =
-            !lightHit && !wallHit && !regionHit && !drawingHit ? topTemplateAt(inScene("template"), p) : null;
-          controller.editingEntity = lightHit
-            ? { kind: "light", id: lightHit }
-            : wallHit
-              ? { kind: "wall", id: wallHit }
-              : regionHit
-                ? { kind: "region", id: regionHit }
-                : drawingHit
-                  ? { kind: "drawing", id: drawingHit }
-                  : templateHit
-                    ? { kind: "template", id: templateHit }
-                    : null;
+        const picked = pickEntity(p);
+        if (picked?.kind === "wall" && scene && !(ev.button === 2 && ctx.role === "gm")) {
+          toggledDoor = isDoorWall(ctx.documents.get(picked.id)?.engine as WallEngine | undefined);
+          toggleDoorAt(ctx, scene, picked.id);
         }
+        // GM-only scene-entity editing: a click that hits no token picks into the shared editing
+        // selection the rail editor reads. Every write path is GM-gated (the server rejects a
+        // non-GM's document write regardless; this branch only decides which editor opens, and a
+        // player gets no editor affordance).
+        if (ctx.role === "gm") controller.editingEntity = picked;
         sel?.clear();
         ctx.scene.clearOverlay();
         return false;

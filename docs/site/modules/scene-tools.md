@@ -27,6 +27,10 @@ internals (the contract-only element boundary).
   tool's options, or "No options".
 - `InspectorPanel.svelte` — the `scene-tools:inspector` panel: the contributions of the inspector-section
   contract that apply to the one selected object, or "Nothing selected".
+- With the select tool, a right click (long press on touch) on a token, or for a GM a wall, light,
+  region, drawing or template, opens a menu with Delete. A token that is part of a selection deletes
+  the whole selection. A right-button drag still moves or pans, and a long press on a door toggles it
+  as a press does. A tool offers this by implementing `SceneTool.onContextMenu`.
 - `SelectionInspector.svelte` — the module's own inspector section (wall, light, region, drawing and
   template editors).
 - `AssetPicker.svelte` — background/art picker used by placement flows.

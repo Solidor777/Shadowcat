@@ -23,7 +23,7 @@ shown in the inspector.
 - `ActorRow.svelte` — one list row; the portrait selects the actor for
   placement, the name opens the sheet, and the "…" button, right-click and long
   press open the same menu (Locate on scene, Hide name for a GM, Default for a
-  player who owns the actor). Exports `ActorSummary`.
+  player who owns the actor, Delete where `ctx.canDelete` allows it). Exports `ActorSummary`.
 - `TokenInspectorSection.svelte` — the selected token's controls, speak-as, the
   actor's facing vision, nameplate, bars and visual (GM), and a GM-only Delete
   that asks for confirmation.

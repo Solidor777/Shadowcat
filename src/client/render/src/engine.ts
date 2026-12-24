@@ -2350,6 +2350,40 @@ export class RenderEngine implements SceneToolHost {
     this.activePointerId = null;
   }
 
+  /** Ends the owning pointer's gesture without committing it: the tool drops what it was doing.
+   * @param ev The originating `PointerEvent`.
+   * @example
+   * ```
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * declare const ev: PointerEvent;
+   * engine.cancelPointer(ev);
+   * ```
+   */
+  cancelPointer(ev: PointerEvent): void {
+    if (ev.pointerId !== this.activePointerId) return; // a non-owning pointer
+    if (this.toolGesture) this.activeTool?.onPointerCancel?.();
+    this.toolGesture = false;
+    this.panning = false;
+    this.activePointerId = null;
+  }
+
+  /** The documents a context menu opened at a screen point acts on, as the active tool picks them.
+   * @param screen The position in screen (DOM) coordinates.
+   * @returns The document ids; empty when the active tool offers no menu there.
+   * @example
+   * ```
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * const ids: string[] = engine.contextTargetsAt({ x: 100, y: 200 });
+   * ```
+   */
+  contextTargetsAt(screen: Point): string[] {
+    return this.activeTool?.onContextMenu?.(this.camera.screenToScene(screen)) ?? [];
+  }
+
   /** Resizes the backend's renderer/viewport to CSS pixels and redraws the grid for the new
    * bounds.
    * @param width The new viewport width, in CSS pixels.

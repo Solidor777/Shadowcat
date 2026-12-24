@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, createRowMenuTriggers, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import type { CombatantGroupEngine, WireDocument } from "@shadowcat/core";
 
   /** GroupList props. */
@@ -57,19 +57,34 @@
     });
     if (confirmed) ctx.combat.deleteGroup(group.id);
   }
+
+  /** The open group menu, or `null` when none is. */
+  let menu = $state<ContextMenuRequest | null>(null);
+  /** Right-click and long press on a group's line, by group id. */
+  const rowMenu = createRowMenuTriggers(
+    (id) => {
+      const group = groups.find((g) => g.id === id);
+      if (!group || frozen) return [];
+      return [{ id: "delete", labelKey: "combatTracker.groupDelete", icon: "trash", danger: true, action: () => void remove(group) }];
+    },
+    (request) => (menu = request),
+  );
 </script>
 
 {#if groups.length > 0}
   <ul class="groups" data-testid="combat-tracker:groups">
     {#each groups as group (group.id)}
       {@const engine = group.engine as CombatantGroupEngine}
-      <li data-testid={"combat-tracker:group-" + group.id}>
+      <li data-testid={"combat-tracker:group-" + group.id} {...rowMenu(group.id)}>
         <span class="swatch" style:background={engine.color ?? "var(--text-primary)"} aria-hidden="true"></span>
         <input type="text" aria-label={ctx.t("combatTracker.groupNameOf", { name: engine.name })} value={engine.name} disabled={frozen} onchange={(e) => rename(group, e.currentTarget)} />
         <button type="button" aria-label={ctx.t("combatTracker.groupDeleteOf", { name: engine.name })} data-testid={"combat-tracker:group-delete-" + group.id} disabled={frozen} onclick={() => void remove(group)}>{ctx.t("combatTracker.groupDelete")}</button>
       </li>
     {/each}
   </ul>
+{/if}
+{#if menu}
+  <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
 {/if}
 
 <style lang="scss">
@@ -86,6 +101,8 @@
     display: flex;
     align-items: center;
     gap: var(--gap-group);
+    // A held touch opens the line's menu, so the browser's own callout must not claim the gesture.
+    -webkit-touch-callout: none;
   }
 
   .swatch {

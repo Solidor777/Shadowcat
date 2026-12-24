@@ -7,6 +7,8 @@
     ICONS,
     DocFolderTree,
     createContextMenuTrigger,
+    confirmDelete,
+    deleteMenuItems,
     type ContextMenuItem,
     type ContextMenuRequest,
     type ContextMenuTrigger,
@@ -161,19 +163,6 @@
     ctx.openDocument({ docId: doc.id });
   }
 
-  /** Deletes a table; the delete button and the context menu's Delete item both call this.
-   * @param doc The table to delete.
-   * @example
-   * ```
-   * // private function; wired to the delete button and the context menu
-   * declare const doc: WireDocument;
-   * deleteTable(doc);
-   * ```
-   */
-  function deleteTable(doc: WireDocument): void {
-    ctx.dispatchIntent([{ op: "delete", doc }]);
-  }
-
   /** Re-parents a table with the stored parent as the OCC pre-image; the drag drop and the
    * Move-to picker both call this, so the two entry points cannot diverge.
    * @param doc The table to move.
@@ -270,7 +259,7 @@
       { id: "draw", labelKey: "tables.draw", action: () => quickDraw(doc), disabled: channel === null },
     ];
     if (ctx.canEdit(doc, "/parent_id")) items.push({ id: "move", labelKey: "tables.moveTable", action: () => toggleMovePicker(doc) });
-    if (ctx.canDelete(doc)) items.push({ id: "delete", labelKey: "tables.delete", action: () => deleteTable(doc) });
+    items.push(...deleteMenuItems(ctx, doc));
     return items;
   }
 
@@ -361,7 +350,7 @@
               class="btn-danger"
               data-testid="table-delete"
               data-table-id={doc.id}
-              onclick={() => deleteTable(doc)}
+              onclick={() => void confirmDelete(ctx, [doc])}
             >{t("tables.delete")}</button>
           {/if}
           {#if movePickerFor === doc.id}

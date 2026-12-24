@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
-import { test, expect, afterEach } from "vitest";
-import { SceneInteractionBridge, TokenSelection } from "@shadowcat/ui-kit";
+import { test, expect, afterEach, vi } from "vitest";
+import { DialogHost, SceneInteractionBridge, TokenSelection } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { ContributionRegistry, DocumentStore, buildSceneDoc, buildTokenDoc, buildRegionDoc, type RegionEngine, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
@@ -115,10 +115,21 @@ test("the list follows the store: deleting a carrier makes its region appear", a
   expect(rowTexts()).toHaveLength(3);
 });
 
-test("Delete dispatches a full pre-image delete of that region", async () => {
+test.each([
+  ["the Delete button", async () => fireEvent.click(screen.getAllByTestId("region-dormant-delete")[0])],
+  ["the row's right-click menu", async () => {
+    await fireEvent.contextMenu(screen.getAllByTestId("region-dormant-row")[0]);
+    await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
+  }],
+])("%s dispatches a full pre-image delete of that region once confirmed", async (_from, ask) => {
   const docs = store();
+  render(DialogHost);
   const dispatched = await openRegionTool(docs);
-  await fireEvent.click(screen.getAllByTestId("region-dormant-delete")[0]);
+  await ask();
+  await screen.findByTestId("confirm-dialog");
+  expect(dispatched).toEqual([]);
+  await fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  await vi.waitFor(() => expect(dispatched).toHaveLength(1));
   const op = dispatched.at(-1)![0];
   expect(op.op).toBe("delete");
   if (op.op === "delete") expect(["gone0001", "else0001"]).toContain(op.doc.id);

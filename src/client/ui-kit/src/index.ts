@@ -59,6 +59,7 @@ export { overflowLayout } from "./overflowLayout";
 export type { OverflowLayout } from "./overflowLayout";
 export {
   createContextMenuTrigger,
+  createRowMenuTriggers,
   DEFAULT_CONTEXT_MENU_LONG_PRESS_MS,
   CONTEXT_MENU_SLOP_PX,
 } from "./contextMenu";
@@ -67,6 +68,8 @@ export { EscapeCoordinator, escapeCoordinator, ESCAPE_PRIORITY } from "./escapeC
 export { trapFocus } from "./focusTrap";
 export { default as DialogHost } from "./DialogHost.svelte";
 export { default as PortalChooser } from "./PortalChooser.svelte";
+export { confirmDelete, deleteMenuItems, deleteEmbeddedMenuItems } from "./deleteMenu";
+export type { DeleteContext } from "./deleteMenu";
 export { confirmDialog } from "./confirmDialog";
 export type { ConfirmOptions } from "./confirmDialog";
 export { promptDialog } from "./promptDialog";

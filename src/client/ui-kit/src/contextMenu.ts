@@ -139,3 +139,57 @@ export function createContextMenuTrigger(opts: ContextMenuTriggerOptions): Conte
     },
   };
 }
+
+/**
+ * Whether a gesture started in a text field, whose native menu holds cut, copy and paste.
+ * @param e - The gesture event.
+ * @returns `true` for a text field or text area.
+ * @example
+ * inTextField(new MouseEvent("contextmenu"));
+ */
+function inTextField(e: Event): boolean {
+  return e.target instanceof Element && e.target.closest("input, textarea") !== null;
+}
+
+/**
+ * One context-menu trigger per row of a list, made on first use and kept, so a row's long-press
+ * timer survives a re-render. A gesture the row answers stops there, so an enclosing row opens no
+ * second menu; a gesture in a text field, or on a row with no items, is left alone.
+ * @param getItems - Reads one row's items at gesture time.
+ * @param onOpen - Receives the request to open.
+ * @returns The handlers for a row, by the row's key.
+ * @example
+ * const rows = createRowMenuTriggers((key) => [{ id: key, labelKey: "common.delete", action: () => {} }], (request) => void request);
+ * rows("a").oncontextmenu(new MouseEvent("contextmenu"));
+ */
+export function createRowMenuTriggers(
+  getItems: (key: string) => ContextMenuItem[],
+  onOpen: (request: ContextMenuRequest) => void,
+): (key: string) => ContextMenuTrigger {
+  const rows = new Map<string, ContextMenuTrigger>();
+  return (key) => {
+    let row = rows.get(key);
+    if (!row) {
+      const trigger = createContextMenuTrigger({ getItems: () => getItems(key), onOpen });
+      /**
+       * Whether this row answers a gesture; when it does, the gesture goes no further.
+       * @param e - The gesture event.
+       * @returns `true` when the row has a menu for it.
+       * @example
+       * claims(new MouseEvent("contextmenu"));
+       */
+      const claims = (e: Event): boolean => {
+        if (inTextField(e) || getItems(key).length === 0) return false;
+        e.stopPropagation();
+        return true;
+      };
+      row = {
+        ...trigger,
+        oncontextmenu: (e) => { if (claims(e)) trigger.oncontextmenu(e); },
+        onpointerdown: (e) => { if (claims(e)) trigger.onpointerdown(e); },
+      };
+      rows.set(key, row);
+    }
+    return row;
+  };
+}

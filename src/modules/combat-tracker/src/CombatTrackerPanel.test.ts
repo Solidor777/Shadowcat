@@ -738,6 +738,14 @@ describe("CombatTrackerPanel groups", () => {
     await vi.waitFor(() => expect(combat.calls.deleteGroup).toEqual([["g1"]]));
   });
 
+  it("a right click on a group row deletes the group through the same confirmation", async () => {
+    const { getByTestId, combat } = mount(grouped({ withGroup: true }));
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    await fireEvent.contextMenu(getByTestId("combat-tracker:group-g1"));
+    await fireEvent.click(getByTestId("context-menu-item-delete"));
+    await vi.waitFor(() => expect(combat.calls.deleteGroup).toEqual([["g1"]]));
+  });
+
   it("renames a group on change and restores the old name when the field is emptied", async () => {
     const { getByTestId, combat } = mount(grouped({ withGroup: true }));
     const input = getByTestId("combat-tracker:group-g1").querySelector("input") as HTMLInputElement;

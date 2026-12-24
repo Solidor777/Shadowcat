@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent, within } from "@testing-library/svelte";
+import { render, screen, fireEvent, within } from "@testing-library/svelte";
 import SceneBrowserPanel from "./SceneBrowserPanel.svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, type WireDocument, buildSceneDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
-import { SceneInteractionBridge, SceneSelection, SettingsNav } from "@shadowcat/ui-kit";
+import { SceneInteractionBridge, SceneSelection, SettingsNav, DialogHost } from "@shadowcat/ui-kit";
 import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // Suppress listAssets fetch: the panel calls listAssets in an $effect which hits /api/... in jsdom.
@@ -97,7 +97,7 @@ describe("SceneBrowserPanel", () => {
     await fireEvent.click(utils.getAllByRole("button", { name: "sceneBrowser.actions" })[1]);
     const names = within(utils.getByRole("menu")).getAllByRole("menuitem").map((b) => b.textContent);
     // ContextMenu resolves labels through the real catalog, not the fixture's identity stub.
-    expect(names).toEqual(["Activate", "View", "Configure", "Background…", "Levels…"]);
+    expect(names).toEqual(["Activate", "View", "Configure", "Background…", "Levels…", "Delete"]);
   });
 
   it("the menu shows Activate as a disabled Already active entry for the active scene", async () => {
@@ -528,6 +528,18 @@ describe("SceneBrowserPanel row chips and roam slot", () => {
     const context = setAppContextForTest({ documents: s, store: s, role: "gm" });
     const { container } = render(SceneBrowserPanel, { context });
     expect(container.querySelector(".roam-slot")).toBeNull();
+  });
+});
+
+describe("SceneBrowserPanel delete", () => {
+  it("the row menu's Delete removes the scene once confirmed", async () => {
+    const store = seed();
+    const dispatchIntent = vi.fn();
+    render(DialogHost);
+    const utils = render(SceneBrowserPanel, { context: setAppContextForTest({ documents: store, store, role: "gm", canDelete: () => true, dispatchIntent }) });
+    await chooseFromMenu(utils, 0, "delete");
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledWith([{ op: "delete", doc: store.get("sA") }]));
   });
 });
 

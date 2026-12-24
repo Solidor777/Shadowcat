@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, createArrowGroup, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, createArrowGroup, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, deleteMenuItems, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { actorDisplayName, ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
   import ActorRow from "./ActorRow.svelte";
@@ -265,7 +265,7 @@
   }
 
   /** The row menu's items for `a`: locate on scene, then (GM) hide name, then (a player who owns
-   * the actor) the default-actor toggle. Read when the gesture fires, so each reflects live state.
+   * the actor) the default-actor toggle, then Delete when permitted. Read when the gesture fires, so each reflects live state.
    * @param a The actor the menu is for.
    * @returns The items in display order.
    * @example
@@ -292,6 +292,7 @@
       const isDefault = ctx.defaultActor.get() === a.id;
       items.push({ id: "default", labelKey: "actors.defaultActor", checked: isDefault, action: () => ctx.defaultActor.set(isDefault ? null : a.id) });
     }
+    items.push(...deleteMenuItems(ctx, a));
     return items;
   }
 

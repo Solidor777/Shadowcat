@@ -67,7 +67,8 @@ ctx.contributions.contribute({
 
 ## Components
 
-- `ActorSheet.svelte` — the reference implementation of the sheet prop
+- `ActorSheet.svelte` — a right click or long press on an inventory item, or on an effect, offers
+  Delete where the user may edit the actor. It is the reference implementation of the sheet prop
   contract (`docId` / `systemPrefix` / `close`), the `createSubscriber`
   reactivity bridge, and OCC-correct `setField` writes.
 

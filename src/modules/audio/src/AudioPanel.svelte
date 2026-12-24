@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createAssetMeta, getAppContext, Icon, ICONS, Select, SoundVolume } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, Icon, ICONS, Select, SoundVolume, confirmDelete, deleteMenuItems, createRowMenuTriggers, ContextMenu, RowMenuButton, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { duckPercent } from "./duckPercent";
   import {
@@ -235,16 +235,24 @@
     newName = "";
   }
 
-  /** Dispatch a delete of a playlist document (gated on `ctx.canDelete` at render).
-   * @param doc The playlist document to delete.
+  /** The open row menu, or `null` when none is. */
+  let menu = $state<ContextMenuRequest | null>(null);
+
+  /** One playlist row's menu entries.
+   * @param id The playlist document id.
+   * @returns The Delete item when permitted.
    * @example
    * ```
-   * // private handler; exercised through `AudioPanel.test.ts`'s delete-gating case
+   * // private helper; exercised through `AudioPanel.test.ts`'s delete cases
    * ```
    */
-  function deletePlaylist(doc: WireDocument): void {
-    ctx.dispatchIntent([{ op: "delete", doc }]);
+  function rowItems(id: string): ContextMenuItem[] {
+    const doc = playlists.find((p) => p.id === id);
+    return doc ? deleteMenuItems(ctx, doc) : [];
   }
+
+  /** Right-click and long press on a playlist row. */
+  const rowMenu = createRowMenuTriggers(rowItems, (request) => (menu = request));
 
   /** Send a row-scoped or global transport op.
    * @param op The transport op.
@@ -370,7 +378,7 @@
   <input type="search" data-testid="playlists-search" aria-label={t("audio.search")} placeholder={t("audio.search")} bind:value={query} />
   <ul class="playlists">
     {#each playlists as hit (hit.id)}
-      <li data-testid="playlist-row" data-playlist-id={hit.id}>
+      <li data-testid="playlist-row" data-playlist-id={hit.id} {...rowMenu(hit.id)}>
         <span>{hit.name ?? hit.id}</span>
         {#if isGm}
           {#if (hit.engine as PlaylistEngine | undefined)?.mode === "soundboard"}
@@ -380,9 +388,12 @@
           {/if}
         {/if}
         {#if ctx.canDelete(hit)}
-          <button type="button" data-testid="playlist-delete" onclick={() => deletePlaylist(hit)}>{t("audio.delete")}</button>
+          <button type="button" data-testid="playlist-delete" onclick={() => void confirmDelete(ctx, [hit])}>{t("audio.delete")}</button>
         {/if}
         <button type="button" data-testid="playlist-open" onclick={() => ctx.openDocument({ docId: hit.id })}>{t("audio.open")}</button>
+        {#if ctx.canDelete(hit)}
+          <RowMenuButton getItems={() => rowItems(hit.id)} label={t("audio.rowActions")} onOpen={(request) => (menu = request)} />
+        {/if}
       </li>
     {/each}
   </ul>
@@ -394,6 +405,9 @@
     <button type="button" class="btn-primary" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
   {/if}
 </section>
+{#if menu}
+  <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
+{/if}
 
 <style lang="scss">
   .audio-panel .section-title {
@@ -445,6 +459,10 @@
   .audio-panel .playlists {
     list-style: none;
     padding: 0;
+  }
+  /* A held touch opens the row menu, so the browser's own callout must not claim the gesture. */
+  .audio-panel .playlists li {
+    -webkit-touch-callout: none;
   }
   @media (pointer: coarse) {
     .audio-panel [data-testid="recent-replay"] {
