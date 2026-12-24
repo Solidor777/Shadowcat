@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use axum::http::Method;
+
 use super::*;
 use crate::checkpoint::{BackupScope, CheckpointStore, MakeBackup};
 use crate::trash::{Trash, TrashRetention};
@@ -241,4 +243,197 @@ async fn port_forwarding_goes_with_the_admin() {
     let safety = report["safety"]["row"]["id"].as_str().unwrap();
     let safety = format!("/api/worlds/{world}/backups/{safety}/documents");
     assert_eq!(shown(admin.get(&safety).await.json()), false);
+}
+
+/// A server admin signed in with a password.
+async fn an_admin(state: &AppState) -> (Uuid, axum_test::TestServer) {
+    let password = hash_password("pw").unwrap();
+    let admin = state
+        .repo
+        .create_user("admin", Some(&password), ServerRole::Admin, 0)
+        .await
+        .unwrap();
+    (admin, login_server(state, "admin").await)
+}
+
+/// A new world of `by`.
+async fn a_world(by: &axum_test::TestServer, name: &str) -> Uuid {
+    let world: serde_json::Value = by
+        .post("/api/worlds")
+        .json(&serde_json::json!({ "name": name }))
+        .await
+        .json();
+    world["id"].as_str().unwrap().parse().unwrap()
+}
+
+/// An actor with 20 hit points in `world`.
+async fn a_hero(by: &axum_test::TestServer, world: Uuid, number: u128) -> Uuid {
+    let id = crate::test_ids::test_uuid(number);
+    let world_id = world.to_string();
+    let system = serde_json::json!({ "hp": 20 });
+    let doc = doc_json(id, &world_id, system, gm_only_perms());
+    by.post(&format!("/api/worlds/{world}/documents"))
+        .json(&doc)
+        .await
+        .assert_status_ok();
+    id
+}
+
+/// Takes `hero` from 20 hit points to 3.
+async fn wound(by: &axum_test::TestServer, hero: Uuid) {
+    let change = serde_json::json!({ "path": "/system/hp", "old": 20, "new": 3 });
+    by.patch(&format!("/api/documents/{hero}"))
+        .json(&serde_json::json!({ "changes": [change] }))
+        .await
+        .assert_status_ok();
+}
+
+/// The hit points of `hero` now.
+async fn hit_points(by: &axum_test::TestServer, hero: Uuid) -> serde_json::Value {
+    let doc: serde_json::Value = by.get(&format!("/api/documents/{hero}")).await.json();
+    doc["system"]["hp"].clone()
+}
+
+/// Makes a server backup at the door and returns its id.
+async fn server_backup(admin: &axum_test::TestServer) -> String {
+    let made: serde_json::Value = admin
+        .post("/api/admin/backups")
+        .json(&serde_json::json!({}))
+        .await
+        .json();
+    made["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn a_server_backup_puts_every_world_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, gm, one) = with_backups(dir.path()).await;
+    let (admin_id, admin) = an_admin(&state).await;
+    let two = a_world(&gm, "X").await;
+    let heroes = [a_hero(&gm, one, 1).await, a_hero(&gm, two, 2).await];
+    let backup = server_backup(&admin).await;
+    for hero in heroes {
+        wound(&gm, hero).await;
+    }
+    let later = a_world(&gm, "Later").await;
+    let untouched = a_hero(&gm, later, 3).await;
+    wound(&gm, untouched).await;
+    let joined = seed_user(&state, "joined").await;
+    let seat = state
+        .repo
+        .add_member(one, joined, crate::data::document::WorldRole::Player);
+    seat.await.unwrap();
+    admin
+        .post("/api/me/agent-keys")
+        .json(&serde_json::json!({ "label": "made since" }))
+        .await
+        .assert_status_success();
+
+    let restore = format!("/api/admin/backups/{backup}/restore");
+    let rows: serde_json::Value = admin.post(&restore).await.json();
+
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.iter().all(|row| row["report"]["changed"] == 1));
+    for hero in heroes {
+        assert_eq!(hit_points(&gm, hero).await, 20);
+    }
+    assert_eq!(hit_points(&gm, untouched).await, 3);
+    assert!(state
+        .repo
+        .user_by_username("joined")
+        .await
+        .unwrap()
+        .is_some());
+    let member = state.repo.member_role(one, joined).await.unwrap();
+    assert!(member.is_some());
+    assert_eq!(state.repo.list_agent_keys(admin_id).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn one_refused_world_does_not_stop_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, gm, one) = with_backups(dir.path()).await;
+    let (_, admin) = an_admin(&state).await;
+    let two = a_world(&gm, "X").await;
+    let heroes = [a_hero(&gm, one, 1).await, a_hero(&gm, two, 2).await];
+    let backup = server_backup(&admin).await;
+    for hero in heroes {
+        wound(&gm, hero).await;
+    }
+    let held = dir.path().join("worlds").join(one.to_string());
+    for entry in std::fs::read_dir(held.join("checkpoints")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.to_string_lossy().ends_with(".documents.json.gz") {
+            std::fs::write(path, b"cut short").unwrap();
+        }
+    }
+
+    let restore = format!("/api/admin/backups/{backup}/restore");
+    let rows: serde_json::Value = admin.post(&restore).await.json();
+
+    // The worlds are in the order of their names: "W", then "X".
+    let refused = rows[0]["refused"].as_str().unwrap();
+    assert!(refused.contains("damaged"), "{rows}");
+    assert!(rows[0]["report"].is_null());
+    assert_eq!(rows[1]["report"]["changed"], 1, "{rows}");
+    assert_eq!(hit_points(&gm, heroes[0]).await, 3);
+    assert_eq!(hit_points(&gm, heroes[1]).await, 20);
+}
+
+#[tokio::test]
+async fn a_gm_cannot_delete_a_part_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, gm, world) = with_backups(dir.path()).await;
+    let (_, admin) = an_admin(&state).await;
+    server_backup(&admin).await;
+    let backups = format!("/api/worlds/{world}/backups");
+    let listed: serde_json::Value = gm.get(&backups).await.json();
+    let part = listed["rows"][0]["id"].as_str().unwrap();
+
+    let answer = gm
+        .delete(&format!("{backups}/{part}"))
+        .expect_failure()
+        .await;
+
+    answer.assert_status(StatusCode::CONFLICT);
+    assert!(answer.text().contains("an admin can delete it"));
+    let after: serde_json::Value = gm.get(&backups).await.json();
+    assert_eq!(after, listed);
+}
+
+#[tokio::test]
+async fn server_backups_are_for_admins() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, gm, _) = with_backups(dir.path()).await;
+    let (_, admin) = an_admin(&state).await;
+    let made: serde_json::Value = admin
+        .post("/api/me/agent-keys")
+        .json(&serde_json::json!({ "label": "program" }))
+        .await
+        .json();
+    let bearer = format!("Bearer {}", made["key"].as_str().unwrap());
+    let program = axum_test::TestServer::new(router(state.clone()).await).unwrap();
+    let id = server_backup(&admin).await;
+    let one = format!("/api/admin/backups/{id}");
+    let calls = [
+        (Method::GET, "/api/admin/backups".to_owned()),
+        (Method::POST, "/api/admin/backups".to_owned()),
+        (Method::POST, format!("{one}/restore")),
+        (Method::DELETE, one.clone()),
+    ];
+    for (method, path) in calls {
+        gm.method(method.clone(), &path)
+            .json(&serde_json::json!({}))
+            .expect_failure()
+            .await
+            .assert_status(StatusCode::FORBIDDEN);
+        program
+            .method(method, &path)
+            .add_header("authorization", &bearer)
+            .json(&serde_json::json!({}))
+            .expect_failure()
+            .await
+            .assert_status(StatusCode::UNAUTHORIZED);
+    }
 }

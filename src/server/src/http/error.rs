@@ -117,34 +117,40 @@ struct ErrorBody {
     field: Option<&'static str>,
 }
 
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        let mut retry_after = None;
-        let mut field = None;
-        let (status, msg) = match self {
+impl AppError {
+    /// The status and the text a caller is told; a server fault's detail is not in it.
+    pub(crate) fn told(&self) -> (StatusCode, String) {
+        match self {
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized".to_string()),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden".to_string()),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
-            AppError::Conflict(m) => (StatusCode::CONFLICT, m),
-            AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
-            AppError::Unprocessable(m) => (StatusCode::UNPROCESSABLE_ENTITY, m),
-            AppError::UnprocessableField { field: f, message } => {
-                field = Some(f);
-                (StatusCode::UNPROCESSABLE_ENTITY, message)
+            AppError::Conflict(m) => (StatusCode::CONFLICT, m.clone()),
+            AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, m.clone()),
+            AppError::Unprocessable(m) => (StatusCode::UNPROCESSABLE_ENTITY, m.clone()),
+            AppError::UnprocessableField { message, .. } => {
+                (StatusCode::UNPROCESSABLE_ENTITY, message.clone())
             }
-            AppError::PayloadTooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
-            AppError::TooManyRequests(m) => (StatusCode::TOO_MANY_REQUESTS, m),
-            AppError::Unavailable { retry_after_secs } => {
-                retry_after = Some(retry_after_secs);
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "service unavailable".to_string(),
-                )
-            }
+            AppError::PayloadTooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, m.clone()),
+            AppError::TooManyRequests(m) => (StatusCode::TOO_MANY_REQUESTS, m.clone()),
+            AppError::Unavailable { .. } => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "service unavailable".to_string(),
+            ),
             AppError::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal error".to_string(),
             ),
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, msg) = self.told();
+        let (field, retry_after) = match self {
+            AppError::UnprocessableField { field, .. } => (Some(field), None),
+            AppError::Unavailable { retry_after_secs } => (None, Some(retry_after_secs)),
+            _ => (None, None),
         };
         let mut response = (status, Json(ErrorBody { error: msg, field })).into_response();
         if let Some(seconds) = retry_after {

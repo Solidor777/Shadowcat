@@ -228,6 +228,12 @@ export type {
   WorldRestoreRequest,
 } from "./world-backup-rest";
 export {
+  listServerBackups,
+  createServerBackup,
+  restoreServerBackup,
+  deleteServerBackup,
+} from "./server-backup-rest";
+export {
   adminBackup,
   listBackups,
   deleteBackup,

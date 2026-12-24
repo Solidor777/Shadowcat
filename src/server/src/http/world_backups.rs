@@ -154,7 +154,7 @@ pub(crate) struct RestoreRequest {
 }
 
 /// The server's backup store.
-fn store(state: &AppState) -> Result<Arc<CheckpointStore>, AppError> {
+pub(super) fn store(state: &AppState) -> Result<Arc<CheckpointStore>, AppError> {
     let store = state.ws.rooms.checkpoints().cloned();
     store.ok_or(AppError::Unavailable {
         retry_after_secs: NO_STORE_RETRY_SECS,
@@ -162,7 +162,7 @@ fn store(state: &AppState) -> Result<Arc<CheckpointStore>, AppError> {
 }
 
 /// The error a caller gets for `fault`.
-fn of_fault(fault: BackupFault) -> AppError {
+pub(super) fn of_fault(fault: BackupFault) -> AppError {
     match fault {
         BackupFault::NotFound => AppError::NotFound,
         BackupFault::Damaged { .. } | BackupFault::Invalid(_) => {
@@ -276,6 +276,19 @@ async fn drop_unusable_modules(
     Ok(left_out)
 }
 
+/// Puts `what` back in the room of `world`, which is opened for it.
+pub(super) async fn put_back(
+    state: &AppState,
+    ctx: &PermissionContext,
+    world: Uuid,
+    what: RestoreOf,
+) -> Result<RestoreReport, AppError> {
+    let room = state.ws.rooms.get_or_create(state.repo.as_ref(), world);
+    let room = room.await?.ok_or(AppError::NotFound)?;
+    let repo = state.repo.as_ref();
+    Ok(room.restore(repo, ctx, what, now_millis()).await?)
+}
+
 /// Puts a checkpoint of the settings back: the documents and rows in the room, then the modules of
 /// open tabs, then port forwarding.
 async fn restore_settings(
@@ -296,15 +309,12 @@ async fn restore_settings(
             left_out.push(LeftOut::PortForwarding);
         }
     }
-    let room = state.ws.rooms.get_or_create(state.repo.as_ref(), world);
-    let room = room.await?.ok_or(AppError::NotFound)?;
     let what = RestoreOf::Settings {
         documents,
         rows: saved.rows,
         port_forwarding,
     };
-    let repo = state.repo.as_ref();
-    let mut report = room.restore(repo, ctx, what, now_millis()).await?;
+    let mut report = put_back(state, ctx, world, what).await?;
     report.left_out = left_out;
     if !dry_run() {
         announce_modules(state, world).await?;
@@ -516,15 +526,11 @@ pub(crate) async fn restore(
     } else {
         RestoreOf::Documents(saved)
     };
-    let room = state.ws.rooms.get_or_create(state.repo.as_ref(), world);
-    let room = room.await?.ok_or(AppError::NotFound)?;
-    let report = room
-        .restore(state.repo.as_ref(), &ctx, what, now_millis())
-        .await?;
-    Ok(Json(report))
+    Ok(Json(put_back(&state, &ctx, world, what).await?))
 }
 
-/// `DELETE /api/worlds/{id}/backups/{item}`: the item goes to the trash.
+/// `DELETE /api/worlds/{id}/backups/{item}`: the item goes to the trash. A part of a server
+/// backup stays, since only an admin deletes that backup.
 pub(crate) async fn delete(
     Caller { user, .. }: Caller,
     State(state): State<AppState>,
@@ -532,6 +538,18 @@ pub(crate) async fn delete(
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
     let (store, item) = (store(&state)?, saved_id(&item)?);
+    if let SavedId::Checkpoint(id) = item {
+        if store
+            .server_of(world, id)
+            .await
+            .map_err(of_fault)?
+            .is_some()
+        {
+            return Err(AppError::Conflict(
+                "part of a server backup; an admin can delete it".into(),
+            ));
+        }
+    }
     store.delete(world, item).await.map_err(of_fault)?;
     Ok(StatusCode::NO_CONTENT)
 }

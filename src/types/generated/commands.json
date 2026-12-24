@@ -2976,7 +2976,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Saves documents of the world as they are now, to put them back later: the whole world, every document of one type, or the documents you name. What sits under a saved document is saved with it. One document alone makes a single backup; more make a checkpoint. Do this before risky work made of many calls. Refused as `not_found` when a named document is not there, and as `invalid` when there is nothing to save.",
+    "about": "Saves documents of the world as they are now, to put them back later: the whole world, every document of one type, or the documents you name. What sits under a saved document is saved with it. One document alone makes a single backup; more make a checkpoint. The scope `settings` saves the world's settings, its enabled modules and its permission settings, which the other scopes leave out. Do this before risky work made of many calls. Refused as `not_found` when a named document is not there, and as `invalid` when there is nothing to save.",
     "changes": true,
     "dry_run": "not_applicable",
     "input": {
@@ -3840,7 +3840,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Lists the documents that a checkpoint or a backup holds. Refused as `not_found` when the world has no such item.",
+    "about": "Lists the documents that a checkpoint or a backup holds; for a checkpoint of the settings, `settings` also gives its modules and permission settings. Refused as `not_found` when the world has no such item.",
     "changes": false,
     "dry_run": "not_applicable",
     "input": {
@@ -3944,6 +3944,68 @@
             "named"
           ],
           "type": "object"
+        },
+        "SavedPermissions": {
+          "description": "The permission settings a checkpoint of the settings holds.",
+          "properties": {
+            "defaults": {
+              "description": "The default capability grants, as `capability_defaults_get` gives them."
+            },
+            "requirements": {
+              "description": "The capability requirements, as `capability_requirements_get` gives them."
+            }
+          },
+          "required": [
+            "defaults",
+            "requirements"
+          ],
+          "type": "object"
+        },
+        "SavedSettingsView": {
+          "description": "What a checkpoint of the settings holds besides its documents.",
+          "properties": {
+            "modules": {
+              "description": "The modules that were on.",
+              "items": {
+                "$ref": "#/$defs/WorldModuleEntry"
+              },
+              "type": "array"
+            },
+            "permissions": {
+              "$ref": "#/$defs/SavedPermissions",
+              "description": "What the roles of the world could do."
+            },
+            "port_forwarding": {
+              "description": "Whether port forwarding was on; only for an admin signed in with a password, and `None`\ntoo when who made the checkpoint was none.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "modules",
+            "permissions"
+          ],
+          "type": "object"
+        },
+        "WorldModuleEntry": {
+          "description": "A world's enablement record for one installed module: whether it is enabled at all, and\n(only meaningful when enabled AND the module declares validators) whether the GM has\nadditionally opted this world into running its sandboxed validators.",
+          "properties": {
+            "id": {
+              "description": "The installed module's folder id (the same key `InstalledModule::id` uses).",
+              "type": "string"
+            },
+            "validators_enabled": {
+              "description": "Whether this world has opted into running this module's declared validators. `false`\nfor every entry a legacy bare-string-array setting parses into (back-compat: an\nexisting world's stored enabled set never silently starts running validators).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "validators_enabled"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3964,6 +4026,17 @@
             "integer",
             "null"
           ]
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SavedSettingsView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a checkpoint of the settings holds besides its documents; `None` for every other item."
         }
       },
       "required": [
@@ -4427,7 +4500,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Puts documents back as a checkpoint or a backup saved them. A checkpoint of the world with no `documents` named puts the whole world back: what was made since is deleted. Otherwise only the saved documents are written, and everything else stays. What it writes over is saved first. Refused as `not_found` when the item or a named document in it is not there, and as `invalid`, naming the file, when a saved file is damaged; then nothing changes.",
+    "about": "Puts documents back as a checkpoint or a backup saved them. A checkpoint of the world with no `documents` named puts the whole world back: what was made since is deleted. A checkpoint of the settings puts all of them back and takes no `documents`; the active scene and the pause stay as they are, and a module that cannot be switched on is named in `left_out`. Otherwise only the saved documents are written, and everything else stays. What it writes over is saved first. Refused as `not_found` when the item or a named document in it is not there, and as `invalid`, naming the file, when a saved file is damaged; then nothing changes.",
     "changes": true,
     "dry_run": "supported",
     "input": {
@@ -4742,6 +4815,42 @@
           ],
           "type": "object"
         },
+        "LeftOut": {
+          "description": "A part of a backup of the settings that a restore does not put back.",
+          "oneOf": [
+            {
+              "description": "A module that was on and cannot be switched on: it is not installed, or not made for this\nserver.",
+              "properties": {
+                "id": {
+                  "description": "The module's install folder.",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "module",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Port forwarding, which the server's configuration fixes.",
+              "properties": {
+                "kind": {
+                  "const": "port_forwarding",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        },
         "Made": {
           "description": "What a request to make a backup gave.",
           "properties": {
@@ -4846,6 +4955,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "left_out": {
+          "description": "What a backup of the settings holds and the restore did not put back.",
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "type": "array"
+        },
         "moved_to_top": {
           "description": "Documents that went to the top level, since what they were in is gone.",
           "items": {
@@ -4882,6 +4998,7 @@
         "created",
         "removed",
         "moved_to_top",
+        "left_out",
         "seq"
       ],
       "title": "RestoreReport",
