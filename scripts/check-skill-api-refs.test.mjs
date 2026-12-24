@@ -75,7 +75,7 @@ describe("extractApiRefs", () => {
   });
 
   it("does not match server HTTP routes that merely share the /api/ prefix", () => {
-    const text = "`GET /api/login`, `/api/me`, `/api/worlds/{id}/schemas`, `/api/admin/backup`.";
+    const text = "`GET /api/login`, `/api/me`, `/api/worlds/{id}/schemas`, `/api/admin/trash`.";
     expect(extractApiRefs(text)).toEqual([]);
   });
 

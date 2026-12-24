@@ -1,6 +1,6 @@
 //! This module opens the server's SQLite pools and resolves which file a database URL names.
 //!
-//! The read-write pool is single-connection (`connect_pool`, `connect_pool_with_options`), so one
+//! The read-write pool is single-connection (`connect_pool_with_options`), so one
 //! writer serializes transactions; `open_read_only_pool` opens a small read-only pool over the same
 //! database for hot read paths.
 
@@ -37,8 +37,8 @@ pub fn parse_connect_options(url: &str) -> Result<SqliteConnectOptions, sqlx::Er
 
 /// Resolves the on-disk file `url` names, or `None` when `url` addresses an
 /// in-memory database with no filesystem location at all. The single decider
-/// every caller that needs "which file is this database" (log/backup/module
-/// sibling-directory placement, one-shot backup/restore) must route through,
+/// every caller that needs "which file is this database" (log, backup and module
+/// sibling-directory placement) must route through,
 /// rather than treating [`crate::config::Config::db`] as a bare path itself —
 /// `Config.db` is any string [`parse_connect_options`] accepts: a bare path, a
 /// `sqlite:`/`sqlite://` URL (relative or absolute), or one of two in-memory
@@ -118,12 +118,8 @@ pub fn database_file(url: &str) -> Result<Option<std::path::PathBuf>, sqlx::Erro
 
 /// Opens a SQLite connection pool from already-parsed `options`, with the
 /// server's single-writer connection cap and foreign-key enforcement.
-/// [`connect_pool`] is the URL-string convenience over this for callers with
-/// no need to share `options` with a second pool. Does not run migrations:
-/// [`crate::data::sqlite::SqliteRepository::connect`] runs them itself
-/// immediately after opening; a caller that opens a short-lived pool against
-/// an already-migrated database (e.g. one that only runs `VACUUM INTO`)
-/// simply never calls migrate.
+/// Does not run migrations: [`crate::data::sqlite::SqliteRepository::connect`] runs them itself
+/// immediately after opening.
 ///
 /// # Examples
 ///
@@ -195,29 +191,6 @@ pub async fn open_read_only_pool(options: SqliteConnectOptions) -> Result<Sqlite
         .max_connections(4)
         .connect_with(options.read_only(true))
         .await
-}
-
-/// Opens a SQLite connection pool with the server's single-writer connection
-/// cap and foreign-key enforcement — the pool-open options every production
-/// caller shares, stated once here rather than restated per call site.
-/// Does not run migrations: [`crate::data::sqlite::SqliteRepository::connect`]
-/// runs them itself immediately after opening; a caller that opens a
-/// short-lived pool against an already-migrated database (e.g. one that only
-/// runs `VACUUM INTO`) simply never calls migrate.
-///
-/// # Examples
-///
-/// ```
-/// # #[tokio::main]
-/// # async fn main() -> Result<(), sqlx::Error> {
-/// let pool = shadowcat::db::connect_pool("sqlite::memory:").await?;
-/// let row: (i64,) = sqlx::query_as("SELECT 1").fetch_one(&pool).await?;
-/// assert_eq!(row.0, 1);
-/// # Ok(())
-/// # }
-/// ```
-pub async fn connect_pool(url: &str) -> Result<SqlitePool, sqlx::Error> {
-    connect_pool_with_options(parse_connect_options(url)?).await
 }
 
 #[cfg(test)]

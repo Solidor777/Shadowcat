@@ -97,9 +97,7 @@ Full key reference. Every key except `config` can be set in `shadowcat.toml` or 
 | `assets_dir` | `assets/` beside the db | Uploaded-file store |
 | `modules_dir` | `modules/` beside the db | Installed community modules |
 | `log_dir` | `logs/` beside the db | Rolling daily log-file output root (retains 14 files; stdout logging is unaffected) |
-| `backups_dir` | `backups/` beside the db | In-app backup output root |
-| `backup_keep_last` | *(unset: keep all)* | After each in-app backup, keep at least this many of the newest backups. A removed backup moves into the trash and keeps using disk until `trash_retention` expires |
-| `backup_keep_days` | *(unset: keep all)* | After each in-app backup, keep backups newer than this many days. With both limits set, a backup is removed only when it fails both. The newest backup is never removed. A removed backup moves into the trash and keeps using disk until `trash_retention` expires |
+| `backups_dir` | `backups/` beside the db | Where the backups and checkpoints of the worlds are kept (in its `worlds` folder) |
 | `trash_retention` | `30` | Days a deleted file stays in the trash before the hourly sweep removes it. A positive whole number, `"never"` (entries stay until an admin empties them) or `"disabled"` (delete at once, no trash). `0` stops the server at start: write `"disabled"` for immediate deletion |
 | `trash_dir` | `trash/` beside the db | Where deleted files are kept. The server stops at start if it is the same as, inside, or around `assets_dir`, `backups_dir`, `modules_dir` or `log_dir` |
 | `upload_max_bytes` | 25 MiB | Upload size cap (players) |
@@ -191,8 +189,8 @@ mismatch once instead. Force a new certificate with:
 ./shadowcat --tls-regenerate
 ```
 
-which regenerates all three, prints the new fingerprints and exits (it cannot be combined with `--backup-to`,
-`--restore-from` or a subcommand).
+which regenerates all three, prints the new fingerprints and exits (it cannot be combined with a
+subcommand).
 
 **What players see.** A self-signed certificate is not vouched for by any authority, so each
 browser shows a full-page "connection is not private" warning once per browser per certificate,
@@ -403,7 +401,7 @@ Everything lives beside the database file unless configured elsewhere:
 ├── modules/         installed community modules (one folder per module)
 ├── tls/             the self-signed certificate and its private key (created on first start)
 ├── trash/           files the server deleted, kept until the retention window ends
-└── backups/         in-app backup output
+└── backups/         backups and checkpoints of the worlds
 ```
 
 All paths are OS-portable; on Windows the same layout appears wherever you point
@@ -412,49 +410,19 @@ installed".
 
 ## Backup and restore
 
-The binary doubles as its own backup tool — both modes run **one-shot and exit**
-without starting the server:
+To be safe against a dead disk, keep a copy of the whole server:
 
-```bash
-# Snapshot db + assets into a directory (refuses a non-empty dir without --force)
-./shadowcat --db /srv/shadowcat/shadowcat.db --backup-to /mnt/backups/2026-07-30
+1. Stop the server.
+2. Copy the folder that holds the database, and any folder the config file puts elsewhere.
+3. Start the server.
 
-# Restore a prior snapshot over the configured db + assets
-./shadowcat --db /srv/shadowcat/shadowcat.db --restore-from /mnt/backups/2026-07-30 --force
-```
+To go back, stop the server, put the copy in place and start it.
 
-`--backup-to` and `--restore-from` are mutually exclusive. The backup is a
-consistent SQLite `VACUUM INTO` snapshot plus the asset files; on success it
-prints one summary line — output directory, asset file count, database bytes,
-and the Shadowcat version that wrote it (useful when restoring later). A running
-server also writes backups into `backups_dir` through the admin-only
-`POST /api/admin/backup` endpoint.
+The copy holds everything: accounts, password hashes, agent keys and the certificate's private key,
+so keep it private.
 
-### Managing in-app backups
-
-The admin-only routes under `/api/admin/backups` list the backups in `backups_dir`
-(newest first), delete one (it moves to the server trash), apply the retention
-limits now (`backup_keep_last`, `backup_keep_days`), and restore one.
-
-### Restoring from the list needs a manual start
-
-A running server cannot swap its own database file, so restoring from the list
-works in two steps:
-
-1. The restore request first writes a safety backup of the current state (kind
-   `pre-restore`, so a bad restore can itself be undone from the list), then
-   writes `restore-pending.json` beside the database file and **stops the
-   server**. The server does not restart itself.
-2. **Start the server again** (a service manager or container restarts it on its
-   own; run by hand, you start it). Before the database opens, the start applies
-   the backup over the database and assets and removes the marker.
-
-If the restore cannot be applied (the backup is missing or damaged), the start
-leaves the database as it was, writes `restore-failed.json` beside it with the
-reason, and serves the existing data. The pending marker is removed either way,
-so the next start does not retry. In **Settings → Backups** a banner reports the
-failure until an admin presses **Dismiss**, which moves `restore-failed.json` to the
-trash (`DELETE /api/admin/backups/restore-failed`).
+The program does not use old full copies in the backups folder. You can put one back by hand:
+`world.db` in it is the database and `assets/` holds the files.
 
 ### Moving a world
 
@@ -491,11 +459,6 @@ loaded, it says "or more", because the count is then a lower bound.
 
 Recovery is manual. Stop the server, then move `item` back to the path in
 `manifest.json`.
-
-A backup never contains the trash: `trash_dir` cannot sit inside any directory a
-backup copies, and the server refuses to start with a `trash_dir` that does. A
-restore does put its own leftover staging files into the trash, like any other
-delete, and leaves the entries already there alone.
 
 ## Serving to your table
 
@@ -771,9 +734,7 @@ running that long leave recoverable state: a chunked upload is lost with the pro
 starts it again, and its partly written `*.tmp` file stays in the world's asset folder; an asset
 replace commits its database row before it swaps the file, so a cut replace leaves at most one
 stray `*.tmp` file beside the asset (the row is then one version ahead of unchanged bytes and
-clients fetch it again); such `*.tmp` files can be deleted; a backup that is cut off leaves a backup
-folder without `manifest.json`, which restore refuses, and which can be deleted; a world export
-only reads.
+clients fetch it again); such `*.tmp` files can be deleted; a world export only reads.
 
 ## Mobile
 
@@ -816,7 +777,5 @@ without one the monitor reports "PipeWire not running" rather than crashing.
   module's identity; the manifest must declare `engines.shadowcat` matching the
   server version, or enable is refused. Check the world's Installed-modules
   panel for the rejection reason.
-- **Backup refuses to run** — `--backup-to` into a non-empty directory needs
-  `--force` (protection against clobbering a previous snapshot).
 - **Setup form asks for a token you don't have** — it's in the server log from
   the first boot on a non-loopback bind (`setup token required; ...`).

@@ -10,6 +10,7 @@ presence.
 | Id | Contract | Component | Meta |
 |---|---|---|---|
 | `topbar:topbar` | `shadowcat.surface:topbar` | `TopBar` | — |
+| `topbar:history` | `shadowcat.panel` | `HistoryPanel` | History, group Play, every role |
 
 ## Components
 
@@ -17,6 +18,23 @@ presence.
 - `LauncherMenu.svelte` — panel launcher (opens/focuses panels via
   `ctx.panels`).
 - `Presence.svelte` — who's connected.
+- `HistoryPanel.svelte` — the list of your own changes.
+
+## Undo and redo
+
+Every role has **Undo** and **Redo** in the top bar. They are greyed out when
+there is nothing to undo or redo. The shortcuts are Ctrl+Z for undo and
+Ctrl+Shift+Z or Ctrl+Y for redo; on Apple devices Cmd takes the place of Ctrl.
+They follow the letter on your keyboard, and can be changed under
+**Settings → Shortcuts**. A text field keeps its own undo.
+
+The **History** panel lists your changes, newest first, with their time. A line
+marks where you are; the changes above it have been undone. Choose a change to
+go to the state just after it, or **Start** to undo everything listed.
+
+The history holds your last 100 changes in the open tab. Reloading the page or
+leaving the world empties it. When something cannot go back exactly as it was,
+or an undo is refused, a notice says why.
 
 ## Live player list
 
@@ -46,8 +64,9 @@ The list is live:
 
 ## Contracts & seams
 
-- **Requires** `shadowcat.surface:topbar` (from core-ui). Depends on
-  `core-ui ^0.1.0`.
+- **Requires** `shadowcat.surface:topbar` (from core-ui) and `shadowcat.panel`.
+  Depends on `core-ui ^0.1.0`.
+- Reads `ctx.undo` for the buttons, the shortcuts and the history panel.
 - Reads `ctx.panels` (the panel bridge) for the launcher.
 - Reads `ctx.tours.busy()` so the "Invite your players" card waits while a tour offer
   is showing or a tour is running, and shows once the tour is answered, skipped or

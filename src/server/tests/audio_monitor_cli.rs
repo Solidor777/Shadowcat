@@ -1,7 +1,6 @@
 //! CLI-level integration tests for `shadowcat audio-monitor`.
 //!
-//! They spawn the actual compiled binary (mirrors the `backup_cli` test's `CARGO_BIN_EXE_shadowcat`
-//! pattern).
+//! They spawn the actual compiled binary (`CARGO_BIN_EXE_shadowcat`).
 
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};

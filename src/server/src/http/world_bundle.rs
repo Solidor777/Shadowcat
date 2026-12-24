@@ -70,10 +70,9 @@ impl std::io::Write for ChannelWriter {
 /// doc for why this is not GM-gated: `export_world_rows` has no
 /// `gm_role`-based redaction). Holds `state.write_barrier`'s read side across
 /// the whole chunk-production phase — from the row read through
-/// `write_bundle`'s `spawn_blocking` task producing every tar chunk — so a
-/// concurrent `POST /api/admin/backup` snapshot can't interleave with this
-/// export's row read + asset file reads; the permit is released once every
-/// chunk has been queued to the channel, not once the client has finished
+/// `write_bundle`'s `spawn_blocking` task producing every tar chunk — so the audio sweep
+/// can't swap an asset's files between this export's row read and its file reads; the permit is
+/// released once every chunk has been queued to the channel, not once the client has finished
 /// receiving them (no further filesystem/DB read happens after that point,
 /// so releasing there is exact, not loose). Same accepted trade-off
 /// `assets::upload`/`assets::replace` already document for their own
@@ -347,10 +346,10 @@ async fn stream_bundle_upload(
 /// for exactly which failure shapes that covers. Also holds
 /// `state.write_barrier`'s read side across the `SqliteRepository::import_world` call only, not the
 /// upload, the extraction or the per-file checks (the network- and CPU-bound work before it), so
-/// other asset operations and a waiting backup are not held for their length. That call's
+/// other asset operations and a waiting audio sweep are not held for their length. That call's
 /// asset-finalization step renames staged files into the live asset tree exactly like
 /// `assets::upload` does, so the same protection `assets::upload`/`assets::replace` give keeps a
-/// concurrent backup snapshot from interleaving with import's asset writes. The whole handler runs
+/// concurrent audio sweep from interleaving with import's asset writes. The whole handler runs
 /// to its end after the client leaves: `detach::run_mutations_to_completion` runs every POST on a
 /// task of its own.
 ///

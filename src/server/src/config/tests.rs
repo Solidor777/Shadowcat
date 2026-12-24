@@ -157,8 +157,7 @@ fn backups_path_for_a_bare_db_file_name_resolves_against_the_current_directory()
 
 /// `Config.db` accepts a `sqlite:`-scheme URL, not only a bare path: the file
 /// `crate::db::database_file` resolves from it is what `backups_path_for`
-/// places the sibling beside — the composition `http::routes::admin_backup`
-/// performs.
+/// places the sibling beside.
 #[test]
 fn backups_path_for_resolves_a_sibling_for_an_absolute_sqlite_url() {
     let cfg = Config {
@@ -373,9 +372,6 @@ fn cli_overrides_take_precedence_over_defaults() {
         modules_dir: None,
         log_dir: None,
         backups_dir: None,
-        backup_to: None,
-        restore_from: None,
-        force: false,
         retain_originals: None,
         image_max_bytes: None,
         command: None,
@@ -989,8 +985,7 @@ fn validate_tls_reports_every_contradiction() {
     assert!(with_root.validate_tls().is_ok());
 }
 
-/// `Config::load` does not run `validate_tls`: the entry points that use TLS settings do, so a
-/// backup or restore is not blocked by an unrelated TLS mistake.
+/// `Config::load` does not run `validate_tls`: the entry points that use TLS settings do.
 #[test]
 fn load_leaves_tls_validation_to_the_entry_points() {
     let _guard = config_env_test_lock();
@@ -1183,21 +1178,6 @@ fn port_forward_is_unset_by_default_and_layers_cli_over_env() {
         load_with_port_forward_env(Some("true"), cli).port_forward,
         Some(false)
     );
-}
-
-#[test]
-fn backup_retention_defaults_to_unlimited_and_takes_cli_values() {
-    let _guard = config_env_test_lock();
-    let cfg = Config::load(Cli::default()).unwrap();
-    assert_eq!((cfg.backup_keep_last, cfg.backup_keep_days), (None, None));
-    let cli = Cli {
-        backup_keep_last: Some(4),
-        backup_keep_days: Some(30),
-        ..Cli::default()
-    };
-    let cfg = Config::load(cli).unwrap();
-    assert_eq!(cfg.backup_keep_last, Some(4));
-    assert_eq!(cfg.backup_keep_days, Some(30));
 }
 
 #[test]

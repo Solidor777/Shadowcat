@@ -173,7 +173,8 @@ export function applyRenameAll(name, style) {
  * directory's module). `main.rs`/`lib.rs` directly under a root are not real Rust path segments
  * (a crate root has no name from outside the crate), so under every root `lib.rs` maps to `[]`;
  * `main.rs` directly under a root maps to the one-segment path `main`, because this repo's own
- * skill prose writes `main::run_backup` as a doc-convention shorthand for "declared in `main.rs`"
+ * skill prose writes `main::run_tls_regenerate` as a doc-convention shorthand for "declared in
+ * `main.rs`"
  * — the same non-literal-Rust-syntax latitude already extended to a struct field's `::`/`.`
  * separator choice. No skill cites a `lib` path that way. A nested `foo/lib.rs` or `foo/main.rs`
  * is an ordinary module (`foo::lib`, `foo::main`).

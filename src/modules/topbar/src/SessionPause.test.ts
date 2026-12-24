@@ -119,19 +119,19 @@ test("a paused session shows the one toggle as Unpause and pressed, and the top 
   expect(screen.queryByTestId("topbar-pause-audio")).toBeNull();
 });
 
-test("the GM registers the pause keybinding on mount and disposes it on unmount; a player registers none", () => {
+test("the GM registers the pause keybinding on mount and disposes it on unmount; a player registers no pause binding", () => {
   const dispose = vi.fn();
   const register = vi.fn((_id: string, _opts: KeybindingOptions) => ({ dispose, conflictsWith: null }));
   const { unmount } = render(TopBar, { props: { registerKeybinding: register }, context: setAppContextForTest({ role: "gm", documents: storeWith(undefined) }) });
-  expect(register).toHaveBeenCalledTimes(1);
-  expect(register.mock.calls[0][0]).toBe("toggle-pause");
-  expect(register.mock.calls[0][1].defaultCombo).toBe("Alt+KeyP");
+  const pause = register.mock.calls.filter((call) => call[0] === "toggle-pause");
+  expect(pause).toHaveLength(1);
+  expect(pause[0][1].defaultCombo).toBe("Alt+KeyP");
   unmount();
-  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(dispose).toHaveBeenCalledTimes(register.mock.calls.length);
   cleanup();
   const playerRegister = vi.fn((_id: string, _opts: KeybindingOptions) => ({ dispose, conflictsWith: null }));
   render(TopBar, { props: { registerKeybinding: playerRegister }, context: setAppContextForTest({ role: "player", documents: storeWith(undefined) }) });
-  expect(playerRegister).not.toHaveBeenCalled();
+  expect(playerRegister.mock.calls.map((call) => call[0])).not.toContain("toggle-pause");
 });
 
 test("the pause button draws a plain pause while running and a plain play while paused", () => {

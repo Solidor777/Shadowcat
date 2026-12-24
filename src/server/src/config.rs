@@ -103,35 +103,15 @@ pub struct Cli {
     /// Rolling log-file output root override (default: sibling `logs/`).
     #[arg(long)]
     pub log_dir: Option<String>,
-    /// In-server backup output root override (default: sibling `backups/`).
+    /// Backup storage root override (default: sibling `backups/`).
     #[arg(long)]
     pub backups_dir: Option<String>,
-    /// Keep at least this many of the newest in-app backups (`Config.backup_keep_last`). Pruned
-    /// backups move into the trash and keep using disk until `trash_retention` expires.
-    #[arg(long)]
-    pub backup_keep_last: Option<u32>,
-    /// Keep in-app backups newer than this many days (`Config.backup_keep_days`). Pruned backups
-    /// move into the trash and keep using disk until `trash_retention` expires.
-    #[arg(long)]
-    pub backup_keep_days: Option<u32>,
     /// Trash retention override: a positive number of days, `never` or `disabled`.
     #[arg(long)]
     pub trash_retention: Option<String>,
     /// Trash storage root override (default: sibling `trash/` beside the db file).
     #[arg(long)]
     pub trash_dir: Option<String>,
-    /// One-shot: snapshot the resolved db + assets into this directory, print
-    /// a summary, and exit before the server would otherwise start.
-    #[arg(long)]
-    pub backup_to: Option<String>,
-    /// One-shot: restore a prior `--backup-to` directory over the resolved db
-    /// + assets, print a summary, and exit. Never starts the server.
-    #[arg(long)]
-    pub restore_from: Option<String>,
-    /// Required to let `--backup-to` overwrite a non-empty output directory,
-    /// or `--restore-from` overwrite an existing destination db/assets dir.
-    #[arg(long)]
-    pub force: bool,
     /// Keep the uploaded original beside the converted canonical file
     /// (`Config.retain_originals`); `--retain-originals false` discards it.
     #[arg(long)]
@@ -207,7 +187,7 @@ pub struct Cli {
     #[arg(long)]
     pub route_prefix: Option<String>,
     /// One-shot: regenerate the persisted self-signed certificate and exit. Mutually exclusive
-    /// with `--backup-to`, `--restore-from` and any subcommand.
+    /// with any subcommand.
     #[arg(long)]
     pub tls_regenerate: bool,
     /// Subcommand; `None` (the default — no subcommand given) is ordinary serve mode. Every
@@ -231,7 +211,7 @@ pub struct Cli {
 pub enum CliCommand {
     /// Serve the localhost audio-session-level WebSocket the ducking module's
     /// `OsMonitorSource` connects to (`crate::audio_monitor::server::run`). Never starts the
-    /// main world server; mutually exclusive with `--backup-to`/`--restore-from`.
+    /// main world server.
     AudioMonitor(AudioMonitorArgs),
 }
 
@@ -308,18 +288,9 @@ pub struct Config {
     /// Rolling log-file output root (`main::init_tracing`). `None` → sibling `logs/`
     /// dir beside the db file, mirroring `assets_dir`/`modules_dir`'s own convention.
     pub log_dir: Option<String>,
-    /// In-server backup output root (`POST /api/admin/backup`). `None` → sibling
-    /// `backups/` dir beside the db file.
+    /// Backup storage root; the worlds' backups and checkpoints lie in its `worlds` folder.
+    /// `None` → sibling `backups/` dir beside the db file.
     pub backups_dir: Option<String>,
-    /// Retention: keep the newest N in-app backups. `None` = no count limit. With
-    /// `backup_keep_days` also set, a backup survives when EITHER limit keeps it (union), and
-    /// the newest backup is never pruned (`backup::catalog::plan_prune`). A pruned backup moves
-    /// into the trash, so it keeps using disk until `trash_retention` expires.
-    pub backup_keep_last: Option<u32>,
-    /// Retention: keep in-app backups younger than N days. `None` = no age limit. Both limits
-    /// `None` keeps every backup. A pruned backup moves into the trash, so it keeps using disk
-    /// until `trash_retention` expires.
-    pub backup_keep_days: Option<u32>,
     /// How long a discarded file survives in the trash: a positive number of days (default 30),
     /// `"never"` (no automatic sweep) or `"disabled"` (every removal is immediate and
     /// unrecoverable). Zero is a boot error, not a spelling of `"disabled"`.
@@ -471,8 +442,6 @@ impl Default for Config {
             modules_dir: None,
             log_dir: None,
             backups_dir: None,
-            backup_keep_last: None,
-            backup_keep_days: None,
             trash_retention: crate::trash::TrashRetention::default(),
             trash_dir: None,
             upload_max_bytes: 25 * 1024 * 1024,
@@ -748,8 +717,7 @@ impl Config {
     /// the wrong type, an IP-list entry that is not an IP address, the retired
     /// `behind_tls_proxy` key). It does NOT run [`Config::validate_tls`]: the cross-field TLS
     /// checks belong to the entry points that actually use TLS settings (serving and
-    /// `--tls-regenerate`), so a database backup or restore is never blocked by an unrelated TLS
-    /// mistake in the same configuration file.
+    /// `--tls-regenerate`).
     ///
     /// # Examples
     ///
@@ -815,12 +783,6 @@ impl Config {
         }
         if let Some(v) = cli.backups_dir {
             cfg.backups_dir = Some(v);
-        }
-        if let Some(v) = cli.backup_keep_last {
-            cfg.backup_keep_last = Some(v);
-        }
-        if let Some(v) = cli.backup_keep_days {
-            cfg.backup_keep_days = Some(v);
         }
         if let Some(v) = cli.trash_retention {
             cfg.trash_retention = v.parse().map_err(|e: crate::trash::TrashRetentionError| {
@@ -904,8 +866,8 @@ impl Config {
 
     /// Rejects a `trash_dir` that is the same as, or nested inside, `assets_dir`, `modules_dir`,
     /// `backups_dir` or `log_dir`, and any of those nested inside it. A trash inside the asset
-    /// root would be walked by the asset routes and copied by every backup; one inside the
-    /// backups root would be captured by the next backup. The error names both paths.
+    /// root would be walked by the asset routes; one inside the backups root would be read as part
+    /// of the backups. The error names both paths.
     ///
     /// The backups and log roots are skipped when the database is in-memory and no override names
     /// them (they have no location to collide with). Paths are compared component-wise after
@@ -935,7 +897,7 @@ impl Config {
             let Some(other) = other else { continue };
             if Self::paths_nest(&trash, &other) {
                 return Err(Box::new(figment::Error::from(format!(
-                    "trash_dir ({}) must not be the same as, or nested inside, {label} ({}), and {label} must not be nested inside trash_dir: a trash sharing a tree with a served or backed-up directory would be walked or backed up",
+                    "trash_dir ({}) must not be the same as, or nested inside, {label} ({}), and {label} must not be nested inside trash_dir: a trash sharing a tree with one of these directories would be walked as part of it",
                     trash.display(),
                     other.display(),
                 ))));
@@ -1219,13 +1181,12 @@ impl Config {
         self.db_sibling_dir("logs")
     }
 
-    /// Resolve the backup output root for the on-disk database file
+    /// Resolve the backup storage root for the on-disk database file
     /// `db_file`: explicit `backups_dir`, else a sibling `backups/` directory
     /// beside `db_file` (built via std::path, #2). Takes the already-resolved
     /// file rather than re-deriving it from `self.db`, so the caller decides
-    /// once — through `crate::db::database_file` — whether a backup is
-    /// possible at all (an in-memory `db` has no file to back up) and this
-    /// resolver only places the output.
+    /// once — through `crate::db::database_file` — whether there is a file to
+    /// sit beside (an in-memory `db` has none) and this resolver only places the folder.
     ///
     /// # Examples
     ///

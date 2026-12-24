@@ -59,6 +59,13 @@ test("shows the launcher, the world title, presence, and a settings entry", () =
   expect(screen.getByTestId("topbar-title").textContent).toContain("topbar.world");
 });
 
+test("a player has Undo and Redo, greyed out while there is nothing to undo or redo", () => {
+  const { bridge } = boundBridge();
+  render(TopBar, { context: setAppContextForTest({ role: "player", panels: bridge }) });
+  expect((screen.getByTestId("topbar-undo") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByTestId("topbar-redo") as HTMLButtonElement).disabled).toBe(true);
+});
+
 test("the settings entry draws an svg icon and keeps its accessible name", () => {
   const { bridge } = boundBridge();
   render(TopBar, { context: setAppContextForTest({ panels: bridge }) });

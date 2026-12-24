@@ -1467,7 +1467,7 @@ pub async fn create_world(
 /// terminal frame), then one DB transaction, then the asset directory —
 /// delete convention: rows first, files second, so a crash orphans files on
 /// disk rather than leaving a live world missing them. The barrier read side
-/// spans the commit + dir removal so a backup never snapshots half a delete.
+/// spans the commit + dir removal so the audio sweep never writes into a half-removed world.
 ///
 /// # Examples
 ///

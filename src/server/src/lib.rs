@@ -11,7 +11,6 @@ pub mod agent;
 pub mod audio;
 pub mod audio_monitor;
 pub mod auth;
-pub mod backup;
 pub mod chat;
 pub mod checkpoint;
 pub mod combat;
@@ -38,3 +37,5 @@ pub mod ws;
 
 #[cfg(test)]
 pub(crate) mod test_ids;
+#[cfg(test)]
+pub(crate) mod test_log;

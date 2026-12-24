@@ -1,13 +1,11 @@
 //! The `shadowcat` executable: serves the embedded web client + API from one
-//! process, or runs a one-shot backup/restore and exits.
+//! process.
 //!
 //! # Examples
 //!
 //! ```text
 //! shadowcat                                     # serve on 127.0.0.1:30000
 //! shadowcat --bind 0.0.0.0:30000 --db /srv/shadowcat.db
-//! shadowcat --backup-to backups/2026-07-30      # snapshot, then exit
-//! shadowcat --restore-from backups/2026-07-30 --force
 //! shadowcat audio-monitor --port 31998          # localhost audio-session levels, then serve
 //! ```
 
@@ -29,15 +27,8 @@ use clap::Parser;
 async fn main() -> anyhow::Result<()> {
     let mut cli = Cli::parse();
 
-    if cli.command.is_some() && (cli.backup_to.is_some() || cli.restore_from.is_some()) {
-        anyhow::bail!("a subcommand and --backup-to/--restore-from are mutually exclusive");
-    }
-    if cli.tls_regenerate
-        && (cli.command.is_some() || cli.backup_to.is_some() || cli.restore_from.is_some())
-    {
-        anyhow::bail!(
-            "--tls-regenerate is mutually exclusive with --backup-to, --restore-from and subcommands"
-        );
+    if cli.tls_regenerate && cli.command.is_some() {
+        anyhow::bail!("--tls-regenerate is mutually exclusive with subcommands");
     }
     if let Some(shadowcat::config::CliCommand::AudioMonitor(args)) = cli.command.take() {
         // No `Config` is resolved yet on this early-return path (this subcommand never
@@ -48,12 +39,6 @@ async fn main() -> anyhow::Result<()> {
         return shadowcat::audio_monitor::server::run(args).await;
     }
 
-    if cli.backup_to.is_some() && cli.restore_from.is_some() {
-        anyhow::bail!("--backup-to and --restore-from are mutually exclusive");
-    }
-    let backup_to = cli.backup_to.clone();
-    let restore_from = cli.restore_from.clone();
-    let force = cli.force;
     let tls_regenerate = cli.tls_regenerate;
 
     let config = Config::load(cli)?;
@@ -65,27 +50,13 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    if let Some(dir) = backup_to {
-        let _log_guard = init_tracing(config.logs_path().as_deref())?;
-        run_backup(&config, std::path::Path::new(&dir), force).await?;
-        return Ok(());
-    }
-    if let Some(dir) = restore_from {
-        let _log_guard = init_tracing(config.logs_path().as_deref())?;
-        run_restore(&config, std::path::Path::new(&dir), force).await?;
-        return Ok(());
-    }
-
     // Held for the rest of `main`'s lifetime: `tracing_appender::non_blocking`'s worker
     // thread flushes buffered log lines only while this guard is alive, and drops them
     // on an early return otherwise.
     let _log_guard = init_tracing(config.logs_path().as_deref())?;
 
-    // Serving is the path that uses the TLS settings; `Config::load` leaves them unchecked so the
-    // backup/restore modes above are not blocked by them.
+    // Serving uses the TLS settings, which `Config::load` leaves unchecked.
     config.validate_tls()?;
-
-    apply_staged_restore(&config).await?;
 
     let repo = SqliteRepository::connect(&config.db)
         .await?
@@ -245,84 +216,6 @@ async fn shutdown_signal() {
     tracing::info!("shutdown signal received; closing live connections");
 }
 
-/// One-shot `--backup-to` mode: snapshot the resolved db + assets into
-/// `out_dir`, print a one-line summary, and return — the caller exits before
-/// any server startup runs. Refuses a non-empty `out_dir` unless `force`.
-/// Rejects an in-memory `config.db` up front: `shadowcat::backup::create_backup`
-/// needs a real file to `VACUUM INTO` from, and resolving that file through
-/// `shadowcat::db::database_file` (rather than treating `config.db` as a bare
-/// path) is what makes a `sqlite:`-URL-form db back up correctly instead of
-/// silently targeting a nonexistent literal path.
-async fn run_backup(config: &Config, out_dir: &std::path::Path, force: bool) -> anyhow::Result<()> {
-    let db_path = shadowcat::db::database_file(&config.db)?.ok_or_else(|| {
-        anyhow::anyhow!(
-            "backup requires a file-backed database; {} is in-memory",
-            config.db
-        )
-    })?;
-    if !force && !shadowcat::backup::dir_is_empty_or_absent(out_dir)? {
-        anyhow::bail!(
-            "refusing to write into non-empty directory {} without --force",
-            out_dir.display()
-        );
-    }
-    let trash = shadowcat::trash::Trash::from_config(config);
-    let manifest = shadowcat::backup::create_backup(
-        &db_path,
-        &config.assets_path(),
-        out_dir,
-        &trash,
-        shadowcat::backup::BackupKind::Manual,
-        None,
-    )
-    .await?;
-    println!(
-        "backup written to {}: {} asset file(s), {} db byte(s), shadowcat {}",
-        out_dir.display(),
-        manifest.asset_file_count,
-        manifest.db_bytes,
-        manifest.shadowcat_version,
-    );
-    Ok(())
-}
-
-/// Applies a restore the admin route staged before shutting the server down
-/// (`shadowcat::backup::apply_pending_restore`), then lets startup continue. Runs before the
-/// database pool opens, because the restore swaps the database file. A failed restore is logged
-/// and recorded in `restore-failed.json`; the server starts on the data it had. An in-memory
-/// database has no marker and is skipped.
-///
-/// # Examples
-///
-/// ```text
-/// // Called once from `main`, ahead of `SqliteRepository::connect`; the staged-restore behavior
-/// // is exercised by `shadowcat::backup::apply_pending_restore`'s tests.
-/// apply_staged_restore(&config).await?;
-/// ```
-async fn apply_staged_restore(config: &Config) -> anyhow::Result<()> {
-    let Some(db_path) = shadowcat::db::database_file(&config.db)? else {
-        return Ok(());
-    };
-    let trash = shadowcat::trash::Trash::from_config(config);
-    match shadowcat::backup::apply_pending_restore(
-        &db_path,
-        &config.assets_path(),
-        &config.backups_path_for(&db_path),
-        &trash,
-    )
-    .await?
-    {
-        shadowcat::backup::PendingRestore::Absent => {}
-        shadowcat::backup::PendingRestore::Applied(id) => {
-            tracing::info!(backup = %id, "staged restore applied");
-        }
-        shadowcat::backup::PendingRestore::Failed(error) => {
-            tracing::error!(%error, "staged restore failed; starting on the existing data");
-        }
-    }
-    Ok(())
-}
-
 /// One-shot `--tls-regenerate` mode: replaces the persisted self-signed certificate with a fresh
 /// one advertising the current local addresses and configured `tls_hostnames`, and does the same
 /// for the certificate public peers receive (no interface addresses) and the one the host
@@ -378,34 +271,6 @@ fn run_tls_regenerate(config: &Config) -> anyhow::Result<()> {
         dir.join(shadowcat::tls::selfsigned::HOST_CERT_FILE)
             .display(),
         host.fingerprint()
-    );
-    Ok(())
-}
-
-/// One-shot `--restore-from` mode: copy a prior `--backup-to` directory over
-/// the resolved db + assets, print a one-line summary, and return — never
-/// starts the server. Rejects an in-memory `config.db` up front, resolving
-/// the destination file through `shadowcat::db::database_file` rather than
-/// treating `config.db` as a bare path — see `run_backup`'s doc for why.
-async fn run_restore(
-    config: &Config,
-    backup_dir: &std::path::Path,
-    force: bool,
-) -> anyhow::Result<()> {
-    let db_path = shadowcat::db::database_file(&config.db)?.ok_or_else(|| {
-        anyhow::anyhow!(
-            "restore requires a file-backed database; {} is in-memory",
-            config.db
-        )
-    })?;
-    let trash = shadowcat::trash::Trash::from_config(config);
-    shadowcat::backup::restore_backup(backup_dir, &db_path, &config.assets_path(), force, &trash)
-        .await?;
-    println!(
-        "restored {} into db={} assets={}",
-        backup_dir.display(),
-        db_path.display(),
-        config.assets_path().display(),
     );
     Ok(())
 }

@@ -27,7 +27,7 @@ async fn direct_pool_opening_never_creates_a_missing_database_file() {
         .is_err());
     assert!(
         !path.exists(),
-        "a mistyped backup/restore path must stay an error"
+        "a mistyped database path must stay an error"
     );
 }
 

@@ -1,5 +1,6 @@
-import { apiPath, ServerConfigSchema, STAGE_OVERLAY_CONTRACT, type KeybindingOptions, type Module } from "@shadowcat/core";
+import { apiPath, PANEL_CONTRACT, ServerConfigSchema, STAGE_OVERLAY_CONTRACT, type KeybindingOptions, type Module } from "@shadowcat/core";
 import TopBar from "./TopBar.svelte";
+import HistoryPanel from "./HistoryPanel.svelte";
 import SessionPauseBanner from "./SessionPauseBanner.svelte";
 
 /** Slice-key prefix for the per-world "Invite your players" prompt dismissal; one flat key per
@@ -29,18 +30,25 @@ async function fetchFirstRunGuidanceEnabled(): Promise<boolean> {
 }
 
 /** Top bar panel. Requires core-ui's topbar region; contributes TopBar into it, and the session
- * pause banner and tint into the stage overlay layer. */
+ * pause banner and tint into the stage overlay layer, and the history panel for every role. */
 export const topBar: Module = {
   manifest: {
     id: "topbar",
     version: "0.1.0",
     dependencies: { "core-ui": "^0.1.0" },
-    requires: ["shadowcat.surface:topbar"],
+    requires: ["shadowcat.surface:topbar", PANEL_CONTRACT],
     provides: [{ contract: STAGE_OVERLAY_CONTRACT, cardinality: "multi" }],
   },
   register(ctx) {
     // The server flag is fixed for the life of the process, so one read serves every decision.
     let guidanceEnabled: Promise<boolean> | null = null;
+    ctx.contributions.contribute({
+      id: "topbar:history",
+      contract: PANEL_CONTRACT,
+      order: 12,
+      component: HistoryPanel,
+      panel: { icon: "history", labelKey: "history.tab", group: "play" },
+    });
     ctx.contributions.contribute({ id: "topbar:pause-banner", contract: STAGE_OVERLAY_CONTRACT, component: SessionPauseBanner });
     ctx.contributions.contribute({
       id: "topbar:topbar",

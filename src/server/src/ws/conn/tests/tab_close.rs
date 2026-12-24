@@ -344,7 +344,7 @@ async fn timed_the_reader_holds_no_more_than_its_budget() {
 /// after an eviction, which drops it on purpose, and when the reader holds nothing.
 #[test]
 fn a_dropped_message_is_logged_unless_an_eviction_dropped_it() {
-    let sink = crate::backup::tests::LogSink::default();
+    let sink = crate::test_log::LogSink::default();
     let logged = |waiting: bool, evicted: bool| {
         sink.0.lock().unwrap().clear();
         let subscriber = tracing_subscriber::fmt()

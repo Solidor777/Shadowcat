@@ -245,7 +245,7 @@ pub struct PostPublishDeps {
     pub retain_originals: bool,
     /// `Config.image_max_bytes`, forwarded to every asset commit.
     pub max_image_bytes: u64,
-    /// The backup write-quiesce barrier -- held read-side around every asset
+    /// The write barrier (`AppState::write_barrier`) -- held read-side around every asset
     /// commit this pipeline performs, same as `http::assets::upload`/
     /// `replace`/`delete`.
     pub write_barrier: Arc<tokio::sync::RwLock<()>>,
@@ -434,7 +434,7 @@ struct FetchDeps {
     retain_originals: bool,
     /// `Config.image_max_bytes`, forwarded to every asset commit.
     max_image_bytes: u64,
-    /// The backup write-quiesce barrier -- held read-side around every asset
+    /// The write barrier -- held read-side around every asset
     /// commit, same as `PostPublishDeps.write_barrier`.
     write_barrier: Arc<tokio::sync::RwLock<()>>,
     /// Per-(world, URL) fetch-lock registry -- see `PreviewFetchLocks`'s doc.
@@ -495,8 +495,7 @@ async fn resolve_job(
 /// `title` and `description` (see `create_landed_row`), so a later post of that address reuses it.
 /// Holds `write_barrier`'s read side around the asset commit, as `http::assets::upload`/
 /// `replace`/`delete` do: this commit runs from the post-publish job rather than an HTTP handler,
-/// so it joins the same exclusion or an in-server backup's file copy could race a half-committed
-/// asset. Runs the whole read-fetch-write sequence under the `preview_fetch_locks` locks of all
+/// so it joins the same exclusion or the audio sweep could read a half-committed asset. Runs the whole read-fetch-write sequence under the `preview_fetch_locks` locks of all
 /// the rows' URLs (see `with_preview_url_locks`), so when the first of two concurrent jobs
 /// sharing a row succeeds, the second finds its recorded asset id instead of creating another
 /// asset.
@@ -857,8 +856,8 @@ async fn resolve_oembed(
 /// future hits. Holds `write_barrier`'s read side around the asset commit,
 /// same as `resolve_preview_image` -- this is a second asset-commit path
 /// reachable from outside a direct HTTP request and must join the same
-/// exclusion, or an in-server backup's file-copy could race a
-/// half-committed asset.
+/// exclusion, or the audio sweep could read a half-committed
+/// asset.
 async fn resolve_thumbnail_asset(
     deps: FetchDeps,
     world_id: Uuid,

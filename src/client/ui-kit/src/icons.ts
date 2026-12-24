@@ -97,6 +97,9 @@ import eye from "@phosphor-icons/core/assets/regular/eye.svg?raw";
 import eyeSlash from "@phosphor-icons/core/assets/regular/eye-slash.svg?raw";
 import skull from "@phosphor-icons/core/assets/regular/skull.svg?raw";
 import smiley from "@phosphor-icons/core/assets/regular/smiley.svg?raw";
+import undo from "@phosphor-icons/core/assets/regular/arrow-u-up-left.svg?raw";
+import redo from "@phosphor-icons/core/assets/regular/arrow-u-up-right.svg?raw";
+import history from "@phosphor-icons/core/assets/regular/clock-counter-clockwise.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
@@ -289,6 +292,12 @@ export const ICONS = {
   eyeSlash,
   /** A defeated state. */
   skull,
+  /** Take the last change back. */
+  undo,
+  /** Do an undone change again. */
+  redo,
+  /** The list of the person's own changes. */
+  history,
 } as const;
 
 /** A name in `ICONS`. */

@@ -200,6 +200,7 @@
   }
   .sc-notify-message {
     font-size: var(--font-size-sm);
+    white-space: pre-line;
   }
   .sc-notify-progress {
     position: relative;

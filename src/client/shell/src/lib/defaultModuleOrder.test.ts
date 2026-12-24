@@ -88,7 +88,7 @@ describe("default module set — default docked panel", () => {
       expect(tabs).toEqual(docked);
       expect(layout.expanded.minimized).toEqual([]);
       expect([...layout.compact.order].sort()).toEqual(
-        ["chat:panel", "scene-tools:options", "scene-tools:inspector", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"]
+        ["chat:panel", "scene-tools:options", "scene-tools:inspector", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel", "topbar:history"]
           .filter((id) => role === "gm" || !GM_ONLY.includes(id))
           .sort(),
       );
@@ -166,7 +166,7 @@ describe("default module set — panel icons", () => {
       m.register(ctx);
     }
     const icons = contributions.contributionsFor(PANEL_CONTRACT).map((c) => c.panel?.icon ?? "");
-    expect(icons).toHaveLength(16);
+    expect(icons).toHaveLength(17);
     for (const icon of icons) expect(Object.keys(ICONS), icon).toContain(icon);
     expect(new Set(icons).size).toBe(icons.length);
   });

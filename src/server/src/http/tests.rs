@@ -1284,7 +1284,7 @@ fn file_form(filename: &str, content: &[u8], closed: bool) -> Vec<u8> {
 #[tokio::test]
 async fn timed_a_failure_after_the_browser_left_is_logged_readable() {
     use tokio::io::AsyncWriteExt;
-    let sink = crate::backup::tests::LogSink::default();
+    let sink = crate::test_log::LogSink::default();
     let subscriber = tracing_subscriber::fmt()
         .with_writer(sink.clone())
         .with_ansi(false)
@@ -1406,9 +1406,8 @@ async fn an_upload_cut_after_its_file_part_stores_nothing() {
 /// Regression coverage for `export_world` actually acquiring
 /// `state.write_barrier`'s read side (not just holding SOME lock — a
 /// future edit that accidentally dropped the guard early would compile
-/// and pass every other test here). Mirrors
-/// `timed_write_barrier_blocks_asset_writes_while_backup_holds_it`'s
-/// external-write-side-held pattern, but through the real HTTP handler.
+/// and pass every other test here), with the write side held from outside
+/// the real HTTP handler.
 ///
 /// `axum_test::TestServer`'s request future is not `Send` (it holds a
 /// `dyn Future` internally), so this runs under a `LocalSet` and
@@ -1430,7 +1429,7 @@ async fn timed_export_world_blocks_while_write_barrier_held() {
                 .id;
             let admin_server = login_server(&state, "wb-export-admin").await;
 
-            // Simulates a concurrent `POST /api/admin/backup` snapshot.
+            // Stands in for the audio sweep's swap, which holds the write side.
             let quiesce = state.write_barrier.write().await;
             let attempt = tokio::task::spawn_local(async move {
                 admin_server
@@ -1512,7 +1511,7 @@ async fn timed_import_world_blocks_while_write_barrier_held() {
         .await;
 }
 
-/// The per-file checks of an import run before the write barrier's read side is taken, so a backup
+/// The per-file checks of an import run before the write barrier's read side is taken, so a sweep
 /// waiting for the write side does not hold other asset operations back for their length. With the
 /// write side held, the import still checks the bundle: the damaged sound is left out and its files
 /// reach the trash. Fails if the barrier is taken before the checks.
@@ -3889,11 +3888,9 @@ async fn schema_declarations_gm_crud_and_validation() {
         .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-// --- Write-quiesce barrier + admin in-server backup ---
-
 /// A file-backed `AppState` (real db + assets dir under a tempdir), unlike
-/// `test_state`'s `sqlite::memory:` — `create_backup`'s `VACUUM INTO` needs
-/// an actual file on disk. The returned `TempDir` must outlive the state.
+/// `test_state`'s `sqlite::memory:`, for tests that need real files on disk.
+/// The returned `TempDir` must outlive the state.
 async fn file_backed_state() -> (AppState, tempfile::TempDir) {
     let tmp = tempfile::tempdir().unwrap();
     let db_path = tmp.path().join("shadowcat.db");
@@ -3904,7 +3901,6 @@ async fn file_backed_state() -> (AppState, tempfile::TempDir) {
     let cfg = crate::config::Config {
         db: db_path.to_string_lossy().into_owned(),
         assets_dir: Some(assets_dir.to_string_lossy().into_owned()),
-        backups_dir: Some(tmp.path().join("backups").to_string_lossy().into_owned()),
         ..crate::config::Config::default()
     };
     let state = AppState {
@@ -3927,395 +3923,6 @@ async fn file_backed_state() -> (AppState, tempfile::TempDir) {
         )),
     };
     (state, tmp)
-}
-
-#[tokio::test]
-async fn admin_backup_is_admin_gated_and_writes_a_manifest() {
-    let (state, _tmp) = file_backed_state().await;
-    seed_admin(&state, "root").await;
-    seed_user(&state, "pleb").await;
-    let admin = login_server(&state, "root").await;
-    let user = login_server(&state, "pleb").await;
-
-    user.post("/api/admin/backup")
-        .await
-        .assert_status(StatusCode::FORBIDDEN);
-
-    let res = admin.post("/api/admin/backup").await;
-    res.assert_status_ok();
-    let manifest: serde_json::Value = res.json();
-    assert!(
-        manifest
-            .get("db_bytes")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0)
-            > 0
-    );
-}
-
-#[tokio::test]
-async fn admin_backup_rejects_an_in_memory_database_as_unprocessable() {
-    // An in-memory `config.db` is a caller-facing configuration mistake for a backup
-    // request, distinct from a malformed `config.db` string (which stays an opaque
-    // `AppError::Internal`). `initialized_state`'s underlying repository connection is
-    // always its own separate `sqlite::memory:` pool regardless of `Config.db`'s value, so
-    // `config.db` is set explicitly here to the in-memory form under test.
-    let mut state = initialized_state().await;
-    state.config = std::sync::Arc::new(crate::config::Config {
-        db: "sqlite::memory:".into(),
-        ..crate::config::Config::default()
-    });
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-
-    let res = admin.post("/api/admin/backup").await;
-    res.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(
-        res.text()
-            .contains("backup requires a file-backed database"),
-        "body: {}",
-        res.text()
-    );
-}
-
-#[tokio::test]
-async fn admin_backup_reports_a_malformed_database_string_as_an_internal_error() {
-    // A `config.db` that `db::database_file` cannot parse is a server misconfiguration, not a
-    // caller mistake: it surfaces as an opaque `AppError::Internal`, never the in-memory 422.
-    let mut state = initialized_state().await;
-    state.config = std::sync::Arc::new(crate::config::Config {
-        db: "sqlite://a.db?bogus=1".into(),
-        ..crate::config::Config::default()
-    });
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-
-    let res = admin.post("/api/admin/backup").await;
-    res.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
-    assert!(
-        !res.text().contains("file-backed database"),
-        "a malformed db string must not be reported as the in-memory case; body: {}",
-        res.text()
-    );
-}
-
-/// Gives `state` a real, retaining trash inside `tmp`, so a deleted backup is observable there.
-fn with_retaining_trash(state: &mut AppState, tmp: &tempfile::TempDir) {
-    state.trash = Arc::new(crate::trash::Trash::new(
-        tmp.path().join("trash"),
-        crate::trash::TrashRetention::default(),
-    ));
-}
-
-/// Creates one backup through the route and returns its id, spacing the calls so ids differ.
-async fn post_backup(admin: &axum_test::TestServer) -> String {
-    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    admin.post("/api/admin/backup").await.assert_status_ok();
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    listing["entries"][0]["id"].as_str().unwrap().to_string()
-}
-
-#[tokio::test]
-async fn every_backup_route_is_admin_only() {
-    let (state, tmp) = file_backed_state().await;
-    seed_admin(&state, "root").await;
-    seed_user(&state, "pleb").await;
-    let admin = login_server(&state, "root").await;
-    let user = login_server(&state, "pleb").await;
-    let id = post_backup(&admin).await;
-
-    user.get("/api/admin/backups")
-        .await
-        .assert_status(StatusCode::FORBIDDEN);
-    user.post("/api/admin/backups/prune")
-        .await
-        .assert_status(StatusCode::FORBIDDEN);
-    user.delete(&format!("/api/admin/backups/{id}"))
-        .await
-        .assert_status(StatusCode::FORBIDDEN);
-    user.post(&format!("/api/admin/backups/{id}/restore"))
-        .await
-        .assert_status(StatusCode::FORBIDDEN);
-    // The refused restore stopped nothing and wrote no marker.
-    assert!(!*state.ws.shutdown.borrow());
-    assert!(!tmp.path().join("restore-pending.json").exists());
-}
-
-#[tokio::test]
-async fn backup_list_returns_newest_first_with_policy_and_root() {
-    let (mut state, tmp) = file_backed_state().await;
-    state.config = Arc::new(crate::config::Config {
-        backup_keep_last: Some(9),
-        ..(*state.config).clone()
-    });
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let first = post_backup(&admin).await;
-    let second = post_backup(&admin).await;
-    assert_ne!(first, second);
-
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert_eq!(listing["entries"][0]["id"], second.as_str());
-    assert_eq!(listing["entries"][1]["id"], first.as_str());
-    assert_eq!(listing["entries"][0]["manifest"]["kind"], "manual");
-    assert!(listing["entries"][0]["total_bytes"].as_u64().unwrap() > 0);
-    assert_eq!(listing["policy"]["keep_last"], 9);
-    assert!(listing["policy"]["keep_days"].is_null());
-    assert_eq!(
-        listing["root"],
-        tmp.path().join("backups").to_string_lossy().as_ref()
-    );
-}
-
-#[tokio::test]
-async fn backup_list_reports_a_failed_restore_marker() {
-    let (state, tmp) = file_backed_state().await;
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-
-    let none: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert!(none["restore_failed"].is_null());
-
-    std::fs::write(
-        tmp.path().join("restore-failed.json"),
-        r#"{"id":"backup-7","requested_at_ms":42,"error":"copy failed"}"#,
-    )
-    .unwrap();
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert_eq!(listing["restore_failed"]["id"], "backup-7");
-    assert_eq!(listing["restore_failed"]["requested_at_ms"], 42);
-    assert_eq!(listing["restore_failed"]["error"], "copy failed");
-
-    // An unparsable marker never breaks the list.
-    std::fs::write(tmp.path().join("restore-failed.json"), "not json").unwrap();
-    let broken: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert!(broken["restore_failed"].is_null());
-}
-
-#[tokio::test]
-async fn backup_dismissing_the_failed_restore_marker_trashes_it_and_is_idempotent() {
-    let (mut state, tmp) = file_backed_state().await;
-    with_retaining_trash(&mut state, &tmp);
-    seed_admin(&state, "root").await;
-    seed_user(&state, "pleb").await;
-    let admin = login_server(&state, "root").await;
-    let user = login_server(&state, "pleb").await;
-    let marker = tmp.path().join("restore-failed.json");
-    std::fs::write(
-        &marker,
-        r#"{"id":"backup-7","requested_at_ms":42,"error":"copy failed"}"#,
-    )
-    .unwrap();
-
-    user.delete("/api/admin/backups/restore-failed")
-        .await
-        .assert_status(StatusCode::FORBIDDEN);
-    assert!(marker.exists(), "a refused dismissal leaves the marker");
-    assert!(state.trash.list().unwrap().is_empty());
-
-    admin
-        .delete("/api/admin/backups/restore-failed")
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
-    assert!(!marker.exists());
-    assert_eq!(state.trash.list().unwrap().len(), 1, "moved, not deleted");
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert!(listing["restore_failed"].is_null());
-
-    admin
-        .delete("/api/admin/backups/restore-failed")
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
-    assert_eq!(state.trash.list().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn delete_moves_the_backup_into_the_trash_and_unknown_ids_are_404() {
-    let (mut state, tmp) = file_backed_state().await;
-    with_retaining_trash(&mut state, &tmp);
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let id = post_backup(&admin).await;
-
-    admin
-        .delete("/api/admin/backups/missing")
-        .await
-        .assert_status(StatusCode::NOT_FOUND);
-    admin
-        .delete("/api/admin/backups/has.dot")
-        .await
-        .assert_status(StatusCode::NOT_FOUND);
-    admin
-        .delete(&format!("/api/admin/backups/{id}"))
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
-
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert!(listing["entries"].as_array().unwrap().is_empty());
-    assert_eq!(state.trash.list().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn a_new_backup_prunes_down_to_the_configured_count() {
-    let (mut state, tmp) = file_backed_state().await;
-    with_retaining_trash(&mut state, &tmp);
-    state.config = Arc::new(crate::config::Config {
-        backup_keep_last: Some(2),
-        ..(*state.config).clone()
-    });
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let mut ids = Vec::new();
-    for _ in 0..3 {
-        ids.push(post_backup(&admin).await);
-    }
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    let listed: Vec<&str> = listing["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(listed, [ids[2].as_str(), ids[1].as_str()]);
-    assert_eq!(state.trash.list().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn the_prune_route_applies_the_policy_now() {
-    let (mut state, tmp) = file_backed_state().await;
-    with_retaining_trash(&mut state, &tmp);
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let oldest = post_backup(&admin).await;
-    let middle = post_backup(&admin).await;
-    let newest = post_backup(&admin).await;
-
-    // No policy: nothing is removed.
-    let none: serde_json::Value = admin.post("/api/admin/backups/prune").await.json();
-    assert!(none["removed"].as_array().unwrap().is_empty());
-
-    state.config = Arc::new(crate::config::Config {
-        backup_keep_last: Some(1),
-        ..(*state.config).clone()
-    });
-    let admin = login_server(&state, "root").await;
-    let result: serde_json::Value = admin.post("/api/admin/backups/prune").await.json();
-    let mut removed: Vec<String> = result["removed"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap().to_string())
-        .collect();
-    removed.sort();
-    let mut expected = vec![oldest, middle];
-    expected.sort();
-    assert_eq!(removed, expected);
-    let listing: serde_json::Value = admin.get("/api/admin/backups").await.json();
-    assert_eq!(listing["entries"][0]["id"], newest.as_str());
-    assert_eq!(listing["entries"].as_array().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn restore_takes_a_pre_restore_backup_writes_the_marker_and_requests_shutdown() {
-    let (state, tmp) = file_backed_state().await;
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let target = post_backup(&admin).await;
-    assert!(!*state.ws.shutdown.borrow());
-
-    let res = admin
-        .post(&format!("/api/admin/backups/{target}/restore"))
-        .await;
-    res.assert_status_ok();
-    let staged: serde_json::Value = res.json();
-    assert_eq!(staged["staged"], true);
-    let pre_id = staged["pre_restore_id"].as_str().unwrap().to_string();
-    assert_ne!(pre_id, target);
-
-    let marker: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(tmp.path().join("restore-pending.json")).unwrap())
-            .unwrap();
-    assert_eq!(marker["id"], target.as_str());
-    assert!(marker["requested_at_ms"].as_u64().unwrap() > 0);
-    assert!(!tmp.path().join("restore-pending.json.tmp").exists());
-    assert!(
-        *state.ws.shutdown.borrow(),
-        "the server must be told to stop"
-    );
-
-    let listing = crate::backup::catalog::list_backups(&tmp.path().join("backups"));
-    let pre = listing.iter().find(|e| e.id == pre_id).unwrap();
-    assert_eq!(pre.manifest.kind, crate::backup::BackupKind::PreRestore);
-    assert_eq!(
-        pre.manifest.note.as_deref(),
-        Some(format!("before restoring {target}").as_str())
-    );
-}
-
-/// The safety backup a restore takes must not prune the backup being restored. Fails if
-/// `create_in_app_backup` prunes after a `PreRestore` backup: with `backup_keep_last = 2` the
-/// pre-restore backup and the newer one are kept and the older restore target is trashed.
-#[tokio::test]
-async fn restoring_the_oldest_backup_under_a_retention_limit_keeps_it_for_the_next_start() {
-    let (mut state, tmp) = file_backed_state().await;
-    with_retaining_trash(&mut state, &tmp);
-    state.config = Arc::new(crate::config::Config {
-        backup_keep_last: Some(2),
-        ..(*state.config).clone()
-    });
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let oldest = post_backup(&admin).await;
-    let _newer = post_backup(&admin).await;
-
-    admin
-        .post(&format!("/api/admin/backups/{oldest}/restore"))
-        .await
-        .assert_status_ok();
-
-    let listing = crate::backup::catalog::list_backups(&tmp.path().join("backups"));
-    assert!(
-        listing.iter().any(|e| e.id == oldest),
-        "the restore target survives the safety backup"
-    );
-    assert!(state.trash.list().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn restore_of_an_unknown_id_changes_nothing() {
-    let (state, tmp) = file_backed_state().await;
-    seed_admin(&state, "root").await;
-    let admin = login_server(&state, "root").await;
-    let only = post_backup(&admin).await;
-
-    admin
-        .post("/api/admin/backups/missing/restore")
-        .await
-        .assert_status(StatusCode::NOT_FOUND);
-    assert!(!tmp.path().join("restore-pending.json").exists());
-    assert!(!*state.ws.shutdown.borrow());
-    let listing = crate::backup::catalog::list_backups(&tmp.path().join("backups"));
-    assert_eq!(listing.len(), 1);
-    assert_eq!(listing[0].id, only);
-}
-
-#[tokio::test]
-async fn timed_serve_with_returns_once_the_server_requests_its_own_shutdown() {
-    let state = initialized_state().await;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let ws = state.ws.clone();
-    let serve = tokio::spawn(serve_with(
-        listener,
-        state,
-        std::future::pending::<()>(),
-        conn_serve::ConnLimits::default(),
-    ));
-    ws.trigger_shutdown();
-    let outcome = tokio::time::timeout(std::time::Duration::from_secs(20), serve)
-        .await
-        .expect("serve_with must stop after trigger_shutdown")
-        .unwrap();
-    assert!(outcome.is_ok());
 }
 
 #[tokio::test]
@@ -4417,29 +4024,6 @@ async fn a_compressed_response_carries_vary_accept_encoding() {
         res.header(axum::http::header::VARY).to_str().unwrap(),
         "accept-encoding",
         "a cache must know a compressed response varies by Accept-Encoding"
-    );
-}
-
-#[tokio::test]
-async fn timed_write_barrier_blocks_asset_writes_while_backup_holds_it() {
-    let barrier = std::sync::Arc::new(tokio::sync::RwLock::<()>::new(()));
-    let quiesce = barrier.write().await; // backup in progress
-    let b2 = barrier.clone();
-    let attempt = tokio::spawn(async move {
-        let _w = b2.read().await; // the asset write's guard
-        true
-    });
-    tokio::task::yield_now().await;
-    assert!(
-        !attempt.is_finished(),
-        "asset write must wait behind the quiesce"
-    );
-    drop(quiesce);
-    assert!(
-        tokio::time::timeout(std::time::Duration::from_secs(1), attempt)
-            .await
-            .unwrap()
-            .unwrap()
     );
 }
 

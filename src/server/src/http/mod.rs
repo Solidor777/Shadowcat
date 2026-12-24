@@ -6,7 +6,6 @@
 
 pub mod agent_keys;
 pub mod assets;
-pub mod backups;
 pub mod compression;
 pub mod conn_serve;
 pub mod detach;
@@ -87,10 +86,10 @@ pub struct AppState {
     pub uploads: Arc<assets::uploads::UploadSessions>,
     /// Login/invite abuse throttles (per identity + per IP).
     pub auth_throttle: Arc<throttle::AuthThrottle>,
-    /// Write-quiesce barrier for the in-server backup route: held in write mode
-    /// across `create_backup`'s `VACUUM INTO` + assets copy so no asset
-    /// commit+rename interleaves with the snapshot. Asset writers hold the read
-    /// side (shared among themselves, blocked by the writer).
+    /// Keeps the audio sweep (`data::asset::audio_upgrade`) from swapping an asset's files while
+    /// something else uses them: the sweep holds the write side around each swap, and whatever
+    /// writes, replaces, removes or streams asset files holds the read side (shared among
+    /// themselves).
     pub write_barrier: Arc<tokio::sync::RwLock<()>>,
     /// Process-wide per-URL fetch-lock registry serializing concurrent
     /// `chat::post_publish` link-preview-image/oEmbed-thumbnail resolves for
@@ -258,18 +257,6 @@ pub async fn router(state: AppState) -> Router {
                 .layer(agents_in(WorldFrom::Query)),
         )
         .route("/api/debug/rooms", get(routes::debug_rooms))
-        .route("/api/admin/backup", post(backups::admin_backup))
-        .route("/api/admin/backups", get(backups::list))
-        .route("/api/admin/backups/prune", post(backups::prune_now))
-        .route(
-            "/api/admin/backups/restore-failed",
-            delete(backups::dismiss_restore_failed),
-        )
-        .route("/api/admin/backups/{id}", delete(backups::delete_backup))
-        .route(
-            "/api/admin/backups/{id}/restore",
-            post(backups::restore_from_backup),
-        )
         .route("/api/admin/tls", get(routes::admin_tls))
         .route(
             "/api/admin/portmap",
@@ -541,12 +528,9 @@ pub(crate) fn session_wait(
 }
 
 /// Serve `state`'s router over `source` until `shutdown_fut` resolves, then return — the
-/// testable core of the `shadowcat` binary's normal (non-backup/restore) startup path, running on
+/// testable core of the `shadowcat` binary's serving path, running on
 /// the explicit connection `limits` (the binary passes [`conn_serve::ConnLimits::for_config`] of
 /// `state.config`, so the configured `egress_window_secs` applies).
-///
-/// The serve loop also stops when `WsState::trigger_shutdown` is called from inside the server
-/// (the admin restore route), exactly as when `shutdown_fut` resolves.
 ///
 /// [`conn_serve::serve_router`] runs `WsState::trigger_shutdown` as its `on_drain` hook, before
 /// it drains, for both causes (`shutdown_fut` resolving and `source` ending): an HTTP/2
@@ -607,17 +591,8 @@ where
     S: conn_serve::ConnSource,
 {
     let ws_state = state.ws.clone();
-    // A `WsState::trigger_shutdown` from inside the server (the admin restore route) stops the
-    // serve loop the same way `shutdown_fut` does; both causes then run the one drain below.
-    let mut stop_requested = ws_state.shutdown.clone();
-    let shutdown_fut = async move {
-        tokio::select! {
-            () = shutdown_fut => {}
-            _ = stop_requested.wait_for(|requested| *requested) => {}
-        }
-    };
     // Module-placed regions with a declared duration are removed by this task; it ends with the
-    // shutdown request the serve loop above also watches.
+    // shutdown signal the drain below sends.
     crate::ws::room::spawn_placement_expiry_sweep(
         ws_state.rooms.clone(),
         state.repo.clone(),

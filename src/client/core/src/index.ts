@@ -12,6 +12,7 @@ export {
   describeCombo,
   isEditableTarget,
   isModifierOnly,
+  isApplePlatform,
 } from "./keybindings";
 export type {
   BindingInfo,

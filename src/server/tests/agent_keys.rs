@@ -253,7 +253,7 @@ async fn a_key_opens_no_account_admin_login_or_key_route() {
         (Method::POST, "/api/account/password"),
         (Method::PUT, "/api/account/profile"),
         (Method::GET, "/api/users"),
-        (Method::GET, "/api/admin/backups"),
+        (Method::GET, "/api/admin/trash"),
         (Method::POST, export.as_str()),
         (Method::GET, "/api/me/agent-keys"),
         (Method::POST, "/api/me/agent-keys"),
