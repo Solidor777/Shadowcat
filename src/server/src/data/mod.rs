@@ -88,4 +88,8 @@ pub enum DataError {
     /// `disable_faulting_validator_locked`.
     #[error("validator '{module}' faulted", module = .0.module)]
     Validator(crate::sandbox::ValidatorFault),
+    /// The checkpoint the server makes before a large change could not be made, so the change was
+    /// not made either.
+    #[error("no backup could be made, so nothing was changed")]
+    NoBackup,
 }

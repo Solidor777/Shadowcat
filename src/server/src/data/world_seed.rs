@@ -52,6 +52,34 @@ pub const CONFIG_SINGLETON_DOC_TYPES: [&str; 12] = [
     MODULE_SETTINGS_DOC_TYPE,
 ];
 
+/// The types of the documents that are a world's settings: those the game settings and module
+/// screens edit. They are backed up on their own, apart from the world's other documents.
+pub const SETTINGS_DOC_TYPES: &[&str] = &[
+    WORLD_SETTINGS_DOC_TYPE,
+    VISION_MODES_DOC_TYPE,
+    LIGHT_GRADATION_DOC_TYPE,
+    crate::chat::CHAT_SETTINGS_DOC_TYPE,
+    crate::chat::DICE_SETTINGS_DOC_TYPE,
+    RESOURCE_REGISTRY_DOC_TYPE,
+    MODULE_SETTINGS_DOC_TYPE,
+];
+
+/// Whether a backup of the world's documents holds documents of `doc_type`: not the settings,
+/// and not `system-defaults`, which the server copies from the enabled game system.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::world_seed::is_document_to_back_up;
+///
+/// assert!(is_document_to_back_up("actor"));
+/// assert!(!is_document_to_back_up("dice-settings"));
+/// assert!(!is_document_to_back_up("system-defaults"));
+/// ```
+pub fn is_document_to_back_up(doc_type: &str) -> bool {
+    !SETTINGS_DOC_TYPES.contains(&doc_type) && doc_type != SYSTEM_DEFAULTS_DOC_TYPE
+}
+
 /// Build the ops that bring a world's config-singleton set current: a
 /// `Create` (fresh UUID; absence is keyed by `doc_type`, and the singleton
 /// ingress gate backstops any server-internal race) for each

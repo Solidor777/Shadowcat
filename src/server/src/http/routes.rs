@@ -1525,6 +1525,11 @@ pub async fn delete_world(
         if let Err(e) = state.trash.discard(&dir).await {
             tracing::warn!(?e, %world, "world asset dir trash move failed after row delete")
         }
+        if let Some(store) = state.ws.rooms.checkpoints() {
+            if let Err(e) = store.discard_world(world).await {
+                tracing::warn!(?e, %world, "world backups trash move failed after row delete")
+            }
+        }
         Ok::<(), AppError>(())
     }
     .await;

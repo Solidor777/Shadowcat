@@ -444,6 +444,12 @@ pub enum WriteOrigin {
     /// never derivable from a wire frame. The documents are written as they were saved
     /// (`keeps_saved_state`).
     Undo,
+    /// Writes documents as a backup holds them: per-op capability gates are skipped (the restore
+    /// checks who asks); scope, size, engine, containment, singleton, schema and OCC checks all
+    /// run; never derivable from a wire frame. The documents are written as they were saved
+    /// (`keeps_saved_state`), and no checkpoint is made for the size of the write, since a
+    /// restore makes its own.
+    BackupRestore,
 }
 
 impl WriteOrigin {
@@ -462,6 +468,7 @@ impl WriteOrigin {
     /// assert!(WriteOrigin::DoorToggle.is_server_authored());
     /// assert!(WriteOrigin::ModulePlacement.is_server_authored());
     /// assert!(WriteOrigin::Undo.is_server_authored());
+    /// assert!(WriteOrigin::BackupRestore.is_server_authored());
     /// ```
     pub fn is_server_authored(&self) -> bool {
         matches!(
@@ -475,6 +482,7 @@ impl WriteOrigin {
                 | WriteOrigin::DoorToggle
                 | WriteOrigin::ModulePlacement
                 | WriteOrigin::Undo
+                | WriteOrigin::BackupRestore
         )
     }
 
@@ -512,6 +520,7 @@ impl WriteOrigin {
                 | WriteOrigin::DoorToggle
                 | WriteOrigin::ModulePlacement
                 | WriteOrigin::Undo
+                | WriteOrigin::BackupRestore
         )
     }
 
@@ -528,7 +537,7 @@ impl WriteOrigin {
     /// assert!(!WriteOrigin::Client.keeps_saved_state()); // a new token draws its picture
     /// ```
     pub fn keeps_saved_state(self) -> bool {
-        matches!(self, WriteOrigin::Undo)
+        matches!(self, WriteOrigin::Undo | WriteOrigin::BackupRestore)
     }
 }
 

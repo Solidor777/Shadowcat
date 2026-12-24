@@ -1,13 +1,14 @@
 //! The world -> room map.
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use dashmap::{DashMap, DashSet};
 use uuid::Uuid;
 
 use super::{Room, RoomStatsSnapshot, BROADCAST_CAPACITY};
 use crate::auth::role::ServerRole;
+use crate::checkpoint::CheckpointStore;
 use crate::data::document::Document;
 use crate::data::repository::Repository;
 use crate::data::sqlite::SqliteRepository;
@@ -49,6 +50,8 @@ pub struct RoomRegistry {
     /// raw `ClientMsg::PlayVfx` frame, `/fx`, and any `Room`-internal trigger-fired VFX draw from
     /// one bucket rather than three independent ones.
     vfx_rate: Arc<PingRateLimiter>,
+    /// The store every room makes its checkpoints in; unset in a server or harness without one.
+    checkpoints: OnceLock<Arc<CheckpointStore>>,
 }
 
 impl RoomRegistry {
@@ -71,6 +74,7 @@ impl RoomRegistry {
             broadcast_capacity: BROADCAST_CAPACITY,
             resync_floor_enforced: true,
             vfx_rate: Arc::new(PingRateLimiter::new()),
+            checkpoints: OnceLock::new(),
         }
     }
 
@@ -93,6 +97,7 @@ impl RoomRegistry {
             broadcast_capacity,
             resync_floor_enforced: true,
             vfx_rate: Arc::new(PingRateLimiter::new()),
+            checkpoints: OnceLock::new(),
         }
     }
 
@@ -110,6 +115,25 @@ impl RoomRegistry {
     /// ```
     pub fn vfx_rate(&self) -> Arc<PingRateLimiter> {
         self.vfx_rate.clone()
+    }
+
+    /// The store the rooms make their checkpoints in.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::ws::room::RoomRegistry;
+    ///
+    /// assert!(RoomRegistry::new().checkpoints().is_none());
+    /// ```
+    pub fn checkpoints(&self) -> Option<&Arc<CheckpointStore>> {
+        self.checkpoints.get()
+    }
+
+    /// Sets the store, once, before the first room is made (`WsState::with_checkpoints`).
+    pub(in crate::ws) fn set_checkpoints(&self, store: Arc<CheckpointStore>) {
+        // A second store is not taken: rooms already made keep the first.
+        let _ = self.checkpoints.set(store);
     }
 
     /// Get the room for an existing world, creating it (seeded from the world's
@@ -234,6 +258,7 @@ impl RoomRegistry {
                     self.broadcast_capacity,
                     self.resync_floor_enforced,
                     self.vfx_rate.clone(),
+                    self.checkpoints.get().cloned(),
                 ))
             })
             .clone();

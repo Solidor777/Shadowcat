@@ -4,6 +4,8 @@
 // used by *.e2e.test.ts, run in the dedicated e2e CI job (the unit run excludes
 // them).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -67,7 +69,10 @@ export async function startTestServer(opts: {
   });
   if (build.status !== 0) throw new Error(`cargo build test_server failed (${build.status})`);
 
-  const args = opts.modulesDir ? ["--modules-dir", opts.modulesDir] : [];
+  // Each server keeps its worlds' backups in a folder of its own.
+  const backups = mkdtempSync(path.join(tmpdir(), "shadowcat-world-backups-"));
+  const args = ["--world-backups-dir", backups];
+  if (opts.modulesDir) args.push("--modules-dir", opts.modulesDir);
   const proc: ChildProcess = spawn(exe, args, {
     cwd: repoRoot,
     stdio: ["ignore", "pipe", "inherit"],

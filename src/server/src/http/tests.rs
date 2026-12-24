@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 mod account_profile;
 mod member_eviction;
 mod port_forward;
+mod world_backups;
 
 pub(crate) async fn test_state() -> AppState {
     let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();

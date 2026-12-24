@@ -25,6 +25,7 @@ pub(crate) fn reject_reason(e: &crate::data::DataError) -> (RejectReason, Option
         Forbidden => (RejectReason::Forbidden, None),
         Conflict(_) => (RejectReason::Conflict, None),
         OpFailed(m) => (RejectReason::Invalid, Some(m.clone())),
+        NoBackup => (RejectReason::Invalid, Some(e.to_string())),
         Validator(fault) => (
             RejectReason::Invalid,
             Some(format!("validator {} faulted", fault.module)),

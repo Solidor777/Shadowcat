@@ -911,33 +911,49 @@ async fn push(
     }
     // Then, per instance, derive authorization against the actual update and
     // commit — or, on a first call with conflicts, report without writing.
-    let mut outcomes: Vec<PushInstanceOutcome> = Vec::with_capacity(resolved.len());
-    for (id, p, bands) in resolved {
-        let update = plan_to_update(&p.doc, &template, &bands, p.owner_standing);
-        if !update_authorized(&update, &p.access, &inputs, ctx, &p.doc) {
-            outcomes.push(PushInstanceOutcome {
-                instance_id: id,
-                name: p.name.clone(),
-                status: PushInstanceStatus::Excluded,
-            });
-            continue;
-        }
-        if first_call && !p.plan.conflicts.is_empty() {
-            outcomes.push(PushInstanceOutcome {
-                instance_id: id,
-                name: p.name.clone(),
-                status: PushInstanceStatus::Conflicts(p.plan.conflicts.clone()),
-            });
-            continue;
-        }
-        if writes_nothing(&update) {
-            outcomes.push(PushInstanceOutcome {
-                instance_id: id,
-                name: p.name.clone(),
-                status: PushInstanceStatus::Applied,
-            });
-            continue;
-        }
+    // Who may write what is settled for every copy first, so that the checkpoint a large push
+    // makes is made before the first copy is written.
+    let steps: Vec<_> = resolved
+        .into_iter()
+        .map(|(id, p, bands)| {
+            let update = plan_to_update(&p.doc, &template, &bands, p.owner_standing);
+            let step = if !update_authorized(&update, &p.access, &inputs, ctx, &p.doc) {
+                Err(PushInstanceStatus::Excluded)
+            } else if first_call && !p.plan.conflicts.is_empty() {
+                Err(PushInstanceStatus::Conflicts(p.plan.conflicts.clone()))
+            } else if writes_nothing(&update) {
+                Err(PushInstanceStatus::Applied)
+            } else {
+                Ok(update)
+            };
+            (id, p, step)
+        })
+        .collect();
+    let copies: Vec<Uuid> = steps
+        .iter()
+        .filter(|(_, _, step)| step.is_ok())
+        .map(|(id, ..)| *id)
+        .collect();
+    if room
+        .checkpoint_before(repo, ctx, &copies, now)
+        .await
+        .is_err()
+    {
+        return merge_error(request_id, MergeErrorKind::Internal);
+    }
+    let mut outcomes: Vec<PushInstanceOutcome> = Vec::with_capacity(steps.len());
+    for (id, p, step) in steps {
+        let update = match step {
+            Ok(update) => update,
+            Err(status) => {
+                outcomes.push(PushInstanceOutcome {
+                    instance_id: id,
+                    name: p.name.clone(),
+                    status,
+                });
+                continue;
+            }
+        };
         match room
             .publish(repo, ctx, vec![update], now, WriteOrigin::TemplateMerge)
             .await

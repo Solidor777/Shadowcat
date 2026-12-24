@@ -9,7 +9,7 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::data::command::{Command, FieldChange, UnsequencedCommand};
+use crate::data::command::{Command, FieldChange, Operation, UnsequencedCommand};
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, World,
     WorldCapDefaults, WorldRole,
@@ -113,6 +113,43 @@ pub enum RightToCheck {
     Reparent(Uuid),
 }
 
+/// One document as a backup holds it.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::repository::SavedDocument;
+///
+/// fn doc_type(saved: &SavedDocument) -> &str {
+///     &saved.document.doc_type
+/// }
+/// ```
+#[derive(Debug, Clone)]
+pub struct SavedDocument {
+    /// The document as stored.
+    pub document: Document,
+    /// Whether the scope named it, and not only a document above it.
+    pub named: bool,
+}
+
+/// What a backup of one scope reads (`Repository::read_saved`).
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::repository::SavedDocuments;
+///
+/// let saved = SavedDocuments { documents: vec![], settings: Default::default() };
+/// assert!(saved.documents.is_empty());
+/// ```
+#[derive(Debug, Clone)]
+pub struct SavedDocuments {
+    /// The documents of the scope and everything under them, oldest row first.
+    pub documents: Vec<SavedDocument>,
+    /// The world's settings rows by key; empty unless the scope is the settings.
+    pub settings: std::collections::BTreeMap<String, String>,
+}
+
 /// Storage contract. `SqliteRepository` is the production implementation.
 ///
 /// # Examples
@@ -131,6 +168,50 @@ pub enum RightToCheck {
 /// ```
 #[async_trait]
 pub trait Repository: Send + Sync {
+    /// Reads the documents of `scope` and everything under them, and for the settings also the
+    /// world's settings rows, in one transaction.
+    ///
+    /// # Errors
+    ///
+    /// `DataError::NotFound` when a named document is not in the world.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::checkpoint::BackupScope;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let saved = repo.read_saved(uuid::Uuid::nil(), &BackupScope::World).await?;
+    /// assert!(saved.documents.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn read_saved(
+        &self,
+        world: Uuid,
+        scope: &crate::checkpoint::BackupScope,
+    ) -> Result<SavedDocuments, DataError>;
+
+    /// The documents that are there now and that one command of `ops` changes or deletes, those
+    /// the server writes by itself among them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(repo.documents_changed_by(&[]).await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn documents_changed_by(&self, ops: &[Operation]) -> Result<Vec<Uuid>, DataError>;
+
     /// Allocate the next per-world seq, append the command to the log, and
     /// apply every operation to the document store — all in one transaction.
     /// This is the trusted substrate (undo/replay): unlike `apply_intent`,

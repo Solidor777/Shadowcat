@@ -1136,6 +1136,18 @@ fn merged_combat_engine(cur: &Document, changes: &[FieldChange]) -> Option<Comba
 
 #[async_trait]
 impl Repository for SqliteRepository {
+    async fn read_saved(
+        &self,
+        world: Uuid,
+        scope: &crate::checkpoint::BackupScope,
+    ) -> Result<crate::data::repository::SavedDocuments, DataError> {
+        self.read_saved_documents(world, scope).await
+    }
+
+    async fn documents_changed_by(&self, ops: &[Operation]) -> Result<Vec<Uuid>, DataError> {
+        self.documents_changed(ops).await
+    }
+
     async fn apply_command(&self, cmd: UnsequencedCommand) -> Result<StoredCommand, DataError> {
         let mut tx = self.pool.begin().await?;
 
@@ -3334,6 +3346,7 @@ mod documents;
 mod export_import;
 mod membership;
 mod notes;
+mod saved_documents;
 mod tables;
 mod token_art;
 mod ui_state;

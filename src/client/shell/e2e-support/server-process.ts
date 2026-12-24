@@ -49,9 +49,9 @@ export const E2E_SERVER_DATA_DIR: string = path.join(E2E_OUTPUT_DIR, "server-dat
 /**
  * The settings that point a test server's written folders at its own data folder.
  * `assets` and `trash` are siblings, so `Config::validate`'s rule that the trash must not nest inside
- * the assets folder holds. The logs and backups folders have no location of their own for an
- * in-memory database, and for a file-backed one they resolve beside the database file, which the
- * caller places inside the same data folder.
+ * the assets folder holds. The logs folder has no location of its own for an in-memory database;
+ * the backups folder then lies beside the assets folder. For a file-backed database both resolve
+ * beside the database file, which the caller places inside the same data folder.
  * @param dataDir The server's own data folder.
  * @returns The `SHADOWCAT_ASSETS_DIR` and `SHADOWCAT_TRASH_DIR` settings.
  * @example

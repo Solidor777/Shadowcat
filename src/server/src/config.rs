@@ -1034,6 +1034,34 @@ impl Config {
         })
     }
 
+    /// The folder that holds the backups and checkpoints of the worlds, one folder per world:
+    /// `worlds` inside `backups_dir`, else inside a `backups` folder beside the database file,
+    /// else (an in-memory database) beside the assets folder, as [`Config::trash_path`] resolves.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let cfg = shadowcat::config::Config {
+    ///     db: "data/shadowcat.db".into(),
+    ///     ..Default::default()
+    /// };
+    /// let expected = std::path::Path::new("data").join("backups").join("worlds");
+    /// assert_eq!(cfg.world_backups_path(), expected);
+    /// ```
+    pub fn world_backups_path(&self) -> std::path::PathBuf {
+        let backups = match &self.backups_dir {
+            Some(dir) => std::path::PathBuf::from(dir),
+            None => self.db_sibling_dir("backups").unwrap_or_else(|| {
+                self.assets_path()
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .join("backups")
+            }),
+        };
+        backups.join(crate::checkpoint::WORLD_BACKUPS_DIR)
+    }
+
     /// The route prefix as a string slice: `""` at the origin root, otherwise the normalized
     /// `/prefix`. The one reader of [`Config::route_prefix`]; `http::router` nests under it and
     /// `http::embed::static_handler` strips and publishes it.

@@ -119,12 +119,19 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let trash = Arc::new(shadowcat::trash::Trash::from_config(&config));
+    let checkpoints = Arc::new(shadowcat::checkpoint::CheckpointStore::new(
+        config.world_backups_path(),
+        trash.clone(),
+    ));
+    if let Err(error) = checkpoints.discard_leftovers().await {
+        tracing::warn!(%error, "leftovers of a deleted backup stay where they are");
+    }
     let state = AppState {
         repo: Arc::new(repo),
         config: Arc::new(config.clone()),
         setup_token,
         initialized: Arc::new(AtomicBool::new(initialized)),
-        ws: shadowcat::ws::WsState::new(),
+        ws: shadowcat::ws::WsState::new().with_checkpoints(checkpoints),
         upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
         uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
         auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),

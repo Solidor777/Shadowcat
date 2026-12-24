@@ -47,6 +47,9 @@ use clap::Parser;
 /// both schemes on a real (non-loopback) interface address.
 #[derive(Parser, Debug, Default)]
 struct Args {
+    /// Folder for the backups and checkpoints of the worlds; default a new temporary one.
+    #[arg(long)]
+    world_backups_dir: Option<std::path::PathBuf>,
     /// Modules folder the embedded router scans/serves; `None` = none installed.
     #[arg(long)]
     modules_dir: Option<String>,
@@ -74,6 +77,9 @@ struct Args {
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_env_filter("info").init();
     let args = Args::parse();
+    let world_backups_dir = args.world_backups_dir.unwrap_or_else(|| {
+        std::env::temp_dir().join(format!("shadowcat-world-backups-{}", Uuid::new_v4()))
+    });
     let mut config = Config::default();
     if let Some(dir) = args.modules_dir {
         config.modules_dir = Some(dir);
@@ -229,7 +235,9 @@ async fn main() -> anyhow::Result<()> {
         config: Arc::new(config),
         setup_token: None,
         initialized: Arc::new(AtomicBool::new(true)),
-        ws: shadowcat::ws::WsState::new(),
+        ws: shadowcat::ws::WsState::new().with_checkpoints(Arc::new(
+            shadowcat::checkpoint::CheckpointStore::new(world_backups_dir, trash.clone()),
+        )),
         upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
         uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
         auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),

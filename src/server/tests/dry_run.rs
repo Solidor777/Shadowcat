@@ -7,7 +7,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use shadowcat::commands::{entries, DryRun};
 use shadowcat::data::repository::Repository;
-use shadowcat_test_support::agent::{ask, call, key_of, refusal};
+use shadowcat_test_support::agent::{ask, call, call_text, key_of, refusal};
 use shadowcat_test_support::{self as common, test_doc_id, Harness, Ws, PNG_1X1};
 use sqlx::Row;
 use tokio_tungstenite::tungstenite::Message;
@@ -467,6 +467,45 @@ async fn merges() {
     tried(&h, &key, "merge_push", of_all).await;
     change(3, 3, 9).await;
     tried(&h, &key, "merge_revert", of_copy).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_push_says_that_it_makes_a_checkpoint() {
+    let (h, key) = world().await;
+    let mut docs = vec![doc(&h, 2, "item")];
+    docs[0]["system"] = json!({ "weight": 1 });
+    let source = json!({ "id": test_doc_id(2), "pack": null, "version": 1 });
+    for id in 1000..1101 {
+        let mut copy = doc(&h, id, "item");
+        copy["system"] = json!({ "weight": 1 });
+        copy["source"] = source.clone();
+        docs.push(copy);
+    }
+    // One call takes no more than 16 operations.
+    for some in docs.chunks(16) {
+        create(&h, &key, some.to_vec()).await;
+    }
+    let change = update(2, "/system/weight", json!(1), json!(2));
+    call(&h, &key, "intent", json!({ "ops": [change] })).await;
+    let of_all = json!({ "template_id": test_doc_id(2) });
+    // The report of so many copies is too long to send whole, so its parts are joined.
+    let mut checked = of_all;
+    checked["dry_run"] = json!(true);
+    let (refused, mut part) = call_text(&h, &key, "merge_push", checked).await;
+    assert!(!refused, "{part}");
+    let mut whole = String::new();
+    // The answer is JSON on one line, so a second line says where the rest begins.
+    while let Some((piece, rest)) = part.split_once('\n') {
+        whole.push_str(piece);
+        let next = &rest[rest.find('{').unwrap()..=rest.rfind('}').unwrap()];
+        let next = serde_json::from_str(next).unwrap();
+        part = call_text(&h, &key, "read_rest", next).await.1;
+    }
+    whole.push_str(&part);
+    assert!(
+        whole.contains("the real call makes a checkpoint first"),
+        "{whole}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

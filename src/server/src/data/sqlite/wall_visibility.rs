@@ -68,7 +68,7 @@ pub fn wall_default_role(walls_visible: Option<bool>, is_door: bool) -> DocRole 
 
 /// A scene document's `walls_visible` flag (`/engine/wallsVisible`); `None` when absent, null,
 /// not a boolean, or when `doc` is not a scene.
-fn scene_walls_visible(doc: &Document) -> Option<bool> {
+pub(super) fn scene_walls_visible(doc: &Document) -> Option<bool> {
     if doc.doc_type != SCENE_DOC_TYPE {
         return None;
     }
@@ -81,7 +81,7 @@ fn scene_walls_visible(doc: &Document) -> Option<bool> {
 /// `cur` after every `Update` of `cur.id` in `ops` applies, in order. A change that cannot
 /// apply leaves the pre-image; the validation pass rejects that same op, so the value is never
 /// committed.
-fn post_image(cur: &Document, ops: &[Operation]) -> Document {
+pub(super) fn post_image(cur: &Document, ops: &[Operation]) -> Document {
     let Ok(mut value) = serde_json::to_value(cur) else {
         return cur.clone();
     };

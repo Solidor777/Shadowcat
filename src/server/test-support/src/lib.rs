@@ -162,7 +162,12 @@ async fn spawn_inner(mutate: impl FnOnce(&mut Config), setup: TlsSetup) -> Harne
         config: cfg.clone(),
         setup_token: None,
         initialized: Arc::new(AtomicBool::new(true)),
-        ws: shadowcat::ws::WsState::new(),
+        ws: shadowcat::ws::WsState::new().with_checkpoints(Arc::new(
+            shadowcat::checkpoint::CheckpointStore::new(
+                assets_dir.join("world-backups"),
+                Arc::new(shadowcat::trash::Trash::from_config(&cfg)),
+            ),
+        )),
         upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
         uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
         auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),

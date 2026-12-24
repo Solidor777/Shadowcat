@@ -172,6 +172,16 @@ fn scene_doc(world: Uuid, default: DocRole) -> Document {
 
 #[async_trait::async_trait]
 impl Repository for StubRepo {
+    async fn read_saved(
+        &self,
+        _world: Uuid,
+        _scope: &crate::checkpoint::BackupScope,
+    ) -> Result<crate::data::repository::SavedDocuments, DataError> {
+        unimplemented!()
+    }
+    async fn documents_changed_by(&self, _ops: &[Operation]) -> Result<Vec<Uuid>, DataError> {
+        unimplemented!()
+    }
     async fn apply_command(&self, _cmd: UnsequencedCommand) -> Result<StoredCommand, DataError> {
         unimplemented!()
     }

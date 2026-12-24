@@ -74,6 +74,7 @@ impl From<crate::data::DataError> for AppError {
                 AppError::Unprocessable(format!("schema violation at {pointer}: {reason}"))
             }
             OpFailed(m) => AppError::BadRequest(m),
+            NoBackup => AppError::Conflict(NoBackup.to_string()),
             Validator(fault) => {
                 AppError::BadRequest(format!("validator '{}' faulted", fault.module))
             }

@@ -26,12 +26,13 @@ pub(crate) fn data_reason(e: &DataError) -> &'static str {
         | DataError::BadEngine(_)
         | DataError::SchemaViolation { .. }
         | DataError::Validator(_) => "invalid",
-        DataError::Sqlx(_) | DataError::Serde(_) => "internal",
+        DataError::Sqlx(_) | DataError::Serde(_) | DataError::NoBackup => "internal",
     }
 }
 
 /// The sentence a `Refusal` carries for an error of the store. `None` for a fault of the server,
 /// whose text names tables and columns.
 pub(crate) fn data_detail(e: &DataError) -> Option<String> {
-    (data_reason(e) != "internal").then(|| e.to_string())
+    let tells = matches!(e, DataError::NoBackup) || data_reason(e) != "internal";
+    tells.then(|| e.to_string())
 }

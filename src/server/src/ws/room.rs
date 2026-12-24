@@ -15,6 +15,9 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::agent::session::AgentSession;
+use crate::checkpoint::{
+    AutomaticReason, BackupScope, CheckpointStore, MakeBackup, AUTOMATIC_CHECKPOINT_OVER,
+};
 use crate::commands::call::{current_call, dry_run, note_difference, note_follow_on};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
@@ -374,6 +377,8 @@ pub struct Room {
     /// it. A `std::sync::Mutex` never held across an `.await`; every writer also holds
     /// `publish_guard`, which makes an answer's validate-then-consume atomic.
     portal_offers: std::sync::Mutex<HashMap<Uuid, portal::PortalOffer>>,
+    /// Where the checkpoint before a large change is made; without it none is made.
+    checkpoints: Option<Arc<CheckpointStore>>,
 }
 
 impl Room {
@@ -391,6 +396,7 @@ impl Room {
         broadcast_capacity: usize,
         resync_floor_enforced: bool,
         vfx_rate: Arc<PingRateLimiter>,
+        checkpoints: Option<Arc<CheckpointStore>>,
     ) -> Self {
         let (tx, _rx) = broadcast::channel(broadcast_capacity);
         Self {
@@ -414,6 +420,7 @@ impl Room {
             vfx_rate,
             turn_round_dedup: Mutex::new(HashMap::new()),
             portal_offers: std::sync::Mutex::new(HashMap::new()),
+            checkpoints,
         }
     }
 
@@ -1005,6 +1012,114 @@ impl Room {
         }
     }
 
+    /// Before the write of one command that changes `documents`: over
+    /// `AUTOMATIC_CHECKPOINT_OVER`, the command is run once without being stored, so that a
+    /// refused call makes nothing, and then the checkpoint is made. The caller holds
+    /// `publish_guard`.
+    async fn checkpoint_before_command(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        ops: &[Operation],
+        ts: i64,
+        origin: WriteOrigin,
+        documents: &[Uuid],
+    ) -> Result<(), DataError> {
+        // A restore makes a checkpoint of its own.
+        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER || origin == WriteOrigin::BackupRestore {
+            return Ok(());
+        }
+        if !dry_run() {
+            let tag = WriteTag {
+                preview: true,
+                ..WriteTag::default()
+            };
+            if let Err(e) = repo
+                .apply_correlated_intent(ctx, self.world_id, ops.to_vec(), ts, origin, tag)
+                .await
+            {
+                self.disable_at_fault_limit(repo, &e).await;
+                return Err(e);
+            }
+        }
+        self.checkpoint_before_locked(repo, ctx, documents, ts)
+            .await
+    }
+
+    /// Makes a checkpoint of `documents`, as they are now, when a call is about to change more
+    /// than `AUTOMATIC_CHECKPOINT_OVER` of them; a dry run only says that the real call would. For
+    /// a caller that does not hold `publish_guard`.
+    ///
+    /// # Errors
+    ///
+    /// `DataError::NoBackup` when the checkpoint cannot be made: the call is then refused.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// room.checkpoint_before(repo, ctx, &copies, now).await?;
+    /// ```
+    pub(crate) async fn checkpoint_before(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        documents: &[Uuid],
+        ts: i64,
+    ) -> Result<(), DataError> {
+        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER {
+            return Ok(());
+        }
+        let _guard = self.publish_guard.lock().await;
+        self.checkpoint_before_locked(repo, ctx, documents, ts)
+            .await
+    }
+
+    /// `checkpoint_before` for a caller that holds `publish_guard`, so that nothing changes
+    /// between the checkpoint and the write. The old checkpoints of the server are dropped beside
+    /// the write, which does not wait for it.
+    async fn checkpoint_before_locked(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        documents: &[Uuid],
+        ts: i64,
+    ) -> Result<(), DataError> {
+        let Some(store) = &self.checkpoints else {
+            return Ok(());
+        };
+        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER {
+            return Ok(());
+        }
+        if dry_run() {
+            note_difference("the real call makes a checkpoint first");
+            return Ok(());
+        }
+        let request = MakeBackup {
+            world: self.world_id,
+            scope: BackupScope::Documents {
+                ids: documents.to_vec(),
+            },
+            name: None,
+            tags: Vec::new(),
+            made_by: ctx.user_id,
+            automatic: Some(AutomaticReason::LargeChange),
+            server: None,
+            port_forwarding: None,
+            now: ts,
+        };
+        if let Err(error) = store.make(repo, request).await {
+            tracing::warn!(%error, world = %self.world_id, "no checkpoint before a large change");
+            return Err(DataError::NoBackup);
+        }
+        let (store, world) = (store.clone(), self.world_id);
+        tokio::spawn(async move {
+            if let Err(error) = store.drop_old(world).await {
+                tracing::warn!(%error, %world, "old checkpoints were not dropped");
+            }
+        });
+        Ok(())
+    }
+
     /// Gate-free authoritative write tail: apply_intent → ECS-hydrate → ring/seq →
     /// broadcast Event → stats. No move gate runs here; `publish` runs the gate and
     /// delegates here; the server-authoritative move executor calls here directly.
@@ -1035,6 +1150,11 @@ impl Room {
             undo: tag.undo.filter(|_| current_call().is_none()),
             ..tag
         };
+        if self.checkpoints.is_some() {
+            let documents = repo.documents_changed_by(&ops).await?;
+            self.checkpoint_before_command(repo, ctx, &ops, ts, origin, &documents)
+                .await?;
+        }
         let stored = match repo
             .apply_correlated_intent(ctx, self.world_id, ops, ts, origin, tag)
             .await

@@ -13,6 +13,7 @@ pub mod audio_monitor;
 pub mod auth;
 pub mod backup;
 pub mod chat;
+pub mod checkpoint;
 pub mod combat;
 pub mod commands;
 pub mod config;

@@ -58,6 +58,16 @@ struct DeleteMidHydration<'a> {
 
 #[async_trait::async_trait]
 impl Repository for DeleteMidHydration<'_> {
+    async fn read_saved(
+        &self,
+        world: Uuid,
+        scope: &crate::checkpoint::BackupScope,
+    ) -> Result<crate::data::repository::SavedDocuments, DataError> {
+        self.inner.read_saved(world, scope).await
+    }
+    async fn documents_changed_by(&self, ops: &[Operation]) -> Result<Vec<Uuid>, DataError> {
+        self.inner.documents_changed_by(ops).await
+    }
     async fn apply_command(
         &self,
         cmd: crate::data::command::UnsequencedCommand,
@@ -3647,6 +3657,7 @@ async fn resync_floors_are_independent_per_user() {
 mod audio_transport;
 mod auto_rotate;
 mod background_audio;
+mod checkpoints;
 mod door_toggle;
 mod movement_budget;
 

@@ -343,6 +343,29 @@ impl WsState {
         }
     }
 
+    /// Gives every room, those not yet made among them, the store that keeps the worlds' backups.
+    /// Without one, a large change makes no checkpoint first. Call it before the first room is
+    /// made.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::sync::Arc;
+    /// use shadowcat::checkpoint::CheckpointStore;
+    /// use shadowcat::trash::Trash;
+    /// use shadowcat::ws::WsState;
+    ///
+    /// let config = shadowcat::config::Config::default();
+    /// let trash = Arc::new(Trash::from_config(&config));
+    /// let store = Arc::new(CheckpointStore::new(config.world_backups_path(), trash));
+    /// let state = WsState::new().with_checkpoints(store);
+    /// assert!(state.rooms.checkpoints().is_some());
+    /// ```
+    pub fn with_checkpoints(self, store: Arc<crate::checkpoint::CheckpointStore>) -> Self {
+        self.rooms.set_checkpoints(store);
+        self
+    }
+
     /// Signal every live connection's `egress_loop` to exit gracefully: send a Close frame and
     /// return. This alone does NOT guarantee the connection's task has finished exiting by the
     /// time it returns — see `wait_for_drain` for the mechanism that actually waits for that.
