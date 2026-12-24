@@ -33,8 +33,12 @@ CREATE TABLE settings (
   value TEXT NOT NULL
 );
 
+-- `row_no` is the rowid of the document's rows in the two `documents_fts_*` tables, which can be
+-- found by nothing else without reading a whole index. It is declared because `VACUUM` renumbers
+-- the rowids of a table that does not declare one.
 CREATE TABLE documents (
-  id TEXT PRIMARY KEY,
+  row_no INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
   scope_kind TEXT NOT NULL,
   world_id TEXT REFERENCES worlds(id) ON DELETE CASCADE,
   pack TEXT,
@@ -228,7 +232,8 @@ CREATE INDEX idx_explored_fog_world ON explored_fog(world_id);
 
 -- Visibility-partitioned full-text search: physically separate PUBLIC and GM
 -- indexes (redacting a shared index's results would still leak via
--- snippet/score). The virtual tables auto-create their fts5 shadow tables.
+-- snippet/score). The virtual tables auto-create their fts5 shadow tables. The rowid of a row is
+-- the document's `row_no`: an UNINDEXED column can only be searched by reading every row.
 CREATE VIRTUAL TABLE documents_fts_public USING fts5(
   content,
   doc_id UNINDEXED,
@@ -246,9 +251,9 @@ CREATE VIRTUAL TABLE documents_fts_gm USING fts5(
 );
 
 CREATE TRIGGER documents_fts_public_delete AFTER DELETE ON documents BEGIN
-  DELETE FROM documents_fts_public WHERE doc_id = old.id;
+  DELETE FROM documents_fts_public WHERE rowid = old.row_no;
 END;
 
 CREATE TRIGGER documents_fts_gm_delete AFTER DELETE ON documents BEGIN
-  DELETE FROM documents_fts_gm WHERE doc_id = old.id;
+  DELETE FROM documents_fts_gm WHERE rowid = old.row_no;
 END;

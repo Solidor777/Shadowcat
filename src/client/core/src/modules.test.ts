@@ -418,6 +418,20 @@ test("unload removes a module's i18n messages", async () => {
   expect(i18n.t("m.greeting")).toBe("m.greeting");
 });
 
+test("an unloaded module can be added and activated again", async () => {
+  const r = new ModuleRegistry(deps());
+  const register = vi.fn();
+  const module = mod("m", {}, register);
+  r.add(module);
+  await r.activate();
+  expect(() => r.add(module)).toThrow(/already added/);
+  await r.unload("m");
+  r.add(module);
+  await r.activate();
+  expect(register).toHaveBeenCalledTimes(2);
+  expect(r.list()).toEqual([{ id: "m", version: "1.0.0", active: true }]);
+});
+
 test("activate calls register in dependency order", async () => {
   const order: string[] = [];
   const r = new ModuleRegistry(deps());

@@ -369,20 +369,20 @@ pub(super) fn read_content(world: &WorldDir, id: &BackupId) -> Result<Document, 
     parse_document(world, &path, id, &text)
 }
 
-/// The document on line `index` of checkpoint `checkpoint`, which its list names as backup `id`,
-/// with its hash checked. The lines before it are unpacked and passed over.
+/// The documents on the lines `wanted` of checkpoint `checkpoint`, which are in rising order and
+/// each with the backup its list names it as, with their hashes checked. The documents file is
+/// unpacked once, whatever their number; the lines between them are passed over.
 ///
 /// # Examples
 ///
 /// ```text
-/// let document = read_line(&world, checkpoint, index, &entry.backup)?;
+/// let documents = read_lines(&world, checkpoint, &[(index, entry.backup)])?;
 /// ```
-pub(super) fn read_line(
+pub(super) fn read_lines(
     world: &WorldDir,
     checkpoint: Uuid,
-    index: usize,
-    id: &BackupId,
-) -> Result<Document, BackupFault> {
+    wanted: &[(usize, BackupId)],
+) -> Result<Vec<Document>, BackupFault> {
     let path = world.documents(checkpoint);
     let packed = read_file(world, &path).map_err(|fault| match fault {
         BackupFault::NotFound => world.damaged(&path, "it is missing"),
@@ -390,17 +390,23 @@ pub(super) fn read_line(
     })?;
     let mut lines = BufReader::new(GzDecoder::new(packed.as_slice()));
     let mut line = Vec::new();
-    for _ in 0..=index {
-        line.clear();
-        (&mut lines)
-            .take(MAX_UNPACKED + 1)
-            .read_until(b'\n', &mut line)
-            .map_err(|error| world.damaged(&path, error))?;
-        if line.len() as u64 > MAX_UNPACKED {
-            return Err(world.damaged(&path, TOO_LARGE));
+    let mut documents = Vec::with_capacity(wanted.len());
+    let mut next = 0;
+    for (index, id) in wanted {
+        while next <= *index {
+            line.clear();
+            (&mut lines)
+                .take(MAX_UNPACKED + 1)
+                .read_until(b'\n', &mut line)
+                .map_err(|error| world.damaged(&path, error))?;
+            if line.len() as u64 > MAX_UNPACKED {
+                return Err(world.damaged(&path, TOO_LARGE));
+            }
+            next += 1;
         }
+        let text = line.strip_suffix(b"\n");
+        let text = text.ok_or_else(|| world.damaged(&path, "it is cut"))?;
+        documents.push(parse_document(world, &path, id, text)?);
     }
-    let text = line.strip_suffix(b"\n");
-    let text = text.ok_or_else(|| world.damaged(&path, "it is cut"))?;
-    parse_document(world, &path, id, text)
+    Ok(documents)
 }

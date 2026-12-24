@@ -47,7 +47,7 @@ impl SqliteRepository {
     /// that already exists (stored, or earlier in this batch), and a Move's
     /// ancestor walk lives in `SqliteRepository::check_move_acyclic`.
     pub(super) async fn check_asset_folder_parent(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         doc: &Document,
         batch: &std::collections::HashMap<Uuid, Document>,
     ) -> Result<(), DataError> {
@@ -57,9 +57,13 @@ impl SqliteRepository {
         let Some(pid) = doc.parent_id else {
             return Ok(());
         };
+        let stored;
         let parent = match batch.get(&pid) {
-            Some(d) => Some(d.clone()),
-            None => Self::load_document(&mut *tx, pid).await?,
+            Some(d) => Some(d),
+            None => {
+                stored = docs.get(pid).await?;
+                stored.as_deref()
+            }
         };
         if !parent.is_some_and(|p| p.doc_type == ASSET_FOLDER_DOC_TYPE && p.scope == doc.scope) {
             return Err(DataError::OpFailed(

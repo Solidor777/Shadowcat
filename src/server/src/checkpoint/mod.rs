@@ -7,13 +7,17 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
+use schemars::{json_schema, JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 use uuid::Uuid;
+
+use crate::http::world_backups::SavedSettingsView;
 
 mod files;
 mod store;
@@ -160,6 +164,26 @@ impl<'de> Deserialize<'de> for SavedId {
     }
 }
 
+impl JsonSchema for BackupId {
+    fn schema_name() -> Cow<'static, str> {
+        "BackupId".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string" })
+    }
+}
+
+impl JsonSchema for SavedId {
+    fn schema_name() -> Cow<'static, str> {
+        "SavedId".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string" })
+    }
+}
+
 /// What to back up. The documents under a named one always go with it. The documents of
 /// `SETTINGS_DOC_TYPES` are in the scope `Settings` and in no other.
 ///
@@ -171,7 +195,7 @@ impl<'de> Deserialize<'de> for SavedId {
 /// let scope = BackupScope::Type { doc_type: "scene".into() };
 /// assert_eq!(serde_json::to_value(&scope).unwrap()["kind"], "type");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BackupScope {
@@ -201,7 +225,7 @@ pub enum BackupScope {
 /// let text = serde_json::to_value(AutomaticReason::LargeChange).unwrap();
 /// assert_eq!(text, "large_change");
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum AutomaticReason {
@@ -221,7 +245,7 @@ pub enum AutomaticReason {
 /// let held = CheckpointRef { id: uuid::Uuid::nil(), name: "Before the fight".into() };
 /// assert_eq!(held.name, "Before the fight");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CheckpointRef {
     /// The checkpoint.
@@ -251,7 +275,7 @@ pub struct CheckpointRef {
 /// };
 /// assert_eq!(view.doc_type, "actor");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct BackupView {
     /// The backup.
@@ -299,7 +323,7 @@ pub struct BackupView {
 /// };
 /// assert_eq!(view.scope, BackupScope::World);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CheckpointView {
     /// The checkpoint.
@@ -343,7 +367,7 @@ pub struct CheckpointView {
 /// };
 /// assert!(entry.named);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct CheckpointEntry {
     /// The backup.
@@ -370,7 +394,7 @@ pub struct CheckpointEntry {
 /// let row = SavedRow::Damaged { id: None, file: "x.json".into(), reason: "cut".into() };
 /// assert_eq!(serde_json::to_value(&row).unwrap()["kind"], "damaged");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SavedRow {
@@ -399,10 +423,10 @@ pub enum SavedRow {
 /// let page = SavedPage { rows: vec![], next_offset: None };
 /// assert!(page.rows.is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct SavedPage {
-    /// The rows: damaged files first, then the newest first.
+    /// The rows: damaged files, then checkpoints, then backups, each newest first.
     pub rows: Vec<SavedRow>,
     /// Where the next page starts; `None` on the last one.
     pub next_offset: Option<u32>,
@@ -440,6 +464,27 @@ pub struct BackupFilter {
     pub limit: u32,
 }
 
+/// One page of the documents of a checkpoint or of a backup.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::checkpoint::CheckpointPage;
+///
+/// let page = CheckpointPage { entries: vec![], next_offset: None, settings: None };
+/// assert!(page.entries.is_empty());
+/// ```
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct CheckpointPage {
+    /// The documents, in the order of the list.
+    pub entries: Vec<CheckpointEntry>,
+    /// Where the next page starts; `None` on the last one.
+    pub next_offset: Option<u32>,
+    /// What a checkpoint of the settings holds besides its documents; `None` for every other item.
+    pub settings: Option<SavedSettingsView>,
+}
+
 /// What a request to make a backup gave.
 ///
 /// # Examples
@@ -453,7 +498,7 @@ pub struct BackupFilter {
 /// };
 /// assert!(made.unchanged);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct Made {
     /// The backup or checkpoint.
@@ -472,7 +517,7 @@ pub struct Made {
 /// let count = BackupTypeCount { doc_type: "scene".into(), count: 2, standalone: true };
 /// assert_eq!(count.count, 2);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct BackupTypeCount {
     /// The type.

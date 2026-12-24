@@ -254,14 +254,14 @@ impl SqliteRepository {
 
     /// Insert one imported document row with EXPLICIT `seq`/`created_seq`,
     /// independently preserved from the source server — unlike the live
-    /// write path's `upsert_document`, where a fresh Create always sets
+    /// write path's `upsert_documents`, where a fresh Create always sets
     /// `seq == created_seq`. Shares `document_row_columns`/
-    /// `reindex_document_fts` with `upsert_document` (search state is
+    /// `reindex_documents_fts` with `upsert_documents` (search state is
     /// rebuilt from `doc`'s content, never carried across servers —
     /// `documents_fts_public`/`documents_fts_gm` are never exported/imported
     /// directly, see `data::world_bundle`'s module doc; `assets_fts` rows come from
     /// the SQL triggers on the `assets` and `asset_tags` inserts). A plain `INSERT`
-    /// (not `upsert_document`'s `ON CONFLICT(id) DO UPDATE`): a document id
+    /// (not `upsert_documents`'s `ON CONFLICT(id) DO UPDATE`): a document id
     /// colliding with an existing row anywhere on the target server (a
     /// separate axis from the already-gated world-id collision) is a
     /// genuine data-integrity fault, and letting the `UNIQUE` constraint
@@ -288,7 +288,7 @@ impl SqliteRepository {
         )
         .bind(doc.id.to_string())
         .bind(scope_kind)
-        .bind(world_id.clone())
+        .bind(world_id)
         .bind(pack)
         .bind(&doc.doc_type)
         .bind(doc.schema_version as i64)
@@ -304,7 +304,7 @@ impl SqliteRepository {
         .bind(doc.updated_at)
         .execute(&mut *conn)
         .await?;
-        Self::reindex_document_fts(conn, doc, world_id).await
+        Self::reindex_documents_fts(conn, &[doc]).await
     }
 
     /// Import one `WorldImportData` bundle in a single transaction: reject a
@@ -675,17 +675,21 @@ impl SqliteRepository {
         // `check_parent_placement` is called exactly as the trusted
         // `apply_command` Move arm calls it: earlier ops in this command are
         // already applied, so the batch bookkeeping maps are empty by
-        // construction — a stored parent resolves through `Self::
-        // load_document` inside `check_parent_placement` itself, not
+        // construction — a stored parent resolves through
+        // `TxDocuments::get` inside `check_parent_placement` itself, not
         // through a batch map. No general multi-hop cycle walk runs here:
         // `documents.parent_id`'s foreign key is enforced immediately (no
         // `DEFERRABLE`, `PRAGMA foreign_keys = ON` set by `db::connect_pool_with_options`), so a
         // ≥2-node `parent_id` cycle's first `INSERT` above already fails before this pass is
         // reached.
+        let mut placed = TxDocuments::new(&mut tx);
+        placed
+            .read(inserted_documents.iter().filter_map(|d| d.parent_id))
+            .await?;
         for document in &inserted_documents {
             validation::validate_containment(document)?;
             Self::check_parent_placement(
-                &mut tx,
+                &mut placed,
                 world,
                 document,
                 &Default::default(),

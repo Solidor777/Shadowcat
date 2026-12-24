@@ -8,10 +8,12 @@ use crate::agent::events::{EventsPage, EventsWaitInput};
 use crate::agent::result::ReadRestInput;
 use crate::agent::route_tools::{
     AssetIdInput, AssetReadInput, AssetReplaceInput, AssetUpdateInput, AssetUploadInput,
-    CapabilityRequirementsInput, ContractsInput, DocumentIdInput, DocumentList, DocumentListInput,
-    FileContent, FolderDeleteInput, InviteIdInput, MemberIdInput, NoInput, SchemasInput,
-    UploadIdInput, UploadStarted, WorldModulesInput,
+    BackupDocumentInput, BackupDocumentsInput, BackupItemInput, BackupRestoreInput,
+    BackupUpdateInput, CapabilityRequirementsInput, ContractsInput, DocumentIdInput, DocumentList,
+    DocumentListInput, FileContent, FolderDeleteInput, InviteIdInput, MemberIdInput, NoInput,
+    SchemasInput, UploadIdInput, UploadStarted, WorldModulesInput,
 };
+use crate::checkpoint::{BackupTypeCount, CheckpointPage, Made, SavedPage, SavedRow};
 use crate::data::asset::Asset;
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, WorldCapDefaults,
@@ -23,6 +25,7 @@ use crate::http::module_routes::InstalledModuleInfo;
 use crate::http::routes::{
     AddMemberRequest, CreateInviteRequest, InviteEntry, MemberEntry, MintedInvite, WorldSnapshot,
 };
+use crate::http::world_backups::{BackupList, NewBackup};
 use crate::modules::WorldModuleEntry;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
@@ -36,6 +39,7 @@ use crate::ws::protocol::{
     SearchResultReply, SendMessageInput, TimePingInput, ToggleDoorInput, UndoChangeInput,
     UnsubscribeInput,
 };
+use crate::ws::room::RestoreReport;
 use crate::ws::session_pause;
 
 /// Makes the function that generates a type's shape, or the shape of an empty object when the
@@ -764,6 +768,63 @@ route_list! {
         about: "Sets the shapes that modules have declared for the `system` part of documents. It takes \
                 the place of the whole list, so read schemas_get first and send it back with \
                 your change. A dry run and undo do not apply."
+    }
+    "backup_create" (NewBackup) -> Made {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{id}/backups"],
+        about: "Saves documents of the world as they are now, to put them back later: the whole \
+                world, every document of one type, or the documents you name. What sits under a \
+                saved document is saved with it. One document alone makes a single backup; more \
+                make a checkpoint. The scope `settings` saves the world's settings, its enabled \
+                modules and its permission settings, which the other scopes leave out. Do this before \
+                risky work made of many calls. Refused as `not_found` when a named document is \
+                not there, and as `invalid` when there is nothing to save."
+    }
+    "backup_list" (BackupList) -> SavedPage {
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/backups"],
+        about: "Lists what is saved of the world: checkpoints first, then single backups, each \
+                newest first. With `document`, the saved versions of that document. Settings \
+                checkpoints are listed only with the scope `settings`."
+    }
+    "backup_types" (NoInput) -> Vec<BackupTypeCount> {
+        changes: false, dry_run: NotApplicable, routes: ["GET" "/api/worlds/{id}/backup-types"],
+        about: "Lists the types of documents the world holds, with how many there are of each."
+    }
+    "backup_documents" (BackupDocumentsInput) -> CheckpointPage {
+        changes: false, dry_run: NotApplicable,
+        routes: ["GET" "/api/worlds/{id}/backups/{item}/documents"],
+        about: "Lists the documents that a checkpoint or a backup holds; for a checkpoint of the \
+                settings, `settings` also gives its modules and permission settings. Refused as \
+                `not_found` when the world has no such item."
+    }
+    "backup_document" (BackupDocumentInput) -> Document {
+        changes: false, dry_run: NotApplicable,
+        routes: ["GET" "/api/worlds/{id}/backups/{item}/documents/{document}"],
+        about: "Reads one document as a checkpoint or a backup saved it, with nothing left out. \
+                Refused as `not_found` when the item does not hold it."
+    }
+    "backup_update" (BackupUpdateInput) -> SavedRow {
+        changes: true, dry_run: NotApplicable,
+        routes: ["PATCH" "/api/worlds/{id}/backups/{item}"],
+        about: "Gives a checkpoint or a backup a new name, new tags, or both. Refused as \
+                `not_found` when the world has no such item."
+    }
+    "backup_restore" (BackupRestoreInput) -> RestoreReport {
+        changes: true, dry_run: Supported,
+        routes: ["POST" "/api/worlds/{id}/backups/{item}/restore"],
+        about: "Puts documents back as a checkpoint or a backup saved them. A checkpoint of the \
+                world with no `documents` named puts the whole world back: what was made since is \
+                deleted. A checkpoint of the settings puts all of them back and takes no \
+                `documents`; the active scene and the pause stay as they are, and a module that \
+                cannot be switched on is named in `left_out`. Otherwise only the saved documents \
+                are written, and everything else stays. What it writes over is saved first. Refused as `not_found` when the item \
+                or a named document in it is not there, and as `invalid`, naming the file, when a \
+                saved file is damaged; then nothing changes."
+    }
+    "backup_delete" (BackupItemInput) {
+        changes: true, dry_run: NotApplicable,
+        routes: ["DELETE" "/api/worlds/{id}/backups/{item}"],
+        about: "Deletes a checkpoint or a backup. It goes to the server's trash. Undo does not \
+                bring it back."
     }
     "world_modules_set" (WorldModulesInput) {
         changes: true, dry_run: NotApplicable, routes: ["PUT" "/api/worlds/{id}/enabled-modules"],

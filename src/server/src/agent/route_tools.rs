@@ -30,6 +30,9 @@ use crate::http::assets::query::{self, AssetQuery};
 use crate::http::assets::uploads::{self, CreateUploadRequest};
 use crate::http::assets::{self, IncomingFile, NewFile, ServeQuery};
 use crate::http::error::AppError;
+use crate::http::world_backups::{
+    self, BackupChange, BackupList, DocumentFilter, NewBackup, RestoreRequest,
+};
 use crate::http::{module_routes, routes, AppState};
 use crate::modules::WorldModuleEntry;
 
@@ -37,10 +40,10 @@ use crate::modules::WorldModuleEntry;
 const FILE_BYTES: usize = 2 * 1024 * 1024;
 
 /// How many documents or assets a list returns when the call does not say.
-const LIST_DEFAULT: u32 = 50;
+pub(crate) const LIST_DEFAULT: u32 = 50;
 
 /// The most documents `document_list` returns in one call.
-const LIST_MAX: u32 = 200;
+pub(crate) const LIST_MAX: u32 = 200;
 
 /// The input of a tool that asks for nothing.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -223,6 +226,52 @@ pub(crate) struct WorldModulesInput {
     modules: Vec<WorldModuleEntry>,
 }
 
+/// The input of `backup_delete`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupItemInput {
+    /// The id of the checkpoint or of the backup, as backup_list gives it.
+    item: String,
+}
+
+/// The input of `backup_documents`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupDocumentsInput {
+    /// The id of the checkpoint or of the backup, as backup_list gives it.
+    item: String,
+    /// Which of its documents.
+    #[serde(flatten)]
+    filter: DocumentFilter,
+}
+
+/// The input of `backup_document`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupDocumentInput {
+    /// The id of the checkpoint or of the backup, as backup_list gives it.
+    item: String,
+    /// The id of the document.
+    document: Uuid,
+}
+
+/// The input of `backup_update`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupUpdateInput {
+    /// The id of the checkpoint or of the backup, as backup_list gives it.
+    item: String,
+    /// What to change.
+    #[serde(flatten)]
+    change: BackupChange,
+}
+
+/// The input of `backup_restore`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct BackupRestoreInput {
+    /// The id of the checkpoint or of the backup, as backup_list gives it.
+    item: String,
+    /// What to put back of it.
+    #[serde(flatten)]
+    wanted: RestoreRequest,
+}
+
 /// A file.
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct FileContent {
@@ -247,6 +296,42 @@ pub(crate) async fn call_route_tool(
     let app = State(state.clone());
     let of_world = Path(world);
     match name {
+        "backup_create" => {
+            let new: NewBackup = parse(input)?;
+            answer(world_backups::create(caller, app, of_world, Json(new)).await)
+        }
+        "backup_list" => {
+            let wanted: BackupList = parse(input)?;
+            answer(world_backups::list(caller, app, of_world, Query(wanted)).await)
+        }
+        "backup_types" => {
+            let NoInput {} = parse(input)?;
+            answer(world_backups::types(caller, app, of_world).await)
+        }
+        "backup_documents" => {
+            let BackupDocumentsInput { item, filter } = parse(input)?;
+            let path = Path((world, item));
+            answer(world_backups::documents(caller, app, path, Query(filter)).await)
+        }
+        "backup_document" => {
+            let BackupDocumentInput { item, document } = parse(input)?;
+            let path = Path((world, item, document));
+            answer(world_backups::document(caller, app, path).await)
+        }
+        "backup_update" => {
+            let BackupUpdateInput { item, change } = parse(input)?;
+            let path = Path((world, item));
+            answer(world_backups::update(caller, app, path, Json(change)).await)
+        }
+        "backup_restore" => {
+            let BackupRestoreInput { item, wanted } = parse(input)?;
+            let path = Path((world, item));
+            answer(world_backups::restore(caller, app, path, Json(wanted)).await)
+        }
+        "backup_delete" => {
+            let BackupItemInput { item } = parse(input)?;
+            done(world_backups::delete(caller, app, Path((world, item))).await)
+        }
         "document_get" => {
             let DocumentIdInput { id } = parse(input)?;
             must_be_here(state, world, ItemRef::Document(id)).await?;

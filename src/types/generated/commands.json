@@ -2976,6 +2976,2358 @@
     "runs_on": "server"
   },
   {
+    "about": "Saves documents of the world as they are now, to put them back later: the whole world, every document of one type, or the documents you name. What sits under a saved document is saved with it. One document alone makes a single backup; more make a checkpoint. Do this before risky work made of many calls. Refused as `not_found` when a named document is not there, and as `invalid` when there is nothing to save.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "BackupScope": {
+          "description": "What to back up. The documents under a named one always go with it. The documents of\n`SETTINGS_DOC_TYPES` are in the scope `Settings` and in no other.",
+          "oneOf": [
+            {
+              "description": "Every document of the world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Every document of one type.",
+              "properties": {
+                "doc_type": {
+                  "description": "The type.",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "doc_type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "These documents.",
+              "properties": {
+                "ids": {
+                  "description": "Their ids.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "documents",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The world's settings: their documents and their rows.",
+              "properties": {
+                "kind": {
+                  "const": "settings",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What to back up, and how to find it again.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
+          "type": "boolean"
+        },
+        "name": {
+          "default": null,
+          "description": "Its name; without one, the server names it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/BackupScope",
+          "description": "What to back up."
+        },
+        "tags": {
+          "default": [],
+          "description": "Its tags.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "scope"
+      ],
+      "title": "NewBackup",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_create",
+    "result": {
+      "$defs": {
+        "AutomaticReason": {
+          "description": "Why the server made a backup or a checkpoint by itself.",
+          "oneOf": [
+            {
+              "const": "large_change",
+              "description": "One call was about to change many documents.",
+              "type": "string"
+            },
+            {
+              "const": "before_restore",
+              "description": "A restore was about to write over documents.",
+              "type": "string"
+            }
+          ]
+        },
+        "BackupId": {
+          "type": "string"
+        },
+        "BackupScope": {
+          "description": "What to back up. The documents under a named one always go with it. The documents of\n`SETTINGS_DOC_TYPES` are in the scope `Settings` and in no other.",
+          "oneOf": [
+            {
+              "description": "Every document of the world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Every document of one type.",
+              "properties": {
+                "doc_type": {
+                  "description": "The type.",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "doc_type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "These documents.",
+              "properties": {
+                "ids": {
+                  "description": "Their ids.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "documents",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The world's settings: their documents and their rows.",
+              "properties": {
+                "kind": {
+                  "const": "settings",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "BackupView": {
+          "description": "One backup as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its file.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "checkpoints": {
+              "description": "The checkpoints that hold it; filled only in the list of one document's versions.",
+              "items": {
+                "$ref": "#/$defs/CheckpointRef"
+              },
+              "type": "array"
+            },
+            "doc_type": {
+              "description": "The document's type.",
+              "type": "string"
+            },
+            "document_name": {
+              "description": "The document's name when it was saved.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/BackupId",
+              "description": "The backup."
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "The backup's name.",
+              "type": "string"
+            },
+            "tags": {
+              "description": "The backup's tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "doc_type",
+            "name",
+            "tags",
+            "made_at",
+            "bytes",
+            "checkpoints"
+          ],
+          "type": "object"
+        },
+        "CheckpointRef": {
+          "description": "A checkpoint that holds a backup.",
+          "properties": {
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "CheckpointView": {
+          "description": "One checkpoint as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its documents file and of its list.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "scope": {
+              "$ref": "#/$defs/BackupScope",
+              "description": "What it was asked to hold."
+            },
+            "server": {
+              "description": "The server backup it is part of.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "description": "Its tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "types": {
+              "additionalProperties": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "How many documents of each type it holds.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "tags",
+            "scope",
+            "made_at",
+            "types",
+            "bytes"
+          ],
+          "type": "object"
+        },
+        "SavedId": {
+          "type": "string"
+        },
+        "SavedRow": {
+          "description": "One row of a list of what is saved.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CheckpointView",
+              "description": "A checkpoint.",
+              "properties": {
+                "kind": {
+                  "const": "checkpoint",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/BackupView",
+              "description": "A backup.",
+              "properties": {
+                "kind": {
+                  "const": "backup",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A file that cannot be read.",
+              "properties": {
+                "file": {
+                  "description": "The file, under the world's folder.",
+                  "type": "string"
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SavedId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What it holds, as far as its name says."
+                },
+                "kind": {
+                  "const": "damaged",
+                  "type": "string"
+                },
+                "reason": {
+                  "description": "What is wrong with it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "reason"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What a request to make a backup gave.",
+      "properties": {
+        "row": {
+          "$ref": "#/$defs/SavedRow",
+          "description": "The backup or checkpoint."
+        },
+        "unchanged": {
+          "description": "Nothing changed since this backup was asked for before, so no new one was made.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "row",
+        "unchanged"
+      ],
+      "title": "Made",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Deletes a checkpoint or a backup. It goes to the server's trash. Undo does not bring it back.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `backup_delete`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
+          "type": "boolean"
+        },
+        "item": {
+          "description": "The id of the checkpoint or of the backup, as backup_list gives it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "BackupItemInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_delete",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Reads one document as a checkpoint or a backup saved it, with nothing left out. Refused as `not_found` when the item does not hold it.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `backup_document`.",
+      "properties": {
+        "document": {
+          "description": "The id of the document.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "item": {
+          "description": "The id of the checkpoint or of the backup, as backup_list gives it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item",
+        "document"
+      ],
+      "title": "BackupDocumentInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_document",
+    "result": {
+      "$defs": {
+        "CapabilityGrants": {
+          "description": "Additive capability grants beyond the built-in `DocRole` floor. Each map is\nkeyed by grantee — a `DocRole` or a user id — and its values are namespaced\ncapability strings (e.g. `core:manage_embedded`). Grants widen what a\nrole/user may do on a document; they never revoke the floor.",
+          "properties": {
+            "by_role": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to everyone holding a given `DocRole`.",
+              "type": "object"
+            },
+            "by_user": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "default": {},
+              "description": "Extra capabilities granted to specific users, regardless of role.",
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "DocRole": {
+          "description": "Per-document access tier. Derived `Ord` follows declaration order —\n`Owner < Observer < None` — so SMALLER is STRONGER; strengthening code uses\n`.min()` (see `effective_role`'s token owner floor). A\n`PermissionSet::users` entry REPLACES the default for that user (it can\ndemote as well as promote), not a max.",
+          "oneOf": [
+            {
+              "const": "owner",
+              "description": "Full read/write on the document (subject to capability requirements).",
+              "type": "string"
+            },
+            {
+              "const": "observer",
+              "description": "Read-only; property overrides may still hide fields.",
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "description": "No access: the document is invisible to this user.",
+              "type": "string"
+            }
+          ]
+        },
+        "PermissionSet": {
+          "description": "Document-level permissions: default role, per-user overrides, property-level\nvisibility keyed by JSON pointer, and additive capability grants.",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/CapabilityGrants",
+              "default": {
+                "by_role": {},
+                "by_user": {}
+              },
+              "description": "Additive capability grants beyond the role floor (never revoking it)."
+            },
+            "default": {
+              "$ref": "#/$defs/DocRole",
+              "description": "Role floor for any user without a `users` entry. `DocRole::None` here\nmakes the document invisible by default (fail-closed)."
+            },
+            "gm_role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When `Some(role)`, a `WorldRole::Gm` actor's access to THIS document is\ncapped like any other actor's — resolved via the same per-document\n`users`/role-floor logic, seeded with `role` as their fallback instead\nof the unconditional GM short-circuit. `None` (the default for every\ndocument type that predates this field) preserves the GM's usual\nunconditional `all: true` access. Lets a document (e.g. a chat whisper\nor a GM-only channel message) restrict even the GM unless explicitly\ngranted — see `permission::resolve_access`."
+            },
+            "property_overrides": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Visibility"
+              },
+              "description": "Per-JSON-pointer visibility tiers; enforced per recipient by\n`Access::can_see` inside `filter_properties` before transmission.",
+              "type": "object"
+            },
+            "users": {
+              "additionalProperties": {
+                "$ref": "#/$defs/DocRole"
+              },
+              "description": "Per-user role that REPLACES `default` for that user — it can demote as\nwell as promote (`effective_role`).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "default",
+            "users",
+            "property_overrides"
+          ],
+          "type": "object"
+        },
+        "Scope": {
+          "description": "Storage/runtime scope of a document.",
+          "oneOf": [
+            {
+              "description": "World-independent library content, keyed by pack name.",
+              "properties": {
+                "kind": {
+                  "const": "compendium",
+                  "type": "string"
+                },
+                "pack": {
+                  "description": "The compendium pack this document ships in.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "pack"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Live game content owned by exactly one world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                },
+                "world_id": {
+                  "description": "The owning world's id; cross-world reads compare against this\n(`world_of` is the single chokepoint).",
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "world_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "Source": {
+          "description": "Provenance link for the deferred pull/push merge.",
+          "properties": {
+            "id": {
+              "description": "The template/original document this one was stamped from.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "pack": {
+              "description": "Compendium pack of the source, when it came from one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "description": "Source content version at stamp time (provenance for pull/push).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "Visibility": {
+          "anyOf": [
+            {
+              "const": "all",
+              "description": "Visible to every recipient who can see the document at all.",
+              "type": "string"
+            },
+            {
+              "const": "gm_only",
+              "description": "Visible only to recipients whose `Access` carries GM sight.",
+              "type": "string"
+            },
+            {
+              "const": "owner_or_gm",
+              "description": "Readable by the document's owner and the GM; redacted from everyone else.\nThe recipient's owner-status is `Access::is_owner`.",
+              "type": "string"
+            },
+            {
+              "description": "Readable only by the listed users, by exact membership against\n`Access::user_id`. Never grants by role: a GM sees it only when\nindividually listed, the same rule as `Audience::Whisper`'s recipients.\n\nUntagged so the wire form stays `{\"recipients\": [...]}` while the\n`recipients` property is a declared field that carries its own doc in\nthe generated type.",
+              "properties": {
+                "recipients": {
+                  "description": "Ids of the users who may read the subtree; matched exactly against\nthe recipient's user id.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "recipients"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "Property-level visibility for a JSON-pointer subtree (`PermissionSet::\nproperty_overrides`). Enforced per recipient by `Access::can_see` inside\n`filter_properties` — hidden values are stripped BEFORE transmission, never\nsent-then-hidden."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The persisted document: typed envelope around an opaque `system` body.",
+      "properties": {
+        "base": {
+          "default": null,
+          "description": "Server-owned merge snapshot of this document's mergeable content\n(`name`/`engine`/`system`/`embedded`) at last sync (stamp, or a\nsuccessful pull/push/revert). Present only on stamped instances\n(`source` set); embedded children never carry one. Derived by the\nserver at Create (`merge::bands::derive_create_base` — any\nclient-supplied value is discarded) and refreshed whole-band by server\nmerge writes under `WriteOrigin::TemplateMerge`; NOT client-writable —\n`required_cap_for_path` maps `/base` to no capability, the same\nposture as `/source`. Shape-checked as a `merge::bands::MergeBase`\n(mirrored in generated TS) and engine-normalized at ingest by\n`validate_engine_tree`; size-capped by `validate_system_size`; egress\nis hardcoded `OwnerOrGm` (`filter_properties`)."
+        },
+        "created_at": {
+          "description": "Creation time, Unix epoch milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "doc_type": {
+          "description": "Free-form type string; engine-defined types additionally carry `engine`.",
+          "type": "string"
+        },
+        "embedded": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Child documents keyed by collection name (e.g. an actor's `item`s),\nrecursively full `Document`s.",
+          "type": "object"
+        },
+        "engine": {
+          "default": null,
+          "description": "Engine band: present iff `doc_type` is engine-defined; validated\nagainst the doc_type's typed struct at ingress (data/engine). Stored\npost-validation. `None` for community/system doc types."
+        },
+        "id": {
+          "description": "Stable identity; immutable after create.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "Universal display name. Redacts to `null` under a `/name` override.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "default": null,
+          "description": "Owning user. On tokens, ownership is EFFECTIVE — the token's own owner,\nelse the linked actor's (`effective_owner`); on every\nother doc_type this is provenance only and grants no capability.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_id": {
+          "default": null,
+          "description": "Scene-entity link: the id of the scene (or other parent) this document\nbelongs to. `None` for top-level documents (actors, compendium entries,\nscenes themselves). Immutable via field-path Update (envelope field).",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permissions": {
+          "$ref": "#/$defs/PermissionSet",
+          "default": {
+            "capabilities": {
+              "by_role": {},
+              "by_user": {}
+            },
+            "default": "none",
+            "gm_role": null,
+            "property_overrides": {},
+            "users": {}
+          },
+          "description": "Per-document access policy (see `PermissionSet`)."
+        },
+        "schema_version": {
+          "description": "Envelope schema version for forward migration.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope",
+          "description": "World or compendium the document lives in."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Provenance of a stamped instance; `None` = not an instance. Immutable:\n`required_cap_for_path` maps no capability to `/source`, so no write\npath can re-target a document at a different template."
+        },
+        "system": {
+          "description": "Opaque game-system band: structurally validated only (size, JSON,\noptional structural shape schema) — the server NEVER interprets its meaning."
+        },
+        "updated_at": {
+          "description": "Last-write time, Unix epoch milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "doc_type",
+        "schema_version",
+        "system",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "Document",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the documents that a checkpoint or a backup holds. Refused as `not_found` when the world has no such item.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `backup_documents`.",
+      "properties": {
+        "doc_type": {
+          "default": null,
+          "description": "Only documents of this type.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item": {
+          "description": "The id of the checkpoint or of the backup, as backup_list gives it.",
+          "type": "string"
+        },
+        "limit": {
+          "default": null,
+          "description": "Documents to return: 50 without it, at most 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "default": null,
+          "description": "Documents to skip.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "q": {
+          "default": null,
+          "description": "Part of a document's name, in any case.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "BackupDocumentsInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_documents",
+    "result": {
+      "$defs": {
+        "BackupId": {
+          "type": "string"
+        },
+        "CheckpointEntry": {
+          "description": "One document that a checkpoint holds.",
+          "properties": {
+            "backup": {
+              "$ref": "#/$defs/BackupId",
+              "description": "The backup."
+            },
+            "doc_type": {
+              "description": "Its type.",
+              "type": "string"
+            },
+            "document": {
+              "description": "The document.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "named": {
+              "description": "Whether the scope named it, and not only a document above it.",
+              "type": "boolean"
+            },
+            "parent_id": {
+              "description": "The document it was under.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "backup",
+            "document",
+            "doc_type",
+            "named"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One page of the documents of a checkpoint or of a backup.",
+      "properties": {
+        "entries": {
+          "description": "The documents, in the order of the list.",
+          "items": {
+            "$ref": "#/$defs/CheckpointEntry"
+          },
+          "type": "array"
+        },
+        "next_offset": {
+          "description": "Where the next page starts; `None` on the last one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "title": "CheckpointPage",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists what is saved of the world: checkpoints first, then single backups, each newest first. With `document`, the saved versions of that document. Settings checkpoints are listed only with the scope `settings`.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Which saved items to list.",
+      "properties": {
+        "automatic": {
+          "default": null,
+          "description": "Only what the server made, or only what a person asked for.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "doc_type": {
+          "default": null,
+          "description": "A backup of this type, or a checkpoint that holds one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "document": {
+          "default": null,
+          "description": "The saved versions of this document, instead of the whole list.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": null,
+          "description": "Rows to return: 50 without it, at most 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "default": null,
+          "description": "Rows to skip.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "q": {
+          "default": null,
+          "description": "Part of a name, in any case.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "default": null,
+          "description": "`world`, `type`, `documents`, `settings` (checkpoints) or `single` (backups). Without it,\nno settings checkpoint is listed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "default": null,
+          "description": "Comma-separated tags; every one must be present.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "BackupList",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_list",
+    "result": {
+      "$defs": {
+        "AutomaticReason": {
+          "description": "Why the server made a backup or a checkpoint by itself.",
+          "oneOf": [
+            {
+              "const": "large_change",
+              "description": "One call was about to change many documents.",
+              "type": "string"
+            },
+            {
+              "const": "before_restore",
+              "description": "A restore was about to write over documents.",
+              "type": "string"
+            }
+          ]
+        },
+        "BackupId": {
+          "type": "string"
+        },
+        "BackupScope": {
+          "description": "What to back up. The documents under a named one always go with it. The documents of\n`SETTINGS_DOC_TYPES` are in the scope `Settings` and in no other.",
+          "oneOf": [
+            {
+              "description": "Every document of the world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Every document of one type.",
+              "properties": {
+                "doc_type": {
+                  "description": "The type.",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "doc_type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "These documents.",
+              "properties": {
+                "ids": {
+                  "description": "Their ids.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "documents",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The world's settings: their documents and their rows.",
+              "properties": {
+                "kind": {
+                  "const": "settings",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "BackupView": {
+          "description": "One backup as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its file.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "checkpoints": {
+              "description": "The checkpoints that hold it; filled only in the list of one document's versions.",
+              "items": {
+                "$ref": "#/$defs/CheckpointRef"
+              },
+              "type": "array"
+            },
+            "doc_type": {
+              "description": "The document's type.",
+              "type": "string"
+            },
+            "document_name": {
+              "description": "The document's name when it was saved.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/BackupId",
+              "description": "The backup."
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "The backup's name.",
+              "type": "string"
+            },
+            "tags": {
+              "description": "The backup's tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "doc_type",
+            "name",
+            "tags",
+            "made_at",
+            "bytes",
+            "checkpoints"
+          ],
+          "type": "object"
+        },
+        "CheckpointRef": {
+          "description": "A checkpoint that holds a backup.",
+          "properties": {
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "CheckpointView": {
+          "description": "One checkpoint as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its documents file and of its list.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "scope": {
+              "$ref": "#/$defs/BackupScope",
+              "description": "What it was asked to hold."
+            },
+            "server": {
+              "description": "The server backup it is part of.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "description": "Its tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "types": {
+              "additionalProperties": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "How many documents of each type it holds.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "tags",
+            "scope",
+            "made_at",
+            "types",
+            "bytes"
+          ],
+          "type": "object"
+        },
+        "SavedId": {
+          "type": "string"
+        },
+        "SavedRow": {
+          "description": "One row of a list of what is saved.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CheckpointView",
+              "description": "A checkpoint.",
+              "properties": {
+                "kind": {
+                  "const": "checkpoint",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/BackupView",
+              "description": "A backup.",
+              "properties": {
+                "kind": {
+                  "const": "backup",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A file that cannot be read.",
+              "properties": {
+                "file": {
+                  "description": "The file, under the world's folder.",
+                  "type": "string"
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SavedId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What it holds, as far as its name says."
+                },
+                "kind": {
+                  "const": "damaged",
+                  "type": "string"
+                },
+                "reason": {
+                  "description": "What is wrong with it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "reason"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One page of a list of what is saved.",
+      "properties": {
+        "next_offset": {
+          "description": "Where the next page starts; `None` on the last one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rows": {
+          "description": "The rows: damaged files, then checkpoints, then backups, each newest first.",
+          "items": {
+            "$ref": "#/$defs/SavedRow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "title": "SavedPage",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Puts documents back as a checkpoint or a backup saved them. A checkpoint of the world with no `documents` named puts the whole world back: what was made since is deleted. Otherwise only the saved documents are written, and everything else stays. What it writes over is saved first. Refused as `not_found` when the item or a named document in it is not there, and as `invalid`, naming the file, when a saved file is damaged; then nothing changes.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `backup_restore`.",
+      "properties": {
+        "children": {
+          "default": null,
+          "description": "Whether what sat under a named document in the checkpoint goes back with it; true without\nit.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documents": {
+          "default": null,
+          "description": "The documents to put back; without it, all the item holds, and a checkpoint of the world\nputs the world back.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "item": {
+          "description": "The id of the checkpoint or of the backup, as backup_list gives it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "BackupRestoreInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_restore",
+    "result": {
+      "$defs": {
+        "AutomaticReason": {
+          "description": "Why the server made a backup or a checkpoint by itself.",
+          "oneOf": [
+            {
+              "const": "large_change",
+              "description": "One call was about to change many documents.",
+              "type": "string"
+            },
+            {
+              "const": "before_restore",
+              "description": "A restore was about to write over documents.",
+              "type": "string"
+            }
+          ]
+        },
+        "BackupId": {
+          "type": "string"
+        },
+        "BackupScope": {
+          "description": "What to back up. The documents under a named one always go with it. The documents of\n`SETTINGS_DOC_TYPES` are in the scope `Settings` and in no other.",
+          "oneOf": [
+            {
+              "description": "Every document of the world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Every document of one type.",
+              "properties": {
+                "doc_type": {
+                  "description": "The type.",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "doc_type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "These documents.",
+              "properties": {
+                "ids": {
+                  "description": "Their ids.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "documents",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The world's settings: their documents and their rows.",
+              "properties": {
+                "kind": {
+                  "const": "settings",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "BackupView": {
+          "description": "One backup as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its file.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "checkpoints": {
+              "description": "The checkpoints that hold it; filled only in the list of one document's versions.",
+              "items": {
+                "$ref": "#/$defs/CheckpointRef"
+              },
+              "type": "array"
+            },
+            "doc_type": {
+              "description": "The document's type.",
+              "type": "string"
+            },
+            "document_name": {
+              "description": "The document's name when it was saved.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/BackupId",
+              "description": "The backup."
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "The backup's name.",
+              "type": "string"
+            },
+            "tags": {
+              "description": "The backup's tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "doc_type",
+            "name",
+            "tags",
+            "made_at",
+            "bytes",
+            "checkpoints"
+          ],
+          "type": "object"
+        },
+        "CheckpointRef": {
+          "description": "A checkpoint that holds a backup.",
+          "properties": {
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "CheckpointView": {
+          "description": "One checkpoint as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its documents file and of its list.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "scope": {
+              "$ref": "#/$defs/BackupScope",
+              "description": "What it was asked to hold."
+            },
+            "server": {
+              "description": "The server backup it is part of.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "description": "Its tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "types": {
+              "additionalProperties": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "How many documents of each type it holds.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "tags",
+            "scope",
+            "made_at",
+            "types",
+            "bytes"
+          ],
+          "type": "object"
+        },
+        "Made": {
+          "description": "What a request to make a backup gave.",
+          "properties": {
+            "row": {
+              "$ref": "#/$defs/SavedRow",
+              "description": "The backup or checkpoint."
+            },
+            "unchanged": {
+              "description": "Nothing changed since this backup was asked for before, so no new one was made.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "row",
+            "unchanged"
+          ],
+          "type": "object"
+        },
+        "SavedId": {
+          "type": "string"
+        },
+        "SavedRow": {
+          "description": "One row of a list of what is saved.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CheckpointView",
+              "description": "A checkpoint.",
+              "properties": {
+                "kind": {
+                  "const": "checkpoint",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/BackupView",
+              "description": "A backup.",
+              "properties": {
+                "kind": {
+                  "const": "backup",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A file that cannot be read.",
+              "properties": {
+                "file": {
+                  "description": "The file, under the world's folder.",
+                  "type": "string"
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SavedId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What it holds, as far as its name says."
+                },
+                "kind": {
+                  "const": "damaged",
+                  "type": "string"
+                },
+                "reason": {
+                  "description": "What is wrong with it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "reason"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What a restore did; in a dry run, what it would do.",
+      "properties": {
+        "changed": {
+          "description": "Documents that were there and were written over or moved.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created": {
+          "description": "Documents that were made again.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "moved_to_top": {
+          "description": "Documents that went to the top level, since what they were in is gone.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removed": {
+          "description": "Documents that were deleted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "safety": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Made"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The backup of what the restore wrote over; `None` when it wrote over nothing."
+        },
+        "seq": {
+          "description": "The number of the last command; the world's number when nothing was written.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "changed",
+        "created",
+        "removed",
+        "moved_to_top",
+        "seq"
+      ],
+      "title": "RestoreReport",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the types of documents the world holds, with how many there are of each.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of a tool that asks for nothing.",
+      "title": "NoInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_types",
+    "result": {
+      "$defs": {
+        "BackupTypeCount": {
+          "description": "How many documents of one type the world holds.",
+          "properties": {
+            "count": {
+              "description": "How many documents have it.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "doc_type": {
+              "description": "The type.",
+              "type": "string"
+            },
+            "standalone": {
+              "description": "Whether one of them stands alone: it has no parent, or sits in a folder or under its own\ntype.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "doc_type",
+            "count",
+            "standalone"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/BackupTypeCount"
+      },
+      "title": "Array_of_BackupTypeCount",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Gives a checkpoint or a backup a new name, new tags, or both. Refused as `not_found` when the world has no such item.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The input of `backup_update`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
+          "type": "boolean"
+        },
+        "item": {
+          "description": "The id of the checkpoint or of the backup, as backup_list gives it.",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "Its new name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "default": null,
+          "description": "All its tags from now on.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "BackupUpdateInput",
+      "type": "object"
+    },
+    "kind": "route",
+    "name": "backup_update",
+    "result": {
+      "$defs": {
+        "AutomaticReason": {
+          "description": "Why the server made a backup or a checkpoint by itself.",
+          "oneOf": [
+            {
+              "const": "large_change",
+              "description": "One call was about to change many documents.",
+              "type": "string"
+            },
+            {
+              "const": "before_restore",
+              "description": "A restore was about to write over documents.",
+              "type": "string"
+            }
+          ]
+        },
+        "BackupId": {
+          "type": "string"
+        },
+        "BackupScope": {
+          "description": "What to back up. The documents under a named one always go with it. The documents of\n`SETTINGS_DOC_TYPES` are in the scope `Settings` and in no other.",
+          "oneOf": [
+            {
+              "description": "Every document of the world.",
+              "properties": {
+                "kind": {
+                  "const": "world",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Every document of one type.",
+              "properties": {
+                "doc_type": {
+                  "description": "The type.",
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "doc_type"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "These documents.",
+              "properties": {
+                "ids": {
+                  "description": "Their ids.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "documents",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The world's settings: their documents and their rows.",
+              "properties": {
+                "kind": {
+                  "const": "settings",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "BackupView": {
+          "description": "One backup as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its file.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "checkpoints": {
+              "description": "The checkpoints that hold it; filled only in the list of one document's versions.",
+              "items": {
+                "$ref": "#/$defs/CheckpointRef"
+              },
+              "type": "array"
+            },
+            "doc_type": {
+              "description": "The document's type.",
+              "type": "string"
+            },
+            "document_name": {
+              "description": "The document's name when it was saved.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/BackupId",
+              "description": "The backup."
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "The backup's name.",
+              "type": "string"
+            },
+            "tags": {
+              "description": "The backup's tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "doc_type",
+            "name",
+            "tags",
+            "made_at",
+            "bytes",
+            "checkpoints"
+          ],
+          "type": "object"
+        },
+        "CheckpointRef": {
+          "description": "A checkpoint that holds a backup.",
+          "properties": {
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "CheckpointView": {
+          "description": "One checkpoint as a list shows it.",
+          "properties": {
+            "automatic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutomaticReason"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the server made it; `None` when a person asked for it."
+            },
+            "bytes": {
+              "description": "The size of its documents file and of its list.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "description": "The checkpoint.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "made_at": {
+              "description": "When it was made, Unix epoch milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "made_by": {
+              "description": "Who made it.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "scope": {
+              "$ref": "#/$defs/BackupScope",
+              "description": "What it was asked to hold."
+            },
+            "server": {
+              "description": "The server backup it is part of.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "description": "Its tags.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "types": {
+              "additionalProperties": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "How many documents of each type it holds.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "tags",
+            "scope",
+            "made_at",
+            "types",
+            "bytes"
+          ],
+          "type": "object"
+        },
+        "SavedId": {
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One row of a list of what is saved.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CheckpointView",
+          "description": "A checkpoint.",
+          "properties": {
+            "kind": {
+              "const": "checkpoint",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/BackupView",
+          "description": "A backup.",
+          "properties": {
+            "kind": {
+              "const": "backup",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A file that cannot be read.",
+          "properties": {
+            "file": {
+              "description": "The file, under the world's folder.",
+              "type": "string"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SavedId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What it holds, as far as its name says."
+            },
+            "kind": {
+              "const": "damaged",
+              "type": "string"
+            },
+            "reason": {
+              "description": "What is wrong with it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "file",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SavedRow"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Returns what the roles of the world may do by default, for all documents and for single kinds of document.",
     "changes": false,
     "dry_run": "not_applicable",

@@ -420,21 +420,10 @@ pub async fn set_world_enabled_modules(
     // batch is still rejected atomically (unchanged from the single-failure behavior below).
     let mut failures: Vec<String> = Vec::new();
     for entry in &entries {
-        let Some(m) = installed.iter().find(|m| m.id == entry.id) else {
-            failures.push(format!("module '{}' is not installed", entry.id));
-            continue;
-        };
-        if !crate::modules::engine_compat_ok(m) {
-            failures.push(format!(
-                "module '{}' is incompatible with this server version (requires shadowcat {})",
-                entry.id,
-                m.engines_shadowcat
-                    .as_deref()
-                    .unwrap_or("(missing engines.shadowcat)")
-            ));
-        }
+        failures.extend(cannot_enable(entry, &installed));
         // An enabled module with no declared validators can never meaningfully opt in.
-        if entry.validators_enabled && m.validators.is_empty() {
+        let found = installed.iter().find(|m| m.id == entry.id);
+        if entry.validators_enabled && found.is_some_and(|m| m.validators.is_empty()) {
             failures.push(format!("module '{}' declares no validators", entry.id));
         }
     }
@@ -478,36 +467,54 @@ pub async fn set_world_enabled_modules(
         .repo
         .set_world_enabled_modules(world, &entries)
         .await?;
-    // Refresh the world's config from the (possibly changed) enabled set —
-    // the SAME reseed pass the world-join runs, so the decision is never
-    // forked; a live room broadcasts the refresh. A failed refresh only
-    // warns: the stored copy re-converges on the next join's reseed.
-    match state
-        .ws
-        .rooms
-        .get_or_create(state.repo.as_ref(), world)
-        .await
-    {
-        Ok(Some(room)) => {
-            if let Err(e) = crate::ws::conn::reseed_world_config(
-                &room,
-                state.repo.as_ref(),
-                &state.config.modules_path(),
-            )
-            .await
-            {
-                tracing::warn!(world = %world, error = %e, "system-defaults refresh failed after enable-set change");
-            }
-            // Fires whether or not the refresh succeeded: the enabled set itself changed, so
-            // every connected client must reconcile its loaded modules against it.
-            room.broadcast_aux(crate::ws::protocol::ServerMsg::ModulesChanged);
-        }
-        Ok(None) => {}
-        Err(e) => {
-            tracing::warn!(world = %world, error = %e, "room open for system-defaults refresh failed");
-        }
+    if let Err(e) = announce_modules(&state, world).await {
+        tracing::warn!(world = %world, error = ?e, "room open for system-defaults refresh failed");
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Why the module of `entry` cannot be switched on: it is not installed, or not made for this
+/// server version. `None` when it can.
+pub(crate) fn cannot_enable(
+    entry: &crate::modules::WorldModuleEntry,
+    installed: &[crate::modules::InstalledModule],
+) -> Option<String> {
+    let Some(m) = installed.iter().find(|m| m.id == entry.id) else {
+        return Some(format!("module '{}' is not installed", entry.id));
+    };
+    (!crate::modules::engine_compat_ok(m)).then(|| {
+        format!(
+            "module '{}' is incompatible with this server version (requires shadowcat {})",
+            entry.id,
+            m.engines_shadowcat
+                .as_deref()
+                .unwrap_or("(missing engines.shadowcat)")
+        )
+    })
+}
+
+/// Follows a change of the enabled set of `world`: refreshes the world's config and tells every
+/// open tab to reconcile the modules it has loaded.
+///
+/// # Errors
+///
+/// The store's error when the world's room cannot be opened.
+pub(crate) async fn announce_modules(state: &AppState, world: Uuid) -> Result<(), AppError> {
+    let room = state.ws.rooms.get_or_create(state.repo.as_ref(), world);
+    let Some(room) = room.await? else {
+        return Ok(());
+    };
+    // The SAME reseed pass the world-join runs, so the decision is never forked; a live room
+    // broadcasts the refresh. A failed refresh only warns: the stored copy re-converges on the
+    // next join's reseed.
+    let modules_dir = state.config.modules_path();
+    let reseeded = crate::ws::conn::reseed_world_config(&room, state.repo.as_ref(), &modules_dir);
+    if let Err(e) = reseeded.await {
+        tracing::warn!(world = %world, error = %e, "system-defaults refresh failed after enable-set change");
+    }
+    // Fires whether or not the refresh succeeded: the enabled set itself changed.
+    room.broadcast_aux(crate::ws::protocol::ServerMsg::ModulesChanged);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -241,8 +241,7 @@ async fn settings_are_only_in_the_settings_scope() {
         |doc_type: &str| SETTINGS_DOC_TYPES.contains(&doc_type) || doc_type == "system-defaults";
     let world = h.checkpoint(2).await;
     assert!(!world.types.keys().any(|t| apart(t)), "{:?}", world.types);
-    let rows = h.store.settings(h.world, world.id).await.unwrap().rows;
-    assert!(rows.is_empty(), "{rows:?}");
+    assert_eq!(h.store.settings(h.world, world.id).await.unwrap(), None);
     let types = h.repo.document_types(h.world).await.unwrap();
     assert!(!types.iter().any(|t| apart(&t.doc_type)), "{types:?}");
 
@@ -254,7 +253,8 @@ async fn settings_are_only_in_the_settings_scope() {
     held.sort_unstable();
     seven.sort_unstable();
     assert_eq!((held, seven.len()), (seven.clone(), 7));
-    let rows = h.store.settings(h.world, settings.id).await.unwrap().rows;
+    let held = h.store.settings(h.world, settings.id).await.unwrap();
+    let rows = held.expect("a checkpoint of the settings").rows;
     assert!(!rows.is_empty());
     assert_eq!(h.checkpoints().await, vec![world]);
     let of_settings = BackupFilter {

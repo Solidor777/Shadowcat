@@ -136,6 +136,10 @@ pub fn database_file(url: &str) -> Result<Option<std::path::PathBuf>, sqlx::Erro
 pub async fn connect_pool_with_options(
     options: SqliteConnectOptions,
 ) -> Result<SqlitePool, sqlx::Error> {
+    // SQLite's own 2 MB of cached pages is less than a change to a whole world reads and writes, so
+    // its pages would be read from the file again and again. A negative size is in KiB, and memory
+    // is taken only as pages are used.
+    let options = options.pragma("cache_size", "-65536");
     SqlitePoolOptions::new()
         // Single writer connection serializes transactions against the pool,
         // avoiding SQLITE_BUSY contention — the same reasoning applies

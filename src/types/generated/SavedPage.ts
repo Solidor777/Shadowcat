@@ -15,7 +15,7 @@ import type { SavedRow } from "./SavedRow";
  */
 export type SavedPage = { 
 /**
- * The rows: damaged files first, then the newest first.
+ * The rows: damaged files, then checkpoints, then backups, each newest first.
  */
 rows: Array<SavedRow>, 
 /**

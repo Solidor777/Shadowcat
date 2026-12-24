@@ -387,6 +387,9 @@ interface ModuleRecord {
    * lost to another module's higher priority or earlier activation order. Recomputed fresh at the
    * top of every `activate()` pass (never accumulates stale state across calls). */
   demoted: Set<string>;
+  /** Whether `unload` took this module down, so that `add` takes it again: a world can switch a
+   * module off and on while its tab stays open. */
+  unloaded?: boolean;
 }
 
 /** The import-agnostic module registry: validates manifests, resolves
@@ -452,7 +455,8 @@ export class ModuleRegistry {
   add(module: Module): void {
     parseManifest(module.manifest); // throws on invalid
     const id = module.manifest.id;
-    if (this.records.has(id)) throw new Error(`module ${id} already added`);
+    const held = this.records.get(id);
+    if (held && !held.unloaded) throw new Error(`module ${id} already added`);
     this.records.set(id, { module, active: false, demoted: new Set() });
   }
 
@@ -638,6 +642,7 @@ export class ModuleRegistry {
     this.deps.i18n.removeModule(id);
     this.deps.keybindings.removeModule(id);
     r.active = false;
+    r.unloaded = true;
   }
 
   /** Whether every explicit `dependencies` entry (present, active, and
