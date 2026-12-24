@@ -3665,6 +3665,7 @@ mod mover_light;
 mod portal_choice;
 mod presence;
 mod region_triggers;
+mod restore;
 mod rotation_gate;
 mod session_pause;
 mod shared_fog;

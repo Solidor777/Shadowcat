@@ -159,29 +159,31 @@ impl SqliteRepository {
         for right in wanted {
             match right {
                 RightToCheck::Create(doc) => {
+                    let owner = Self::load_effective_owner(&self.pool, doc).await?;
                     authorize_create_intent(
-                        &self.pool,
                         ctx,
                         doc,
+                        owner,
                         origin,
                         &world_defaults,
                         &world_reqs,
                         &owner_controls,
-                    )
-                    .await?;
+                    )?;
                 }
                 RightToCheck::Delete(doc) => {
-                    authorize_delete(&self.pool, ctx, doc, origin, &world_defaults).await?;
+                    let owner = Self::load_effective_owner(&self.pool, doc).await?;
+                    authorize_delete(ctx, doc, owner, origin, &world_defaults)?;
                 }
                 RightToCheck::Reparent(id) => {
                     let doc = self.get_document(*id).await?.ok_or(DataError::NotFound)?;
-                    authorize_reparent(&self.pool, ctx, &doc, origin, &world_defaults).await?;
+                    let owner = Self::load_effective_owner(&self.pool, &doc).await?;
+                    authorize_reparent(ctx, &doc, owner, origin, &world_defaults)?;
                 }
                 RightToCheck::Update { doc, changes } => {
                     let cur = self.get_document(*doc).await?.ok_or(DataError::NotFound)?;
+                    let owner = Self::load_effective_owner(&self.pool, &cur).await?;
                     let (access, is_server_message_revision) =
-                        authorize_update_access(&self.pool, ctx, &cur, origin, &world_defaults)
-                            .await?;
+                        authorize_update_access(ctx, &cur, owner, origin, &world_defaults)?;
                     let whole = serde_json::to_value(&cur)?;
                     let op = UpdateAuthzContext {
                         ctx,

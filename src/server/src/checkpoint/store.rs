@@ -101,6 +101,18 @@ pub struct SavedSettings {
     pub port_forwarding: Option<bool>,
 }
 
+/// A backup that is read and checked, and not written yet.
+pub(crate) struct PreparedBackup {
+    /// What was asked for.
+    request: MakeBackup,
+    /// The documents and settings as they were read.
+    saved: SavedDocuments,
+    /// Whether it is one document, which becomes a backup and not a checkpoint.
+    single: bool,
+    /// Its name when the request gives none.
+    default_name: String,
+}
+
 /// The backups and checkpoints of every world, as files under one folder.
 ///
 /// # Examples
@@ -175,8 +187,22 @@ impl CheckpointStore {
     pub async fn make(
         &self,
         repo: &dyn Repository,
-        mut request: MakeBackup,
+        request: MakeBackup,
     ) -> Result<Made, BackupFault> {
+        self.write(Self::prepare(repo, request).await?).await
+    }
+
+    /// The first half of `make`: checks `request` and reads its documents, and writes no file.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let prepared = CheckpointStore::prepare(repo, request).await?;
+    /// ```
+    pub(crate) async fn prepare(
+        repo: &dyn Repository,
+        mut request: MakeBackup,
+    ) -> Result<PreparedBackup, BackupFault> {
         checked_name(request.name.as_deref())?;
         request.tags = normalize_tags(request.tags).map_err(BackupFault::Invalid)?;
         if matches!(&request.scope, BackupScope::Type { doc_type } if !is_document_to_back_up(doc_type))
@@ -184,7 +210,8 @@ impl CheckpointStore {
             return Err(BackupFault::Invalid(SETTINGS_APART.into()));
         }
         let mut saved = repo.read_saved(request.world, &request.scope).await?;
-        let exact = request.automatic == Some(AutomaticReason::LargeChange);
+        // The server's own checkpoint holds exactly the documents it was asked for.
+        let exact = request.automatic.is_some();
         if request.scope != BackupScope::Settings {
             let named_setting = saved
                 .documents
@@ -214,6 +241,28 @@ impl CheckpointStore {
             (None, BackupScope::Settings) => "Settings".to_string(),
             (None, scope) => default_name(scope, &saved.documents),
         };
+        Ok(PreparedBackup {
+            request,
+            saved,
+            single,
+            default_name,
+        })
+    }
+
+    /// The second half of `make`: writes the files.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let made = store.write(prepared).await?;
+    /// ```
+    pub(crate) async fn write(&self, prepared: PreparedBackup) -> Result<Made, BackupFault> {
+        let PreparedBackup {
+            request,
+            saved,
+            single,
+            default_name,
+        } = prepared;
         let world = self.world(request.world);
         let _lock = self.lock(request.world).await;
         blocking(move || match saved.documents.first() {

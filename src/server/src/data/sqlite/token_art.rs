@@ -7,6 +7,7 @@ use crate::data::asset::query::{AssetFilter, AssetKind, AssetSort, FolderFilter}
 use crate::data::engine::{TokenArtFilter, TokenEngine, TokenOverrides, TokenVisual};
 use futures_util::TryStreamExt;
 use sqlx::SqliteConnection;
+use std::sync::Arc;
 
 /// The `doc_type` of a placed token, the only type whose Create carries per-token art slots.
 const TOKEN_TYPE: &str = "token";
@@ -16,7 +17,7 @@ pub(super) struct RedrawnToken {
     /// The write, already stored.
     pub(super) op: Operation,
     /// The token as it was.
-    pub(super) before: Document,
+    pub(super) before: Arc<Document>,
     /// The token as it is now.
     pub(super) after: Document,
 }
@@ -72,10 +73,10 @@ impl SqliteRepository {
     /// # Examples
     ///
     /// ```text
-    /// Self::resolve_token_random_variants(&mut *tx, world_id, doc, true).await?;
+    /// Self::resolve_token_random_variants(&mut docs, world_id, doc, true).await?;
     /// ```
     pub(super) async fn resolve_token_random_variants(
-        conn: &mut SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         world_id: Uuid,
         doc: &mut Document,
         draw_linked: bool,
@@ -88,10 +89,10 @@ impl SqliteRepository {
             if let Ok(mut engine) = serde_json::from_value::<TokenEngine>(engine_json) {
                 let mut changed = false;
                 if let Some(visual) = engine.visual.as_mut() {
-                    changed |= Self::draw_into_slot(conn, world_id, visual).await?;
+                    changed |= Self::draw_into_slot(docs, world_id, visual).await?;
                 }
                 if let Some(visual) = engine.overrides.as_mut().and_then(|o| o.visual.as_mut()) {
-                    changed |= Self::draw_into_slot(conn, world_id, visual).await?;
+                    changed |= Self::draw_into_slot(docs, world_id, visual).await?;
                 }
                 let override_visual_present = engine
                     .overrides
@@ -100,9 +101,9 @@ impl SqliteRepository {
                 if let (true, Some(actor_id), false) =
                     (draw_linked, engine.actor_id, override_visual_present)
                 {
-                    if let Some(pool) = Self::linked_actor_pool(conn, world_id, actor_id).await? {
+                    if let Some(pool) = Self::linked_actor_pool(docs, world_id, actor_id).await? {
                         let mut slot = pool;
-                        Self::draw_into_slot(conn, world_id, &mut slot).await?;
+                        Self::draw_into_slot(docs, world_id, &mut slot).await?;
                         engine.overrides.get_or_insert_with(empty_overrides).visual = Some(slot);
                         changed = true;
                     }
@@ -124,7 +125,7 @@ impl SqliteRepository {
                     .get("visual")
                     .and_then(|v| serde_json::from_value::<TokenVisual>(v.clone()).ok());
                 if let Some(mut visual) = parsed {
-                    if Self::draw_into_slot(conn, world_id, &mut visual).await? {
+                    if Self::draw_into_slot(docs, world_id, &mut visual).await? {
                         body.insert("visual".into(), serde_json::to_value(&visual)?);
                         resolved = true;
                     }
@@ -151,10 +152,10 @@ impl SqliteRepository {
     /// # Examples
     ///
     /// ```text
-    /// let derived = Self::redraw_linked_token_art(&mut *tx, world_id, &actor, seq, ts).await?;
+    /// let derived = Self::redraw_linked_token_art(&mut docs, world_id, &actor, seq, ts).await?;
     /// ```
     pub(super) async fn redraw_linked_token_art(
-        conn: &mut SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         world_id: Uuid,
         actor: &Document,
         seq: i64,
@@ -179,16 +180,22 @@ impl SqliteRepository {
         .bind(world_id.to_string())
         .bind(TOKEN_TYPE)
         .bind(actor.id.to_string())
-        .fetch_all(&mut *conn)
+        .fetch_all(docs.conn().await?)
         .await?;
-        let mut derived = Vec::with_capacity(rows.len());
-        for row in rows {
-            let id = Uuid::parse_str(row.get::<String, _>("id").as_str())
-                .map_err(|e| DataError::OpFailed(e.to_string()))?;
-            let Some(mut token) = Self::load_document(&mut *conn, id).await? else {
+        let ids = rows
+            .into_iter()
+            .map(|row| {
+                Uuid::parse_str(row.get::<String, _>("id").as_str())
+                    .map_err(|e| DataError::OpFailed(e.to_string()))
+            })
+            .collect::<Result<Vec<Uuid>, DataError>>()?;
+        docs.read(ids.iter().copied()).await?;
+        let mut derived = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(before) = docs.get(id).await? else {
                 continue;
             };
-            let before = token.clone();
+            let mut token = Document::clone(&before);
             let Some(mut engine) = token
                 .engine
                 .clone()
@@ -209,12 +216,12 @@ impl SqliteRepository {
                 continue;
             }
             let mut slot = pool.clone();
-            Self::draw_into_slot(conn, world_id, &mut slot).await?;
+            Self::draw_into_slot(docs, world_id, &mut slot).await?;
             engine.overrides.get_or_insert_with(empty_overrides).visual = Some(slot);
             token.engine = Some(serde_json::to_value(&engine)?);
             validation::validate_engine_tree(&mut token)?;
             token.updated_at = ts;
-            Self::upsert_document(&mut *conn, &token, seq).await?;
+            docs.write(token.clone(), seq).await?;
             let new_overrides = token
                 .engine
                 .as_ref()
@@ -241,7 +248,7 @@ impl SqliteRepository {
     /// Replaces `slot` with its drawn concrete visual when it is a `RandomVariant`; returns
     /// whether it did. Any other visual is left exactly as authored.
     async fn draw_into_slot(
-        conn: &mut SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         world_id: Uuid,
         slot: &mut TokenVisual,
     ) -> Result<bool, DataError> {
@@ -253,7 +260,7 @@ impl SqliteRepository {
                 "token: a random-variant pool's fallback cannot itself be a pool".into(),
             ));
         }
-        let drawn = match Self::pick_pool_asset(conn, world_id, filter).await? {
+        let drawn = match Self::pick_pool_asset(docs.conn().await?, world_id, filter).await? {
             Some(asset) => TokenVisual::Image {
                 asset: asset.to_string(),
                 transform: None,
@@ -280,11 +287,11 @@ impl SqliteRepository {
     /// A dangling link, a foreign-world actor and a non-actor document all read as no pool,
     /// matching `load_effective_owner`'s fail-closed link resolution.
     async fn linked_actor_pool(
-        conn: &mut SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         world_id: Uuid,
         actor_id: Uuid,
     ) -> Result<Option<TokenVisual>, DataError> {
-        let Some(actor) = Self::load_document(&mut *conn, actor_id).await? else {
+        let Some(actor) = docs.get(actor_id).await? else {
             return Ok(None);
         };
         if actor.doc_type != ACTOR_TYPE || world_of(&actor) != Some(world_id) {

@@ -7,17 +7,62 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use async_trait::async_trait;
+use futures_util::future::BoxFuture;
 use uuid::Uuid;
 
-use crate::data::command::{Command, FieldChange, Operation, UnsequencedCommand};
+use crate::data::command::{Command, FieldChange, Operation, UnsequencedCommand, WriteOrigin};
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, World,
     WorldCapDefaults, WorldRole,
 };
 use crate::data::membership::PermissionContext;
-use crate::data::snapshot::StoredCommand;
+use crate::data::snapshot::{StoredCommand, WriteTag};
 use crate::data::undo_record::MovedFiles;
 use crate::data::DataError;
+
+/// A change to a world for `Repository::apply_intent_write`.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::command::{Operation, WriteOrigin};
+/// use shadowcat::data::membership::PermissionContext;
+/// use shadowcat::data::repository::IntentWrite;
+///
+/// fn plain<'a>(
+///     ctx: &'a PermissionContext,
+///     world_id: uuid::Uuid,
+///     ops: Vec<Operation>,
+/// ) -> IntentWrite<'a> {
+///     IntentWrite {
+///         ctx,
+///         world_id,
+///         ops,
+///         ts: 0,
+///         origin: WriteOrigin::Client,
+///         tag: Default::default(),
+///         before_commit: None,
+///     }
+/// }
+/// ```
+pub struct IntentWrite<'a> {
+    /// Who makes the change.
+    pub ctx: &'a PermissionContext,
+    /// The world it is for.
+    pub world_id: Uuid,
+    /// What it does.
+    pub ops: Vec<Operation>,
+    /// When it is made, in milliseconds since the Unix epoch.
+    pub ts: i64,
+    /// Which path it comes from.
+    pub origin: WriteOrigin,
+    /// How it is stored (`Repository::apply_correlated_intent`).
+    pub tag: WriteTag,
+    /// What must succeed for the change to be kept. The store holds its one writing connection
+    /// while the step runs, so a step that writes to the store, or reads through that connection,
+    /// waits for ever.
+    pub before_commit: Option<BoxFuture<'a, Result<(), DataError>>>,
+}
 
 /// One row from the persisted `link_preview_cache` table
 /// (`Repository::get_link_preview_cache`).
@@ -403,6 +448,55 @@ pub trait Repository: Send + Sync {
         origin: crate::data::command::WriteOrigin,
         tag: crate::data::snapshot::WriteTag,
     ) -> Result<crate::data::snapshot::Applied, DataError>;
+
+    /// `apply_correlated_intent` with a step that runs last: when every check has passed and the
+    /// change is about to be kept. A step that fails takes the whole change back, and the step of a
+    /// refused change or of a preview never runs. This default is for a store that cannot hold a
+    /// change open: it runs the step first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::membership::PermissionContext;
+    /// use shadowcat::data::command::{Operation, WriteOrigin};
+    /// use shadowcat::data::repository::{IntentWrite, Repository};
+    /// use shadowcat::data::DataError;
+    ///
+    /// async fn refuse_at_the_end(
+    ///     repo: &dyn Repository,
+    ///     ctx: &PermissionContext,
+    ///     world_id: uuid::Uuid,
+    ///     ops: Vec<Operation>,
+    /// ) {
+    ///     let write = IntentWrite {
+    ///         ctx,
+    ///         world_id,
+    ///         ops,
+    ///         ts: 0,
+    ///         origin: WriteOrigin::Client,
+    ///         tag: Default::default(),
+    ///         before_commit: Some(Box::pin(async { Err(DataError::NoBackup) })),
+    ///     };
+    ///     assert!(repo.apply_intent_write(write).await.is_err());
+    /// }
+    /// ```
+    async fn apply_intent_write(
+        &self,
+        write: IntentWrite<'_>,
+    ) -> Result<crate::data::snapshot::Applied, DataError> {
+        if let Some(step) = write.before_commit {
+            step.await?;
+        }
+        self.apply_correlated_intent(
+            write.ctx,
+            write.world_id,
+            write.ops,
+            write.ts,
+            write.origin,
+            write.tag,
+        )
+        .await
+    }
 
     /// Fetch one document by id, or `None` if it does not exist. Unredacted —
     /// callers gate egress via `resolve_access` + `filter_properties`.

@@ -6,8 +6,18 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::sync::Arc;
+
+use super::tx_documents::WRITE_GROUP;
 use super::*;
+use crate::data::engine::ASSET_FOLDER_DOC_TYPE;
 use crate::data::undo_record::MovedFiles;
+
+/// Whether the connection keeps the prepared statement that writes `rows` documents: the text of
+/// the statement differs with the number, so only the two numbers that come back are worth a place.
+fn is_kept_statement(rows: usize) -> bool {
+    rows == 1 || rows == WRITE_GROUP
+}
 
 impl SqliteRepository {
     /// The error a self-referential `parent_id` raises: a document naming
@@ -76,13 +86,9 @@ impl SqliteRepository {
         ))
     }
 
-    /// `documents.created_seq` for `id`, or `None` if the row doesn't exist. Set once at a
-    /// row's genuine first INSERT (`upsert_document`'s `ON CONFLICT` clause omits it, so
-    /// SQLite's `excluded.*` semantics leave it untouched across an update) and never touched
-    /// again by subsequent updates to a still-live row — the generation marker
-    /// `OpSnapshot::created_seq_at_commit` compares against to detect an id reused after a hard
-    /// delete. Runs on the caller's transaction (never `&self.pool`, which would deadlock
-    /// mid-transaction on the single-writer pool).
+    /// `documents.created_seq` for `id` as the row has it, or `None` if the row doesn't exist: what
+    /// `TxDocuments::created_seq` must agree with.
+    #[cfg(test)]
     pub(super) async fn document_created_seq<'e, E>(
         executor: E,
         id: Uuid,
@@ -128,11 +134,11 @@ impl SqliteRepository {
     /// (`post_images`, accumulated across the WHOLE mutation loop) and, for a `Delete`, its
     /// created_seq captured BEFORE the row was removed (`deleted_created_seqs` — the row is gone
     /// by the time this runs, so it cannot be read here). Runs on the caller's open transaction,
-    /// after every op in the command has applied and every write has landed. Shared by
+    /// after every op in the command has applied. Shared by
     /// `apply_command` and `apply_intent` — the ONE place either loop computes a snapshot, so
     /// they cannot diverge.
     pub(super) async fn build_op_snapshot(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         op: &Operation,
         post_images: &std::collections::HashMap<Uuid, Document>,
         deleted_created_seqs: &std::collections::HashMap<Uuid, i64>,
@@ -155,7 +161,7 @@ impl SqliteRepository {
                         doc.id
                     ))
                 })?;
-                let owner_at_commit = Self::load_effective_owner(&mut *tx, doc).await?;
+                let owner_at_commit = docs.effective_owner(doc).await?;
                 let mut overrides_at_commit = Vec::new();
                 crate::data::permission::collect_overrides(doc, "", &mut overrides_at_commit)
                     .map_err(|e| DataError::OpFailed(e.to_string()))?;
@@ -176,7 +182,7 @@ impl SqliteRepository {
             // inserts one on Delete), and a later op resurrecting the same id via a fresh
             // Create is a distinct document, not a continuation of this one.
             Operation::Delete { doc } => {
-                let owner_at_commit = Self::load_effective_owner(&mut *tx, doc).await?;
+                let owner_at_commit = docs.effective_owner(doc).await?;
                 let mut overrides_at_commit = Vec::new();
                 crate::data::permission::collect_overrides(doc, "", &mut overrides_at_commit)
                     .map_err(|e| DataError::OpFailed(e.to_string()))?;
@@ -195,7 +201,7 @@ impl SqliteRepository {
                 let doc = post_images.get(doc_id).ok_or_else(|| {
                     DataError::OpFailed(format!("post-image missing for updated document {doc_id}"))
                 })?;
-                let owner_at_commit = Self::load_effective_owner(&mut *tx, doc).await?;
+                let owner_at_commit = docs.effective_owner(doc).await?;
                 let mut overrides_full = Vec::new();
                 crate::data::permission::collect_overrides(doc, "", &mut overrides_full)
                     .map_err(|e| DataError::OpFailed(e.to_string()))?;
@@ -217,7 +223,7 @@ impl SqliteRepository {
                                 .any(|c| crate::data::permission::paths_overlap(p, &c.path))
                         })
                         .collect();
-                let created_seq_at_commit = Self::document_created_seq(&mut *tx, *doc_id).await?;
+                let created_seq_at_commit = docs.created_seq(*doc_id).await?;
                 Ok(OpSnapshot {
                     owner_at_commit,
                     doc_type: doc.doc_type.clone(),
@@ -245,8 +251,8 @@ impl SqliteRepository {
                 let doc = post_images.get(doc_id).ok_or_else(|| {
                     DataError::OpFailed(format!("post-image missing for moved document {doc_id}"))
                 })?;
-                let owner_at_commit = Self::load_effective_owner(&mut *tx, doc).await?;
-                let created_seq_at_commit = Self::document_created_seq(&mut *tx, *doc_id).await?;
+                let owner_at_commit = docs.effective_owner(doc).await?;
+                let created_seq_at_commit = docs.created_seq(*doc_id).await?;
                 Ok(OpSnapshot {
                     owner_at_commit,
                     doc_type: doc.doc_type.clone(),
@@ -285,7 +291,7 @@ impl SqliteRepository {
     /// `validate_containment` (pure placement shape) runs separately at
     /// every caller.
     pub(super) async fn check_parent_placement(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         world_id: Uuid,
         doc: &Document,
         batch_folders: &std::collections::HashMap<Uuid, Document>,
@@ -303,7 +309,7 @@ impl SqliteRepository {
             let stored_parent = if batch_combats.contains(&pid) {
                 None
             } else {
-                Self::load_document(&mut *tx, pid).await?
+                docs.get(pid).await?
             };
             if let Some(parent) = &stored_parent {
                 check_command_scope(parent, world_id)?;
@@ -320,14 +326,14 @@ impl SqliteRepository {
             // Every other doc_type: no parent-TYPE rule, but a stored parent
             // still belongs to this command's world.
             if !batch_folders.contains_key(&pid) && !batch_combats.contains(&pid) {
-                if let Some(parent) = Self::load_document(&mut *tx, pid).await? {
+                if let Some(parent) = docs.get(pid).await? {
                     check_command_scope(&parent, world_id)?;
                 }
             }
         }
-        Self::check_asset_folder_parent(&mut *tx, doc, batch_folders).await?;
-        Self::check_note_parent(&mut *tx, doc, batch_folders).await?;
-        Self::check_table_folder_parent(&mut *tx, doc, batch_folders).await?;
+        Self::check_asset_folder_parent(docs, doc, batch_folders).await?;
+        Self::check_note_parent(docs, doc, batch_folders).await?;
+        Self::check_table_folder_parent(docs, doc, batch_folders).await?;
         Ok(())
     }
 
@@ -342,7 +348,7 @@ impl SqliteRepository {
     /// Bounded: a chain deeper than `MAX_MOVE_ANCESTRY` (or a stored cycle,
     /// which cannot arise but would otherwise loop) is refused, not walked.
     pub(super) async fn check_move_acyclic(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         moved: Uuid,
         new_parent: Option<Uuid>,
         batch_folders: &std::collections::HashMap<Uuid, Document>,
@@ -369,9 +375,7 @@ impl SqliteRepository {
             } else {
                 match batch_folders.get(&pid) {
                     Some(batch_doc) => batch_doc.parent_id,
-                    None => Self::load_document(&mut *tx, pid)
-                        .await?
-                        .and_then(|d| d.parent_id),
+                    None => docs.get(pid).await?.and_then(|d| d.parent_id),
                 }
             };
         }
@@ -466,64 +470,8 @@ impl SqliteRepository {
         Ok(())
     }
 
-    /// Depth-first descendant ids of `root` within one transaction (children
-    /// before parents), via the `parent_id` index. Excludes `root`. Used to
-    /// expand a parent delete into per-descendant reversible Delete ops.
-    ///
-    /// The `seen` set (seeded with `root`) makes the walk terminate on any
-    /// self-reference or cycle: a single `INSERT` whose `parent_id` equals its
-    /// own `id` satisfies the self-FK and commits, so without this guard a
-    /// `WHERE parent_id = root` row referencing `root` would recurse forever.
-    ///
-    /// `kept` holds ids that survive the delete (the tables a table-folder
-    /// delete moves out): the walk neither reports nor descends into them,
-    /// since their own subtree travels with them.
-    pub(super) async fn descendants_first(
-        tx: &mut sqlx::SqliteConnection,
-        root: Uuid,
-        kept: &std::collections::HashSet<Uuid>,
-    ) -> Result<Vec<Uuid>, DataError> {
-        let mut seen = kept.clone();
-        seen.insert(root);
-        let mut out = Vec::new();
-        Self::collect_descendants(tx, root, &mut seen, &mut out).await?;
-        Ok(out)
-    }
-
-    /// Walk `parent_id` links breadth-first from `node`, collecting every
-    /// descendant id into `seen` (visited-set bounds a cyclic self-FK walk).
-    ///
-    /// # Examples
-    ///
-    /// ```text
-    /// Self::collect_descendants(&mut tx, scene_id, &mut seen).await?; // seen: subtree ids
-    /// ```
-    async fn collect_descendants(
-        tx: &mut sqlx::SqliteConnection,
-        node: Uuid,
-        seen: &mut std::collections::HashSet<Uuid>,
-        out: &mut Vec<Uuid>,
-    ) -> Result<(), DataError> {
-        let child_rows = sqlx::query("SELECT id FROM documents WHERE parent_id = ? ORDER BY id")
-            .bind(node.to_string())
-            .fetch_all(&mut *tx)
-            .await?;
-        for r in child_rows {
-            let child = Uuid::parse_str(r.get::<String, _>("id").as_str())
-                .map_err(|e| DataError::OpFailed(e.to_string()))?;
-            // Skip already-visited nodes (self-reference / cycle guard).
-            if !seen.insert(child) {
-                continue;
-            }
-            // Recurse first so deeper descendants precede their parent.
-            Box::pin(Self::collect_descendants(&mut *tx, child, seen, out)).await?;
-            out.push(child);
-        }
-        Ok(())
-    }
-
     /// Derives the `documents` row's scope/source columns from `doc`'s
-    /// envelope — the exact derivation `upsert_document` and
+    /// envelope — the exact derivation `upsert_documents` and
     /// `insert_imported_document` both need before their (differing) INSERT
     /// statements, factored out once so the two document-write paths cannot
     /// silently diverge on it. Returns `(scope_kind, world_id, pack,
@@ -551,13 +499,13 @@ impl SqliteRepository {
         )
     }
 
-    /// Rewrite `doc`'s FTS index rows (both visibility-tier tables) in the
-    /// caller's transaction — the delete-then-reinsert block
-    /// `upsert_document` and `insert_imported_document` both need after
-    /// their (differing) `documents` INSERT, factored out once for the same
-    /// never-fork reason as `document_row_columns`. `world_id` is passed in
-    /// (rather than re-derived) because both callers already computed it via
-    /// `document_row_columns`.
+    /// Rewrite the FTS index rows (both visibility-tier tables) of `docs` in the
+    /// caller's transaction, which `upsert_documents` and
+    /// `insert_imported_document` both need after their (differing)
+    /// `documents` INSERT, factored out once for the same never-fork reason as
+    /// `document_row_columns`. The rows of the documents must be written already: a
+    /// document's `row_no` is the rowid of both index rows, so the old ones are found
+    /// without reading the index. An index row that holds the same text already is left alone.
     ///
     /// Two SEPARATE single-column tables, not two columns of one table:
     /// bm25()'s row-length normalization is computed from the WHOLE ROW (all
@@ -565,104 +513,112 @@ impl SqliteRepository {
     /// shifted by the mere LENGTH of GM-only text on the same row even when
     /// column weights zero out that column's term-frequency contribution.
     /// Separate tables make each tier's row length genuinely isolated.
-    pub(super) async fn reindex_document_fts(
+    pub(super) async fn reindex_documents_fts(
         conn: &mut sqlx::SqliteConnection,
-        doc: &Document,
-        world_id: Option<String>,
+        docs: &[&Document],
     ) -> Result<(), DataError> {
-        sqlx::query("DELETE FROM documents_fts_public WHERE doc_id = ?")
-            .bind(doc.id.to_string())
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query("DELETE FROM documents_fts_gm WHERE doc_id = ?")
-            .bind(doc.id.to_string())
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query(
-            "INSERT INTO documents_fts_public (content, doc_id, world_id, doc_type) VALUES (?, ?, ?, ?)",
-        )
-        .bind(crate::data::search::index_content_public(doc))
-        .bind(doc.id.to_string())
-        .bind(world_id.clone())
-        .bind(&doc.doc_type)
-        .execute(&mut *conn)
-        .await?;
-        sqlx::query(
-            "INSERT INTO documents_fts_gm (content_all, doc_id, world_id, doc_type) VALUES (?, ?, ?, ?)",
-        )
-        .bind(crate::data::search::index_content_gm(doc))
-        .bind(doc.id.to_string())
-        .bind(world_id)
-        .bind(&doc.doc_type)
-        .execute(&mut *conn)
-        .await?;
+        /// The text of a document that one tier's table holds.
+        type IndexContent = fn(&Document) -> String;
+        let tiers: [(&str, &str, IndexContent); 2] = [
+            (
+                "documents_fts_public",
+                "content",
+                crate::data::search::index_content_public,
+            ),
+            (
+                "documents_fts_gm",
+                "content_all",
+                crate::data::search::index_content_gm,
+            ),
+        ];
+        for (table, column, content) in tiers {
+            let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new("WITH fresh(id, content) AS (");
+            query.push_values(docs, |mut row, doc| {
+                row.push_bind(doc.id.to_string()).push_bind(content(doc));
+            });
+            query.push(format!(
+                ") INSERT OR REPLACE INTO {table} (rowid, {column}, doc_id, world_id, doc_type) \
+                 SELECT d.row_no, fresh.content, d.id, d.world_id, d.doc_type \
+                 FROM fresh CROSS JOIN documents d ON d.id = fresh.id \
+                 LEFT JOIN {table} old ON old.rowid = d.row_no \
+                 WHERE old.{column} IS NOT fresh.content OR old.world_id IS NOT d.world_id \
+                 OR old.doc_type IS NOT d.doc_type"
+            ));
+            query
+                .build()
+                .persistent(is_kept_statement(docs.len()))
+                .execute(&mut *conn)
+                .await?;
+        }
         Ok(())
     }
 
-    /// Upsert a document row from its envelope, stamping `seq`, and rewrite its
-    /// FTS index row in the same transaction (crash-consistent). Takes a
-    /// `&mut SqliteConnection` because it runs multiple statements; callers pass
-    /// `&mut *tx`.
-    pub(super) async fn upsert_document(
+    /// Upsert the rows of documents from their envelopes, stamping each one's `seq`, and rewrite
+    /// their FTS index rows in the same transaction (crash-consistent). `docs` names no document
+    /// twice, and holds at most `WRITE_GROUP` of them. The `ON CONFLICT` clause omits
+    /// `created_seq`, so an update leaves the number of the row's first insert.
+    pub(super) async fn upsert_documents(
         conn: &mut sqlx::SqliteConnection,
-        doc: &Document,
-        seq: i64,
+        docs: &[(Arc<Document>, i64)],
     ) -> Result<(), DataError> {
-        let (scope_kind, world_id, pack, source_id, source_pack, source_version) =
-            Self::document_row_columns(doc);
-        let json = serde_json::to_string(doc)?;
-        sqlx::query(
+        let mut texts = Vec::with_capacity(docs.len());
+        for (doc, _) in docs {
+            texts.push(serde_json::to_string(doc.as_ref())?);
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
             "INSERT INTO documents (id, scope_kind, world_id, pack, doc_type, schema_version, \
              source_id, source_pack, source_version, owner_id, parent_id, seq, created_seq, json, \
-             created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
-             ON CONFLICT(id) DO UPDATE SET scope_kind=excluded.scope_kind, world_id=excluded.world_id, \
+             created_at, updated_at) ",
+        );
+        query.push_values(docs.iter().zip(texts), |mut row, ((doc, seq), json)| {
+            let (scope_kind, world_id, pack, source_id, source_pack, source_version) =
+                Self::document_row_columns(doc);
+            row.push_bind(doc.id.to_string())
+                .push_bind(scope_kind)
+                .push_bind(world_id)
+                .push_bind(pack)
+                .push_bind(doc.doc_type.clone())
+                .push_bind(doc.schema_version as i64)
+                .push_bind(source_id)
+                .push_bind(source_pack)
+                .push_bind(source_version)
+                .push_bind(doc.owner.map(|o| o.to_string()))
+                .push_bind(doc.parent_id.map(|p| p.to_string()))
+                .push_bind(*seq)
+                .push_bind(*seq)
+                .push_bind(json)
+                .push_bind(doc.created_at)
+                .push_bind(doc.updated_at);
+        });
+        query.push(
+            " ON CONFLICT(id) DO UPDATE SET scope_kind=excluded.scope_kind, world_id=excluded.world_id, \
              pack=excluded.pack, doc_type=excluded.doc_type, schema_version=excluded.schema_version, \
              source_id=excluded.source_id, source_pack=excluded.source_pack, \
              source_version=excluded.source_version, owner_id=excluded.owner_id, \
              parent_id=excluded.parent_id, seq=excluded.seq, \
              json=excluded.json, updated_at=excluded.updated_at",
-        )
-        .bind(doc.id.to_string())
-        .bind(scope_kind)
-        .bind(world_id.clone())
-        .bind(pack)
-        .bind(&doc.doc_type)
-        .bind(doc.schema_version as i64)
-        .bind(source_id)
-        .bind(source_pack)
-        .bind(source_version)
-        .bind(doc.owner.map(|o| o.to_string()))
-        .bind(doc.parent_id.map(|p| p.to_string()))
-        .bind(seq)
-        .bind(seq)
-        .bind(json)
-        .bind(doc.created_at)
-        .bind(doc.updated_at)
-        .execute(&mut *conn)
-        .await?;
-        Self::reindex_document_fts(conn, doc, world_id).await
-    }
-
-    /// Remove a document's FTS rows (both visibility-tier tables). Call
-    /// alongside every document delete so the index never references a
-    /// removed document.
-    async fn delete_document_fts(
-        conn: &mut sqlx::SqliteConnection,
-        id: Uuid,
-    ) -> Result<(), DataError> {
-        sqlx::query("DELETE FROM documents_fts_public WHERE doc_id = ?")
-            .bind(id.to_string())
+        );
+        query
+            .build()
+            .persistent(is_kept_statement(docs.len()))
             .execute(&mut *conn)
             .await?;
-        sqlx::query("DELETE FROM documents_fts_gm WHERE doc_id = ?")
-            .bind(id.to_string())
-            .execute(conn)
-            .await?;
-        Ok(())
+        let docs: Vec<&Document> = docs.iter().map(|(doc, _)| doc.as_ref()).collect();
+        Self::reindex_documents_fts(conn, &docs).await
     }
 
-    /// Apply a document Delete inside `tx`: the row and its FTS entries.
+    /// `upsert_documents` for one document, on a connection that no `TxDocuments` holds.
+    #[cfg(test)]
+    pub(super) async fn upsert_document(
+        conn: &mut sqlx::SqliteConnection,
+        doc: &Document,
+        seq: i64,
+    ) -> Result<(), DataError> {
+        Self::upsert_documents(conn, &[(Arc::new(doc.clone()), seq)]).await
+    }
+
+    /// Apply a document Delete inside the transaction of `docs`: the row, and with it its FTS
+    /// entries, which the `documents_fts_*_delete` triggers remove.
     /// SINGLE SOURCE for delete side-effects — BOTH authoritative delete paths
     /// (`apply_intent`, `apply_command`) call this, so they cannot drift
     /// (never-fork).
@@ -674,7 +630,7 @@ impl SqliteRepository {
     ///
     /// Returns the files that left the document, when it is an `asset_folder` that held some.
     pub(super) async fn delete_document_tx(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         id: Uuid,
     ) -> Result<Option<MovedFiles>, DataError> {
         // Asset-folder hook: every asset filed under a deleted folder moves
@@ -682,12 +638,16 @@ impl SqliteRepository {
         // FK's `SET NULL` never fires (that would flatten to root instead of
         // the parent). Parent deletes expand children-first, so a sub-folder's
         // assets hop one level per op and end in the surviving ancestor.
-        let moved = Self::reparent_assets_of_deleted_folder(&mut *tx, id).await?;
-        sqlx::query("DELETE FROM documents WHERE id = ?")
-            .bind(id.to_string())
-            .execute(&mut *tx)
-            .await?;
-        Self::delete_document_fts(&mut *tx, id).await?;
+        let folder = docs
+            .get(id)
+            .await?
+            .is_some_and(|doc| doc.doc_type == ASSET_FOLDER_DOC_TYPE);
+        let moved = if folder {
+            Self::reparent_assets_of_deleted_folder(docs.conn().await?, id).await?
+        } else {
+            None
+        };
+        docs.delete(id).await?;
         Ok(moved)
     }
 

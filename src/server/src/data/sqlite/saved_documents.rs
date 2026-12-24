@@ -104,6 +104,9 @@ impl SqliteRepository {
     ) -> Result<Vec<Uuid>, DataError> {
         let mut changed = HashSet::new();
         let mut created = Vec::new();
+        let mut conn = self.pool.acquire().await?;
+        let under = StoredTree::under(&mut conn, &Self::deleted_ids(ops)).await?;
+        drop(conn);
         for op in ops {
             match op {
                 Operation::Create { doc } => created.push(doc.id),
@@ -112,9 +115,7 @@ impl SqliteRepository {
                 }
                 Operation::Delete { doc } => {
                     changed.insert(doc.id);
-                    let mut conn = self.pool.acquire().await?;
-                    let under = Self::descendants_first(&mut conn, doc.id, &HashSet::new()).await?;
-                    changed.extend(under);
+                    changed.extend(under.descendants_first(doc.id, &HashSet::new()));
                 }
                 Operation::Update { doc_id, changes } => {
                     changed.insert(*doc_id);

@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use sqlx::Row;
 use uuid::Uuid;
 
-use super::SqliteRepository;
+use super::{SqliteRepository, TxDocuments};
 use crate::data::command::{apply_field_change, FieldChange, Operation};
 use crate::data::document::{DocRole, Document};
 use crate::data::engine::geometry::DoorState;
@@ -81,17 +81,24 @@ pub(super) fn scene_walls_visible(doc: &Document) -> Option<bool> {
 /// `cur` after every `Update` of `cur.id` in `ops` applies, in order. A change that cannot
 /// apply leaves the pre-image; the validation pass rejects that same op, so the value is never
 /// committed.
-pub(super) fn post_image(cur: &Document, ops: &[Operation]) -> Document {
+pub(super) fn post_image<'o>(
+    cur: &Document,
+    ops: impl IntoIterator<Item = &'o Operation>,
+) -> Document {
+    let mut updates = ops
+        .into_iter()
+        .filter_map(|op| match op {
+            Operation::Update { doc_id, changes } if *doc_id == cur.id => Some(changes),
+            _ => None,
+        })
+        .peekable();
+    if updates.peek().is_none() {
+        return cur.clone();
+    }
     let Ok(mut value) = serde_json::to_value(cur) else {
         return cur.clone();
     };
-    for op in ops {
-        let Operation::Update { doc_id, changes } = op else {
-            continue;
-        };
-        if *doc_id != cur.id {
-            continue;
-        }
+    for changes in updates {
         if changes
             .iter()
             .try_for_each(|ch| apply_field_change(&mut value, ch))
@@ -103,20 +110,18 @@ pub(super) fn post_image(cur: &Document, ops: &[Operation]) -> Document {
     serde_json::from_value::<Document>(value).unwrap_or_else(|_| cur.clone())
 }
 
-/// Rewrites every change `ops` makes to wall `wall`'s role floor (`/permissions/default`, or the
-/// `default` key of a whole `/permissions` value) so it writes `role`. The validation pass checks
+/// Rewrites every change that the Updates of one wall, the `updates` among `ops`, make to its role
+/// floor (`/permissions/default`, or the `default` key of a whole `/permissions` value) so it
+/// writes `role`. The validation pass checks
 /// each change's pre-image against the stored value, never an earlier op of the batch, so a
 /// second Update that reverts the client's floor write would conflict; changing the client's own
 /// write keeps one change per pointer and a command whose `old` values are the stored ones.
-fn force_floor(ops: &mut [Operation], wall: Uuid, role: DocRole) -> Result<(), DataError> {
+fn force_floor(ops: &mut [Operation], updates: &[usize], role: DocRole) -> Result<(), DataError> {
     let value = serde_json::to_value(role)?;
-    for op in ops.iter_mut() {
-        let Operation::Update { doc_id, changes } = op else {
+    for index in updates {
+        let Operation::Update { changes, .. } = &mut ops[*index] else {
             continue;
         };
-        if *doc_id != wall {
-            continue;
-        }
         for change in changes.iter_mut() {
             if change.path == WALL_DEFAULT_POINTER {
                 change.remove = false;
@@ -209,7 +214,7 @@ impl SqliteRepository {
     /// has one (`batch_flags`), else the stored scene. An absent or non-scene parent reads as
     /// off, so a wall with no scene is GM-only (unless it is a door).
     async fn scene_flag(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         batch_flags: &HashMap<Uuid, Option<bool>>,
         scene: Option<Uuid>,
     ) -> Result<Option<bool>, DataError> {
@@ -219,7 +224,8 @@ impl SqliteRepository {
         if let Some(flag) = batch_flags.get(&scene) {
             return Ok(*flag);
         }
-        Ok(Self::load_document(&mut *tx, scene)
+        Ok(docs
+            .get(scene)
             .await?
             .and_then(|doc| scene_walls_visible(&doc)))
     }
@@ -243,9 +249,17 @@ impl SqliteRepository {
     ///
     /// A storage or serialization failure.
     pub(super) async fn align_wall_roles(
-        tx: &mut sqlx::SqliteConnection,
+        docs: &mut TxDocuments<'_>,
         ops: &mut Vec<Operation>,
     ) -> Result<(), DataError> {
+        // Where the Updates of each document are in `ops`, so that one wall does not walk them all.
+        let mut updates: HashMap<Uuid, Vec<usize>> = HashMap::new();
+        for (index, op) in ops.iter().enumerate() {
+            if let Operation::Update { doc_id, .. } = op {
+                updates.entry(*doc_id).or_default().push(index);
+            }
+        }
+        let updates_of = |id: Uuid| updates.get(&id).map_or(&[][..], Vec::as_slice);
         let mut batch_flags: HashMap<Uuid, Option<bool>> = HashMap::new();
         let mut flipped: Vec<Uuid> = Vec::new();
         // Stored walls the batch moves or updates, with a Move's destination parent.
@@ -257,14 +271,15 @@ impl SqliteRepository {
                     batch_flags.insert(doc.id, scene_walls_visible(doc));
                 }
                 Operation::Update { doc_id, .. } => {
-                    let Some(cur) = Self::load_document(&mut *tx, *doc_id).await? else {
+                    let Some(cur) = docs.get(*doc_id).await? else {
                         continue;
                     };
                     if cur.doc_type == WALL_DOC_TYPE {
                         touched.push(*doc_id);
                     } else if cur.doc_type == SCENE_DOC_TYPE {
                         let before = scene_walls_visible(&cur);
-                        let after = scene_walls_visible(&post_image(&cur, ops));
+                        let own = updates_of(*doc_id).iter().map(|index| &ops[*index]);
+                        let after = scene_walls_visible(&post_image(&cur, own));
                         batch_flags.insert(*doc_id, after);
                         if wall_default_role(before, false) != wall_default_role(after, false) {
                             flipped.push(*doc_id);
@@ -274,7 +289,7 @@ impl SqliteRepository {
                 Operation::Move {
                     doc_id, parent_id, ..
                 } => {
-                    let Some(cur) = Self::load_document(&mut *tx, *doc_id).await? else {
+                    let Some(cur) = docs.get(*doc_id).await? else {
                         continue;
                     };
                     if cur.doc_type == WALL_DOC_TYPE {
@@ -290,8 +305,9 @@ impl SqliteRepository {
         for (index, op) in ops.iter().enumerate() {
             if let Operation::Create { doc } = op {
                 if doc.doc_type == WALL_DOC_TYPE {
-                    let flag = Self::scene_flag(&mut *tx, &batch_flags, doc.parent_id).await?;
-                    let door = engine_has_door(post_image(doc, ops).engine.as_ref());
+                    let flag = Self::scene_flag(docs, &batch_flags, doc.parent_id).await?;
+                    let own = updates_of(doc.id).iter().map(|index| &ops[*index]);
+                    let door = engine_has_door(post_image(doc, own).engine.as_ref());
                     created.push((index, wall_default_role(flag, door)));
                 }
             }
@@ -306,7 +322,7 @@ impl SqliteRepository {
             let rows = sqlx::query("SELECT id FROM documents WHERE parent_id = ? AND doc_type = ?")
                 .bind(scene.to_string())
                 .bind(WALL_DOC_TYPE)
-                .fetch_all(&mut *tx)
+                .fetch_all(docs.conn().await?)
                 .await?;
             for row in rows {
                 touched.push(
@@ -317,24 +333,26 @@ impl SqliteRepository {
             }
         }
 
+        docs.read(touched.iter().copied()).await?;
         let mut seen: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
         let mut appended: Vec<Operation> = Vec::new();
         for id in touched {
             if !seen.insert(id) {
                 continue;
             }
-            let Some(stored) = Self::load_document(&mut *tx, id).await? else {
+            let Some(stored) = docs.get(id).await? else {
                 continue;
             };
-            let mut wall = post_image(&stored, ops);
+            let own = updates_of(id);
+            let mut wall = post_image(&stored, own.iter().map(|index| &ops[*index]));
             let parent = destination.get(&id).copied().unwrap_or(wall.parent_id);
-            let flag = Self::scene_flag(&mut *tx, &batch_flags, parent).await?;
+            let flag = Self::scene_flag(docs, &batch_flags, parent).await?;
             let want = wall_default_role(flag, engine_has_door(wall.engine.as_ref()));
             if wall.permissions.default != want {
                 // A client write of the floor itself (a GM's direct edit) is brought to the
                 // rule's value in place; a floor the batch does not write gets an appended Update.
-                force_floor(ops, id, want)?;
-                wall = post_image(&stored, ops);
+                force_floor(ops, own, want)?;
+                wall = post_image(&stored, own.iter().map(|index| &ops[*index]));
             }
             if wall.permissions.default != want {
                 appended.push(role_update(id, wall.permissions.default, want)?);

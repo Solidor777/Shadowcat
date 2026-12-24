@@ -9,6 +9,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 
+use futures_util::future::BoxFuture;
 use serde::Serialize;
 use tokio::sync::{broadcast, Mutex, RwLock};
 use ts_rs::TS;
@@ -16,12 +17,13 @@ use uuid::Uuid;
 
 use crate::agent::session::AgentSession;
 use crate::checkpoint::{
-    AutomaticReason, BackupScope, CheckpointStore, MakeBackup, AUTOMATIC_CHECKPOINT_OVER,
+    AutomaticReason, BackupFault, BackupScope, CheckpointStore, Made, MakeBackup,
+    AUTOMATIC_CHECKPOINT_OVER,
 };
 use crate::commands::call::{current_call, dry_run, note_difference, note_follow_on};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
-use crate::data::repository::Repository;
+use crate::data::repository::{IntentWrite, Repository};
 use crate::data::snapshot::{StoredCommand, WriteTag};
 use crate::data::undo_record::UndoKind;
 use crate::data::DataError;
@@ -54,7 +56,12 @@ pub use registry::RoomRegistry;
 mod triggers;
 pub(crate) use triggers::CombatTriggerTail;
 use triggers::{TriggerEffectPlan, TriggerReport, TurnRoundDedup};
+mod restore;
 pub mod undo;
+pub use restore::{RestoreOf, RestoreReport, RESTORE_COMMAND_BYTES};
+
+/// What a dry run says of a call that makes a checkpoint.
+const CHECKPOINT_FIRST: &str = "the real call makes a checkpoint first";
 
 /// An in-flight token move retained for the duration of its client-side animation.
 /// Serves two consumers: the per-token moving lock (`end_ms`) and the egress clip, which
@@ -1012,38 +1019,86 @@ impl Room {
         }
     }
 
-    /// Before the write of one command that changes `documents`: over
-    /// `AUTOMATIC_CHECKPOINT_OVER`, the command is run once without being stored, so that a
-    /// refused call makes nothing, and then the checkpoint is made. The caller holds
-    /// `publish_guard`.
-    async fn checkpoint_before_command(
-        &self,
+    /// What the write of the command `ops` does last, before it is kept: when the command changes
+    /// more than `AUTOMATIC_CHECKPOINT_OVER` documents, it makes a checkpoint of them. They are read
+    /// here, as they are before the write; the files are made only once every check of the write has
+    /// passed, so a refused call makes nothing. A dry run only says that the real call would make
+    /// one. The caller holds `publish_guard`, so nothing changes between the read and the write.
+    async fn checkpoint_step<'a>(
+        &'a self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
         ops: &[Operation],
         ts: i64,
         origin: WriteOrigin,
-        documents: &[Uuid],
-    ) -> Result<(), DataError> {
+    ) -> Result<Option<BoxFuture<'a, Result<(), DataError>>>, DataError> {
+        let Some(store) = &self.checkpoints else {
+            return Ok(None);
+        };
         // A restore makes a checkpoint of its own.
-        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER || origin == WriteOrigin::BackupRestore {
-            return Ok(());
+        if origin == WriteOrigin::BackupRestore {
+            return Ok(None);
         }
-        if !dry_run() {
-            let tag = WriteTag {
-                preview: true,
-                ..WriteTag::default()
+        let documents = repo.documents_changed_by(ops).await?;
+        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER {
+            return Ok(None);
+        }
+        if dry_run() {
+            note_difference(CHECKPOINT_FIRST);
+            return Ok(None);
+        }
+        // A read that fails refuses the call only after the write's own checks, which say better
+        // what is wrong with it.
+        let request = self.large_change(ctx, &documents, ts);
+        let prepared = CheckpointStore::prepare(repo, request).await;
+        Ok(Some(Box::pin(async move {
+            let made = match prepared {
+                Ok(prepared) => store.write(prepared).await,
+                Err(error) => Err(error),
             };
-            if let Err(e) = repo
-                .apply_correlated_intent(ctx, self.world_id, ops.to_vec(), ts, origin, tag)
-                .await
-            {
-                self.disable_at_fault_limit(repo, &e).await;
-                return Err(e);
-            }
+            self.backup_saved(store, made).map(drop)
+        })))
+    }
+
+    /// The checkpoint of `documents` that the server makes before a large change.
+    fn large_change(&self, ctx: &PermissionContext, documents: &[Uuid], ts: i64) -> MakeBackup {
+        MakeBackup {
+            world: self.world_id,
+            scope: BackupScope::Documents {
+                ids: documents.to_vec(),
+            },
+            name: None,
+            tags: Vec::new(),
+            made_by: ctx.user_id,
+            automatic: Some(AutomaticReason::LargeChange),
+            server: None,
+            port_forwarding: None,
+            now: ts,
         }
-        self.checkpoint_before_locked(repo, ctx, documents, ts)
-            .await
+    }
+
+    /// Ends the making of a checkpoint before a large change or a restore: without it the write is
+    /// refused. The old checkpoints of the server are dropped beside the write, which does not wait
+    /// for it.
+    fn backup_saved(
+        &self,
+        store: &Arc<CheckpointStore>,
+        made: Result<Made, BackupFault>,
+    ) -> Result<Made, DataError> {
+        let made = match made {
+            Ok(made) => made,
+            Err(error) => {
+                tracing::warn!(%error, world = %self.world_id, "no checkpoint before a write");
+                return Err(DataError::NoBackup);
+            }
+        };
+        let (store, world) = (store.clone(), self.world_id);
+        tokio::spawn(async move {
+            if let Err(error) = store.drop_old(world).await {
+                tracing::warn!(%error, %world, "old checkpoints were not dropped");
+            }
+        });
+        Ok(made)
     }
 
     /// Makes a checkpoint of `documents`, as they are now, when a call is about to change more
@@ -1066,24 +1121,6 @@ impl Room {
         documents: &[Uuid],
         ts: i64,
     ) -> Result<(), DataError> {
-        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER {
-            return Ok(());
-        }
-        let _guard = self.publish_guard.lock().await;
-        self.checkpoint_before_locked(repo, ctx, documents, ts)
-            .await
-    }
-
-    /// `checkpoint_before` for a caller that holds `publish_guard`, so that nothing changes
-    /// between the checkpoint and the write. The old checkpoints of the server are dropped beside
-    /// the write, which does not wait for it.
-    async fn checkpoint_before_locked(
-        &self,
-        repo: &dyn Repository,
-        ctx: &PermissionContext,
-        documents: &[Uuid],
-        ts: i64,
-    ) -> Result<(), DataError> {
         let Some(store) = &self.checkpoints else {
             return Ok(());
         };
@@ -1091,33 +1128,14 @@ impl Room {
             return Ok(());
         }
         if dry_run() {
-            note_difference("the real call makes a checkpoint first");
+            note_difference(CHECKPOINT_FIRST);
             return Ok(());
         }
-        let request = MakeBackup {
-            world: self.world_id,
-            scope: BackupScope::Documents {
-                ids: documents.to_vec(),
-            },
-            name: None,
-            tags: Vec::new(),
-            made_by: ctx.user_id,
-            automatic: Some(AutomaticReason::LargeChange),
-            server: None,
-            port_forwarding: None,
-            now: ts,
-        };
-        if let Err(error) = store.make(repo, request).await {
-            tracing::warn!(%error, world = %self.world_id, "no checkpoint before a large change");
-            return Err(DataError::NoBackup);
-        }
-        let (store, world) = (store.clone(), self.world_id);
-        tokio::spawn(async move {
-            if let Err(error) = store.drop_old(world).await {
-                tracing::warn!(%error, %world, "old checkpoints were not dropped");
-            }
-        });
-        Ok(())
+        let _guard = self.publish_guard.lock().await;
+        let made = store
+            .make(repo, self.large_change(ctx, documents, ts))
+            .await;
+        self.backup_saved(store, made).map(drop)
     }
 
     /// Gate-free authoritative write tail: apply_intent → ECS-hydrate → ring/seq →
@@ -1150,15 +1168,28 @@ impl Room {
             undo: tag.undo.filter(|_| current_call().is_none()),
             ..tag
         };
-        if self.checkpoints.is_some() {
-            let documents = repo.documents_changed_by(&ops).await?;
-            self.checkpoint_before_command(repo, ctx, &ops, ts, origin, &documents)
-                .await?;
-        }
-        let stored = match repo
-            .apply_correlated_intent(ctx, self.world_id, ops, ts, origin, tag)
-            .await
-        {
+        let write = IntentWrite {
+            ctx,
+            world_id: self.world_id,
+            before_commit: self.checkpoint_step(repo, ctx, &ops, ts, origin).await?,
+            ops,
+            ts,
+            origin,
+            tag,
+        };
+        self.commit_write_locked(repo, write).await
+    }
+
+    /// The part of `commit_ops_locked` that writes: `Repository::apply_intent_write`, then the
+    /// scene, the ring, the number, the broadcast and the call's report. The caller holds
+    /// `publish_guard`.
+    async fn commit_write_locked(
+        &self,
+        repo: &dyn Repository,
+        write: IntentWrite<'_>,
+    ) -> Result<Command, DataError> {
+        let preview = write.tag.preview;
+        let stored = match repo.apply_intent_write(write).await {
             Ok(applied) => {
                 if applied.drew_picture {
                     note_difference(
@@ -1172,7 +1203,7 @@ impl Room {
                 return Err(e);
             }
         };
-        if tag.preview {
+        if preview {
             if let Some(call) = current_call() {
                 call.note(|report| report.commands.push(stored.command.clone()));
             }

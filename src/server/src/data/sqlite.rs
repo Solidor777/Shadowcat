@@ -6,6 +6,8 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
@@ -28,7 +30,7 @@ use crate::data::permission::{
     gm_only_field_touched, owner_control_in_body_refused, owner_control_refused,
     required_cap_for_path, resolve_access_world, world_owner_token_controls, Access,
 };
-use crate::data::repository::{Repository, RightToCheck, WorldMemberRow};
+use crate::data::repository::{IntentWrite, Repository, RightToCheck, WorldMemberRow};
 use crate::data::snapshot::{Applied, CommandSnapshot, StoredCommand, WriteTag};
 use crate::data::undo_record::{MovedFiles, UndoDraft};
 use crate::data::validation;
@@ -627,21 +629,18 @@ fn check_command_scope(doc: &Document, world_id: Uuid) -> Result<(), DataError> 
 /// in-transaction validation-pass arm and `apply_intent`'s pre-transaction validator screen
 /// call — authz is the codebase's never-fork class, so the screen never re-spells
 /// any of these checks. Returns the resolved `Access` (the screen additionally reads
-/// it for the validator `prior` band's READ gate). `executor` is the write
-/// transaction for the validation pass, a read-only pool connection for the screen — both only
-/// ever feed `load_effective_owner`.
-async fn authorize_create_intent<'e, E>(
-    executor: E,
+/// it for the validator `prior` band's READ gate). `owner` is the document's effective owner,
+/// which each caller resolves on its own connection (`TxDocuments::effective_owner` in the write
+/// transaction, `load_effective_owner` elsewhere).
+fn authorize_create_intent(
     ctx: &PermissionContext,
     doc: &Document,
+    owner: Option<Uuid>,
     origin: WriteOrigin,
     world_defaults: &crate::data::document::WorldCapDefaults,
     world_reqs: &[crate::data::document::CapabilityRequirement],
     owner_controls: &OwnerTokenControls,
-) -> Result<Access, DataError>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
+) -> Result<Access, DataError> {
     // `system-defaults` is server-authored: its content mirrors the installed
     // system package's declaration, so every client-reachable origin is rejected
     // outright — `WriteOrigin::ConfigSeed` (the world-config seed/refresh path) is
@@ -650,19 +649,20 @@ where
         return Err(DataError::Forbidden);
     }
     // `audio-state` is server-authored, created exactly once by the world-seed path: the
-    // world's singleton transport state. Reserved to `ConfigSeed` (the same origin
-    // `system-defaults` reserves Create to, immediately above) — `AudioTransport` never
-    // creates this singleton, only updates the one `world_seed` already made.
-    if doc.doc_type == AUDIO_STATE_DOC_TYPE && origin != WriteOrigin::ConfigSeed {
+    // world's singleton transport state. Reserved to `ConfigSeed` and to a restore
+    // (`BackupRestore`), which makes a saved one again; `AudioTransport` never creates
+    // this singleton, only updates the one that exists.
+    if doc.doc_type == AUDIO_STATE_DOC_TYPE
+        && !matches!(origin, WriteOrigin::ConfigSeed | WriteOrigin::BackupRestore)
+    {
         return Err(DataError::Forbidden);
     }
-    let create_owner = SqliteRepository::load_effective_owner(executor, doc).await?;
     let access = resolve_access_world(
         ctx.user_id,
         ctx.world_role,
         doc,
         &world_defaults.grants_for(&doc.doc_type),
-        create_owner,
+        owner,
     );
     // A capability-skipping server-authored origin (`WriteOrigin::
     // skips_capability_gates`) has already been vetted by its own trusted caller,
@@ -742,21 +742,18 @@ where
 /// server-authored singletons the config-seed origin. A capability-skipping origin
 /// (`WriteOrigin::skips_capability_gates`) needs no capability. The one statement of the rule, for
 /// the sent deletes, for what lies under them, and for a logged copy that is to come back
-/// (`Repository::check_rights`).
+/// (`Repository::check_rights`). `owner` is the document's effective owner.
 ///
 /// # Errors
 ///
-/// `DataError::Forbidden` when the right is missing; a storage failure from the owner's read.
-async fn authorize_delete<'e, E>(
-    executor: E,
+/// `DataError::Forbidden` when the right is missing.
+fn authorize_delete(
     ctx: &PermissionContext,
     doc: &Document,
+    owner: Option<Uuid>,
     origin: WriteOrigin,
     world_defaults: &crate::data::document::WorldCapDefaults,
-) -> Result<(), DataError>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
+) -> Result<(), DataError> {
     let server_authored =
         doc.doc_type == SYSTEM_DEFAULTS_DOC_TYPE || doc.doc_type == AUDIO_STATE_DOC_TYPE;
     if server_authored && origin != WriteOrigin::ConfigSeed {
@@ -765,7 +762,6 @@ where
     if origin.skips_capability_gates() {
         return Ok(());
     }
-    let owner = SqliteRepository::load_effective_owner(executor, doc).await?;
     let access = resolve_access_world(
         ctx.user_id,
         ctx.world_role,
@@ -783,25 +779,22 @@ where
 /// Whether `ctx` may give the stored `doc` another parent. Only a GM may, and only where the GM's
 /// unconditional access holds: a GM whose access to the document is capped by its `gm_role` is
 /// refused like anyone else. A capability-skipping origin needs no right. The one statement of the
-/// rule, for a sent `Move` and for `Repository::check_rights`.
+/// rule, for a sent `Move` and for `Repository::check_rights`. `owner` is the document's effective
+/// owner.
 ///
 /// # Errors
 ///
-/// `DataError::Forbidden` when the right is missing; a storage failure from the owner's read.
-async fn authorize_reparent<'e, E>(
-    executor: E,
+/// `DataError::Forbidden` when the right is missing.
+fn authorize_reparent(
     ctx: &PermissionContext,
     doc: &Document,
+    owner: Option<Uuid>,
     origin: WriteOrigin,
     world_defaults: &crate::data::document::WorldCapDefaults,
-) -> Result<(), DataError>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
+) -> Result<(), DataError> {
     if origin.skips_capability_gates() {
         return Ok(());
     }
-    let owner = SqliteRepository::load_effective_owner(executor, doc).await?;
     let access = resolve_access_world(
         ctx.user_id,
         ctx.world_role,
@@ -821,25 +814,27 @@ where
 /// `authorize_create_intent` for why this is one function). Returns the resolved
 /// `Access` plus whether the op is a `ServerMessageRevision` write to a message
 /// doc — `authorize_update_change` needs that exact scope for its two exact-path
-/// exemptions.
-async fn authorize_update_access<'e, E>(
-    executor: E,
+/// exemptions. `owner` is the document's effective owner, joined from the LIVE linked actor: a
+/// linked token's owner is never stored on the token.
+fn authorize_update_access(
     ctx: &PermissionContext,
     cur: &Document,
+    owner: Option<Uuid>,
     origin: WriteOrigin,
     world_defaults: &crate::data::document::WorldCapDefaults,
-) -> Result<(Access, bool), DataError>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
+) -> Result<(Access, bool), DataError> {
     // Message docs are server-authored and immutable to clients: `Update` carries
     // no `doc_type` for `chat::ops_target_message` to classify, so the rejection
     // reads the authoritative STORED doc_type. `WriteOrigin::ServerMessageRevision`
     // — set ONLY by the server edit/delete handlers or the post-publish enrichment
     // republish, never derivable from any wire frame — re-opens this path for
-    // their sanitized authoritative revision; every other origin is rejected, so a
-    // combat clock batch may `Create` a `message` doc but can never `Update` one.
-    if cur.doc_type == crate::chat::MESSAGE_DOC_TYPE && origin != WriteOrigin::ServerMessageRevision
+    // their sanitized authoritative revision, and `BackupRestore` writes back a saved one;
+    // every other origin is rejected, so a combat clock batch may `Create` a `message` doc but can never `Update` one.
+    if cur.doc_type == crate::chat::MESSAGE_DOC_TYPE
+        && !matches!(
+            origin,
+            WriteOrigin::ServerMessageRevision | WriteOrigin::BackupRestore
+        )
     {
         return Err(DataError::Forbidden);
     }
@@ -851,10 +846,15 @@ where
     }
     // `audio-state` Updates are reserved to the audio transport path — rejected against the
     // authoritative STORED doc_type for every origin but `audio::transport::handle_transport`'s
-    // `AudioTransport`. Unlike `system-defaults` (whose ConfigSeed refresh also Updates it),
+    // `AudioTransport`, and `BackupRestore`, which writes back a saved state. Unlike `system-defaults` (whose ConfigSeed refresh also Updates it),
     // `audio-state`'s ConfigSeed writer only ever Creates the singleton once, so Update is
     // guarded to the OTHER origin, not the same one Create/Delete use.
-    if cur.doc_type == AUDIO_STATE_DOC_TYPE && origin != WriteOrigin::AudioTransport {
+    if cur.doc_type == AUDIO_STATE_DOC_TYPE
+        && !matches!(
+            origin,
+            WriteOrigin::AudioTransport | WriteOrigin::BackupRestore
+        )
+    {
         return Err(DataError::Forbidden);
     }
     // A `ServerMessageRevision` handler has ALREADY vetted owner-or-GM authority
@@ -877,15 +877,12 @@ where
             user_id: Some(ctx.user_id),
         }
     } else {
-        // Effective owner joined from the LIVE linked actor — a linked token's
-        // owner is never stored on the token.
-        let upd_owner = SqliteRepository::load_effective_owner(executor, cur).await?;
         resolve_access_world(
             ctx.user_id,
             ctx.world_role,
             cur,
             &world_defaults.grants_for(&cur.doc_type),
-            upd_owner,
+            owner,
         )
     };
     Ok((access, is_server_message_revision))
@@ -971,11 +968,14 @@ fn authorize_update_change(
     // sub-paths stay rejected for every origin.
     let merge_base_refresh =
         need.is_none() && origin == WriteOrigin::TemplateMerge && ch.path == "/base";
+    // A restore writes a document back as it was saved, the server-owned fields included.
+    let restored = origin == WriteOrigin::BackupRestore
+        && matches!(ch.path.as_str(), "/base" | "/source" | "/schema_version");
     // A capability-skipping origin (`WriteOrigin::skips_capability_gates`) skips
     // only the actor-holds-`need` test, never `required_cap_for_path`'s mapping:
     // an immutable envelope path (`None`, the merge refresh excepted) is still
     // rejected for every origin, those included.
-    if need.is_none() && !merge_base_refresh {
+    if need.is_none() && !merge_base_refresh && !restored {
         return Err(DataError::Forbidden);
     }
     if let Some(need) = need {
@@ -1062,41 +1062,24 @@ fn authorize_update_change(
     Ok(())
 }
 
-/// Reconstructs the MERGED post-image document a `changes` Update would produce against
-/// `doc_id`'s CURRENT stored row, read through `executor` — shared by the apply pass's authoritative
-/// merge (`&mut *tx`, inside the write transaction) and the pre-transaction validator
-/// pre-image build (a read-only pool connection, before the transaction opens): both merges
+/// The MERGED post-image that a `changes` Update produces from the stored `pre` — shared by the
+/// apply pass's authoritative merge and the pre-transaction validator screen: both merges
 /// must reach the IDENTICAL document, or the validated post-image and the committed one could
-/// silently diverge. Returns the PRE-image and the merged POST-image. `DataError::NotFound` if
-/// the row is absent; `DataError::OpFailed` if `changes` would change the document id.
-async fn merge_update_document<'e, E>(
-    executor: E,
-    doc_id: Uuid,
-    changes: &[FieldChange],
-) -> Result<(Document, Document), DataError>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
-    let row = sqlx::query("SELECT json FROM documents WHERE id = ?")
-        .bind(doc_id.to_string())
-        .fetch_optional(executor)
-        .await?
-        .ok_or(DataError::NotFound)?;
-    let pre_value: serde_json::Value = serde_json::from_str(row.get::<String, _>("json").as_str())?;
-    let pre_doc: Document = serde_json::from_value(pre_value.clone())?;
-    let mut post_value = pre_value;
+/// silently diverge. `DataError::OpFailed` if `changes` would change the document id.
+fn merge_update_document(pre: &Document, changes: &[FieldChange]) -> Result<Document, DataError> {
+    let mut value = serde_json::to_value(pre)?;
     for ch in changes {
         // THE `apply_field_change` mutation rule — the same call the authoritative
         // merge makes; never a re-spelled remove/set branch.
-        apply_field_change(&mut post_value, ch)?;
+        apply_field_change(&mut value, ch)?;
     }
-    let post_doc: Document = serde_json::from_value(post_value)?;
-    if post_doc.id != doc_id {
+    let post: Document = serde_json::from_value(value)?;
+    if post.id != pre.id {
         return Err(DataError::OpFailed(
             "update must not change the document id".into(),
         ));
     }
-    Ok((pre_doc, post_doc))
+    Ok(post)
 }
 
 /// `doc`'s `CombatEngine`, or `None` if `doc` is not a `combat` document.
@@ -1175,20 +1158,26 @@ impl Repository for SqliteRepository {
         // capability-checked.
         let mut ops = Vec::with_capacity(cmd.ops.len());
         let doomed = Self::deleted_ids(&cmd.ops);
+        let mut docs = TxDocuments::new(&mut tx);
+        docs.read_named(&cmd.ops).await?;
+        let stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
         for op in cmd.ops {
             match op {
                 Operation::Delete { doc } => {
                     // Tables filed under a deleted table folder move out first,
                     // so the descendant walk below finds only nested folders.
-                    let lifted =
-                        Self::table_folder_reparent_moves(&mut tx, doc.id, &doomed).await?;
+                    let lifted = Self::lifted_tables(&mut docs, doc.id, &doomed).await?;
                     let kept = Self::moved_ids(&lifted);
                     ops.extend(lifted);
-                    for desc in Self::descendants_first(&mut tx, doc.id, &kept).await? {
-                        let cur = Self::load_document(&mut *tx, desc).await?.ok_or_else(|| {
+                    let under = stored_tree.descendants_first(doc.id, &kept);
+                    docs.read(under.iter().copied()).await?;
+                    for desc in under {
+                        let cur = docs.get(desc).await?.ok_or_else(|| {
                             DataError::Conflict(format!("descendant {desc} missing"))
                         })?;
-                        ops.push(Operation::Delete { doc: cur });
+                        ops.push(Operation::Delete {
+                            doc: Document::clone(&cur),
+                        });
                     }
                     ops.push(Operation::Delete { doc });
                 }
@@ -1251,22 +1240,23 @@ impl Repository for SqliteRepository {
                     crate::data::validation::validate_property_overrides(&doc)?;
                     crate::data::validation::validate_engine_tree(&mut doc)?;
                     crate::data::validation::validate_containment(&doc)?;
-                    Self::upsert_document(&mut tx, &doc, seq).await?;
+                    docs.write(doc.clone(), seq).await?;
                     post_images.insert(doc.id, doc.clone());
                     normalized_ops.push(Operation::Create { doc });
                 }
                 Operation::Delete { doc } => {
                     check_command_scope(doc, sequenced.world_id)?;
-                    if let Some(cs) = Self::document_created_seq(&mut *tx, doc.id).await? {
+                    if let Some(cs) = docs.created_seq(doc.id).await? {
                         deleted_created_seqs.insert(doc.id, cs);
                     }
-                    Self::delete_document_tx(&mut tx, doc.id).await?;
+                    Self::delete_document_tx(&mut docs, doc.id).await?;
                     normalized_ops.push(op.clone());
                 }
                 Operation::Move {
                     doc_id, parent_id, ..
                 } => {
-                    let cur = Self::load_document(&mut *tx, *doc_id)
+                    let cur = docs
+                        .get(*doc_id)
                         .await?
                         .ok_or_else(|| DataError::Conflict(format!("document {doc_id} missing")))?;
                     check_command_scope(&cur, sequenced.world_id)?;
@@ -1274,13 +1264,13 @@ impl Repository for SqliteRepository {
                     // Update arm's below.
                     if !pre_permissions.contains_key(doc_id) {
                         pre_permissions.insert(*doc_id, cur.permissions.clone());
-                        let pre_owner = Self::load_effective_owner(&mut *tx, &cur).await?;
+                        let pre_owner = docs.effective_owner(&cur).await?;
                         pre_owners.insert(*doc_id, pre_owner);
                     }
                     if cur.parent_id == *parent_id {
                         // No-op: carried in the log for invertibility;
                         // nothing written, nothing bumped, no hooks run.
-                        post_images.insert(*doc_id, cur);
+                        post_images.insert(*doc_id, Document::clone(&cur));
                         normalized_ops.push(op.clone());
                     } else {
                         // Trusted substrate: no capability/OCC gate, but the
@@ -1289,11 +1279,11 @@ impl Repository for SqliteRepository {
                         // `validate_property_overrides` running here). Earlier
                         // ops in this command are already applied, so the
                         // batch bookkeeping maps are empty by construction.
-                        let mut doc = cur;
+                        let mut doc = Document::clone(&cur);
                         doc.parent_id = *parent_id;
                         validation::validate_containment(&doc)?;
                         Self::check_parent_placement(
-                            &mut tx,
+                            &mut docs,
                             sequenced.world_id,
                             &doc,
                             &Default::default(),
@@ -1301,7 +1291,7 @@ impl Repository for SqliteRepository {
                         )
                         .await?;
                         Self::check_move_acyclic(
-                            &mut tx,
+                            &mut docs,
                             *doc_id,
                             *parent_id,
                             &Default::default(),
@@ -1309,56 +1299,42 @@ impl Repository for SqliteRepository {
                         )
                         .await?;
                         doc.updated_at = sequenced.ts;
-                        Self::upsert_document(&mut tx, &doc, seq).await?;
+                        docs.write(doc.clone(), seq).await?;
                         if doc.doc_type == crate::data::engine::ASSET_FOLDER_DOC_TYPE {
-                            Self::refresh_derived_tags_for_folder_subtree(&mut tx, doc.id).await?;
+                            Self::refresh_derived_tags_for_folder_subtree(
+                                docs.conn().await?,
+                                doc.id,
+                            )
+                            .await?;
                         }
                         post_images.insert(*doc_id, doc);
                         normalized_ops.push(op.clone());
                     }
                 }
                 Operation::Update { doc_id, changes } => {
-                    let row = sqlx::query("SELECT json FROM documents WHERE id = ?")
-                        .bind(doc_id.to_string())
-                        .fetch_optional(&mut *tx)
-                        .await?
-                        .ok_or(DataError::NotFound)?;
-                    let mut value: serde_json::Value =
-                        serde_json::from_str(row.get::<String, _>("json").as_str())?;
+                    let cur = docs.get(*doc_id).await?.ok_or(DataError::NotFound)?;
                     // Captured BEFORE this op applies, and only for the FIRST Update of
                     // this id in the batch — see `pre_permissions`'s own comment. Owner
                     // capture rides the same guard so the two maps stay in lockstep.
                     if !pre_permissions.contains_key(doc_id) {
-                        let pre_doc: Document = serde_json::from_value(value.clone())?;
-                        pre_permissions.insert(*doc_id, pre_doc.permissions.clone());
-                        let pre_owner = Self::load_effective_owner(&mut *tx, &pre_doc).await?;
+                        pre_permissions.insert(*doc_id, cur.permissions.clone());
+                        let pre_owner = docs.effective_owner(&cur).await?;
                         pre_owners.insert(*doc_id, pre_owner);
                     }
                     // Captured before this op's own `changes` apply — the
                     // TRUE stored pre-image `derive_engine_side_effects`
                     // diffs against below, to surface a normalize-time side
                     // effect on an engine key none of this op's own `changes`
-                    // named (e.g. `NoteEngine::derive_body`). Capturing after
-                    // the `apply_field_change` loop would compare the
-                    // post-`changes`, pre-normalize value against itself,
-                    // reporting the wrong `old` for a nested request this
+                    // named (e.g. `NoteEngine::derive_body`). The merged value
+                    // before normalization would
+                    // report the wrong `old` for a nested request this
                     // op's own change already applied.
-                    let pre_engine = value.get("engine").cloned();
-                    for ch in changes {
-                        // THE `apply_field_change` mutation rule. Never
-                        // re-derive the remove/set branch here: the derived scene ECS
-                        // mirrors these same changes and must land the same value.
-                        apply_field_change(&mut value, ch)?;
-                    }
-                    let mut doc: Document = serde_json::from_value(value)?;
-                    // Identity and world scope are immutable through an update:
-                    // changing id forks a duplicate row (load key != upsert key);
-                    // changing world files the row outside this world's seq stream.
-                    if doc.id != *doc_id {
-                        return Err(DataError::OpFailed(
-                            "update must not change the document id".into(),
-                        ));
-                    }
+                    let pre_engine = cur.engine.clone();
+                    // Identity (refused inside the merge) and world scope are immutable
+                    // through an update: changing id forks a duplicate row (load key !=
+                    // upsert key); changing world files the row outside this world's seq
+                    // stream.
+                    let mut doc = merge_update_document(&cur, changes)?;
                     check_command_scope(&doc, sequenced.world_id)?;
                     // Same band-classification gate as apply_intent: no
                     // stored override can name a pointer redaction cannot
@@ -1373,13 +1349,14 @@ impl Repository for SqliteRepository {
                     crate::data::validation::validate_engine_tree(&mut doc)?;
                     // updated_at tracks last mutation; the command ts is authoritative.
                     doc.updated_at = sequenced.ts;
-                    Self::upsert_document(&mut tx, &doc, seq).await?;
+                    docs.write(doc.clone(), seq).await?;
                     post_images.insert(*doc_id, doc.clone());
                     // A folder's name is a derived tag on every asset beneath
                     // it; any Update to an `asset_folder` (rename being the
                     // one that matters) recomputes that subtree in this tx.
                     if doc.doc_type == crate::data::engine::ASSET_FOLDER_DOC_TYPE {
-                        Self::refresh_derived_tags_for_folder_subtree(&mut tx, doc.id).await?;
+                        Self::refresh_derived_tags_for_folder_subtree(docs.conn().await?, doc.id)
+                            .await?;
                     }
 
                     // Re-derive each `/engine`(/*) `FieldChange.new` from
@@ -1430,7 +1407,7 @@ impl Repository for SqliteRepository {
         sequenced.ops = normalized_ops;
 
         let world_gm_at_commit: std::collections::HashMap<Uuid, bool> =
-            Self::world_member_roles(&mut *tx, sequenced.world_id)
+            Self::world_member_roles(docs.conn().await?, sequenced.world_id)
                 .await?
                 .into_iter()
                 .map(|(uid, role)| (uid, role == WorldRole::Gm))
@@ -1439,7 +1416,7 @@ impl Repository for SqliteRepository {
         for op in &sequenced.ops {
             per_op.push(Some(
                 Self::build_op_snapshot(
-                    &mut tx,
+                    &mut docs,
                     op,
                     &post_images,
                     &deleted_created_seqs,
@@ -1460,6 +1437,7 @@ impl Repository for SqliteRepository {
         };
 
         // Append to the log.
+        docs.flush().await?;
         sqlx::query("INSERT INTO world_events (world_id, seq, author_id, ts, command_json) VALUES (?, ?, ?, ?, ?)")
             .bind(stored.command.world_id.to_string())
             .bind(seq)
@@ -1477,11 +1455,33 @@ impl Repository for SqliteRepository {
         &self,
         ctx: &crate::data::membership::PermissionContext,
         world_id: Uuid,
-        mut ops: Vec<Operation>,
+        ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
         tag: WriteTag,
     ) -> Result<Applied, DataError> {
+        self.apply_intent_write(IntentWrite {
+            ctx,
+            world_id,
+            ops,
+            ts,
+            origin,
+            tag,
+            before_commit: None,
+        })
+        .await
+    }
+
+    async fn apply_intent_write(&self, write: IntentWrite<'_>) -> Result<Applied, DataError> {
+        let IntentWrite {
+            ctx,
+            world_id,
+            mut ops,
+            ts,
+            origin,
+            tag,
+            before_commit,
+        } = write;
         // Load world default grants before opening the transaction: the
         // single-writer pool holds one connection, so a settings query mid-tx
         // would deadlock.
@@ -1544,11 +1544,15 @@ impl Repository for SqliteRepository {
                             if !touches_system {
                                 continue;
                             }
-                            match merge_update_document(&read_pool, *doc_id, changes).await {
-                                Ok((pre, post)) => (post, Some(pre)),
-                                // A missing/malformed pre-image here is not this pass's problem
-                                // to report — the real, authoritative load inside the
-                                // transaction below surfaces the SAME failure properly.
+                            // A missing/malformed pre-image here is not this pass's problem
+                            // to report — the real, authoritative load inside the
+                            // transaction below surfaces the SAME failure properly.
+                            let Ok(Some(pre)) = Self::load_document(&read_pool, *doc_id).await
+                            else {
+                                continue;
+                            };
+                            match merge_update_document(&pre, changes) {
+                                Ok(post) => (post, Some(pre)),
                                 Err(_) => continue,
                             }
                         }
@@ -1573,15 +1577,14 @@ impl Repository for SqliteRepository {
                             // never reach a validator (same check the validation pass runs).
                             check_command_scope(create_doc, world_id)?;
                             authorize_create_intent(
-                                &read_pool,
                                 ctx,
                                 create_doc,
+                                Self::load_effective_owner(&read_pool, create_doc).await?,
                                 origin,
                                 &world_defaults,
                                 &world_reqs,
                                 &owner_controls,
-                            )
-                            .await?;
+                            )?;
                             // A Create carries no prior band, so there is nothing the
                             // READ gate could withhold.
                             true
@@ -1590,19 +1593,18 @@ impl Repository for SqliteRepository {
                             let pre_doc = prior
                                 .as_ref()
                                 .expect("an Update reaching this point always merged a pre-image");
-                            // Scope before anything else: `merge_update_document` loads by
+                            // Scope before anything else: the pre-image is loaded by
                             // bare id, so without this check an intent targeting world A
                             // could feed a world-B document through world A's validators
                             // and use the verdict/reason as a cross-world oracle.
                             check_command_scope(pre_doc, world_id)?;
                             let (access, is_smr) = authorize_update_access(
-                                &read_pool,
                                 ctx,
                                 pre_doc,
+                                Self::load_effective_owner(&read_pool, pre_doc).await?,
                                 origin,
                                 &world_defaults,
-                            )
-                            .await?;
+                            )?;
                             let whole = serde_json::to_value(pre_doc)?;
                             let authz_op = UpdateAuthzContext {
                                 ctx,
@@ -1664,12 +1666,14 @@ impl Repository for SqliteRepository {
         }
         let mut drew_picture = false;
         let mut tx = self.pool.begin().await?;
+        let mut docs = TxDocuments::new(&mut tx);
+        docs.read_named(&ops).await?;
 
         // Wall floors follow their scene's `walls_visible` flag inside this same transaction:
         // the scene write and every wall rewrite commit or roll back together. Runs before the
         // validation pass so the appended and rewritten ops are validated, snapshotted and
         // broadcast like any client-authored op.
-        Self::align_wall_roles(&mut tx, &mut ops).await?;
+        Self::align_wall_roles(&mut docs, &mut ops).await?;
 
         // The validation pass — authorize, structurally validate, and check pre-images.
         // No row is mutated; any failure here drops the transaction, so the
@@ -1776,7 +1780,7 @@ impl Repository for SqliteRepository {
         for op in &ops {
             match op {
                 Operation::Update { doc_id, changes } => {
-                    if let Some(cur) = Self::load_document(&mut *tx, *doc_id).await? {
+                    if let Some(cur) = docs.get(*doc_id).await? {
                         // Scoped the same way every other load site in this
                         // function is: a foreign-world document must never
                         // influence this batch's validation, even indirectly
@@ -1796,7 +1800,7 @@ impl Repository for SqliteRepository {
                     }
                 }
                 Operation::Delete { doc } => {
-                    if let Some(cur) = Self::load_document(&mut *tx, doc.id).await? {
+                    if let Some(cur) = docs.get(doc.id).await? {
                         check_command_scope(&cur, world_id)?;
                         if let Some(pre_engine) = combat_engine_of(&cur) {
                             if pre_engine.active {
@@ -1845,15 +1849,20 @@ impl Repository for SqliteRepository {
                 _ => None,
             })
             .collect();
-        let batch_templates: std::collections::HashMap<Uuid, Document> = ops
+        let batch_templates: std::collections::HashMap<Uuid, Arc<Document>> = ops
             .iter()
             .filter_map(|op| match op {
                 Operation::Create { doc } if batch_sources.contains(&doc.id) => {
-                    Some((doc.id, doc.clone()))
+                    Some((doc.id, Arc::new(doc.clone())))
                 }
                 _ => None,
             })
             .collect();
+        // Whether each owner that a saved document names still has an account, and each person's
+        // role here: both are asked once, however many documents the command creates for them.
+        let mut accounts: std::collections::HashMap<Uuid, bool> = std::collections::HashMap::new();
+        let mut member_roles: std::collections::HashMap<Uuid, Option<WorldRole>> =
+            std::collections::HashMap::new();
         for op in &mut ops {
             match op {
                 Operation::Move {
@@ -1861,11 +1870,13 @@ impl Repository for SqliteRepository {
                     parent_id,
                     old_parent_id,
                 } => {
-                    let cur = Self::load_document(&mut *tx, *doc_id)
+                    let cur = docs
+                        .get(*doc_id)
                         .await?
                         .ok_or_else(|| DataError::Conflict(format!("document {doc_id} missing")))?;
                     check_command_scope(&cur, world_id)?;
-                    authorize_reparent(&mut *tx, ctx, &cur, origin, &world_defaults).await?;
+                    let owner = docs.effective_owner(&cur).await?;
+                    authorize_reparent(ctx, &cur, owner, origin, &world_defaults)?;
                     // Stored `message` docs refuse every ordinary mutation
                     // path — the same stored-doc_type classification the
                     // Update arm applies below.
@@ -1885,17 +1896,16 @@ impl Repository for SqliteRepository {
                     // Update arm's (see `pre_permissions`'s own comment).
                     if !pre_permissions.contains_key(doc_id) {
                         pre_permissions.insert(*doc_id, cur.permissions.clone());
-                        let pre_owner = Self::load_effective_owner(&mut *tx, &cur).await?;
-                        pre_owners.insert(*doc_id, pre_owner);
+                        pre_owners.insert(*doc_id, owner);
                     }
                     if *parent_id != cur.parent_id {
                         // Create-validity on the post-image: a Move is legal
                         // exactly where a Create with this parent would be.
-                        let mut post = cur.clone();
+                        let mut post = Document::clone(&cur);
                         post.parent_id = *parent_id;
                         validation::validate_containment(&post)?;
                         Self::check_parent_placement(
-                            &mut tx,
+                            &mut docs,
                             world_id,
                             &post,
                             &batch_folders,
@@ -1903,7 +1913,7 @@ impl Repository for SqliteRepository {
                         )
                         .await?;
                         Self::check_move_acyclic(
-                            &mut tx,
+                            &mut docs,
                             *doc_id,
                             *parent_id,
                             &batch_folders,
@@ -1918,11 +1928,18 @@ impl Repository for SqliteRepository {
                     // A saved document that comes back keeps its owner while the account is
                     // there; a deleted account has no row for `owner_id` to name.
                     if let Some(owner) = doc.owner.filter(|_| origin.keeps_saved_state()) {
-                        let account = sqlx::query("SELECT 1 FROM users WHERE id = ?")
-                            .bind(owner.to_string())
-                            .fetch_optional(&mut *tx)
-                            .await?;
-                        if account.is_none() {
+                        let there = match accounts.get(&owner) {
+                            Some(there) => *there,
+                            None => {
+                                let account = sqlx::query("SELECT 1 FROM users WHERE id = ?")
+                                    .bind(owner.to_string())
+                                    .fetch_optional(docs.conn().await?)
+                                    .await?;
+                                accounts.insert(owner, account.is_some());
+                                account.is_some()
+                            }
+                        };
+                        if !there {
                             doc.owner = None;
                         }
                     }
@@ -1931,7 +1948,7 @@ impl Repository for SqliteRepository {
                     // drawn value and no token document ever stores a pool.
                     if !origin.keeps_saved_state() {
                         drew_picture |=
-                            Self::resolve_token_random_variants(&mut tx, world_id, doc, true)
+                            Self::resolve_token_random_variants(&mut docs, world_id, doc, true)
                                 .await?;
                     }
                     // `base` is server-owned: derive it from the document's
@@ -1957,7 +1974,8 @@ impl Repository for SqliteRepository {
                         let template = match &doc.source {
                             Some(source) => match batch_templates.get(&source.id) {
                                 Some(t) => Some(t.clone()),
-                                None => Self::load_document(&mut *tx, source.id)
+                                None => docs
+                                    .get(source.id)
                                     .await?
                                     .filter(|t| world_of(t).is_none_or(|w| w == world_id)),
                             },
@@ -1971,14 +1989,24 @@ impl Repository for SqliteRepository {
                         // `permission::owner_standing` the merge writers use.
                         let owner_standing = match &template {
                             Some(t) => {
-                                let owner = match Self::load_effective_owner(&mut *tx, doc).await? {
-                                    Some(user) => Self::load_member_role(&mut *tx, world_id, user)
-                                        .await?
-                                        .map(|role| (user, role)),
+                                let owner = match docs.effective_owner(doc).await? {
+                                    Some(user) => {
+                                        let role = match member_roles.get(&user) {
+                                            Some(role) => *role,
+                                            None => {
+                                                let conn = docs.conn().await?;
+                                                let role =
+                                                    Self::load_member_role(conn, world_id, user)
+                                                        .await?;
+                                                member_roles.insert(user, role);
+                                                role
+                                            }
+                                        };
+                                        role.map(|role| (user, role))
+                                    }
                                     None => None,
                                 };
-                                let template_owner =
-                                    Self::load_effective_owner(&mut *tx, t).await?;
+                                let template_owner = docs.effective_owner(t).await?;
                                 crate::data::permission::owner_standing(
                                     owner,
                                     t,
@@ -1990,7 +2018,7 @@ impl Repository for SqliteRepository {
                         };
                         crate::merge::bands::derive_create_base(
                             doc,
-                            template.as_ref(),
+                            template.as_deref(),
                             owner_standing,
                         );
                         // A combatant's stored resource numbers derive from actor
@@ -2024,7 +2052,7 @@ impl Repository for SqliteRepository {
                     validation::validate_system_size(doc)?;
                     validation::validate_containment(doc)?;
                     Self::check_parent_placement(
-                        &mut tx,
+                        &mut docs,
                         world_id,
                         doc,
                         &batch_folders,
@@ -2054,7 +2082,7 @@ impl Repository for SqliteRepository {
                         .expect("validate_engine_tree already validated the combat engine body");
                         if combat_engine.active {
                             Self::ensure_scene_owner_seeded(
-                                &mut *tx,
+                                docs.conn().await?,
                                 world_id,
                                 combat_engine.scene_id,
                                 &mut scene_owner,
@@ -2097,18 +2125,17 @@ impl Repository for SqliteRepository {
                     // containment, singleton, one-active-per-scene, schema)
                     // still runs unconditionally.
                     authorize_create_intent(
-                        &mut *tx,
                         ctx,
                         doc,
+                        docs.effective_owner(doc).await?,
                         origin,
                         &world_defaults,
                         &world_reqs,
                         &owner_controls,
-                    )
-                    .await?;
+                    )?;
                     // Create is non-clobbering: an existing id is a conflict,
                     // not a silent overwrite (unlike upsert in apply_command).
-                    if Self::load_document(&mut *tx, doc.id).await?.is_some() {
+                    if docs.get(doc.id).await?.is_some() {
                         return Err(DataError::Conflict(format!(
                             "document {} already exists",
                             doc.id
@@ -2127,7 +2154,12 @@ impl Repository for SqliteRepository {
                     // (see the comment above the validation pass's per-op loop).
                     if SINGLETON_DOC_TYPES.contains(&doc.doc_type.as_str()) {
                         if claimed_singletons.contains(doc.doc_type.as_str())
-                            || Self::singleton_doc_exists(&mut *tx, world_id, &doc.doc_type).await?
+                            || Self::singleton_doc_exists(
+                                docs.conn().await?,
+                                world_id,
+                                &doc.doc_type,
+                            )
+                            .await?
                         {
                             return Err(DataError::Conflict(format!(
                                 "a '{}' document already exists in this world",
@@ -2138,27 +2170,27 @@ impl Repository for SqliteRepository {
                     }
                 }
                 Operation::Delete { doc } => {
-                    let cur = Self::load_document(&mut *tx, doc.id)
-                        .await?
-                        .ok_or_else(|| {
-                            DataError::Conflict(format!("document {} missing", doc.id))
-                        })?;
+                    let cur = docs.get(doc.id).await?.ok_or_else(|| {
+                        DataError::Conflict(format!("document {} missing", doc.id))
+                    })?;
                     // Authorize against the stored doc, scoped to this world, so
                     // a GM of one world cannot delete another world's document.
                     check_command_scope(&cur, world_id)?;
-                    authorize_delete(&mut *tx, ctx, &cur, origin, &world_defaults).await?;
+                    let owner = docs.effective_owner(&cur).await?;
+                    authorize_delete(ctx, &cur, owner, origin, &world_defaults)?;
                 }
                 Operation::Update { doc_id, changes } => {
-                    let cur = Self::load_document(&mut *tx, *doc_id)
+                    let cur = docs
+                        .get(*doc_id)
                         .await?
                         .ok_or_else(|| DataError::Conflict(format!("document {doc_id} missing")))?;
                     // Captured BEFORE this op applies, and only for the FIRST Update of
                     // this id in the batch — see `pre_permissions`'s own comment. Owner
                     // capture rides the same guard so the two maps stay in lockstep.
+                    let owner = docs.effective_owner(&cur).await?;
                     if !pre_permissions.contains_key(doc_id) {
                         pre_permissions.insert(*doc_id, cur.permissions.clone());
-                        let pre_owner = Self::load_effective_owner(&mut *tx, &cur).await?;
-                        pre_owners.insert(*doc_id, pre_owner);
+                        pre_owners.insert(*doc_id, owner);
                     }
                     check_command_scope(&cur, world_id)?;
                     // Stored-type rejections and access resolution: the ONE shared
@@ -2171,8 +2203,7 @@ impl Repository for SqliteRepository {
                     // authorizes the write's SHAPE (a scoped READ + WRITE_FIELDS grant,
                     // never `all: true`).
                     let (access, is_server_message_revision) =
-                        authorize_update_access(&mut *tx, ctx, &cur, origin, &world_defaults)
-                            .await?;
+                        authorize_update_access(ctx, &cur, owner, origin, &world_defaults)?;
                     // Recorded for the apply pass's derived-path capability check
                     // before any per-change validation below can reject this
                     // op -- an error return here never reaches the apply pass, so
@@ -2180,8 +2211,8 @@ impl Repository for SqliteRepository {
                     update_access.push(access.clone());
                     // Field-level OCC: every change's pre-image must equal the
                     // current value at its pointer (absent reads as Null).
-                    // INVARIANT: `cur` is this op's OWN `load_document` read of
-                    // the not-yet-written transaction, never a simulation of an
+                    // INVARIANT: `cur` is the stored document as
+                    // the not-yet-written transaction holds it, never a simulation of an
                     // earlier same-batch op's changes — a second `Update` to the
                     // same document whose `old` names an earlier op's `new` in
                     // this batch reads the pre-batch stored value and Conflicts.
@@ -2255,7 +2286,7 @@ impl Repository for SqliteRepository {
                             if merged_engine.active {
                                 let scene = merged_engine.scene_id;
                                 Self::ensure_scene_owner_seeded(
-                                    &mut *tx,
+                                    docs.conn().await?,
                                     world_id,
                                     scene,
                                     &mut scene_owner,
@@ -2285,7 +2316,7 @@ impl Repository for SqliteRepository {
                                 // combat this batch never touches.
                                 let scene = pre_engine.scene_id;
                                 Self::ensure_scene_owner_seeded(
-                                    &mut *tx,
+                                    docs.conn().await?,
                                     world_id,
                                     scene,
                                     &mut scene_owner,
@@ -2325,6 +2356,7 @@ impl Repository for SqliteRepository {
                 _ => None,
             })
             .collect();
+        let stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
         for op in ops {
             match op {
                 Operation::Delete { doc } => {
@@ -2340,8 +2372,7 @@ impl Repository for SqliteRepository {
                     // first by explicit `Move` ops (the stored folder's parent
                     // is the target, never the client body's), and the walk
                     // skips them.
-                    let lifted =
-                        Self::table_folder_reparent_moves(&mut tx, doc.id, &doomed).await?;
+                    let lifted = Self::lifted_tables(&mut docs, doc.id, &doomed).await?;
                     let mut kept = Self::moved_ids(&lifted);
                     authoritative_ops.extend(lifted);
                     // A document that this command moves out from under the deleted one stays:
@@ -2349,11 +2380,10 @@ impl Repository for SqliteRepository {
                     // that stays keeps what lies in it, so a move under it is a move out too,
                     // and the walk runs again until nothing more stays.
                     while !destinations.is_empty() {
-                        let mut under: std::collections::HashSet<Uuid> =
-                            Self::descendants_first(&mut tx, doc.id, &kept)
-                                .await?
-                                .into_iter()
-                                .collect();
+                        let mut under: std::collections::HashSet<Uuid> = stored_tree
+                            .descendants_first(doc.id, &kept)
+                            .into_iter()
+                            .collect();
                         under.insert(doc.id);
                         let leaving: Vec<Uuid> = destinations
                             .iter()
@@ -2367,20 +2397,25 @@ impl Repository for SqliteRepository {
                         }
                         kept.extend(leaving);
                     }
-                    for desc in Self::descendants_first(&mut tx, doc.id, &kept).await? {
-                        let cur = Self::load_document(&mut *tx, desc).await?.ok_or_else(|| {
+                    let under = stored_tree.descendants_first(doc.id, &kept);
+                    docs.read(under.iter().copied()).await?;
+                    for desc in under {
+                        let cur = docs.get(desc).await?.ok_or_else(|| {
                             DataError::Conflict(format!("descendant {desc} missing"))
                         })?;
                         check_command_scope(&cur, world_id)?;
-                        authorize_delete(&mut *tx, ctx, &cur, origin, &world_defaults).await?;
-                        authoritative_ops.push(Operation::Delete { doc: cur });
+                        let owner = docs.effective_owner(&cur).await?;
+                        authorize_delete(ctx, &cur, owner, origin, &world_defaults)?;
+                        authoritative_ops.push(Operation::Delete {
+                            doc: Document::clone(&cur),
+                        });
                     }
-                    let cur = Self::load_document(&mut *tx, doc.id)
-                        .await?
-                        .ok_or_else(|| {
-                            DataError::Conflict(format!("document {} missing", doc.id))
-                        })?;
-                    authoritative_ops.push(Operation::Delete { doc: cur });
+                    let cur = docs.get(doc.id).await?.ok_or_else(|| {
+                        DataError::Conflict(format!("document {} missing", doc.id))
+                    })?;
+                    authoritative_ops.push(Operation::Delete {
+                        doc: Document::clone(&cur),
+                    });
                 }
                 other => authoritative_ops.push(other),
             }
@@ -2396,7 +2431,7 @@ impl Repository for SqliteRepository {
         let mut update_access_iter = update_access.into_iter();
         let seq: i64 = sqlx::query("UPDATE worlds SET seq = seq + 1 WHERE id = ? RETURNING seq")
             .bind(world_id.to_string())
-            .fetch_optional(&mut *tx)
+            .fetch_optional(docs.conn().await?)
             .await?
             .ok_or(DataError::NotFound)?
             .get("seq");
@@ -2424,15 +2459,15 @@ impl Repository for SqliteRepository {
         for op in &sequenced.ops {
             match op {
                 Operation::Create { doc } => {
-                    Self::upsert_document(&mut tx, doc, seq).await?;
+                    docs.write(doc.clone(), seq).await?;
                     post_images.insert(doc.id, doc.clone());
                     normalized_ops.push(op.clone());
                 }
                 Operation::Delete { doc } => {
-                    if let Some(cs) = Self::document_created_seq(&mut *tx, doc.id).await? {
+                    if let Some(cs) = docs.created_seq(doc.id).await? {
                         deleted_created_seqs.insert(doc.id, cs);
                     }
-                    let moved = Self::delete_document_tx(&mut tx, doc.id).await?;
+                    let moved = Self::delete_document_tx(&mut docs, doc.id).await?;
                     if let Some(undo) = &mut undo {
                         undo.files_moved(moved);
                     }
@@ -2441,35 +2476,37 @@ impl Repository for SqliteRepository {
                 Operation::Move {
                     doc_id, parent_id, ..
                 } => {
-                    let cur = Self::load_document(&mut *tx, *doc_id)
-                        .await?
-                        .ok_or(DataError::NotFound)?;
+                    let cur = docs.get(*doc_id).await?.ok_or(DataError::NotFound)?;
                     if let Some(undo) = &mut undo {
                         undo.keep(&cur)?;
                     }
                     if cur.parent_id == *parent_id {
                         // No-op: carried in the log for invertibility;
                         // nothing written, nothing bumped, no hooks run.
-                        post_images.insert(*doc_id, cur);
+                        post_images.insert(*doc_id, Document::clone(&cur));
                         normalized_ops.push(op.clone());
                     } else {
-                        let mut doc = cur;
+                        let mut doc = Document::clone(&cur);
                         doc.parent_id = *parent_id;
                         doc.updated_at = ts;
-                        Self::upsert_document(&mut tx, &doc, seq).await?;
+                        docs.write(doc.clone(), seq).await?;
                         // A folder's ancestor names are derived tags on every
                         // asset beneath it; re-parenting recomputes the whole
                         // subtree in this tx, same as the rename hook below.
                         if doc.doc_type == crate::data::engine::ASSET_FOLDER_DOC_TYPE {
-                            Self::refresh_derived_tags_for_folder_subtree(&mut tx, doc.id).await?;
+                            Self::refresh_derived_tags_for_folder_subtree(
+                                docs.conn().await?,
+                                doc.id,
+                            )
+                            .await?;
                         }
                         post_images.insert(*doc_id, doc);
                         normalized_ops.push(op.clone());
                     }
                 }
                 Operation::Update { doc_id, changes } => {
-                    let (pre_doc, mut doc) =
-                        merge_update_document(&mut *tx, *doc_id, changes).await?;
+                    let pre_doc = docs.get(*doc_id).await?.ok_or(DataError::NotFound)?;
+                    let mut doc = merge_update_document(&pre_doc, changes)?;
                     // Captured before this op's own `changes` apply — the
                     // TRUE stored pre-image `derive_engine_side_effects`
                     // diffs against below, to surface a normalize-time side
@@ -2522,7 +2559,7 @@ impl Repository for SqliteRepository {
                     });
                     let drew_art = !origin.keeps_saved_state()
                         && Self::resolve_token_random_variants(
-                            &mut tx,
+                            &mut docs,
                             world_id,
                             &mut doc,
                             wrote_override_visual,
@@ -2613,7 +2650,7 @@ impl Repository for SqliteRepository {
                         Some((captured_pre, prior_permitted)),
                     ) = (&validator_pass, validated_pre_images.get(doc_id))
                     {
-                        let pre_doc_json = serde_json::to_value(&pre_doc)?;
+                        let pre_doc_json = serde_json::to_value(pre_doc.as_ref())?;
                         let captured_json = serde_json::to_value(captured_pre)?;
                         if !crate::data::command::values_semantically_eq(
                             &pre_doc_json,
@@ -2644,13 +2681,14 @@ impl Repository for SqliteRepository {
                         }
                     }
                     doc.updated_at = ts;
-                    Self::upsert_document(&mut tx, &doc, seq).await?;
+                    docs.write(doc.clone(), seq).await?;
                     post_images.insert(*doc_id, doc.clone());
                     // A folder's name is a derived tag on every asset beneath
                     // it; any Update to an `asset_folder` (rename being the
                     // one that matters) recomputes that subtree in this tx.
                     if doc.doc_type == crate::data::engine::ASSET_FOLDER_DOC_TYPE {
-                        Self::refresh_derived_tags_for_folder_subtree(&mut tx, doc.id).await?;
+                        Self::refresh_derived_tags_for_folder_subtree(docs.conn().await?, doc.id)
+                            .await?;
                     }
 
                     // `validate_engine_tree` above normalizes `doc.engine` (a
@@ -2708,7 +2746,8 @@ impl Repository for SqliteRepository {
                     });
                     if wrote_visual && !origin.keeps_saved_state() {
                         for token in
-                            Self::redraw_linked_token_art(&mut tx, world_id, &doc, seq, ts).await?
+                            Self::redraw_linked_token_art(&mut docs, world_id, &doc, seq, ts)
+                                .await?
                         {
                             drew_picture = true;
                             if let Some(undo) = &mut undo {
@@ -2724,7 +2763,7 @@ impl Repository for SqliteRepository {
         sequenced.ops = normalized_ops;
 
         let world_gm_at_commit: std::collections::HashMap<Uuid, bool> =
-            Self::world_member_roles(&mut *tx, world_id)
+            Self::world_member_roles(docs.conn().await?, world_id)
                 .await?
                 .into_iter()
                 .map(|(uid, role)| (uid, role == WorldRole::Gm))
@@ -2733,7 +2772,7 @@ impl Repository for SqliteRepository {
         for op in &sequenced.ops {
             per_op.push(Some(
                 Self::build_op_snapshot(
-                    &mut tx,
+                    &mut docs,
                     op,
                     &post_images,
                     &deleted_created_seqs,
@@ -2755,6 +2794,7 @@ impl Repository for SqliteRepository {
             intent_id: tag.intent_id,
             undo,
         };
+        docs.flush().await?;
 
         sqlx::query("INSERT INTO world_events (world_id, seq, author_id, ts, command_json) VALUES (?, ?, ?, ?, ?)")
             .bind(stored.command.world_id.to_string())
@@ -2768,6 +2808,9 @@ impl Repository for SqliteRepository {
         if tag.preview {
             tx.rollback().await?;
         } else {
+            if let Some(step) = before_commit {
+                step.await?;
+            }
             tx.commit().await?;
         }
         Ok(Applied {
@@ -3349,11 +3392,13 @@ mod notes;
 mod saved_documents;
 mod tables;
 mod token_art;
+mod tx_documents;
 mod ui_state;
 mod undo;
 mod wall_visibility;
 mod worlds;
 
+use tx_documents::{StoredTree, TxDocuments};
 pub(crate) use ui_state::PER_ID_NAMESPACES;
 pub use wall_visibility::wall_default_role;
 

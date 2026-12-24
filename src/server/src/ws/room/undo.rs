@@ -30,7 +30,8 @@ mod lists;
 mod scene;
 mod warnings;
 
-use build::{build, may_stand_alone, Change, Group, Need, Plan};
+pub(super) use build::may_stand_alone;
+use build::{build, Change, Group, Need, Plan};
 
 /// Where the installed modules are: their folder and the scan cache that reads it. The redo of a
 /// placed effect asks its module's declaration again.
@@ -549,20 +550,25 @@ impl Room {
         let command = self
             .commit_ops_locked(repo, ctx, ops, req.ts, WriteOrigin::Undo, tag)
             .await?;
-        if dry_run() {
-            note_follow_on("record which regions the tokens stand in");
-        } else {
-            let placed = self.placed_tokens(&command).await;
-            for token in &placed {
-                // The token is where it is to be now, so a glide that still runs ends.
-                self.moving.lock().await.remove(token);
-            }
-            for token in self.standing_tokens(&command, placed).await {
-                self.settle_region_membership(token).await;
-            }
-        }
+        self.settle_put_back(&command).await;
         self.after_write(repo, ctx, before, req.ts).await;
         Ok(command)
+    }
+
+    /// What a write that puts documents back owes the tokens it moved, setting no trigger off: a
+    /// glide that still runs ends, and each records the regions it now stands in.
+    pub(super) async fn settle_put_back(&self, command: &Command) {
+        if dry_run() {
+            return note_follow_on("record which regions the tokens stand in");
+        }
+        let placed = self.placed_tokens(command).await;
+        for token in &placed {
+            // The token is where it is to be now, so a glide that still runs ends.
+            self.moving.lock().await.remove(token);
+        }
+        for token in self.standing_tokens(command, placed).await {
+            self.settle_region_membership(token).await;
+        }
     }
 
     /// `placed`, and the tokens that stand where `command` made, changed or moved a region: on its
