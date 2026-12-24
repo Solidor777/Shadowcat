@@ -16,6 +16,7 @@ pub mod peer_slots;
 pub mod port_forward;
 pub mod routes;
 pub mod scheme;
+pub mod server_backups;
 pub mod throttle;
 pub mod trash;
 pub mod world_backups;
@@ -268,6 +269,15 @@ pub async fn router(state: AppState) -> Router {
         .route(
             "/api/admin/trash/{entry_id}",
             delete(trash::delete_trash_entry),
+        )
+        .route(
+            "/api/admin/backups",
+            get(server_backups::list).post(server_backups::create),
+        )
+        .route("/api/admin/backups/{id}", delete(server_backups::delete))
+        .route(
+            "/api/admin/backups/{id}/restore",
+            post(server_backups::restore),
         )
         .route("/api/me", get(routes::me))
         .route(

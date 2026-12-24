@@ -17,6 +17,8 @@ const METHODS: [(&str, &str); 7] = [
 
 /// Why the routes about the server as a whole have no entry.
 const SERVER: &str = "It is about the whole server, and a key opens one world.";
+/// Why the routes of a server backup have no entry.
+const ADMIN_WORK: &str = "Server administration, signed in with a password only.";
 /// Why the routes about a login or an account have no entry.
 const ACCOUNT: &str = "It is about a person's own login or account.";
 /// Why the routes that make or remove whole worlds have no entry.
@@ -56,6 +58,10 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
     ("GET", "/api/users", SERVER),
     ("DELETE", "/api/users/{id}", SERVER),
     ("POST", "/api/users/{id}/password", SERVER),
+    ("GET", "/api/admin/backups", ADMIN_WORK),
+    ("POST", "/api/admin/backups", ADMIN_WORK),
+    ("POST", "/api/admin/backups/{id}/restore", ADMIN_WORK),
+    ("DELETE", "/api/admin/backups/{id}", ADMIN_WORK),
     ("GET", "/api/me", ACCOUNT),
     ("GET", "/api/me/ui-state", ACCOUNT),
     ("PUT", "/api/me/ui-state", ACCOUNT),

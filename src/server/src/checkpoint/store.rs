@@ -352,6 +352,67 @@ impl CheckpointStore {
         .await
     }
 
+    /// The checkpoints of every world that are part of a server backup, each with its world. A
+    /// checkpoint whose own file cannot be read says of no server backup and is left out.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(store: &shadowcat::checkpoint::CheckpointStore)
+    /// # -> Result<(), shadowcat::checkpoint::BackupFault> {
+    /// let parts = store.server_checkpoints().await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn server_checkpoints(&self) -> Result<Vec<(Uuid, CheckpointView)>, BackupFault> {
+        let root = self.root.clone();
+        blocking(move || {
+            let mut found = Vec::new();
+            for folder in folders(&root)? {
+                let name = folder.file_name().and_then(|name| name.to_str());
+                let Some(world) = name.and_then(|name| Uuid::parse_str(name).ok()) else {
+                    continue;
+                };
+                let dir = WorldDir(folder);
+                for id in dir.checkpoint_ids()? {
+                    let path = dir.checkpoint(id);
+                    let Ok(facts) = read_facts::<CheckpointFacts>(&dir, &path) else {
+                        continue;
+                    };
+                    if facts.server.is_some() {
+                        found.push((world, checkpoint_view(id, facts)));
+                    }
+                }
+            }
+            Ok(found)
+        })
+        .await
+    }
+
+    /// The server backup that `checkpoint` of `world` is part of; `None` when it is part of
+    /// none, is not there or cannot be read.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(store: &shadowcat::checkpoint::CheckpointStore)
+    /// # -> Result<(), shadowcat::checkpoint::BackupFault> {
+    /// let server = store.server_of(uuid::Uuid::nil(), uuid::Uuid::nil()).await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn server_of(
+        &self,
+        world: Uuid,
+        checkpoint: Uuid,
+    ) -> Result<Option<Uuid>, BackupFault> {
+        let world = self.world(world);
+        blocking(move || {
+            let path = world.checkpoint(checkpoint);
+            let facts = read_facts::<CheckpointFacts>(&world, &path).ok();
+            Ok(facts.and_then(|facts| facts.server))
+        })
+        .await
+    }
+
     /// The list of a checkpoint that exists.
     async fn listed(&self, world: Uuid, checkpoint: Uuid) -> Result<CheckpointList, BackupFault> {
         let world = self.world(world);
