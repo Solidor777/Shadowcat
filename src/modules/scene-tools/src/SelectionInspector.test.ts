@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { test, expect } from "vitest";
+import { test, expect, vi } from "vitest";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildTokenDoc, buildLightDoc, buildSceneEntityDoc, buildRegionDoc, ContributionRegistry, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
@@ -20,6 +20,19 @@ function inspectorContext(over: Parameters<typeof setAppContextForTest>[0] = {})
 function renderWithRail(Panel: typeof InspectorPanel, options: { context: ReturnType<typeof setAppContextForTest> }) {
   render(ToolRail, options);
   return render(Panel, options);
+}
+
+/** Types into a field and leaves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @example
+ * ```
+ * await fireEvent.change(input, { target: { value: "5" } });
+ * ```
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
 }
 
 // --- Light/wall editors (the shared editing selection) ---
@@ -88,7 +101,7 @@ test("clicking a light with the light tool opens the editor; edits dispatch whol
   const stored = { color: "#ffcc66", intensity: 0.8, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true, rotation: 0, followTokenRotation: false };
 
   // Intensity edit: one `/engine/emission` write carrying the whole payload.
-  await fireEvent.change(screen.getByTestId("emission-intensity"), { target: { value: "0.5" } });
+  await typeAndLeave(screen.getByTestId("emission-intensity"), "0.5");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "light-1",
     changes: [{ path: "/engine/emission", old: stored, new: { ...stored, intensity: 0.5 } }],
@@ -108,6 +121,31 @@ test("clicking a light with the light tool opens the editor; edits dispatch whol
     op: "update", doc_id: "light-1",
     changes: [{ path: "/engine/emission", old: stored, new: { ...stored, falloff: { curve: "quadratic" } } }],
   });
+});
+
+test("a radius typed for one light is saved to it when another is selected", async () => {
+  const { scene, tools } = captureScene();
+  const dispatched: WireOperation[][] = [];
+  const emission = (dimRadius: number) => ({ color: "#ffcc66", intensity: 0.8, brightRadius: 2, dimRadius, falloff: null, enabled: true, rotation: 0, followTokenRotation: false });
+  const documents = editorStore();
+  documents.applyCommand({
+    seq: 3, world_id: "w1", author: "a", ts: 0,
+    ops: [{ op: "create", doc: buildLightDoc("w1", "s1", { x: 500, y: 200, elevation: null, emission: emission(9) }, "light-2") }],
+  });
+  renderWithRail(InspectorPanel, {
+    context: inspectorContext({ role: "gm", scene, documents, dispatchIntent: (ops) => dispatched.push(ops) }),
+  });
+  await fireEvent.click(screen.getByTestId("tool-light"));
+  const tool = tools.at(-1)!;
+  tool.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
+  tool.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
+  await fireEvent.input(await screen.findByTestId("emission-dim"), { target: { value: "5" } });
+  tool.onPointerDown({ x: 500, y: 200 }, {} as PointerEvent);
+  tool.onPointerUp({ x: 500, y: 200 }, {} as PointerEvent);
+  await vi.waitFor(() => expect((screen.getByTestId("emission-dim") as HTMLInputElement).value).toBe("9"));
+  expect(dispatched).toEqual([
+    [{ op: "update", doc_id: "light-1", changes: [{ path: "/engine/emission", old: emission(6), new: emission(5) }] }],
+  ]);
 });
 
 test("the light editor's delete dispatches the full pre-image and closes the editor", async () => {
@@ -298,13 +336,13 @@ test("the wall editor's proximity controls write the whole /engine/proximity tie
   const count = dispatched.length;
   const within = screen.getByTestId("wall-proximity-within") as HTMLInputElement;
   for (const bad of ["", "0", "-2", "1001"]) {
-    await fireEvent.change(within, { target: { value: bad } });
+    await typeAndLeave(within, bad);
     // A refused distance is not left as stale text: the input shows the stored value again.
     expect(within.value).toBe("1");
   }
   expect(dispatched.length).toBe(count);
   expect(notified.filter((n) => n.message === "tools.wallProximityOutOfRange")).toHaveLength(4);
-  await fireEvent.change(within, { target: { value: "3" } });
+  await typeAndLeave(within, "3");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId, changes: [{ path, old: tier, new: { ...tier, within: 3 } }],
   });
@@ -360,7 +398,7 @@ test("the light editor's elevation input writes /engine/elevation, normalizing g
 
   const input = screen.getByTestId("light-elevation") as HTMLInputElement;
   expect(input.value).toBe("0"); // absent stored value displays as ground
-  await fireEvent.change(input, { target: { value: "10" } });
+  await typeAndLeave(input, "10");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "light-1",
     changes: [{ path: "/engine/elevation", old: null, new: 10 }],
@@ -392,26 +430,26 @@ test("the wall editor's band inputs write the whole /engine/elevation object, pr
   const wallId = docs.query("wall")[0].id;
 
   // Setting a bottom end on an unbounded (absent) band creates the band object.
-  await fireEvent.change(screen.getByTestId("wall-elevation-bottom"), { target: { value: "2" } });
+  await typeAndLeave(screen.getByTestId("wall-elevation-bottom"), "2");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId,
     changes: [{ path: "/engine/elevation", old: null, new: { bottom: 2, top: null } }],
   });
 
   // Setting the top end preserves the confirmed bottom.
-  await fireEvent.change(screen.getByTestId("wall-elevation-top"), { target: { value: "10" } });
+  await typeAndLeave(screen.getByTestId("wall-elevation-top"), "10");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId,
     changes: [{ path: "/engine/elevation", old: { bottom: 2, top: null }, new: { bottom: 2, top: 10 } }],
   });
 
   // Clearing both ends writes null — the canonical "occludes every elevation".
-  await fireEvent.change(screen.getByTestId("wall-elevation-bottom"), { target: { value: "" } });
+  await typeAndLeave(screen.getByTestId("wall-elevation-bottom"), "");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId,
     changes: [{ path: "/engine/elevation", old: { bottom: 2, top: 10 }, new: { bottom: null, top: 10 } }],
   });
-  await fireEvent.change(screen.getByTestId("wall-elevation-top"), { target: { value: "" } });
+  await typeAndLeave(screen.getByTestId("wall-elevation-top"), "");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId,
     changes: [{ path: "/engine/elevation", old: { bottom: null, top: 10 }, new: null }],
@@ -427,7 +465,7 @@ test("selecting a region with the select tool opens its elevation editor; the ba
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("region-editor")).toBeTruthy();
 
-  await fireEvent.change(screen.getByTestId("region-elevation-bottom"), { target: { value: "2" } });
+  await typeAndLeave(screen.getByTestId("region-elevation-bottom"), "2");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "region-1",
     changes: [{ path: "/engine/elevation", old: null, new: { bottom: 2, top: null } }],
@@ -572,7 +610,7 @@ test("selecting a drawing with the select tool opens its elevation editor; the b
   tools.at(-1)!.onPointerDown({ x: 1350, y: 1350 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("drawing-editor")).toBeTruthy();
 
-  await fireEvent.change(screen.getByTestId("drawing-elevation-bottom"), { target: { value: "3" } });
+  await typeAndLeave(screen.getByTestId("drawing-elevation-bottom"), "3");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "drawing-1",
     changes: [{ path: "/engine/elevation", old: null, new: { bottom: 3, top: null } }],
@@ -603,7 +641,7 @@ test("selecting a template with the select tool opens its elevation editor; the 
   tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("template-editor")).toBeTruthy();
 
-  await fireEvent.change(screen.getByTestId("template-elevation-bottom"), { target: { value: "4" } });
+  await typeAndLeave(screen.getByTestId("template-elevation-bottom"), "4");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "template-1",
     changes: [{ path: "/engine/elevation", old: null, new: { bottom: 4, top: null } }],

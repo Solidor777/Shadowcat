@@ -4,7 +4,7 @@
 
 **Goal:** Every operation a GM can do in a world can also be done by a program with a key, with no browser tab open, a risky run can be checked first and put back from a backup, and a person can undo and redo their own changes in the browser.
 
-**Architecture:** One list in Rust declares every command with its description, shapes and handler. The socket loop and a new MCP endpoint (the "agent door") both call that handler, so a tool does what the browser does. Each call runs inside a scope that carries its id and its mode; the one place where the room saves reads that scope, which gives the answer its commands and gives dry run without changing the functions between. Undo is a stack in the browser tab that names the person's own changes; the server puts a named change back from what its event log recorded. Backups are files the server writes, and restoring documents is an ordinary write in the room.
+**Architecture:** One list in Rust declares every command with its description, shapes and handler. The socket loop and a new MCP endpoint (the "agent door") both call that handler, so a tool does what the browser does. Each call runs inside a scope that carries its id and its mode; the one place where the room saves reads that scope, which gives the answer its commands and gives dry run without changing the functions between. Undo is a stack in the browser tab that names the person's own changes; the server puts a named change back from what its event log recorded. Backups are files the server writes. Documents, a world's settings, and the documents of all worlds on the server are backed up apart, and every restore is an ordinary write in the open room.
 
 **Tech stack:** Rust (axum 0.8, tokio, sqlx with SQLite), Svelte 5 with runes, SCSS, TypeScript. New: `rmcp` 3.16.0 (Apache-2.0) and `schemars` 1.2.3 (MIT); for tests only, an MCP client for TypeScript and the Python package `mcp`.
 
@@ -12,14 +12,14 @@
 
 ## Model/Effort directives
 
-Execution method: native
+Execution method: native for Tasks 1 to 21; parallel from Task 22, as the user asked.
 
-The plan-writer was dispatched (sdd-plan-writer-opus), and the tasks run in the main session with superpowers:executing-plans and one whole-branch review at the end.
+From Task 22 a phase is one milestone. Its tasks run with several builders at once on as few branches as possible, each with the tests of its own task. When all tasks of the phase are done, one review covers them all; when it passes, the full tests run. The plan-writer was dispatched (sdd-plan-writer-opus). One whole-branch review runs at the end.
 
 ## Buddy-check directives
 
 - Plan buddy check: done, before building started
-- Flagged tasks: 8 (keys), 11 (agent door), 17 (dry run), and for undo and putting back 20 and 21 (putting a change back on the server) and 27 (restore): a buddy check on the task's diff before the next task starts
+- Flagged tasks: 8 (keys), 11 (agent door), 17 (dry run), and for undo and putting back 20 and 21 (putting a change back on the server) : a buddy check on the task's diff before the next task starts. 27 (restore) and 28b and 28c (settings and server backup): two reviewers in the review of their phase
 - Unflagged tasks showing risk signals: ask
 
 ## Global Constraints
@@ -44,10 +44,10 @@ These hold for every task.
 Five kinds of input that are most likely to break this, each with its test.
 
 1. **One call that writes several times or writes later.** A trigger, a sound pause or a link preview can be missing from the answer or slip past a dry run, and a loop can change more than 100 documents with no checkpoint. Task 9 `the_report_holds_every_command_a_call_causes`; Task 18 `every_changing_command_was_tried`; Task 26 `a_push_to_101_copies_makes_a_checkpoint_before_it_starts`.
-2. **A person edits between a change and its undo, or between a backup and its restore.** What the person's change did not touch must stay. Task 20 `undo_puts_back_the_field_and_leaves_the_rest`, `redo_brings_back_what_was_there_before_the_undo`, `an_added_combatant_goes_out_of_a_rolled_order`, `a_player_takes_back_what_they_made`; Task 27 `a_changed_document_goes_back_and_a_deleted_one_returns`, `a_restore_can_be_taken_back`.
+2. **A person edits between a change and its undo, or between a backup and its restore.** What the person's change did not touch must stay. Task 20 `undo_puts_back_the_field_and_leaves_the_rest`, `redo_brings_back_what_was_there_before_the_undo`, `an_added_combatant_goes_out_of_a_rolled_order`, `a_player_takes_back_what_they_made`; Task 27 `a_changed_document_goes_back_and_a_deleted_one_returns`, `a_restore_can_be_taken_back`; Task 28b `settings_go_back_and_the_table_goes_on`.
 3. **A request to undo that is made up.** Another person's change, a very old one, an old move used to jump, a move off turn, a right that is gone. Task 20 `only_the_persons_own_change_can_be_named`, `only_the_latest_100_can_be_named`, `rights_are_those_of_now`; Task 21 `an_old_move_cannot_be_used_to_jump`, `a_player_waits_for_their_turn`; Task 22 `a_player_is_told_nothing_they_may_not_see`.
-4. **A connection or a right that ends while something is under way.** Task 11 `a_demoted_gm_loses_a_waiting_call`; Task 10 `revoking_the_key_closes_the_socket`; Task 27 `tabs_that_connect_during_the_restore_end_in_the_restored_world`, `a_failure_after_the_rows_were_replaced_closes_the_old_room`; Task 25 `the radius goes to the token it was typed for`.
-5. **Files, rows and ids that are not as expected.** Backup files cut by hand, a crash half way through a checkpoint, a database without the new tables, an id from another world. Task 26 `a_damaged_file_is_named_and_the_rest_is_listed`, `a_checkpoint_without_its_own_file_is_not_listed`, `only_ids_become_paths`; Task 27 `a_damaged_backup_refuses_the_world_restore`, `a_checkpoint_that_lacks_a_parent_is_refused_first`; Task 20 `one_bad_token_does_not_hold_back_a_scene`; Task 8 `a_database_without_the_key_table_gains_it_at_connect`; Task 14 `a_key_of_one_world_cannot_read_another_worlds_document`.
+4. **A connection or a right that ends while something is under way.** Task 11 `a_demoted_gm_loses_a_waiting_call`; Task 10 `revoking_the_key_closes_the_socket`; Task 27 `a_large_restore_is_sent_in_parts`; Task 25 `the radius goes to the token it was typed for`.
+5. **Files, rows and ids that are not as expected.** Backup files cut by hand, a crash half way through a checkpoint, a database without the new tables, an id from another world. Task 26 `a_damaged_file_is_named_and_the_rest_is_listed`, `a_checkpoint_without_its_own_file_is_not_listed`, `only_ids_become_paths`; Task 27 `a_token_whose_scene_is_gone_is_refused_and_nothing_changes`; Task 28 `a_damaged_backup_refuses_the_world_restore`; Task 28b `a_module_that_is_gone_is_left_out_and_named`; Task 20 `one_bad_token_does_not_hold_back_a_scene`; Task 8 `a_database_without_the_key_table_gains_it_at_connect`; Task 14 `a_key_of_one_world_cannot_read_another_worlds_document`.
 
 ## Order
 
@@ -60,7 +60,7 @@ The phases are the design's, with two things placed by need. `room.rs` is split 
 | 3. Handlers, keys, door, first tool tests | `...-phase-3.md` | 4 Split room.rs; 5 Pin five messages; 6 Relay and read handlers; 7 Writing handlers and dispatch; 8 Keys; 9 Agent sessions; 10 Stream with a key; 11 The door; 12 Tool tests and gate; 13 Python example |
 | 4. Web-route entries | `...-phase-4.md` | 14 Key check and reads; 15 Writes and assets; 16 Describe shapes |
 | 5. Dry run | `...-phase-5.md` | 17 Documents, chat, merges, combat; 18 Moves, doors, effects, portals, sound, folders |
-| 6. Undo and redo, backups, screens | `...-phase-6.md` | 19 What the server records; 20 Putting a change back; 21 Moves, doors, effects and portals; 22 The message and its warnings; 23 The stack in the tab; 24 Buttons, shortcuts, history; 25 Editors save once; 26 Backup and checkpoint files; 27 Restore; 28 Backup tools and routes; 29 The backup browser; 30 Settings and menus; 31 Key screen and roster mark |
+| 6. Undo and redo, backups, screens | `...-phase-6.md` | 19 What the server records; 20 Putting a change back; 21 Moves, doors, effects and portals; 22 The message and its warnings; 23 The stack in the tab; 24 Buttons, shortcuts, history; 25 Editors save once; 26 Backup and checkpoint files; 26b Bring them to the new design; 26c The full copy of the server goes; 27 Put documents or a world back; 27b Old chat stays quiet; 28 Backup tools and routes; 28b Settings backup; 28c Server backup; 29 The backup browser; 30 "Backups" in the settings; 30c Document menus; 30b Pick several documents; 31 Key screen and roster mark. What waits on what is at the end of the file |
 | 7. Tab tools | `...-phase-7.md` | 32 Run-time entries and relay; 33 Client and modules; 34 First tab tools |
 | 8. Combat commands | `...-phase-8.md` | 35 Set turn, set order |
 | 9. Tests move, code leaves, docs | `...-phase-9.md` | 36 Browser tests; 37 Server test code; 38 Dock probes; 39 Docs, skills, full check |
@@ -96,7 +96,6 @@ pub struct WriteTag {
     pub intent_id: Option<Uuid>,
     pub preview: bool,            // run every check, then roll back
     pub undo: Option<UndoKind>,   // Task 19: record what the write did, as this kind
-    pub size_checked: bool,       // Task 26: the call has already asked for a checkpoint
 }
 
 // src/server/src/data/undo_record.rs (Tasks 19-22); stored with the command as StoredCommand.undo, never sent
@@ -136,7 +135,7 @@ pub struct Caller { pub user: AuthUser, pub agent: Option<AgentIdentity> }   // 
 pub enum WorldFrom { PathId, PathWorld, Query, Document, Asset, AssetFolder, Upload }
 pub async fn accept_agent_key(State(state): State<AppState>, from: WorldFrom, req: Request, next: Next) -> Response;
 
-// src/server/src/agent/session.rs (Tasks 9, 10, 11, 27), in memory only; a room stays open while a session is in it
+// src/server/src/agent/session.rs (Tasks 9, 10, 11), in memory only; a room stays open while a session is in it
 pub struct AgentSession { pub id: Uuid, pub key_id: Uuid, pub user: Uuid, pub world: Uuid /* private: end signal, cut answers */ }
 impl AgentSession { pub async fn ended(&self); }
 pub struct AgentSessions;                 // held in WsState as "agents"
@@ -151,24 +150,33 @@ pub struct CallResult { pub call_id: Uuid, pub commands: Vec<Command>, pub reply
 pub struct ToolError { pub reason: String, pub detail: Option<String> }
 pub struct DryRunReport { pub applies: bool, pub would_change: Vec<Vec<Operation>>, pub would_send: Vec<String>, pub follow_on: Vec<String>, pub notes: Vec<String> }
 
-// src/server/src/checkpoint/mod.rs (Tasks 26-30); generated for the client
+// src/server/src/checkpoint/mod.rs (Tasks 26-30c); generated for the client
 pub struct BackupId { pub document: Uuid, pub hash: [u8; 16] }        // as text: "<document>.<32 hex digits>"
 pub enum SavedId { Checkpoint(Uuid), Backup(BackupId) }              // as text: the two forms differ
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum BackupScope { World, Type { doc_type: String }, Documents { ids: Vec<Uuid> } }
+pub enum BackupScope { World, Type { doc_type: String }, Documents { ids: Vec<Uuid> }, Settings }
 pub enum AutomaticReason { LargeChange, BeforeRestore }
 pub struct CheckpointRef { pub id: Uuid, pub name: String }
 pub struct BackupView { pub id: BackupId, pub doc_type: String, pub document_name: Option<String>, pub name: String, pub tags: Vec<String>, pub made_at: i64, pub made_by: Option<Uuid>, pub automatic: Option<AutomaticReason>, pub bytes: u64, pub checkpoints: Vec<CheckpointRef> /* filled only for one document's versions */ }
-pub struct CheckpointView { pub id: Uuid, pub name: String, pub tags: Vec<String>, pub scope: BackupScope, pub made_at: i64, pub made_by: Option<Uuid>, pub automatic: Option<AutomaticReason>, pub types: BTreeMap<String, u32>, pub bytes: u64 }
+pub struct CheckpointView { pub id: Uuid, pub name: String, pub tags: Vec<String>, pub scope: BackupScope, pub made_at: i64, pub made_by: Option<Uuid>, pub automatic: Option<AutomaticReason>, pub types: BTreeMap<String, u32>, pub bytes: u64, pub server: Option<Uuid> /* the server backup it is part of */ }
 pub struct CheckpointEntry { pub backup: BackupId, pub document: Uuid, pub doc_type: String, pub name: Option<String>, pub parent_id: Option<Uuid>, pub named: bool }
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SavedRow { Checkpoint(CheckpointView), Backup(BackupView), Damaged { id: Option<SavedId>, file: String, reason: String } }
 pub struct SavedPage { pub rows: Vec<SavedRow>, pub next_offset: Option<u32> }
-pub struct BackupFilter { pub q: Option<String>, pub tags: Vec<String>, pub doc_type: Option<String>, pub scope: Option<String> /* world, type, documents, single */, pub automatic: Option<bool>, pub document: Option<Uuid>, pub offset: u32, pub limit: u32 }
+pub struct BackupFilter { pub q: Option<String>, pub tags: Vec<String>, pub doc_type: Option<String>, pub scope: Option<String> /* world, type, documents, single, settings; without it no settings backups */, pub automatic: Option<bool>, pub document: Option<Uuid>, pub offset: u32, pub limit: u32 }
 pub struct Made { pub row: SavedRow, pub unchanged: bool }
 pub struct BackupTypeCount { pub doc_type: String, pub count: u32, pub standalone: bool }
-// src/server/src/ws/room/restore.rs (Tasks 27-29)
-pub struct RestoreReport { pub whole_world: bool, pub changed: u32, pub created: u32, pub removed: u32, pub moved_to_top: Vec<Uuid>, pub safety: Option<Made>, pub seq: i64 }
+// src/server/src/http/world_backups.rs (Tasks 28b, 29)
+pub struct SavedSettingsView { pub modules: Vec<WorldModuleEntry>, pub permissions: SavedPermissions, pub port_forwarding: Option<bool> /* only for an admin signed in with a password */ }
+pub struct SavedPermissions { pub defaults: Value, pub requirements: Value }
+// src/server/src/http/server_backups.rs (Tasks 28c, 30)
+pub struct ServerBackup { pub id: Uuid, pub name: String, pub made_at: i64, pub made_by: Option<Uuid>, pub worlds: Vec<ServerBackupWorld>, pub bytes: u64 }
+pub struct ServerBackupWorld { pub world: Uuid, pub name: String, pub documents: u32 }
+pub struct ServerRestoreRow { pub world: Uuid, pub name: String, pub report: Option<RestoreReport>, pub refused: Option<String> }   // one of the two is set
+// src/server/src/ws/room/restore.rs (Tasks 27-30)
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LeftOut { Module { id: String }, PortForwarding }             // Task 28b
+pub struct RestoreReport { pub changed: u32, pub created: u32, pub removed: u32, pub moved_to_top: Vec<Uuid>, pub left_out: Vec<LeftOut> /* Task 28b */, pub safety: Option<Made>, pub seq: i64 }
 
 // src/server/src/commands/runtime.rs (Task 32): the run-time part of the list
 pub struct RuntimeEntry { pub name: String, pub about: String, pub input: Value, pub result: Option<Value>, pub changes: bool, pub dry_run: DryRun, pub runs_on: RunsOn }
@@ -205,8 +213,8 @@ export class UndoStack {
 
 // src/client/ui-kit/src/appContext.ts (Tasks 23, 24, 34)
 export interface UndoApi { readonly history: UndoHistory; readonly canUndo: boolean; readonly canRedo: boolean; undo(): Promise<UndoResult>; redo(): Promise<UndoResult>; jump(index: number): Promise<UndoResult> }
-// src/client/ui-kit/src/backupNav.svelte.ts (Tasks 29, 30, 34)
-export interface BackupNavTarget { document: string; name: string }
+// src/client/ui-kit/src/backupNav.svelte.ts (Tasks 29, 30, 30c, 34)
+export type BackupNavTarget = { document: string; name: string | null } | { scope: "world" | "settings" };
 export class BackupNav { open(target: BackupNavTarget): void; pending(): BackupNavTarget | null; consume(): void }
 ```
 
@@ -224,22 +232,24 @@ export class BackupNav { open(target: BackupNavTarget): void; pending(): BackupN
 | Keys: made once, hash stored, listed, revoked, GM only, admin, demotion, no account or key routes, limited failures, plain HTTP | 8, 31; hosting note 39 |
 | Tab tools: register, focus, list, relay, errors, time limit, modules | 32, 33 |
 | First tab tools; the `AppContext` sort; token badges | 34 |
-| Dry run for every command that changes documents | 17, 18; restore 28; combat 35 |
+| Dry run for every command that changes documents | 17, 18; restore 28, 28b; combat 35 |
 | Undo puts back what the person's own change touched, on the server, with redo exact; what the server recorded for it | 19, 20, 21 |
 | A later change by someone else warns and does not refuse; gone documents skipped; links checked; warnings show nothing hidden | 20, 22 |
 | No trigger, no trap, no random draw; a move goes back to where it began with its spent movement; the turn rule, the rotation lock, rights and pause of the moment | 20, 21, 22 |
 | The stack: one send one item, 100 items, jump, redos dropped by a new change, doors, placed effects and accepted portals too; page-made changes left out; missed events and restarts | 23; what the server records for doors, effects and portals 21 |
 | Editors save once when the person leaves the field, to the document it was typed for | 25 |
-| A restored world empties every stack | 27 |
 | Shortcuts, touch buttons, history list; text fields keep their own undo | 24 |
 | Tab tools `undo`, `redo`, `history` | 34 |
-| Backups: a backup is one document, a checkpoint a list; files are the truth; per-world folder; legal names; checkpoint complete or absent; read at one moment; unchanged documents reused | 26 |
-| Scopes: one, group, type (module types too), world with its settings | 26; choice in the settings 30 |
+| Backups: a backup is one document, a checkpoint a list; files are the truth; per-world folder; legal names; checkpoint complete or absent; read at one moment | 26, 26b |
+| Scopes: one, group, type (module types too), world; none holds settings or keys | 26, 26b; choice in the settings 30; a group picked in the browser 30b |
+| Settings backup: a world's settings, modules and permission settings, for an admin port forwarding too; its own "Back up" and "Restore" | 26b, 28b; screens 29, 30 |
+| Server backup: the documents of every world, for an admin; its restore changes documents only | 28c; screen 30 |
+| The full copy of the server is gone; the guide says how to copy the folder | 26c; its screen 30 |
 | Server's own checkpoint over 100 documents in one call; a set number kept; deleting; trash | 26 |
-| Restore one, some, a whole checkpoint, a world; safety backup first; no server restart; everyone reloads | 27 |
+| Restore one, some, a whole checkpoint, a world, while it is open; safety backup first; no restart and no reload; accounts, members, keys and files untouched | 27; chat that comes back stays quiet 27b |
 | Backup tools and routes, contents shown unfiltered, GM only; the door's instructions | 28 |
 | Backup browser: checkpoints as folders, search, filters, read-only view, rename, tag, restore, delete | 29 |
-| Settings "Backups", with the whole-server part for admins; "Back up" and "Restore" in document menus | 30 |
+| Settings "Backups" with the parts World, Settings and Server; "Back up" and "Restore" in document menus | 30; menus 30c |
 | Agent sessions in memory; key screen; agent mark on the roster | 9, 31 |
 | Events tool with gap; stream with a key | 10, 11 |
 | `combat_set_turn`, `combat_set_order` | 35 |
@@ -252,12 +262,12 @@ export class BackupNav { open(target: BackupNavTarget): void; pending(): BackupN
 
 Hardest to change later first. "Decided by the user" marks what is settled.
 
-1. **NEW. The form of the backup files.** One file per saved document, named by the document's id and a hash of its whole content; one file with a checkpoint's facts and one with its list. Later versions must keep reading them, so the form is hard to change. Task 26 has the table.
+1. **NEW. The form of the backup files.** A single backup is one file with the document and one with its facts. A checkpoint is one packed file with all its documents, one with its list and one with its facts. Later versions must keep reading them, so the form is hard to change. Task 26 has the table.
 2. **NEW. The event log keeps a small record beside each change a person makes.** It says what each touched field held before and after. Undo reads it. Changes saved before this version have no record and cannot be undone. Rows get longer; Task 19 measures by how much.
 3. **NEW. Explored areas of a deleted scene stay in the database.** A scene that comes back by undo or by a restore has them again. They are too big to copy into the log. Rows of scenes that never come back stay until the world is deleted, about 80 KB per player for a map of 100 by 100.
-4. **New tables are made at start, not in the one migration file.** The project rule is to edit `0001_init.sql` in place, which makes an existing database refuse to open. The task asks that existing worlds keep loading. `tower_sessions` is already made this way. There are two: the keys, and one number per restored world.
-5. **NEW. Deleting a world sends its backups to the trash too,** beside its assets. The other choice is to keep them, but nothing in the program could reach them any more. A world export does not carry backups.
-6. **NEW. A whole-server backup does not copy the world backups.** It copies the database and the assets, and backups are now files beside it. The hosting guide says to back up that folder too.
+4. **New tables are made at start, not in the one migration file.** The project rule is to edit `0001_init.sql` in place, which makes an existing database refuse to open. The task asks that existing worlds keep loading. `tower_sessions` is already made this way. There is one, for the keys. Backups need none.
+5. **NEW. Deleting a world sends its backups to the trash too,** beside its assets, its part of each server backup included. So a server backup does not bring back a world that was deleted since. Until the trash is emptied, the files can be taken out by hand. A world export does not carry backups.
+6. **(Decided by the user.) The program makes no full copy of the server any more,** in the browser or on the command line. The guide says: stop the server and copy its folder. NEW: the settings `backup_keep_last` and `backup_keep_days` in an old config file are ignored, the same names as command-line options are refused as unknown, and old copies stay in the backups folder untouched.
 7. **(Decided by the user.) Undo puts back what the change touched, warns about later changes by others and about broken links, and springs nothing.** This holds for players and GMs, and for redo.
 8. **NEW. For undo, a person needs the right for what will be written now.** Who may delete a document may bring it back. What the server had added needs no right. A player who may not delete can still take back what they made, as long as they own it and nobody else has changed it or put anything into it; else it stays, with a warning.
 9. **NEW. A player takes back moves of one token newest first.** The server checks this, because naming an old move could otherwise carry a token out of a locked room. The undo button always goes in this order, so a player only meets the rule with two tabs open. The item then stays.
@@ -276,15 +286,15 @@ Hardest to change later first. "Decided by the user" marks what is settled.
 22. **NEW. Undo of a sound or scene change also changes what plays,** as the documents say. Only triggers and random draws are held back.
 23. **(Decided by the user.) Level, light and sound fields save once, when the person leaves them.** NEW: the other cases of many small changes stay as they are: the permissions editor sends one change per person, an import of world settings one per document, and a player who drags several tokens one move per token. Each is one item.
 24. **NEW. A GM may send 500 operations in one change, up from 16.** The design's "Import: 50 effects" as one item cannot work with 16. Undo itself has no such limit. Players keep 16, and the limit on the size of one message stays.
-25. **NEW. The server keeps the last 20 checkpoints and the last 20 single backups it made by itself, per world.** Those made before a restore count too. Renaming one does not protect it.
-26. **NEW. Nobody can save a change in a world while the server makes its own checkpoint there. The limit I set is 2 seconds with 5,000 documents.** Over that, the work stops and you are asked.
-27. **NEW. Documents are counted per call for the automatic checkpoint.** A template push to 101 copies counts as 101. An undo of a large change makes one too.
+25. **NEW. The server keeps the last 20 checkpoints, the last 20 settings backups and the last 20 single backups it made by itself, per world.** Those made before a restore count too. Renaming one does not protect it.
+26. **NEW. Nobody can save a change in a world while the server makes its own checkpoint there. The limit I set is 2 seconds for a call that changes 5,000 documents.** Measured with one file per document and a checkpoint of the whole world it was 12 to 167 seconds, so a checkpoint is now one packed file and holds only what the call changes.
+27. **NEW. Documents are counted per call for the automatic checkpoint, new ones left out.** A template push to 101 copies counts as 101. An undo of a large change makes one too.
 28. **NEW. Restoring a scene can change walls outside the restore.** When the restored scene shows or hides its walls, the server sets that on all its walls, as after any change of that setting. Only random pictures are held back.
 29. **NEW. Naming a backup that is only in a checkpoint makes it a single backup as well.** It then shows beside the checkpoints and stays when the checkpoint is deleted.
 30. **NEW. When a document that is restored had been deleted, no backup is made first,** because there is nothing to save. Taking that restore back means deleting the document.
 31. **NEW. Restoring a document whose parent is gone:** it goes to the top level when it can stand alone. A token, wall, light, region, drawing, area template or combatant is refused, and the text says to restore its parent too. Undo skips such a document with a warning.
 32. **NEW. "Back up" sits in the menus of scenes, actors, notes, tables, table folders and playlists** (playlist rows get their first menu). Asset folders are left out, because their files would not be in the backup. Combats, combatants and chat messages are left out too; they can be backed up by type or by an agent.
-33. **NEW. A chosen group of documents can be backed up by an agent only.** No list of documents in the page has a way to select several. The page offers one document, one type and the world.
+33. **(Decided by the user: several documents can be picked in the browser for one backup.)** NEW: this is one screen, "New" in the backup browser, with a search and a type filter over all documents. The other choice, a way to select several in each panel, would be five changes and could not mix types.
 34. **NEW. The type list in the settings shows every type the world holds, by count,** those that stand alone first. A module's type is there as soon as one such document exists, under the module's label.
 35. **NEW. Undo and redo follow the letter on the keyboard and not the place of the key,** so Ctrl+Z is right on a German or French keyboard. All other shortcuts keep going by place.
 36. **A session is one key at work in one world, and it ends after 10 minutes without a call.** The newest MCP version has no lasting connection to use. Two agents that share a key at the same time share a session and its budgets, so make one key per agent.
@@ -292,7 +302,7 @@ Hardest to change later first. "Decided by the user" marks what is settled.
 38. **A key also opens the in-scope web routes and the live stream directly,** not only the door. The design says so in parts ("the existing upload routes, which accept the key"); I read it as all routes that have an entry.
 39. **(Decided by the user.) A password change revokes the user's keys,** by the user or by an admin. Running agents stop, and new keys are needed. Task 8 builds it.
 40. **What an agent does through the door is on no undo stack.** What it does through a tab's tools goes on that tab's stack, because the tab sends it.
-41. **Members, invites, assets, capability settings set by route, and seen areas are not in a document backup.** A world checkpoint holds the capability settings and the enabled modules, but not members, invites, asset files or seen areas.
+41. **(Decided by the user: a world backup holds documents only, settings have their own backup, and agent keys are in none.)** NEW: what counts as a setting is what the Game settings and Modules screens change, with the permission settings. Factions, conditions, chat channels, the music that plays and a scene's own overrides are documents. Accounts, members, invites, asset files and seen areas are in no backup.
 42. **`combat_set_turn` refuses an event entry,** because nothing would resolve it. It also refuses the combatant whose turn it already is.
 43. **"Fits none": log out.** It is an operation in `AppContext`, but belongs to the account routes, which are out of scope. It is not offered.
 44. **Deleting the world is not offered as a tool.** A GM may do it by route, but it is not work inside a world, and it takes the world's backups with it.
@@ -305,3 +315,11 @@ Hardest to change later first. "Decided by the user" marks what is settled.
 51. **The Python example needs the `mcp` package,** so the push gate needs it installed. The gate already needs Python.
 52. **Every member of the world sees the agent mark on the roster,** as they see who is online.
 53. **(Decided by the user.) The line to paste into a terminal and the setup guide name Claude Code.** No other place in the repository does. The address and header stay visible for any other program.
+54. **NEW. A world restore reaches open pages as ordinary changes, with no reload.** A very large one arrives in several steps, so for a moment a page shows a world that is partly old. If the server stops in the middle, the world stays usable, and the same restore can be asked for again.
+55. **NEW. A world restore no longer empties the undo lists.** An older item can still be undone; it warns where something else is there by now. The restore itself is taken back from the backup it made first.
+56. **NEW. A restore of settings does not change the active scene or the pause and its message.** They say what goes on at the table now. If a world restore takes the active scene away, players see the oldest scene.
+57. **NEW. A module that is not installed any more, or does not fit this version, is left out of a settings restore and named.** The rest goes back. The other choice is to refuse the whole restore.
+58. **NEW. A settings backup that an admin makes in the browser also holds whether port forwarding is on,** and an admin's restore sets it, after a text that says so. It is the only server setting that can be changed in the program. A GM who is no admin never sees or sets it, and no agent does.
+59. **NEW. A server backup is one ordinary backup in each world, joined by one number.** The GM of a world sees that world's part, can open it and restore their world from it, but cannot delete it. Its restore goes world by world: when one is refused, the others still go back, and the refused one is named.
+60. **NEW. Server backups have no tool for agents,** because they are admin work on all worlds. World, document and settings backups do.
+61. **NEW. A chat message shows its bubble or rolls its 3D dice only within a minute of when it was written or revealed.** So old chat that comes back is quiet.

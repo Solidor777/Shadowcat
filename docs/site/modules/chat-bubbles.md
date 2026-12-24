@@ -16,7 +16,8 @@ Contributes a DOM overlay into the stage's `STAGE_OVERLAY_CONTRACT` surface. A p
 
 ## Behaviour
 
-- Only messages that arrive after the overlay mounts raise a bubble; history never does.
+- Only messages that arrive after the overlay mounts raise a bubble; history never does. A message
+  last written more than a minute ago raises none either, so chat a restore brings back stays quiet.
 - Message kinds `normal`, `emote` and `roll` raise a bubble; `ooc` and `system` do not, and
   neither does a deleted message.
 - The speaker resolves from the message's actor attribution: a `token_instance` owner names its

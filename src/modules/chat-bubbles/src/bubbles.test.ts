@@ -11,6 +11,9 @@ import {
 } from "./bubbles";
 import { addDocs, messageDoc, storeWith, tokenDoc } from "./__fixtures__/docs";
 
+/** The fixtures' `updated_at`, so every fixture message is one just said. */
+const NOW = 1;
+
 const tokenOwner = (id: string) => ({ kind: "token_instance", token_id: id });
 
 describe("seedSeen + scanNewMessages", () => {
@@ -18,7 +21,7 @@ describe("seedSeen + scanNewMessages", () => {
     const store = storeWith("s1", messageDoc("m1", { actorOwner: tokenOwner("t1") }));
     const seen = new Set<string>();
     seedSeen(seen, store);
-    expect(scanNewMessages(seen, store)).toEqual([]);
+    expect(scanNewMessages(seen, store, NOW)).toEqual([]);
   });
 
   it("a message arriving after mount is returned once, then never again", () => {
@@ -26,21 +29,32 @@ describe("seedSeen + scanNewMessages", () => {
     const seen = new Set<string>();
     seedSeen(seen, store);
     addDocs(store, 2, messageDoc("m1", { actorOwner: tokenOwner("t1") }));
-    expect(scanNewMessages(seen, store).map((m) => m.messageId)).toEqual(["m1"]);
-    expect(scanNewMessages(seen, store)).toEqual([]);
+    expect(scanNewMessages(seen, store, NOW).map((m) => m.messageId)).toEqual(["m1"]);
+    expect(scanNewMessages(seen, store, NOW)).toEqual([]);
+  });
+
+  it("an unseen message two minutes old raises no bubble; one updated now does", () => {
+    const later = NOW + 120_000;
+    const store = storeWith("s1");
+    const seen = new Set<string>();
+    addDocs(store, 2, messageDoc("m1", { actorOwner: tokenOwner("t1") }));
+    expect(scanNewMessages(seen, store, later)).toEqual([]);
+    expect(scanNewMessages(seen, store, later)).toEqual([]);
+    addDocs(store, 3, { ...messageDoc("m2", { actorOwner: tokenOwner("t1") }), updated_at: later });
+    expect(scanNewMessages(seen, store, later).map((m) => m.messageId)).toEqual(["m2"]);
   });
 
   it.each(["ooc", "system"])("a %s message raises no bubble but is still marked seen", (kind) => {
     const store = storeWith("s1");
     const seen = new Set<string>();
     addDocs(store, 2, messageDoc("m1", { kind, actorOwner: tokenOwner("t1") }));
-    expect(scanNewMessages(seen, store)).toEqual([]);
+    expect(scanNewMessages(seen, store, NOW)).toEqual([]);
     expect(seen.has("m1")).toBe(true);
   });
 
   it.each(["normal", "emote", "roll"])("a %s message spoken as a token is eligible", (kind) => {
     const store = storeWith("s1", messageDoc("m1", { kind, actorOwner: tokenOwner("t1") }));
-    expect(scanNewMessages(new Set(), store).map((m) => m.messageId)).toEqual(["m1"]);
+    expect(scanNewMessages(new Set(), store, NOW).map((m) => m.messageId)).toEqual(["m1"]);
   });
 
   it("a message with no attribution, or already deleted, raises no bubble", () => {
@@ -49,13 +63,13 @@ describe("seedSeen + scanNewMessages", () => {
       messageDoc("m1"),
       messageDoc("m2", { actorOwner: tokenOwner("t1"), deletedAt: 5 }),
     );
-    expect(scanNewMessages(new Set(), store)).toEqual([]);
+    expect(scanNewMessages(new Set(), store, NOW)).toEqual([]);
   });
 
   it("a malformed message body raises no bubble", () => {
     const bad = { ...messageDoc("m1"), engine: { not: "a message" } };
     const store = storeWith("s1", bad);
-    expect(scanNewMessages(new Set(), store)).toEqual([]);
+    expect(scanNewMessages(new Set(), store, NOW)).toEqual([]);
   });
 });
 

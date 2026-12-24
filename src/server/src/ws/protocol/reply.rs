@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::{LightSample, MergeOutcome, PosSample, VisionSample};
+use super::{LightSample, MergeOutcome, PosSample, RejectReason, VisionSample};
 use crate::data::search::SearchHit;
 
 /// The fields of `ServerMsg::SearchResult`.
@@ -137,6 +137,31 @@ pub struct ChangeRef {
     pub seq: i64,
     /// The id of the request that caused it.
     pub change: Uuid,
+}
+
+/// The fields of `ServerMsg::UndoResult`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct UndoResultReply {
+    /// The originating request's correlation token.
+    pub request_id: Uuid,
+    /// The change that puts this request's work back in its turn; `null` when there was nothing
+    /// to write.
+    pub now: Option<ChangeRef>,
+    /// What did not go back as it was, as far as the person may know it.
+    pub warnings: Vec<UndoWarning>,
+}
+
+/// The fields of `ServerMsg::UndoError`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct UndoErrorReply {
+    /// The originating request's correlation token.
+    pub request_id: Uuid,
+    /// Why nothing was written. Only `invalid` says that the change can never be put back.
+    pub reason: RejectReason,
+    /// Player-presentable text; `null` when the session pause refused the request.
+    pub detail: Option<String>,
 }
 
 /// What did not go back as it was.

@@ -325,7 +325,7 @@ describe("Settings layout", () => {
     return [...container.querySelectorAll<HTMLElement>("[data-category]")].map((el) => el.dataset.category!).filter((id) => id !== "all");
   }
 
-  it("renders the seven core categories for a GM server admin", () => {
+  it("renders the eight core categories for a GM server admin", () => {
     const contributions = new ContributionRegistry();
     contributions.contribute({
       id: "example:keys",
@@ -334,7 +334,7 @@ describe("Settings layout", () => {
       settingsSection: { labelKey: "example.keys", category: "keys" },
     });
     const { container } = render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "gm", serverRole: "admin", contributions }) });
-    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account", "keys", "invites", "server"]);
+    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account", "keys", "invites", "agents", "server"]);
     expect(screen.getByText("settings.group.core")).toBeTruthy();
   });
 

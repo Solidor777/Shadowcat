@@ -24,6 +24,18 @@ vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   return { ...actual, confirmDialog: vi.fn() };
 });
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function gmStoreWith(...docs: WireDocument[]) {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create", doc })) });
@@ -50,7 +62,7 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(buildWorldSettingsDoc("w1", undefined, "ws1"), scene), dispatchIntent }) });
     const input = screen.getByLabelText("gameSettings.scene.distancePerCell") as HTMLInputElement;
-    await fireEvent.change(input, { target: { value: "1.5" } });
+    await typeAndLeave(input, "1.5");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/grid/distance", old: null, new: { perCell: 1.5, unit: "ft" } }] },
     ]);
@@ -150,7 +162,7 @@ describe("per-scene overrides", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
     const input = screen.getByLabelText("gameSettings.scene.boundsWidth") as HTMLInputElement;
-    await fireEvent.change(input, { target: { value: "40" } });
+    await typeAndLeave(input, "40");
 
     // No prior bounds → height falls back to DEFAULT_SCENE_BOUNDS.height (100).
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -165,7 +177,7 @@ describe("per-scene overrides", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
     const input = screen.getByLabelText("gameSettings.scene.boundsHeight") as HTMLInputElement;
-    await fireEvent.change(input, { target: { value: "50" } });
+    await typeAndLeave(input, "50");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/bounds", old: { width: 30, height: 30 }, new: { width: 30, height: 50 } }] },
@@ -193,15 +205,15 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.mapOffsetX"), { target: { value: "30" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.mapOffsetX"), "30");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/backgroundOffset", old: { x: 20, y: 10 }, new: { x: 30, y: 10 } }] },
     ]);
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.mapOffsetY"), { target: { value: "-4" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.mapOffsetY"), "-4");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/backgroundOffset", old: { x: 20, y: 10 }, new: { x: 20, y: -4 } }] },
     ]);
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.mapScale"), { target: { value: "2" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.mapScale"), "2");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/backgroundScale", old: 1.1, new: 2 }] },
     ]);
@@ -216,7 +228,7 @@ describe("per-scene overrides", () => {
     const input = screen.getByLabelText("gameSettings.scene.padding") as HTMLInputElement;
     expect(input.value).toBe("0");
     expect(input.max).toBe("100");
-    await fireEvent.change(input, { target: { value: "3" } });
+    await typeAndLeave(input, "3");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/padding", old: null, new: 3 }] },
@@ -231,7 +243,7 @@ describe("per-scene overrides", () => {
 
     const input = screen.getByLabelText("gameSettings.scene.padding") as HTMLInputElement;
     expect(input.value).toBe("2");
-    await fireEvent.change(input, { target: { value: "5" } });
+    await typeAndLeave(input, "5");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/padding", old: 2, new: 5 }] },
@@ -392,7 +404,7 @@ describe("per-scene overrides", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
     const input = screen.getByLabelText("gameSettings.scene.gridSize") as HTMLInputElement;
-    await fireEvent.change(input, { target: { value: "80" } });
+    await typeAndLeave(input, "80");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/grid/size", old: 50, new: 80 }] },

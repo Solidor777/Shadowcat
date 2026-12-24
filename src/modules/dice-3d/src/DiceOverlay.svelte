@@ -377,7 +377,7 @@
     const state = createTriggerState();
     seedFromSnapshot(state, ctx.documents);
     const scan = (): void => {
-      for (const play of scanForPlays(state, ctx.documents)) handlePlay(play);
+      for (const play of scanForPlays(state, ctx.documents, ctx.audio.serverNow())) handlePlay(play);
     };
     const unsubscribeStore = ctx.documents.subscribe(scan);
     const detach = ctx.dice3d.attach({

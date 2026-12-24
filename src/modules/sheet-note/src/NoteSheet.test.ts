@@ -14,6 +14,18 @@ import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import NoteSheet from "./NoteSheet.svelte";
 import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 const SELF = "u-self";
 
 function storeWith(...docs: WireDocument[]) {
@@ -54,6 +66,20 @@ describe("NoteSheet title + body", () => {
     const context = setAppContextForTest({ documents, canEdit: () => true });
     const { getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(getByText("sheetNote.unrenderable")).toBeTruthy();
+  });
+});
+
+describe("NoteSheet sort key", () => {
+  it("saves a typed sort key once, on leaving the field", async () => {
+    const calls: unknown[] = [];
+    const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
+    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
+    await fireEvent.input(getByTestId("note-sort"), { target: { value: "4" } });
+    expect(calls).toEqual([]);
+    await typeAndLeave(getByTestId("note-sort"), "42");
+    expect(calls).toMatchObject([[{ op: "update", doc_id: "n1", changes: [{ path: "/engine/sort", new: 42 }] }]]);
   });
 });
 

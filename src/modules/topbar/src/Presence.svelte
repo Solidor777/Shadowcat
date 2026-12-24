@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -12,6 +12,9 @@
   // `ctx.presence` overlays a live online/offline dot on each badge. A member with no entry
   // there is unknown (the roster read has not landed yet), so the badge carries neither state
   // class and no suffix.
+  //
+  // `ctx.agents` marks a member whose program is at work in the world with a robot icon, whether
+  // or not that member is online.
   /**
    * Deterministic badge fill for a member with no profile colour: the id hashed (FNV-1a) onto a
    * hue at fixed saturation and lightness, so each member keeps one colour on every client and
@@ -48,14 +51,17 @@
       // Pronouns follow the name in both the hover title and the accessible label, so every
       // member's client shows them once the server's `member_profile` frame lands.
       const display = profile?.pronouns ? `${name} (${profile.pronouns})` : name;
+      const agent = ctx.agents.has(id) ? t("topbar.agent") : "";
+      const marks = [state, agent].filter(Boolean).join(", ");
       return {
         id,
-        title: display,
+        title: agent ? `${display} (${agent})` : display,
         online,
+        agent,
         colour,
         name,
         avatar: profile?.avatar ?? null,
-        label: state ? `${display} (${state})` : display,
+        label: marks ? `${display} (${marks})` : display,
       };
     }),
   );
@@ -114,7 +120,8 @@
         class:online={m.online === true}
         class:offline={m.online === false}
         aria-hidden="true"
-        data-testid="presence-dot-{m.id}"></span></span>
+        data-testid="presence-dot-{m.id}"></span></span>{#if m.agent}<span class="sc-presence-agent" data-testid="presence-agent-{m.id}"
+        ><Icon svg={ICONS.agent} label={m.agent} /></span>{/if}
   {/each}
 </div>
 
@@ -145,6 +152,13 @@
     height: 100%;
     border-radius: 999px;
     object-fit: cover;
+  }
+  // Stands beside its member's badge, clear of the initials, closer to it than to the next member.
+  .sc-presence-agent {
+    display: inline-flex;
+    flex: 0 0 auto;
+    margin-left: calc(2px - var(--gap-group));
+    color: var(--text-primary);
   }
   // The dot paints only when the member's state is known (`.online` or `.offline`).
   .sc-presence-dot {

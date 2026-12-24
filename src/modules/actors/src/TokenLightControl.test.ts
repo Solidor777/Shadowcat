@@ -35,6 +35,19 @@ function linkedSetup(overrides?: TokenEngine["overrides"]) {
   return storeWith(actor, token);
 }
 
+/** Types into a field and leaves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @example
+ * ```
+ * await typeAndLeave(input, "5");
+ * ```
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
+
 describe("TokenLightControl", () => {
   it("renders nothing for a raw token, an instanced token, or a non-GM", () => {
     // A genuinely raw token (no actor link, no embedded copy).
@@ -96,7 +109,7 @@ describe("TokenLightControl", () => {
       props: { tokenId: "tok1" },
     });
     expect(selectedLabel(screen.getByTestId("token-light-mode"))).toBe("actors.lightCustom");
-    await fireEvent.change(screen.getByTestId("emission-dim"), { target: { value: "9" } });
+    await typeAndLeave(screen.getByTestId("emission-dim"), "9");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -110,6 +123,28 @@ describe("TokenLightControl", () => {
         ],
       },
     ]);
+  });
+
+  it("a radius typed for one token is saved to it when another is selected", async () => {
+    const dispatchIntent = vi.fn();
+    const overrides = (dimRadius: number): TokenEngine["overrides"] => ({ name: null, visual: null, size: null, shape: null, vision: null, light: { ...torch, dimRadius }, movement: null, aura: null, sound: null, vfx: null, disposition: null });
+    const actor = buildActorDoc("w1", "G", actorEngine, "act1");
+    const tokens = [["tok1", 3], ["tok2", 8]] as const;
+    const docs = tokens.map(([id, dim]) => {
+      const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, id);
+      (token.engine as TokenEngine).overrides = overrides(dim);
+      return token;
+    });
+    const { rerender } = render(TokenLightControl, {
+      context: setAppContextForTest({ documents: storeWith(actor, ...docs), dispatchIntent, canEdit: () => true }),
+      props: { tokenId: "tok1" },
+    });
+    await fireEvent.input(screen.getByTestId("emission-dim"), { target: { value: "5" } });
+    await rerender({ tokenId: "tok2" });
+    expect(dispatchIntent.mock.calls).toEqual([
+      [[{ op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: overrides(3), new: overrides(5) }] }]],
+    ]);
+    expect((screen.getByTestId("emission-dim") as HTMLInputElement).value).toBe("8");
   });
 
   it("switching back to inherit clears the override (light: null)", async () => {

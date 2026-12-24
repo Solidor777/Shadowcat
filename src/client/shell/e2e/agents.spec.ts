@@ -1,0 +1,84 @@
+import { test, expect, login, openPanel, openSettingsCategory } from "./fixtures";
+
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
+
+// A GM makes an agent key on the settings screen, a program uses it to rename an actor, and the GM
+// sees the new name and the agent's mark on the roster, then revokes the key.
+test("a GM's key lets a program work in the world until it is revoked", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  const worldName = `Agent World ${Date.now().toString(36)}`;
+  await page.getByLabel("New world name").fill(worldName);
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.getByTestId("launcher-trigger")).toBeVisible({ timeout: 30_000 });
+
+  await openPanel(page, "asset-browser:panel");
+  await page.getByTestId("asset-upload-input").setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await expect(page.getByTestId("asset-tile")).toHaveCount(1);
+  await openPanel(page, "actors:panel");
+  const actors = page.locator(".actors");
+  await actors.getByPlaceholder("Name", { exact: true }).fill("Lanternbearer");
+  await actors.getByTestId("visual-pick").click();
+  const pickDialog = page.getByTestId("asset-pick-dialog");
+  await pickDialog.getByTestId("asset-tile").first().click();
+  await pickDialog.getByTestId("pick-confirm").click();
+  await actors.getByRole("button", { name: "Create actor" }).click();
+  await expect(actors.getByRole("button", { name: "Lanternbearer", exact: true })).toBeVisible({ timeout: 15_000 });
+
+  await openPanel(page, "settings:panel");
+  await openSettingsCategory(page, "settings:panel", "agents");
+  const keys = page.locator(".agent-keys");
+  await keys.getByLabel("Name").fill("laptop");
+  await keys.getByRole("button", { name: "Create" }).click();
+  const key = await keys.getByTestId("agent-key").inputValue();
+  const command = await keys.getByTestId("agent-command").inputValue();
+  const door = /shadowcat "([^"]+)"/.exec(command)![1];
+
+  const me = (await (await page.request.get("/api/me")).json()) as { id: string };
+  const worlds = (await (await page.request.get("/api/worlds")).json()) as { id: string; name: string }[];
+  const world = worlds.find((w) => w.name === worldName)!.id;
+  const snapshot = (await (await page.request.get(`/api/worlds/${world}/snapshot`)).json()) as {
+    documents: { id: string; doc_type: string }[];
+  };
+  const actor = snapshot.documents.find((d) => d.doc_type === "actor")!.id;
+
+  // The call a program makes: one tool call to the world's door with the key.
+  const rename = () =>
+    page.request.post(door, {
+      headers: { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream" },
+      data: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "intent",
+          arguments: {
+            ops: [
+              {
+                op: "update",
+                doc_id: actor,
+                changes: [{ path: "/name", old: "Lanternbearer", new: "Torchbearer" }],
+              },
+            ],
+          },
+        },
+      },
+    });
+  const answer = await rename();
+  expect(answer.status()).toBe(200);
+  expect(await answer.text()).not.toContain('"isError":true');
+
+  await openPanel(page, "actors:panel");
+  await expect(actors.getByRole("button", { name: "Torchbearer", exact: true })).toBeVisible({ timeout: 15_000 });
+  const mark = page.getByTestId(`presence-agent-${me.id}`);
+  await expect(mark).toBeVisible();
+  await openPanel(page, "settings:panel");
+
+  await keys.getByRole("button", { name: "Revoke" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(keys.getByText("No keys yet.")).toBeVisible();
+  await expect(mark).toHaveCount(0);
+  expect((await rename()).status()).toBe(401);
+});

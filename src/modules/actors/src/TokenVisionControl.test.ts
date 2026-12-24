@@ -13,6 +13,18 @@ import {
 } from "@shadowcat/core";
 import TokenVisionControl from "./TokenVisionControl.svelte";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 const actorVision: VisionAssignment[] = [{ mode: "darkvision", range: 12 }];
 
 const actorEngine = {
@@ -101,7 +113,7 @@ describe("TokenVisionControl", () => {
       props: { tokenId: "tok1" },
     });
     expect(selectedLabel(screen.getByTestId("token-vision-mode"))).toBe("actors.visionCustom");
-    await fireEvent.change(screen.getByTestId("vision-range-0"), { target: { value: "9" } });
+    await typeAndLeave(screen.getByTestId("vision-range-0"), "9");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",

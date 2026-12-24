@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, saveOnLeave } from "@shadowcat/ui-kit";
   import type { TableRow, DrawRule, TableEntry } from "@shadowcat/core";
   import { defaultEntry } from "./rowOps";
   import EntryEditor from "./EntryEditor.svelte";
@@ -46,6 +46,8 @@
    * ```
    */
   function setEntry(index: number, entry: TableEntry): void {
+    // A field left because another user removed its entry has no entry to write.
+    if (index >= row.results.length) return;
     const results = row.results.slice();
     results[index] = entry;
     onChange({ ...row, results });
@@ -83,27 +85,15 @@
       value={row.label} onchange={(e) => onChange({ ...row, label: (e.currentTarget as HTMLInputElement).value })} /></label>
   <label>{t("sheetTable.weight")}
     <input data-testid="row-weight" type="number" min="1" aria-label={t("sheetTable.weight")} {disabled}
-      value={row.weight} onchange={(e) => {
-        const v = Number((e.currentTarget as HTMLInputElement).value);
-        if (Number.isNaN(v)) return;
-        onChange({ ...row, weight: v });
-      }} /></label>
+      use:saveOnLeave={{ target: "row", value: String(row.weight), save: (_, typed) => { const v = Number(typed); if (!Number.isNaN(v)) onChange({ ...row, weight: v }); } }} /></label>
 
   {#if draw.kind === "formula"}
     <label>{t("sheetTable.rangeLo")}
       <input data-testid="row-lo" type="number" aria-label={t("sheetTable.rangeLo")} {disabled}
-        value={row.range?.lo ?? 1} onchange={(e) => {
-          const v = Number((e.currentTarget as HTMLInputElement).value);
-          if (Number.isNaN(v)) return;
-          onChange({ ...row, range: { lo: v, hi: row.range?.hi ?? v } });
-        }} /></label>
+        use:saveOnLeave={{ target: "row", value: String(row.range?.lo ?? 1), save: (_, typed) => { const v = Number(typed); if (!Number.isNaN(v)) onChange({ ...row, range: { lo: v, hi: row.range?.hi ?? v } }); } }} /></label>
     <label>{t("sheetTable.rangeHi")}
       <input data-testid="row-hi" type="number" aria-label={t("sheetTable.rangeHi")} {disabled}
-        value={row.range?.hi ?? 1} onchange={(e) => {
-          const v = Number((e.currentTarget as HTMLInputElement).value);
-          if (Number.isNaN(v)) return;
-          onChange({ ...row, range: { lo: row.range?.lo ?? v, hi: v } });
-        }} /></label>
+        use:saveOnLeave={{ target: "row", value: String(row.range?.hi ?? 1), save: (_, typed) => { const v = Number(typed); if (!Number.isNaN(v)) onChange({ ...row, range: { lo: row.range?.lo ?? v, hi: v } }); } }} /></label>
   {/if}
 
   <button type="button" data-testid="row-remove" {disabled} onclick={onRemove}>{t("sheetTable.removeRow")}</button>

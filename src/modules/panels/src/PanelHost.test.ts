@@ -1095,3 +1095,28 @@ test("compact close: the close control closes the shown panel through the contro
 
   expect(heard).toEqual(["chat:panel"]);
 });
+
+test("a docked panel the compact view showed is back in the dock after the window widens (DockviewEngine)", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "chat:panel",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const context = setAppContextForTest({ contributions: registry, role: "gm", panels: new PanelsBridge(silentLogger) });
+  const { container } = render(PanelHost, { props: { engine: new DockviewEngine(silentLogger) }, context });
+  const slot = container.querySelector('.panel-slot[data-panel="chat:panel"]')!;
+
+  mql.fire(false); // compact
+  await Promise.resolve();
+  if (screen.getByTestId("compact-switch-chat:panel").getAttribute("aria-selected") !== "true") {
+    await fireEvent.click(screen.getByTestId("compact-switch-chat:panel"));
+  }
+  expect(slot.closest(".active-view")).not.toBeNull();
+
+  mql.fire(true); // expanded
+  await Promise.resolve();
+  expect(slot.closest(".sc-dockview-panel-content")).not.toBeNull();
+});

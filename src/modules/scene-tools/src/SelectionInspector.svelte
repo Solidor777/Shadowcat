@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason } from "@shadowcat/ui-kit";
-  import { actorDisplayName, resolveTokenActor, templateToRegionShape, buildUpdate, type WireDocument, type LightEngine, type WallEngine, type WallProximity, type WallSense, type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type ElevationBand } from "@shadowcat/core";
+  import { getAppContext, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason, saveOnLeave } from "@shadowcat/ui-kit";
+  import { actorDisplayName, resolveTokenActor, templateToRegionShape, buildUpdate, deepEqual, type WireDocument, type LightEngine, type LightEmission, type WallEngine, type WallProximity, type WallSense, type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type ElevationBand } from "@shadowcat/core";
   import { wallBlocksSound } from "./wall-flags";
   import { MAX_PROXIMITY_CELLS, isValidProximityWithin } from "./server-bounds";
   import { parseElevation } from "./parseElevation";
@@ -66,25 +66,44 @@
     controller.editingEntity = null;
   }
 
-  /** Write the edited light's `/engine/elevation`. Ground (`0`/empty) normalizes to `null`
-   * (canonical absent, matching `elevation_or_ground`'s None = 0 read); `old` is the raw
-   * stored value.
+  /** Apply an edit of a light's emission to the light it was made for. The light is read from
+   * the store, because a typed field is saved when it is left and another entity may be open by
+   * then. The whole `/engine/emission` payload is written; nothing when the light is gone or the
+   * edit changes nothing.
+   * @param target The light document id.
+   * @param change Maps the stored emission to the new one.
+   * @example
+   * ```
+   * changeLight("light-1", (now) => ({ ...now, intensity: 0.5 }));
+   * ```
+   */
+  function changeLight(target: string, change: (now: LightEmission) => LightEmission): void {
+    const doc = ctx.documents.get(target);
+    if (!doc) return;
+    const old = (doc.engine as LightEngine).emission;
+    const next = change(old);
+    if (deepEqual(next, old)) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/emission", old, value: next }])]);
+  }
+
+  /** Write a light's `/engine/elevation`. Ground (`0`/empty) normalizes to `null` (canonical
+   * absent, matching `elevation_or_ground`'s None = 0 read); `old` is the raw stored value.
+   * @param target The light document id.
    * @param raw The elevation input's raw string value.
    * @example
    * ```
-   * editLightElevation("10"); // a light 10 units above the ground plane
+   * editLightElevation("light-1", "10"); // 10 units above the ground plane
    * ```
    */
-  function editLightElevation(raw: string): void {
-    const doc = editingDoc;
+  function editLightElevation(target: string, raw: string): void {
+    const doc = ctx.documents.get(target);
     if (!doc) return;
-    const eng = doc.engine as LightEngine;
     const parsed = parseElevation(raw);
     if (parsed === undefined) return;
     const next = parsed === 0 ? null : parsed;
-    const old = eng.elevation ?? null;
+    const old = (doc.engine as LightEngine).elevation ?? null;
     if (next === old) return;
-    editSelected("/engine/elevation", old, next);
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/elevation", old, value: next }])]);
   }
 
   /** One entry of the "Follows token" picker. */
@@ -196,15 +215,16 @@
    * `old` is the raw stored band object (or `null`). One shared body for every band-shaped kind
    * (wall/region/drawing/template) — they all carry the identical `elevation: ElevationBand |
    * null` engine field, so a per-kind cast would only fork this decision, never change it.
+   * @param target The entity's document id.
    * @param end Which band end this edit changes; the other end is carried forward unchanged.
    * @param raw The input's raw string value.
    * @example
    * ```
-   * editEntityElevation("bottom", "2"); // band starts at elevation 2, top unchanged
+   * editEntityElevation("wall-1", "bottom", "2"); // band starts at elevation 2, top unchanged
    * ```
    */
-  function editEntityElevation(end: "bottom" | "top", raw: string): void {
-    const doc = editingDoc;
+  function editEntityElevation(target: string, end: "bottom" | "top", raw: string): void {
+    const doc = ctx.documents.get(target);
     if (!doc) return;
     const eng = doc.engine as {
       /** The raw stored elevation band; absent/`null` means "every elevation". */
@@ -212,8 +232,8 @@
     };
     const old = eng.elevation ?? null;
     const next = editElevationBand(old, end, raw);
-    if (next === undefined) return;
-    editSelected("/engine/elevation", old, next);
+    if (next === undefined || deepEqual(next, old)) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/elevation", old, value: next }])]);
   }
 
   /** The senses a wall's proximity tier can open, in the order the editor lists them. */
@@ -234,27 +254,27 @@
     editSelected("/engine/proximity", (doc.engine as WallEngine).proximity ?? null, next);
   }
 
-  /** Write the proximity distance from the input's raw string. A value that is not a finite
+  /** Write a wall's proximity distance from the input's raw string. A value that is not a finite
    * number in `(0, MAX_PROXIMITY_CELLS]` is not written (the server rejects the whole update for
    * one): the input shows the stored distance again and a warning says why.
-   * @param tier The wall's stored tier.
-   * @param input The distance input; its text is reset when the value is refused.
+   * @param target The wall's document id.
+   * @param raw The distance input's text.
+   * @returns `false` when the value is refused.
    * @example
    * ```
-   * declare const input: HTMLInputElement;
-   * editProximityWithin({ within: 1, senses: ["sight"], soundGain: null }, input);
+   * editProximityWithin("wall-1", "2");
    * ```
    */
-  function editProximityWithin(tier: WallProximity, input: HTMLInputElement): void {
-    const raw = input.value;
+  function editProximityWithin(target: string, raw: string): false | void {
+    const tier = (ctx.documents.get(target)?.engine as WallEngine | undefined)?.proximity;
+    if (!tier) return;
     const within = Number(raw);
     if (raw.trim() === "" || !isValidProximityWithin(within)) {
-      input.value = String(tier.within);
       ctx.notify(t("tools.wallProximityOutOfRange", { max: MAX_PROXIMITY_CELLS }), "warning");
-      return;
+      return false;
     }
     if (within === tier.within) return;
-    editProximity({ ...tier, within });
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/proximity", old: tier, value: { ...tier, within } }])]);
   }
 
   /** Add or remove one sense from the stored tier. Removing `sound` also clears the gain, which
@@ -318,10 +338,7 @@
 {#if editingDoc && controller.editingEntity?.kind === "light"}
   {@const eng = editingDoc.engine as LightEngine}
   <div class="controls" data-testid="light-editor">
-    <LightEmissionEditor
-      value={eng.emission}
-      onCommit={(next) => editSelected("/engine/emission", eng.emission, next)}
-    />
+    <LightEmissionEditor target={editingDoc.id} value={eng.emission} onCommit={changeLight} />
     <!-- The light's own elevation (absent = ground): a raised light shines over any wall
          whose band ends below it (`wall_occludes`'s source-elevation band test). -->
     <label>
@@ -330,8 +347,7 @@
         type="number"
         step="1"
         data-testid="light-elevation"
-        value={eng.elevation ?? 0}
-        onchange={(e) => editLightElevation(e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation ?? 0), save: editLightElevation }}
       />
     </label>
     <button type="button" class="tool btn-danger" data-testid="light-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
@@ -442,8 +458,7 @@
           max={MAX_PROXIMITY_CELLS}
           step="0.5"
           data-testid="wall-proximity-within"
-          value={tier.within}
-          onchange={(e) => editProximityWithin(tier, e.currentTarget)}
+          use:saveOnLeave={{ target: editingDoc.id, value: String(tier.within), save: editProximityWithin }}
         />
       </label>
       {#each PROXIMITY_SENSES as sense (sense)}
@@ -501,8 +516,7 @@
         type="number"
         step="1"
         data-testid="wall-elevation-bottom"
-        value={eng.elevation?.bottom ?? ""}
-        onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.bottom ?? ""), save: (doc, typed) => editEntityElevation(doc, "bottom", typed) }}
       />
     </label>
     <label>
@@ -511,8 +525,7 @@
         type="number"
         step="1"
         data-testid="wall-elevation-top"
-        value={eng.elevation?.top ?? ""}
-        onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.top ?? ""), save: (doc, typed) => editEntityElevation(doc, "top", typed) }}
       />
     </label>
     <button type="button" class="tool btn-danger" data-testid="wall-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
@@ -528,8 +541,7 @@
         type="number"
         step="1"
         data-testid="region-elevation-bottom"
-        value={eng.elevation?.bottom ?? ""}
-        onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.bottom ?? ""), save: (doc, typed) => editEntityElevation(doc, "bottom", typed) }}
       />
     </label>
     <label>
@@ -538,8 +550,7 @@
         type="number"
         step="1"
         data-testid="region-elevation-top"
-        value={eng.elevation?.top ?? ""}
-        onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.top ?? ""), save: (doc, typed) => editEntityElevation(doc, "top", typed) }}
       />
     </label>
     {#each OCCLUDE_SENSES as sense (sense)}
@@ -601,8 +612,7 @@
         type="number"
         step="1"
         data-testid="drawing-elevation-bottom"
-        value={eng.elevation?.bottom ?? ""}
-        onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.bottom ?? ""), save: (doc, typed) => editEntityElevation(doc, "bottom", typed) }}
       />
     </label>
     <label>
@@ -611,8 +621,7 @@
         type="number"
         step="1"
         data-testid="drawing-elevation-top"
-        value={eng.elevation?.top ?? ""}
-        onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.top ?? ""), save: (doc, typed) => editEntityElevation(doc, "top", typed) }}
       />
     </label>
     <button type="button" class="tool btn-danger" data-testid="drawing-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
@@ -627,8 +636,7 @@
         type="number"
         step="1"
         data-testid="template-elevation-bottom"
-        value={eng.elevation?.bottom ?? ""}
-        onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.bottom ?? ""), save: (doc, typed) => editEntityElevation(doc, "bottom", typed) }}
       />
     </label>
     <label>
@@ -637,8 +645,7 @@
         type="number"
         step="1"
         data-testid="template-elevation-top"
-        value={eng.elevation?.top ?? ""}
-        onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
+        use:saveOnLeave={{ target: editingDoc.id, value: String(eng.elevation?.top ?? ""), save: (doc, typed) => editEntityElevation(doc, "top", typed) }}
       />
     </label>
     <!-- Conversion needs both create (region) and delete (template) rights; a shape with no

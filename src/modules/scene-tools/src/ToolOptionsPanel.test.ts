@@ -154,6 +154,28 @@ test("with the levels tool active the levels editor shows the viewed scene's flo
   expect(op.changes[0].new).toHaveLength(2);
 });
 
+test("a typed level name goes to its own scene when another scene is viewed before the field is left", async () => {
+  const { scene } = captureScene();
+  const level = (name: string) => ({ levels: [{ id: "l1", name, bottom: 0, top: 10, background: null }] });
+  const documents = new DocumentStore();
+  const create = (seq: number, id: string, name: string) =>
+    documents.applyCommand({ seq, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", level(name), id) }] });
+  create(1, "s1", "Ground");
+  const dispatched: WireOperation[][] = [];
+  const context = setAppContextForTest({ role: "gm", scene, documents, viewedSceneId: "s1", dispatchIntent: (ops) => dispatched.push(ops) });
+  let viewed = "s1";
+  Object.defineProperty([...context.values()][0] as object, "viewedSceneId", { get: () => viewed });
+  renderWithRail(ToolOptionsPanel, { context });
+  await fireEvent.click(screen.getByTestId("tool-levels"));
+  await fireEvent.input(screen.getByTestId("level-name"), { target: { value: "Cellar" } });
+  viewed = "s2";
+  create(2, "s2", "Roof");
+  await waitFor(() => expect((screen.getByTestId("level-name") as HTMLInputElement).value).toBe("Roof"));
+  expect(dispatched).toEqual([
+    [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/levels", old: level("Ground").levels, new: level("Cellar").levels }] }],
+  ]);
+});
+
 // --- Region trigger `Teleport` editor ---
 
 /** Activates the region tool and adds one trigger row, ready for effect-type selection. */

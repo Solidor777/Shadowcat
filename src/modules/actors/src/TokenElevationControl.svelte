@@ -4,7 +4,7 @@
   // controls it applies to EVERY token, linked or raw. Absent/0 both mean grounded; the write
   // normalizes 0 to `null` so the store keeps one canonical grounded representation.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, saveOnLeave } from "@shadowcat/ui-kit";
   import { buildUpdate, type WireDocument, type TokenEngine } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -37,41 +37,44 @@
     return tok !== null && ctx.canEdit(tok, "/engine/elevation");
   });
 
-  /** Dispatch an `/engine/elevation` Update on the selected token. `0` normalizes to `null`
+  /** Dispatch an `/engine/elevation` Update on a token. `0` normalizes to `null`
    * (grounded is stored canonically as absent); a no-op when the normalized value already
    * equals the raw stored one.
+   * @param target The token's document id.
    * @param next The new elevation, or `null` for ground level.
    * @example
    * ```
-   * // private helper; not part of the public API — invoked from the elevation input's onchange
-   * setElevation(10);
+   * // private helper; not part of the public API — invoked from commitElevation
+   * setElevation("token-1", 10);
    * ```
    */
-  function setElevation(next: number | null): void {
-    const tok = token;
-    if (!tok || !editable) return;
+  function setElevation(target: string, next: number | null): void {
+    const tok = ctx.documents.get(target);
+    if (!tok || !ctx.canEdit(tok, "/engine/elevation")) return;
+    const old = (tok.engine as TokenEngine | undefined)?.elevation ?? null;
     const normalized = next === 0 ? null : next;
-    if (normalized === rawElevation) return;
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/elevation", old: rawElevation, value: normalized }])]);
+    if (normalized === old) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/elevation", old, value: normalized }])]);
   }
 
   /** Parse the input's raw string into an elevation: empty means ground (`null`); a finite
    * number commits; anything else is ignored (never dispatch a NaN).
+   * @param target The token's document id.
    * @param raw The input's raw string value.
    * @example
    * ```
-   * // private helper; not part of the public API — invoked from the elevation input's onchange
-   * commitElevation("");
+   * // private helper; not part of the public API — invoked when the elevation field is left
+   * commitElevation("token-1", "");
    * ```
    */
-  function commitElevation(raw: string): void {
+  function commitElevation(target: string, raw: string): void {
     if (raw.trim() === "") {
-      setElevation(null);
+      setElevation(target, null);
       return;
     }
     const n = Number(raw);
     if (!Number.isFinite(n)) return;
-    setElevation(n);
+    setElevation(target, n);
   }
 </script>
 
@@ -83,8 +86,7 @@
         type="number"
         step="1"
         data-testid="token-elevation"
-        value={rawElevation ?? 0}
-        onchange={(e) => commitElevation(e.currentTarget.value)}
+        use:saveOnLeave={{ target: token.id, value: String(rawElevation ?? 0), save: commitElevation }}
       />
     </label>
   </div>

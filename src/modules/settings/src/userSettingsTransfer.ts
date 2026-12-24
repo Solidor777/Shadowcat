@@ -15,7 +15,7 @@ import {
 import type { SettingField } from "./registerSetting";
 
 /** The built-in category page ids a row's `settingsSection.category` may name; any other row joins its module's own page. */
-const BUILTIN_CATEGORIES: ReadonlySet<string> = new Set(["general", "appearance", "performance", "account", "keys", "invites", "server"]);
+const BUILTIN_CATEGORIES: ReadonlySet<string> = new Set(["general", "appearance", "performance", "account", "keys", "invites", "agents", "server"]);
 
 /** The performance presets a file may name. */
 const PERFORMANCE_PRESETS: readonly PerformancePreset[] = ["auto", "mobile", "balanced", "quality", "custom"];

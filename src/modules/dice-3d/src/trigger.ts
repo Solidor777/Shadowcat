@@ -1,5 +1,6 @@
 import {
   MESSAGE_DOC_TYPE,
+  NEW_MESSAGE_MS,
   parseMessageEngine,
   isKnownSegment,
   type ReadableDocuments,
@@ -40,11 +41,14 @@ export interface RollCard {
   userOwner: string;
 }
 
-/** Per-mount trigger bookkeeping: every roll id already accounted for, and the
- * `recalcCount` it was last accounted for at. */
+/** Per-mount trigger bookkeeping: every roll id already accounted for, the `recalcCount` it was
+ * last accounted for at, and every message the page has held. */
 export interface TriggerState {
   /** rollId -> last-seen recalcCount. */
   seen: Map<string, number>;
+  /** Ids of the messages scanned or seeded while not deleted. A roll that appears later in one of
+   * them (a recalculation, a revealed blind roll) plays however old the message is. */
+  messages: Set<string>;
 }
 
 /** Builds an empty {@link TriggerState}.
@@ -57,7 +61,23 @@ export interface TriggerState {
  * ```
  */
 export function createTriggerState(): TriggerState {
-  return { seen: new Map() };
+  return { seen: new Map(), messages: new Set() };
+}
+
+/** Records that the page holds `doc`'s message. A deleted message is not recorded: what a restore
+ * later puts back into it is judged by its age, like a message new to the page.
+ * @param state The trigger state (mutated in place).
+ * @param doc A `message` document.
+ * @example
+ * ```ts
+ * // private helper; not part of the public API — called by `seedFromSnapshot`/`scanForPlays`
+ * declare const state: TriggerState;
+ * declare const doc: import("@shadowcat/core").WireDocument;
+ * holdMessage(state, doc);
+ * ```
+ */
+function holdMessage(state: TriggerState, doc: WireDocument): void {
+  if (!state.messages.has(doc.id) && parseMessageEngine(doc)?.deleted_at == null) state.messages.add(doc.id);
 }
 
 /** Recursively collects every roll (a `roll_embed` or `table_draw`, including nested draws)
@@ -120,6 +140,7 @@ export function seedFromSnapshot(state: TriggerState, documents: ReadableDocumen
     for (const play of rollsIn(doc)) {
       state.seen.set(play.rollId, play.recalcCount);
     }
+    holdMessage(state, doc);
   }
 }
 
@@ -130,9 +151,11 @@ export function seedFromSnapshot(state: TriggerState, documents: ReadableDocumen
  * repeat scan never re-plays the same state twice. Marks a play's identity as seen even when
  * `dice3dEnabled` is false at the call site — the CALLER decides whether to actually render;
  * this function's bookkeeping never diverges from what happened on the wire, so re-enabling
- * later never replays history.
+ * later never replays history. A message the page has not held plays only when its `updated_at` is
+ * at most `NEW_MESSAGE_MS` before `now`; an older one is marked seen and plays nothing.
  * @param state The trigger state (mutated in place).
  * @param documents The document view to scan.
+ * @param now The server's clock as the page knows it, ms.
  * @returns Every new/recalculated play, in no particular order.
  * @example
  * ```ts
@@ -140,19 +163,21 @@ export function seedFromSnapshot(state: TriggerState, documents: ReadableDocumen
  * declare const documents: import("@shadowcat/core").ReadableDocuments;
  *
  * const state = createTriggerState();
- * scanForPlays(state, documents);
+ * scanForPlays(state, documents, Date.now());
  * ```
  */
-export function scanForPlays(state: TriggerState, documents: ReadableDocuments): RollPlay[] {
+export function scanForPlays(state: TriggerState, documents: ReadableDocuments, now: number): RollPlay[] {
   const out: RollPlay[] = [];
   for (const doc of documents.query(MESSAGE_DOC_TYPE)) {
+    const old = !state.messages.has(doc.id) && now - doc.updated_at > NEW_MESSAGE_MS;
     for (const play of rollsIn(doc)) {
       const last = state.seen.get(play.rollId);
       if (last === undefined || play.recalcCount > last) {
-        out.push(play);
+        if (!old) out.push(play);
         state.seen.set(play.rollId, play.recalcCount);
       }
     }
+    holdMessage(state, doc);
   }
   return out;
 }

@@ -9,6 +9,18 @@ import {
 } from "@shadowcat/core";
 import TokenElevationControl from "./TokenElevationControl.svelte";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
@@ -53,7 +65,7 @@ describe("TokenElevationControl", () => {
     });
     const input = screen.getByTestId("token-elevation") as HTMLInputElement;
     expect(input.value).toBe("0");
-    await fireEvent.change(input, { target: { value: "10" } });
+    await typeAndLeave(input, "10");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/elevation", old: null, new: 10 }] },
     ]);
@@ -65,7 +77,7 @@ describe("TokenElevationControl", () => {
       context: setAppContextForTest({ documents: storeWith(tokenWith(10)), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByTestId("token-elevation"), { target: { value: "0" } });
+    await typeAndLeave(screen.getByTestId("token-elevation"), "0");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/elevation", old: 10, new: null }] },
     ]);
@@ -77,7 +89,7 @@ describe("TokenElevationControl", () => {
       context: setAppContextForTest({ documents: storeWith(tokenWith(10)), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(first.getByTestId("token-elevation"), { target: { value: "" } });
+    await typeAndLeave(first.getByTestId("token-elevation"), "");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/elevation", old: 10, new: null }] },
     ]);
@@ -89,7 +101,7 @@ describe("TokenElevationControl", () => {
       context: setAppContextForTest({ documents: storeWith(tokenWith(null)), dispatchIntent: dispatch2, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(second.getByTestId("token-elevation"), { target: { value: "0" } });
+    await typeAndLeave(second.getByTestId("token-elevation"), "0");
     expect(dispatch2).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,18 @@ import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import PlaylistSheet from "./PlaylistSheet.svelte";
 import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function engine(tracks: PlaylistEngine["tracks"] = []): PlaylistEngine {
   return { tracks, mode: "sequential", channel: "music" };
 }
@@ -94,12 +106,12 @@ describe("PlaylistSheet", () => {
     const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     const field = getByTestId("playlist-start-gain") as HTMLInputElement;
     expect(field.value).toBe("40");
-    await fireEvent.change(field, { target: { value: "25" } });
+    await typeAndLeave(field, "25");
     expect(calls).toEqual([[{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/startGain", old: null, new: 0.25 }] }]]);
     await fireEvent.click(getByTestId("playlist-add-track"));
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect((documents.get(doc.id)!.engine as PlaylistEngine).tracks.map((t) => t.gain)).toEqual([TRACK_A.gain, 0.25]);
-    await fireEvent.change(field, { target: { value: "" } });
+    await typeAndLeave(field, "");
     expect(field.value).toBe("40");
     expect((documents.get(doc.id)!.engine as PlaylistEngine).startGain).toBeNull();
   });
@@ -135,13 +147,13 @@ describe("PlaylistSheet", () => {
     expect(fades.map((el) => el.value)).toEqual(["2.0", "2.0"]);
     await pickOption(getByTestId("playlist-channel"), { value: "sfx" });
     expect(fades.map((el) => el.value)).toEqual(["0.0", "0.0"]);
-    await fireEvent.change(fades[0], { target: { value: "1.5" } });
-    await fireEvent.change(fades[1], { target: { value: "60" } });
+    await typeAndLeave(fades[0], "1.5");
+    await typeAndLeave(fades[1], "60");
     expect(calls.slice(1)).toEqual([
       [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeInMs", old: null, new: 1500 }] }],
       [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/fadeOutMs", old: null, new: 10_000 }] }],
     ]);
-    await fireEvent.change(fades[0], { target: { value: "" } });
+    await typeAndLeave(fades[0], "");
     expect(fades[0].value).toBe("0.0");
   });
 
@@ -153,13 +165,13 @@ describe("PlaylistSheet", () => {
     const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     const [fadeIn, fadeOut] = ["track-fade-in", "track-fade-out"].map((id) => getByTestId(id) as HTMLInputElement);
     expect([fadeIn.value, fadeIn.placeholder, fadeOut.value, fadeOut.placeholder]).toEqual(["", "3.0", "", "2.0"]);
-    await fireEvent.change(getByTestId("playlist-fade-in"), { target: { value: "4" } });
+    await typeAndLeave(getByTestId("playlist-fade-in"), "4");
     expect(fadeIn.placeholder).toBe("4.0");
     const stored = (): unknown => (documents.get(doc.id)!.engine as PlaylistEngine).tracks[0];
-    await fireEvent.change(fadeIn, { target: { value: "0" } });
+    await typeAndLeave(fadeIn, "0");
     expect(fadeIn.value).toBe("0.0");
     expect(stored()).toEqual({ ...TRACK_A, fadeInMs: 0 });
-    await fireEvent.change(fadeIn, { target: { value: "" } });
+    await typeAndLeave(fadeIn, "");
     expect(fadeIn.value).toBe("");
     expect(stored()).toEqual({ ...TRACK_A, fadeInMs: null });
   });

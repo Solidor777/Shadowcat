@@ -47,6 +47,19 @@ function tokenWith(engine: TokenEngine): WireDocument {
   return buildTokenDoc("w1", "scene1", engine, "tok1");
 }
 
+/** Types into a field and leaves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @example
+ * ```
+ * await typeAndLeave(input, "5");
+ * ```
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
+
 describe("TokenEmissionControl", () => {
   it("renders nothing without a selected token", () => {
     render(TokenEmissionControl, {
@@ -94,7 +107,7 @@ describe("TokenEmissionControl", () => {
       context: setAppContextForTest({ documents: storeWith(tok), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByLabelText("actors.auraRadius"), { target: { value: "5" } });
+    await typeAndLeave(screen.getByLabelText("actors.auraRadius"), "5");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -102,6 +115,23 @@ describe("TokenEmissionControl", () => {
         changes: [{ path: "/engine/overrides/aura", old: existing, new: { ...existing, radius: 5 } }],
       },
     ]);
+  });
+
+  it("a radius typed for one token is saved to it when another is selected", async () => {
+    const dispatchIntent = vi.fn();
+    const aura = (radius: number) => ({ color: "#0000ff", opacity: 0.9, radius, enabled: true });
+    const overrides = (radius: number): TokenEngine["overrides"] => ({ name: null, visual: null, size: null, shape: null, vision: null, aura: aura(radius), sound: null, vfx: null, disposition: null, light: null, movement: null });
+    const documents = storeWith(tokenWith(tokenEngine(true, overrides(3))), buildTokenDoc("w1", "scene1", tokenEngine(true, overrides(8)), "tok2"));
+    const { rerender } = render(TokenEmissionControl, {
+      context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
+      props: { tokenId: "tok1" },
+    });
+    await fireEvent.input(screen.getByLabelText("actors.auraRadius"), { target: { value: "5" } });
+    await rerender({ tokenId: "tok2" });
+    expect(dispatchIntent.mock.calls).toEqual([
+      [[{ op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides/aura", old: aura(3), new: aura(5) }] }]],
+    ]);
+    expect((screen.getByLabelText("actors.auraRadius") as HTMLInputElement).value).toBe("8");
   });
 
   it("dispatches old:null when no override exists yet, and clearing toggles back to null", async () => {

@@ -1,6 +1,7 @@
 import { getContext, setContext } from "svelte";
 import type { ContributionRegistry, DocumentStore, ReadableDocuments, AssetResolver, AssetChangedNotice, SceneFrame, SceneSubscription, WireOperation, WireDocument, PathResult, MoveStream, ChatSendOptions, WireRecalcOp, WireAudience, DrawTableOptions, SheetRef, SubscriptionHandle, WireSearchHit, StampOpts, SyncState, FootprintLookup, BarsLookup, NotificationLevel, Notification, NotificationProgress, CardPlacement, CombatApi, AudioApi, VfxPlayRequest, VfxNotice, PortalOfferNotice, CoreHooks, DoorState, ResetExploredFogOptions, RulerNotice, ModuleStatusEntry, ModuleManifest } from "@shadowcat/core";
 import type { RegionShape, TlsStatus, WorldRole } from "@shadowcat/types";
+import type { UndoHistory, UndoResult } from "@shadowcat/core";
 import type { SceneInteraction } from "./sceneInteraction";
 import type { Dice3DInteraction } from "./dice3dInteraction";
 import type { ActorSelection } from "./actorSelection.svelte";
@@ -262,6 +263,9 @@ export interface AppContext {
    * has loaded every member has an entry; before that, an absent key means unknown, never
    * offline. */
   presence: ReadonlyMap<string, boolean>;
+  /** The members with a program at work in this world through an agent key, whether or not they are
+   * online themselves. Changes in place. */
+  agents: ReadonlySet<string>;
   /** Translate a key to the active locale's string. */
   t: TFunc;
   /** Select a plural-category message for `count` — see `I18n.plural`. Every module that needs
@@ -640,6 +644,29 @@ export interface AppContext {
    * this is the one seam through which built-in UI (e.g. the chat composer) emits a hook a
    * module registered against. */
   hooks: HooksEmitApi;
+  /** The person's own changes in this tab, to undo and redo. */
+  undo: UndoApi;
+}
+
+/** The undo history of the session and the ways to move in it. `history`, `canUndo` and `canRedo`
+ * are reactive. */
+export interface UndoApi {
+  /** The items, oldest first, and how many of them are applied. */
+  readonly history: UndoHistory;
+  /** Whether an applied change is left to undo. */
+  readonly canUndo: boolean;
+  /** Whether an undone change is left to redo. */
+  readonly canRedo: boolean;
+  /** Puts the newest applied change back.
+   * @returns The outcome. */
+  undo(): Promise<UndoResult>;
+  /** Does the oldest undone change again.
+   * @returns The outcome. */
+  redo(): Promise<UndoResult>;
+  /** Undoes or redoes one at a time until `index` changes are applied.
+   * @param index How many items are to be applied.
+   * @returns The outcome. */
+  jump(index: number): Promise<UndoResult>;
 }
 
 /** The component-facing hook-emission surface (see `AppContext.hooks`). Deliberately narrower

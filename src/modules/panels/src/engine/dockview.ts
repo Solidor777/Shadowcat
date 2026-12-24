@@ -247,6 +247,20 @@ class AdoptingContentRenderer implements IContentRenderer {
     this.element.appendChild(this.#adopted);
   }
 
+  /** Puts the adopted element back into this wrapper when another host has moved it out since
+   * `init` (the compact view shows a panel in its own area). Dockview renders a panel once, so
+   * nothing else brings it back.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only by DockviewEngine.apply
+   * declare const renderer: AdoptingContentRenderer;
+   * renderer.reclaim();
+   * ```
+   */
+  reclaim(): void {
+    if (this.#adopted && this.#adopted.parentElement !== this.element) this.element.appendChild(this.#adopted);
+  }
+
   /** No-op: the adopted element's own CSS (`height: 100%` on `element`, set at
    * construction) sizes it, not dockview's grid layout pass.
    * @example
@@ -2401,6 +2415,9 @@ export class DockviewEngine implements EngineAdapter {
           this.#lastGroupPx.delete(group.id);
           this.#groupZone.delete(group.id);
         }
+      }
+      for (const { view } of api.panels) {
+        if (view.content instanceof AdoptingContentRenderer) view.content.reclaim();
       }
       this.#syncZoneSizes(api, expanded);
       this.#syncDrawerCollapse(api, expanded);

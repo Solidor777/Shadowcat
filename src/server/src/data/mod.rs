@@ -12,6 +12,7 @@ pub mod asset;
 pub mod command;
 pub mod document;
 pub mod engine;
+pub(crate) mod links;
 pub mod membership;
 pub mod migrate;
 pub mod permission;

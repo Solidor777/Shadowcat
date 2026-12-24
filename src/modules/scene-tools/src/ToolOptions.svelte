@@ -2,7 +2,7 @@
   import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { onDestroy } from "svelte";
-  import { buildUpdate, type SceneEngine, type SceneLevel, type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
+  import { buildUpdate, deepEqual, type SceneEngine, type SceneLevel, type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
   import { type ToolController, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode } from "./controller.svelte";
   import AssetPicker from "./AssetPicker.svelte";
   import LevelsEditor from "./LevelsEditor.svelte";
@@ -35,17 +35,23 @@
   /** The viewed scene's authored levels. */
   const viewedLevels = $derived((viewedScene?.engine as SceneEngine | undefined)?.levels ?? []);
 
-  /** Writes the viewed scene's whole `engine.levels` array, OCC-dispatched with the stored value as `old`.
-   * @param next The whole updated levels array.
+  /** Writes a scene's whole `engine.levels` array, OCC-dispatched with the stored value as `old`.
+   * The scene is named by the editor, because a typed field is saved when it is left and another
+   * scene may be viewed by then. Nothing is written when the scene is gone or nothing changes.
+   * @param scene The scene document id.
+   * @param change Maps the stored levels to the new ones.
    * @example
    * ```
-   * declare const next: SceneLevel[];
-   * setViewedLevels(next);
+   * changeLevels("scene-1", (now) => now.slice(1));
    * ```
    */
-  function setViewedLevels(next: SceneLevel[]): void {
-    if (!viewedScene) return;
-    ctx.dispatchIntent([buildUpdate(viewedScene.id, [{ path: "/engine/levels", old: viewedLevels, value: next }])]);
+  function changeLevels(scene: string, change: (now: SceneLevel[]) => SceneLevel[]): void {
+    const doc = ctx.documents.get(scene);
+    if (!doc) return;
+    const old = (doc.engine as SceneEngine).levels ?? [];
+    const next = change(old);
+    if (deepEqual(next, old)) return;
+    ctx.dispatchIntent([buildUpdate(scene, [{ path: "/engine/levels", old, value: next }])]);
   }
 
   /** One on-screen grid edit button. */
@@ -218,7 +224,7 @@
 {#if isGm && controller.active === "place"}
   <AssetPicker {controller} />
 {:else if isGm && controller.active === "levels" && viewedScene}
-  <LevelsEditor levels={viewedLevels} onCommit={setViewedLevels} />
+  <LevelsEditor target={viewedScene.id} levels={viewedLevels} onCommit={changeLevels} />
 {:else if isGm && controller.active === "grid" && controller.gridDraft}
   {@const draft = controller.gridDraft}
   <div class="controls grid-controls" data-testid="grid-controls">

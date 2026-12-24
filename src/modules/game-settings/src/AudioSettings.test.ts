@@ -15,7 +15,7 @@ function renderCategory(engine: Partial<WorldSettingsEngine> = {}) {
   const doc = buildWorldSettingsDoc("w1", engine, "ws1");
   render(AudioSettings, {
     context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore() }),
-    props: { wsys: doc.engine as WorldSettingsEngine, setAudio, setPauseAudio: vi.fn() },
+    props: { target: "ws1", wsys: doc.engine as WorldSettingsEngine, setAudio, setPauseAudio: vi.fn() },
   });
   return setAudio;
 }
@@ -40,7 +40,8 @@ describe("AudioSettings", () => {
     const input = screen.getByRole("spinbutton", { name: "gameSettings.audio.lateSoundWait" }) as HTMLInputElement;
     expect(input.value).toBe("5");
     expect(screen.getByText("gameSettings.audio.lateSoundWaitHint")).toBeTruthy();
-    await fireEvent.change(input, { target: { value: "8" } });
+    await fireEvent.input(input, { target: { value: "8" } });
+    await fireEvent.blur(input);
     expect(setAudio).toHaveBeenCalledWith({ lateSoundWaitSecs: 8 });
   });
 });

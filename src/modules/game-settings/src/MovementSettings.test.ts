@@ -5,6 +5,18 @@ import { DocumentStore, resolveSettingProvenance, type SettingPath, type WorldSe
 import MovementSettings from "./MovementSettings.svelte";
 import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 /** Renders the category over a world with no authored leaves.
  * @returns The seeded store's world-settings document.
  * @example
@@ -49,6 +61,15 @@ describe("MovementSettings", () => {
     const { resetToSystem } = renderCategory({ scene: { partialCellLeniency: false } });
     await fireEvent.click(screen.getByRole("button", { name: "Reset gameSettings.movement.partialCellLeniency" }));
     expect(resetToSystem).toHaveBeenCalledWith("scene.partialCellLeniency", false);
+  });
+
+  it("sets the animation speed once, on leaving the field", async () => {
+    const { set } = renderCategory();
+    const speed = screen.getByLabelText("gameSettings.animSpeed");
+    await fireEvent.input(speed, { target: { value: "1" } });
+    expect(set).not.toHaveBeenCalled();
+    await typeAndLeave(speed, "12");
+    expect(set.mock.calls).toEqual([["ws1", "/engine/animation/speedCellsPerSec", undefined, 12]]);
   });
 
   it("explains that walls still block under the restriction row", () => {

@@ -1,5 +1,6 @@
 import {
   MESSAGE_DOC_TYPE,
+  NEW_MESSAGE_MS,
   parseMessageEngine,
   type ChatSegment,
   type MessageKind,
@@ -68,8 +69,10 @@ export function seedSeen(seen: Set<string>, documents: ReadableDocuments): void 
  * Collects the messages that arrived since the last scan and are eligible for a bubble: a
  * bubble kind, not deleted, spoken as an actor or token. Every message found is marked seen
  * whether or not it is eligible, so a later edit of the same message never raises a second bubble.
+ * A message whose `updated_at` is more than `NEW_MESSAGE_MS` before `now` is not eligible.
  * @param seen The set of message ids already accounted for (mutated in place).
  * @param documents The document view to scan.
+ * @param now The server's clock as the page knows it, ms.
  * @returns The eligible new messages, in store order.
  * @example
  * ```ts
@@ -77,14 +80,15 @@ export function seedSeen(seen: Set<string>, documents: ReadableDocuments): void 
  * import type { ReadableDocuments } from "@shadowcat/core";
  *
  * declare const documents: ReadableDocuments;
- * scanNewMessages(new Set<string>(), documents);
+ * scanNewMessages(new Set<string>(), documents, Date.now());
  * ```
  */
-export function scanNewMessages(seen: Set<string>, documents: ReadableDocuments): BubbleMessage[] {
+export function scanNewMessages(seen: Set<string>, documents: ReadableDocuments, now: number): BubbleMessage[] {
   const out: BubbleMessage[] = [];
   for (const doc of documents.query(MESSAGE_DOC_TYPE)) {
     if (seen.has(doc.id)) continue;
     seen.add(doc.id);
+    if (now - doc.updated_at > NEW_MESSAGE_MS) continue;
     const engine = parseMessageEngine(doc);
     if (!engine || !BUBBLE_KINDS.has(engine.kind) || engine.deleted_at != null || !engine.actor_owner) continue;
     out.push({ messageId: doc.id, owner: engine.actor_owner, channel: engine.channel, content: engine.content });

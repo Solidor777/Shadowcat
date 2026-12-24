@@ -1,73 +1,70 @@
 //! `ClientMsg::Intent.ops.len()` admission cap.
 //!
-//! `WS_MAX_MESSAGE_BYTES` derives its frame-size budget from `MAX_INTENT_DOCS` on the invariant
-//! that no admitted intent carries more ops than that -- this pins the enforcement side of that
-//! invariant end-to-end over a real socket, so the two caps cannot silently drift back apart (a
-//! frame under the byte cap carrying an unbounded `ops.len()` of tiny documents).
+//! A frame under the byte cap can still carry any number of tiny documents, so the intent handler
+//! caps the count: a player's at `MAX_INTENT_DOCS`, the count the frame cap is sized from, and a
+//! GM's higher. Both are pinned end-to-end over a real socket.
 
 use futures_util::{SinkExt, StreamExt};
 use shadowcat::data::repository::Repository;
 use shadowcat_test_support::{self as common, create_doc_op, intent_msg, test_doc_id};
 
-/// `MAX_INTENT_DOCS` is private to `ws::conn`; this mirrors it rather than exporting the
-/// constant, since the point of the test is to pin observable wire behavior against a number
-/// that could otherwise drift from the enforcement site with nothing failing to notice.
+/// Mirrors the private `MAX_INTENT_DOCS`, so the observable wire behavior is pinned against a
+/// number that cannot drift from the enforcement site unnoticed.
 const MAX_INTENT_DOCS: usize = 16;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn timed_an_intent_over_the_op_cap_is_rejected_before_any_op_is_applied() {
-    let h = common::spawn().await;
-    let mut ws = h.connect().await;
-    let _ = ws.next().await; // Welcome
+/// Mirrors the private `MAX_INTENT_OPS_GM`.
+const MAX_INTENT_OPS_GM: usize = 500;
 
-    let ops: Vec<serde_json::Value> = (0..MAX_INTENT_DOCS + 1)
+/// Sends one intent creating `count` items over `ws` and returns the frame that answers it.
+async fn create_items(h: &common::Harness, ws: &mut common::Ws, count: usize) -> serde_json::Value {
+    let _ = ws.next().await; // Welcome
+    let ops: Vec<serde_json::Value> = (0..count)
         .map(|i| create_doc_op(h.world, 9_000 + i as u128, None, "item"))
         .collect();
     ws.send(intent_msg(1, serde_json::json!(ops)))
         .await
         .unwrap();
+    common::next_non_presence_frame(ws).await
+}
 
-    let frame = common::next_non_presence_frame(&mut ws).await;
-    assert_eq!(frame["type"], "reject");
+/// Asserts that `frame` refuses the intent for carrying more than `limit` operations and that
+/// nothing of it was written.
+async fn assert_over_cap(h: &common::Harness, frame: serde_json::Value, limit: usize) {
+    assert_eq!(frame["type"], "reject", "{frame:?}");
     assert_eq!(frame["reason"], "invalid");
     assert!(
         frame["detail"]
             .as_str()
             .unwrap()
-            .contains(&format!("{}", MAX_INTENT_DOCS)),
+            .contains(&format!("{limit}-op")),
         "detail should cite the limit: {frame:?}"
     );
-
-    // Nothing from the over-cap batch reached apply_intent: the only op ever authoritatively
-    // committed against this world is the join-time config seed.
     assert_eq!(h.repo.get_document(test_doc_id(9_000)).await.unwrap(), None);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn timed_an_intent_at_exactly_the_op_cap_is_not_rejected_for_its_length() {
+async fn timed_a_gm_intent_over_the_player_cap_is_stored() {
     let h = common::spawn().await;
     let mut ws = h.connect().await;
-    let _ = ws.next().await; // Welcome
+    let frame = create_items(&h, &mut ws, MAX_INTENT_DOCS + 1).await;
+    assert_eq!(frame["type"], "event", "{frame:?}");
+    let last = test_doc_id(9_000 + MAX_INTENT_DOCS as u128);
+    assert!(h.repo.get_document(last).await.unwrap().is_some());
+}
 
-    let ops: Vec<serde_json::Value> = (0..MAX_INTENT_DOCS)
-        .map(|i| create_doc_op(h.world, 10_000 + i as u128, None, "item"))
-        .collect();
-    ws.send(intent_msg(2, serde_json::json!(ops)))
-        .await
-        .unwrap();
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn timed_a_gm_intent_over_the_gm_cap_is_rejected_before_any_op_is_applied() {
+    let h = common::spawn().await;
+    let mut ws = h.connect().await;
+    let frame = create_items(&h, &mut ws, MAX_INTENT_OPS_GM + 1).await;
+    assert_over_cap(&h, frame, MAX_INTENT_OPS_GM).await;
+}
 
-    let frame = common::next_non_presence_frame(&mut ws).await;
-    // Confirmed by the broadcast echo of the authored Event, never a Reject -- the op count
-    // itself must not be the reason for any rejection at exactly the cap.
-    assert_eq!(
-        frame["type"], "event",
-        "an at-cap intent must not be rejected for its length: {frame:?}"
-    );
-
-    assert!(h
-        .repo
-        .get_document(test_doc_id(10_000))
-        .await
-        .unwrap()
-        .is_some());
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn timed_a_player_intent_over_the_player_cap_is_rejected() {
+    let h = common::spawn().await;
+    let (_, cookie) = h.add_player("testuser-player").await;
+    let mut ws = h.connect_as(&cookie).await;
+    let frame = create_items(&h, &mut ws, MAX_INTENT_DOCS + 1).await;
+    assert_over_cap(&h, frame, MAX_INTENT_DOCS).await;
 }

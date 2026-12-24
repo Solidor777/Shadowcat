@@ -67,6 +67,7 @@ async fn plumbing_is_not_offered() {
         "resync_request",
         "scene_subscribe",
         "audio_listen_as",
+        "undo_change",
     ] {
         assert!(!names.contains(&name), "{name} is offered");
         let refused = refusal(&h, &key, name, json!({})).await;

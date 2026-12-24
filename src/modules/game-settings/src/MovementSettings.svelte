@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SettingsRow, saveOnLeave } from "@shadowcat/ui-kit";
   import type { SettingPath } from "@shadowcat/core";
   import {
     DIAGONAL, DIAGONAL_LABEL, EASING, EASING_LABEL, MOVEMENT, MOVEMENT_LABEL, MOVEMENT_MODEL, MOVEMENT_MODEL_LABEL,
@@ -86,8 +86,7 @@
   <input
     type="number" min="1" step="1"
     aria-label={ctx.t("gameSettings.animSpeed")}
-    value={prov("animation.speedCellsPerSec").value as number}
-    onchange={(e) => set(ws.id, "/engine/animation/speedCellsPerSec", wsys.animation?.speedCellsPerSec, Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: ws.id, value: String(prov("animation.speedCellsPerSec").value), save: (id, typed) => set(id, "/engine/animation/speedCellsPerSec", wsys.animation?.speedCellsPerSec, Number(typed)) }}
   />
 </SettingsRow>
 

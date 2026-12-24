@@ -45,6 +45,7 @@ pub(crate) const CLIENT_FRAMES: &[&str] = &[
     r#"{"type":"place_effect","request_id":"00000000-0000-0000-0000-000000000001","module":"demo","placement":"web","scene_id":"00000000-0000-0000-0000-000000000002","shape":{"kind":"circle","points":[1.5,2.5,3.5]},"caster":"00000000-0000-0000-0000-000000000003"}"#,
     r#"{"type":"choose_portal","request_id":"00000000-0000-0000-0000-000000000001","offer_id":"00000000-0000-0000-0000-000000000002","choice":1}"#,
     r#"{"type":"open_portal","request_id":"00000000-0000-0000-0000-000000000001","token":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"undo_change","request_id":"00000000-0000-0000-0000-000000000001","seq":1,"change":"00000000-0000-0000-0000-000000000002"}"#,
 ];
 
 /// One frame per `ServerMsg` reply whose fields are a named type.

@@ -8,7 +8,7 @@
   // senses" (wholesale replacement with no entries).
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, VisionAssignmentsEditor, Select } from "@shadowcat/ui-kit";
-  import { resolveTokenActor, resolveVisionModes, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type VisionAssignment, type VisionMode } from "@shadowcat/core";
+  import { resolveTokenActor, resolveVisionModes, buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type VisionAssignment, type VisionMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -62,19 +62,23 @@
    * whitelist object is written (not a nested `/engine/overrides/vision` pointer) so the write
    * never depends on nested-pointer intermediate creation; `old` is the RAW stored overrides
    * object (the standing raw-`old` OCC convention).
-   * @param next The new override assignment list, or `null` to inherit the actor's senses again.
+   * @param target The token's document id.
+   * @param change Maps the stored assignment list to the new one, `null` to inherit the actor's
+   * senses again.
    * @example
    * ```
    * // private helper; wired to the mode select + the editor's onCommit
-   * setOverride(null); // back to inherit
+   * setOverride("token-1", () => null); // back to inherit
    * ```
    */
-  function setOverride(next: VisionAssignment[] | null): void {
-    const tok = token;
-    if (!tok || !editable) return;
-    const cur = engine?.overrides ?? null;
+  function setOverride(target: string, change: (now: VisionAssignment[] | null) => VisionAssignment[] | null): void {
+    const tok = ctx.documents.get(target);
+    if (!tok || !ctx.canEdit(tok, "/engine/overrides")) return;
+    const cur = (tok.engine as TokenEngine).overrides ?? null;
+    const next = change(cur?.vision ?? null);
+    if (deepEqual(next, cur?.vision ?? null)) return;
     const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null , aura: null, sound: null, vfx: null, disposition: null };
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/overrides", old: cur, value: { ...base, vision: next } }])]);
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/overrides", old: cur, value: { ...base, vision: next } }])]);
   }
 
   /** The mode select's commit: inherit clears the override; custom seeds from the stored
@@ -87,8 +91,9 @@
    * ```
    */
   function chooseMode(next: string): void {
-    if (next === "inherit") setOverride(null);
-    else setOverride([...(rawOverride ?? effective)]);
+    if (!token) return;
+    if (next === "inherit") setOverride(token.id, () => null);
+    else setOverride(token.id, (now) => [...(now ?? effective)]);
   }
 </script>
 
@@ -108,7 +113,7 @@
       />
     </div>
     {#if mode === "custom" && rawOverride}
-      <VisionAssignmentsEditor value={rawOverride} {modes} onCommit={(next) => setOverride(next)} />
+      <VisionAssignmentsEditor target={token.id} value={rawOverride} {modes} onCommit={(doc, change) => setOverride(doc, (now) => (now === null ? null : change(now)))} />
     {/if}
   </div>
 {/if}

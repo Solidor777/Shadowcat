@@ -168,6 +168,8 @@
     members: session.members,
     memberProfiles: session.memberProfiles,
     presence: session.presence,
+    agents: session.agents,
+    undo: session.undo,
     t,
     plural,
     compare,

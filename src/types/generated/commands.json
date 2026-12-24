@@ -9778,6 +9778,42 @@
     "runs_on": "server"
   },
   {
+    "about": "Puts one of the sender's own changes back, or does it again.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::UndoChange`.",
+      "properties": {
+        "change": {
+          "description": "The id of the request that caused it.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
+          "type": "boolean"
+        },
+        "seq": {
+          "description": "The number of the change to put back.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "change"
+      ],
+      "title": "UndoChangeInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "undo_change",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
     "about": "Ends a live search on a connection.",
     "changes": false,
     "dry_run": "not_applicable",

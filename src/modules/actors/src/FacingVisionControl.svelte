@@ -3,10 +3,10 @@
   // checkbox, the forward arc's width as a slider plus a number field, and the all-round
   // awareness radius in cells. The OWNING surface (an actor row, a token-override control) owns
   // the dispatch, so the raw-`old` OCC pre-image stays at the call site that knows the path.
-  // Every field commits on `change` (slider release / field blur), never per `input` tick, so one
-  // gesture is one write. The bounds match the server's `FacingVision::validate`: the arc is in
+  // The slider commits on release and the number fields when they are left, so one gesture is one
+  // write. A commit names the document it was made for and the edit to apply to its stored value. The bounds match the server's `FacingVision::validate`: the arc is in
   // (0, 360] degrees and the awareness radius is >= 0.
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, saveOnLeave } from "@shadowcat/ui-kit";
   import type { FacingVision } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -16,7 +16,9 @@
    * all-round bubble, so enabling the control never blinds a token to its own neighbours. */
   const ENABLED_DEFAULT: FacingVision = { arc: 120, near: 1 };
 
-  let { value, disabled = false, toggleable = true, onCommit }: {
+  let { target, value, disabled = false, toggleable = true, onCommit }: {
+    /** The document the value belongs to; empty for an unsaved draft. */
+    target: string;
     /** The value being edited; `null` renders the control disabled-off (all-round sight). */
     value: FacingVision | null;
     /** Read-only mode (a surface the viewer may not edit). */
@@ -25,8 +27,9 @@
      * other than "all-round" (a token override, where absent inherits) hides it and passes a
      * non-null `value`; an arc of 360 is then the way to remove the restriction. */
     toggleable?: boolean;
-    /** Commit callback: receives the WHOLE new value, or `null` when the checkbox is cleared. */
-    onCommit: (next: FacingVision | null) => void;
+    /** Commit callback: `change` maps the value stored on `target` to the WHOLE new value, `null`
+     * when the checkbox is cleared. */
+    onCommit: (target: string, change: (now: FacingVision | null) => FacingVision | null) => void;
   } = $props();
 
   /** Flip the enable checkbox: on commits `ENABLED_DEFAULT`, off commits `null`.
@@ -38,34 +41,48 @@
    * ```
    */
   function setEnabled(on: boolean): void {
-    onCommit(on ? { ...ENABLED_DEFAULT } : null);
+    onCommit(target, () => (on ? { ...ENABLED_DEFAULT } : null));
   }
 
   /** Commit a new arc width. A non-finite or non-positive entry is ignored; a width above 360
    * is clamped to the full circle (no restriction).
+   * @param doc The document the width was entered for.
    * @param raw The entered width in degrees.
    * @example
    * ```
-   * // private helper; wired to the slider's and number field's onchange
-   * setArc(90);
+   * // private helper; wired to the slider and the number field
+   * setArc("actor-1", 90);
    * ```
    */
-  function setArc(raw: number): void {
-    if (value === null || !Number.isFinite(raw) || raw <= 0) return;
-    onCommit({ ...value, arc: Math.min(raw, 360) });
+  function setArc(doc: string, raw: number): void {
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    onCommit(doc, (now) => (now === null ? null : { ...now, arc: Math.min(raw, 360) }));
   }
 
   /** Commit a new all-round awareness radius. A non-finite or negative entry is ignored.
+   * @param doc The document the radius was entered for.
    * @param raw The entered radius in grid cells.
    * @example
    * ```
-   * // private helper; wired to the awareness field's onchange
-   * setNear(2);
+   * // private helper; wired to the awareness field
+   * setNear("actor-1", 2);
    * ```
    */
-  function setNear(raw: number): void {
-    if (value === null || !Number.isFinite(raw) || raw < 0) return;
-    onCommit({ ...value, near: raw });
+  function setNear(doc: string, raw: number): void {
+    if (!Number.isFinite(raw) || raw < 0) return;
+    onCommit(doc, (now) => (now === null ? null : { ...now, near: raw }));
+  }
+
+  /** Reads a number field's text; empty is not a number.
+   * @param typed The field's text.
+   * @returns The number, or `NaN`.
+   * @example
+   * ```
+   * toNumber(""); // NaN
+   * ```
+   */
+  function toNumber(typed: string): number {
+    return typed.trim() === "" ? NaN : Number(typed);
   }
 </script>
 
@@ -94,7 +111,7 @@
         aria-label={t("actors.facingArcSlider")}
         value={value.arc}
         {disabled}
-        onchange={(e) => setArc(e.currentTarget.valueAsNumber)}
+        onchange={(e) => setArc(target, e.currentTarget.valueAsNumber)}
       />
       <input
         type="number"
@@ -102,9 +119,8 @@
         max="360"
         step="1"
         data-testid="facing-arc"
-        value={value.arc}
         {disabled}
-        onchange={(e) => setArc(e.currentTarget.valueAsNumber)}
+        use:saveOnLeave={{ target, value: String(value.arc), save: (doc, typed) => setArc(doc, toNumber(typed)) }}
       />
     </label>
     <label>
@@ -114,9 +130,8 @@
         min="0"
         step="0.5"
         data-testid="facing-near"
-        value={value.near}
         {disabled}
-        onchange={(e) => setNear(e.currentTarget.valueAsNumber)}
+        use:saveOnLeave={{ target, value: String(value.near), save: (doc, typed) => setNear(doc, toNumber(typed)) }}
       />
     </label>
   {/if}

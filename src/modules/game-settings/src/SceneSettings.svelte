@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getContext } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, confirmDialog, sceneDisplayName, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, sceneDisplayName, Select, SettingsRow, saveOnLeave, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
     BACKGROUND_SOUND_START_GAIN, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets, resolveSettingProvenance,
     type FieldEdit, type SettingPath, type BackgroundAudioItem, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
@@ -59,19 +59,35 @@
   }
 
   /**
-   * Single-field JSON-pointer update against the selected scene document. `old` must be the field's
+   * The body of the scene an edit was made for: the scene in view, else the stored one, for text
+   * typed before another scene was picked.
+   * @param target The scene document id.
+   * @returns The body, or `undefined` when the scene is gone.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * bodyOf("s1")?.padding;
+   * ```
+   */
+  function bodyOf(target: string): SceneEngine | undefined {
+    return target === scene.id ? ssys : (ctx.documents.get(target)?.engine as SceneEngine | undefined);
+  }
+
+  /**
+   * Single-field JSON-pointer update against a scene document. `old` must be the field's
    * real current value: the server enforces field-level OCC.
    * @param path The field's JSON-pointer path within the scene document.
    * @param old The field's real current value (OCC pre-image), or `null` when absent.
    * @param value The new value to write.
+   * @param target The scene to write; the scene in view by default.
    * @example
    * ```
    * // private function; not part of the public API
    * setScene("/engine/grid/kind", "square", "hex");
    * ```
    */
-  function setScene(path: string, old: unknown, value: unknown): void {
-    ctx.dispatchIntent([buildUpdate(scene.id, [{ path, old, value }])]);
+  function setScene(path: string, old: unknown, value: unknown, target: string = scene.id): void {
+    ctx.dispatchIntent([buildUpdate(target, [{ path, old, value }])]);
     saved?.mark();
   }
 
@@ -85,6 +101,7 @@
    * this one.
    * @param field Which grid field this edit changes.
    * @param value The new value for `field`.
+   * @param target The scene to write; the scene in view by default.
    * @returns Resolves once the update is dispatched.
    * @example
    * ```
@@ -92,22 +109,24 @@
    * await setGrid("size", 70);
    * ```
    */
-  async function setGrid(field: "kind" | "size", value: string | number): Promise<void> {
-    const background = ssys.background;
+  async function setGrid(field: "kind" | "size", value: string | number, target: string = scene.id): Promise<void> {
+    const background = bodyOf(target)?.background;
     const picture = background ? await listAssets(ctx.world).then((all) => all.find((a) => a.id === background), () => undefined) : undefined;
-    const grid = { kind: ssys.grid?.kind ?? "square", size: ssys.grid?.size ?? 100 };
+    const body = bodyOf(target);
+    if (!body) return;
+    const grid = { kind: body.grid?.kind ?? "square", size: body.grid?.size ?? 100 };
     const edits: FieldEdit[] = [{ path: `/engine/grid/${field}`, old: grid[field], value }];
     const bounds =
       picture?.width && picture.height
         ? drawnPictureBounds(
             picture.width,
             picture.height,
-            { offsetX: ssys.backgroundOffset?.x ?? 0, offsetY: ssys.backgroundOffset?.y ?? 0, scale: ssys.backgroundScale ?? 1 },
+            { offsetX: body.backgroundOffset?.x ?? 0, offsetY: body.backgroundOffset?.y ?? 0, scale: body.backgroundScale ?? 1 },
             { ...grid, [field]: value },
           )
         : null;
-    if (bounds) edits.push({ path: "/engine/bounds", old: ssys.bounds ?? null, value: bounds });
-    ctx.dispatchIntent([buildUpdate(scene.id, edits)]);
+    if (bounds) edits.push({ path: "/engine/bounds", old: body.bounds ?? null, value: bounds });
+    ctx.dispatchIntent([buildUpdate(target, edits)]);
     saved?.mark();
   }
 
@@ -117,15 +136,17 @@
    * current value, else `DEFAULT_SCENE_BOUNDS`.
    * @param axis Which axis this edit changes.
    * @param value The new value for `axis`.
+   * @param target The scene the value was typed for.
    * @example
    * ```
    * // private function; not part of the public API
-   * setBounds("width", 4000);
+   * setBounds("width", 4000, "s1");
    * ```
    */
-  function setBounds(axis: "width" | "height", value: number): void {
-    const cur = ssys.bounds ?? DEFAULT_SCENE_BOUNDS;
-    setScene("/engine/bounds", ssys.bounds ?? null, { ...cur, [axis]: value });
+  function setBounds(axis: "width" | "height", value: number, target: string): void {
+    const body = bodyOf(target);
+    if (!body) return;
+    setScene("/engine/bounds", body.bounds ?? null, { ...(body.bounds ?? DEFAULT_SCENE_BOUNDS), [axis]: value }, target);
   }
 
   /**
@@ -134,15 +155,49 @@
    * axis keeps its current value, else 0.
    * @param axis Which axis this edit changes.
    * @param value The new value for `axis`.
+   * @param target The scene the value was typed for; the scene in view by default.
    * @example
    * ```
    * // private function; not part of the public API
    * setOffset("x", 20);
    * ```
    */
-  function setOffset(axis: "x" | "y", value: number): void {
-    const cur = ssys.backgroundOffset ?? { x: 0, y: 0 };
-    setScene("/engine/backgroundOffset", ssys.backgroundOffset ?? null, { ...cur, [axis]: value });
+  function setOffset(axis: "x" | "y", value: number, target: string = scene.id): void {
+    const body = bodyOf(target);
+    if (!body) return;
+    const cur = body.backgroundOffset ?? { x: 0, y: 0 };
+    setScene("/engine/backgroundOffset", body.backgroundOffset ?? null, { ...cur, [axis]: value }, target);
+  }
+
+  /**
+   * Writes the typed environment light intensity of a scene that overrides the environment.
+   * @param target The scene the value was typed for.
+   * @param raw The number field's text.
+   * @example
+   * ```
+   * // private function; wired to the intensity field
+   * setEnvIntensity("s1", "0.4");
+   * ```
+   */
+  function setEnvIntensity(target: string, raw: string): void {
+    const environment = bodyOf(target)?.lighting?.environment;
+    if (!environment) return;
+    setScene("/engine/lighting/environment", { ...environment }, { color: environment.color, intensity: Number(raw) }, target);
+  }
+
+  /**
+   * Writes the typed distance of one grid cell, keeping the unit.
+   * @param target The scene the value was typed for.
+   * @param raw The number field's text.
+   * @example
+   * ```
+   * // private function; wired to the distance field
+   * setDistancePerCell("s1", "5");
+   * ```
+   */
+  function setDistancePerCell(target: string, raw: string): void {
+    const distance = bodyOf(target)?.grid?.distance;
+    setScene("/engine/grid/distance", distance ?? null, { perCell: Number(raw), unit: distance?.unit ?? "ft" }, target);
   }
 
   /** The scene's background audio list, empty while none is set. */
@@ -391,8 +446,7 @@
     <input
       type="number" min="0" max="1" step="0.05"
       aria-label={ctx.t("gameSettings.scene.envIntensity")}
-      value={env.intensity}
-      onchange={(e) => setScene("/engine/lighting/environment", { ...env }, { color: env.color, intensity: Number((e.currentTarget as HTMLInputElement).value) })}
+      use:saveOnLeave={{ target: scene.id, value: String(env.intensity), save: setEnvIntensity }}
     />
   </SettingsRow>
 {/if}
@@ -411,8 +465,7 @@
   <input
     type="number" min="1" step="1"
     aria-label={ctx.t("gameSettings.scene.gridSize")}
-    value={ssys.grid?.size ?? 100}
-    onchange={(e) => void setGrid("size", Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.grid?.size ?? 100), save: (id, typed) => void setGrid("size", Number(typed), id) }}
   />
 </SettingsRow>
 <!-- The picture moves under the fixed grid: offset and scale shift only the background. -->
@@ -424,8 +477,7 @@
   <input
     type="number" step="1"
     aria-label={ctx.t("gameSettings.scene.mapOffsetX")}
-    value={ssys.backgroundOffset?.x ?? 0}
-    onchange={(e) => setOffset("x", Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.backgroundOffset?.x ?? 0), save: (id, typed) => setOffset("x", Number(typed), id) }}
   />
 </SettingsRow>
 <SettingsRow
@@ -436,8 +488,7 @@
   <input
     type="number" step="1"
     aria-label={ctx.t("gameSettings.scene.mapOffsetY")}
-    value={ssys.backgroundOffset?.y ?? 0}
-    onchange={(e) => setOffset("y", Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.backgroundOffset?.y ?? 0), save: (id, typed) => setOffset("y", Number(typed), id) }}
   />
 </SettingsRow>
 <SettingsRow
@@ -448,8 +499,7 @@
   <input
     type="number" min="0.1" max="10" step="0.05"
     aria-label={ctx.t("gameSettings.scene.mapScale")}
-    value={ssys.backgroundScale ?? 1}
-    onchange={(e) => setScene("/engine/backgroundScale", ssys.backgroundScale ?? null, Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.backgroundScale ?? 1), save: (id, typed) => setScene("/engine/backgroundScale", bodyOf(id)?.backgroundScale ?? null, Number(typed), id) }}
   />
 </SettingsRow>
 <SettingsRow
@@ -482,11 +532,7 @@
   <input
     type="number" min="0" step="0.5"
     aria-label={ctx.t("gameSettings.scene.distancePerCell")}
-    value={ssys.grid?.distance?.perCell ?? ""}
-    onchange={(e) => setScene("/engine/grid/distance", ssys.grid?.distance ?? null, {
-      perCell: Number((e.currentTarget as HTMLInputElement).value),
-      unit: ssys.grid?.distance?.unit ?? "ft",
-    })}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.grid?.distance?.perCell ?? ""), save: setDistancePerCell }}
   />
 </SettingsRow>
 <SettingsRow label={ctx.t("gameSettings.scene.distanceUnit")}>
@@ -507,16 +553,14 @@
   <input
     type="number" min="1" step="1"
     aria-label={ctx.t("gameSettings.scene.boundsWidth")}
-    value={ssys.bounds?.width ?? DEFAULT_SCENE_BOUNDS.width}
-    onchange={(e) => setBounds("width", Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.bounds?.width ?? DEFAULT_SCENE_BOUNDS.width), save: (id, typed) => setBounds("width", Number(typed), id) }}
   />
 </SettingsRow>
 <SettingsRow label={ctx.t("gameSettings.scene.boundsHeight")}>
   <input
     type="number" min="1" step="1"
     aria-label={ctx.t("gameSettings.scene.boundsHeight")}
-    value={ssys.bounds?.height ?? DEFAULT_SCENE_BOUNDS.height}
-    onchange={(e) => setBounds("height", Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.bounds?.height ?? DEFAULT_SCENE_BOUNDS.height), save: (id, typed) => setBounds("height", Number(typed), id) }}
   />
 </SettingsRow>
 <!-- Scene margin: grid cells added on every side of the authored rectangle; 0 = none. -->
@@ -524,8 +568,7 @@
   <input
     type="number" min="0" max={MAX_SCENE_PADDING_CELLS} step="1"
     aria-label={ctx.t("gameSettings.scene.padding")}
-    value={ssys.padding ?? 0}
-    onchange={(e) => setScene("/engine/padding", ssys.padding ?? null, Number((e.currentTarget as HTMLInputElement).value))}
+    use:saveOnLeave={{ target: scene.id, value: String(ssys.padding ?? 0), save: (id, typed) => setScene("/engine/padding", bodyOf(id)?.padding ?? null, Number(typed), id) }}
   />
 </SettingsRow>
 <!-- Whether players see this scene's wall lines; off by default. -->

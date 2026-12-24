@@ -15,6 +15,18 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   };
 });
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function gmStoreWith(...docs: WireDocument[]) {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create", doc })) });
@@ -57,7 +69,7 @@ describe("world audio overlay editor", () => {
       },
     ]);
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.throughWallGain"), { target: { value: "50" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.audio.throughWallGain"), "50");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -88,7 +100,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null, lateSoundWaitSecs: null } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.musicStart"), { target: { value: "40" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.audio.musicStart"), "40");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",

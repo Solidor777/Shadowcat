@@ -3,11 +3,13 @@
   import { listAssets, type AuraEmission, type SoundEmission, type VfxEmission, type VfxAnchor } from "@shadowcat/core";
   import { getAppContext } from "./appContext";
   import Select from "./Select.svelte";
+  import { saveOnLeave } from "./saveOnLeave";
 
   const ctx = getAppContext();
   const t = ctx.t;
 
   let {
+    target,
     aura,
     sound,
     vfx,
@@ -16,19 +18,21 @@
     onVfx,
     disabled = false,
   }: {
+    /** The id of the document whose emissions these are. */
+    target: string;
     /** The current aura emission, or `null` for none (the section renders collapsed). */
     aura: AuraEmission | null;
     /** The current sound emission, or `null` for none. */
     sound: SoundEmission | null;
     /** The current VFX emission, or `null` for none. */
     vfx: VfxEmission | null;
-    /** Called with the replacement aura payload (or `null` when the section toggles off) on
-     * every edit. */
-    onAura: (v: AuraEmission | null) => void;
-    /** Called with the replacement sound payload (or `null` when the section toggles off). */
-    onSound: (v: SoundEmission | null) => void;
-    /** Called with the replacement VFX payload (or `null` when the section toggles off). */
-    onVfx: (v: VfxEmission | null) => void;
+    /** Called on every aura edit with the edited document and a change to apply to its stored
+     * aura (`null` = none). A typed field may be saved after another document is shown. */
+    onAura: (target: string, change: (now: AuraEmission | null) => AuraEmission | null) => void;
+    /** The sound counterpart of `onAura`. */
+    onSound: (target: string, change: (now: SoundEmission | null) => SoundEmission | null) => void;
+    /** The VFX counterpart of `onAura`. */
+    onVfx: (target: string, change: (now: VfxEmission | null) => VfxEmission | null) => void;
     /** Disables every control this component renders. A wrapping `<fieldset disabled>`
      * cascades to descendant form controls per the HTML spec, but jsdom's test environment
      * does not honor that cascade — callers that need disabled-state coverage in tests
@@ -107,6 +111,45 @@
   function defaultVfx(): VfxEmission {
     return { asset: "", anchor: "token", loop: true, enabled: true };
   }
+
+  /** Changes some aura fields; a document that has no aura by now keeps none.
+   * @param doc The document to change.
+   * @param patch The fields to change.
+   * @example
+   * ```
+   * // private helper; wired to the aura controls
+   * patchAura("doc-1", { radius: 3 });
+   * ```
+   */
+  function patchAura(doc: string, patch: Partial<AuraEmission>): void {
+    onAura(doc, (now) => now && { ...now, ...patch });
+  }
+
+  /** The sound counterpart of `patchAura`.
+   * @param doc The document to change.
+   * @param patch The fields to change.
+   * @example
+   * ```
+   * // private helper; wired to the sound controls
+   * patchSound("doc-1", { volume: 0.5 });
+   * ```
+   */
+  function patchSound(doc: string, patch: Partial<SoundEmission>): void {
+    onSound(doc, (now) => now && { ...now, ...patch });
+  }
+
+  /** The VFX counterpart of `patchAura`.
+   * @param doc The document to change.
+   * @param patch The fields to change.
+   * @example
+   * ```
+   * // private helper; wired to the VFX controls
+   * patchVfx("doc-1", { loop: false });
+   * ```
+   */
+  function patchVfx(doc: string, patch: Partial<VfxEmission>): void {
+    onVfx(doc, (now) => now && { ...now, ...patch });
+  }
 </script>
 
 <div class="emission-editor">
@@ -116,24 +159,22 @@
       aria-label={t("actors.aura")}
       checked={aura !== null}
       {disabled}
-      onchange={(e) => onAura(e.currentTarget.checked ? defaultAura() : null)}
+      onchange={(e) => { const on = e.currentTarget.checked; onAura(target, () => (on ? defaultAura() : null)); }}
     />
     {t("actors.aura")}
   </label>
   {#if aura}
     <div class="emission-fields">
       <label>{t("actors.auraColor")}
-        <input type="color" aria-label={t("actors.auraColor")} value={aura.color} {disabled} onchange={(e) => onAura({ ...aura, color: e.currentTarget.value })} oninput={(e) => onAura({ ...aura, color: e.currentTarget.value })} />
+        <input type="color" aria-label={t("actors.auraColor")} {disabled} use:saveOnLeave={{ target, value: aura.color, onChange: true, save: (doc, typed) => patchAura(doc, { color: typed }) }} />
       </label>
-      <!-- value + onchange/oninput (not bind:value): bind:value on a number input reacts only to
-           input events; explicit handlers keep this in sync with fireEvent.change in tests too. -->
       <label>{t("actors.emissionOpacity")}
-        <input type="number" min="0" max="1" step="0.05" aria-label={t("actors.emissionOpacity")} value={aura.opacity} {disabled} onchange={(e) => onAura({ ...aura, opacity: Number(e.currentTarget.value) })} oninput={(e) => onAura({ ...aura, opacity: Number(e.currentTarget.value) })} />
+        <input type="number" min="0" max="1" step="0.05" aria-label={t("actors.emissionOpacity")} {disabled} use:saveOnLeave={{ target, value: String(aura.opacity), save: (doc, typed) => patchAura(doc, { opacity: Number(typed) }) }} />
       </label>
       <label>{t("actors.auraRadius")}
-        <input type="number" min="0" step="0.5" aria-label={t("actors.auraRadius")} value={aura.radius} {disabled} onchange={(e) => onAura({ ...aura, radius: Number(e.currentTarget.value) })} oninput={(e) => onAura({ ...aura, radius: Number(e.currentTarget.value) })} />
+        <input type="number" min="0" step="0.5" aria-label={t("actors.auraRadius")} {disabled} use:saveOnLeave={{ target, value: String(aura.radius), save: (doc, typed) => patchAura(doc, { radius: Number(typed) }) }} />
       </label>
-      <label><input type="checkbox" aria-label={t("actors.emissionEnabled")} checked={aura.enabled} {disabled} onchange={(e) => onAura({ ...aura, enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
+      <label><input type="checkbox" aria-label={t("actors.emissionEnabled")} checked={aura.enabled} {disabled} onchange={(e) => patchAura(target, { enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
     </div>
   {/if}
 
@@ -143,7 +184,7 @@
       aria-label={t("actors.sound")}
       checked={sound !== null}
       {disabled}
-      onchange={(e) => onSound(e.currentTarget.checked ? defaultSound() : null)}
+      onchange={(e) => { const on = e.currentTarget.checked; onSound(target, () => (on ? defaultSound() : null)); }}
     />
     {t("actors.sound")}
   </label>
@@ -155,18 +196,18 @@
           options={[{ value: "", label: "—" }, ...audioAssets.map((a) => ({ value: a.id, label: a.original_name }))]}
           value={sound.asset}
           {disabled}
-          onchange={(next) => onSound({ ...sound, asset: next })}
+          onchange={(next) => patchSound(target, { asset: next })}
         />
       </div>
       <label>{t("actors.emissionRadius")}
-        <input type="number" min="0" step="0.5" aria-label={t("actors.soundRadius")} value={sound.radius} {disabled} onchange={(e) => onSound({ ...sound, radius: Number(e.currentTarget.value) })} oninput={(e) => onSound({ ...sound, radius: Number(e.currentTarget.value) })} />
+        <input type="number" min="0" step="0.5" aria-label={t("actors.soundRadius")} {disabled} use:saveOnLeave={{ target, value: String(sound.radius), save: (doc, typed) => patchSound(doc, { radius: Number(typed) }) }} />
       </label>
       <label>{t("actors.emissionVolume")}
-        <input type="number" min="0" max="100" step="5" aria-label={t("actors.emissionVolume")} value={Math.round(sound.volume * 100)} {disabled} onchange={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) / 100 })} oninput={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) / 100 })} />
+        <input type="number" min="0" max="100" step="5" aria-label={t("actors.emissionVolume")} {disabled} use:saveOnLeave={{ target, value: String(Math.round(sound.volume * 100)), save: (doc, typed) => patchSound(doc, { volume: Number(typed) / 100 }) }} />
         <output data-testid="emission-volume-unit">%</output>
       </label>
-      <label><input type="checkbox" aria-label={t("actors.animLoop")} checked={sound.loop} {disabled} onchange={(e) => onSound({ ...sound, loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
-      <label><input type="checkbox" aria-label={t("actors.soundEnabled")} checked={sound.enabled} {disabled} onchange={(e) => onSound({ ...sound, enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
+      <label><input type="checkbox" aria-label={t("actors.animLoop")} checked={sound.loop} {disabled} onchange={(e) => patchSound(target, { loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
+      <label><input type="checkbox" aria-label={t("actors.soundEnabled")} checked={sound.enabled} {disabled} onchange={(e) => patchSound(target, { enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
     </div>
   {/if}
 
@@ -176,7 +217,7 @@
       aria-label={t("actors.vfx")}
       checked={vfx !== null}
       {disabled}
-      onchange={(e) => onVfx(e.currentTarget.checked ? defaultVfx() : null)}
+      onchange={(e) => { const on = e.currentTarget.checked; onVfx(target, () => (on ? defaultVfx() : null)); }}
     />
     {t("actors.vfx")}
   </label>
@@ -192,7 +233,7 @@
           options={[{ value: "", label: "—" }, ...vfxOptions.map((a) => ({ value: a.id, label: a.original_name }))]}
           value={vfx.asset}
           {disabled}
-          onchange={(next) => onVfx({ ...vfx, asset: next })}
+          onchange={(next) => patchVfx(target, { asset: next })}
         />
       </div>
       {#if vfx.asset}
@@ -208,11 +249,11 @@
           ]}
           value={vfx.anchor}
           {disabled}
-          onchange={(next) => onVfx({ ...vfx, anchor: next as VfxAnchor })}
+          onchange={(next) => patchVfx(target, { anchor: next as VfxAnchor })}
         />
       </div>
-      <label><input type="checkbox" aria-label={t("actors.vfxLoop")} checked={vfx.loop} {disabled} onchange={(e) => onVfx({ ...vfx, loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
-      <label><input type="checkbox" aria-label={t("actors.vfxEnabled")} checked={vfx.enabled} {disabled} onchange={(e) => onVfx({ ...vfx, enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
+      <label><input type="checkbox" aria-label={t("actors.vfxLoop")} checked={vfx.loop} {disabled} onchange={(e) => patchVfx(target, { loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
+      <label><input type="checkbox" aria-label={t("actors.vfxEnabled")} checked={vfx.enabled} {disabled} onchange={(e) => patchVfx(target, { enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
     </div>
   {/if}
 </div>

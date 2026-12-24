@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getContext } from "svelte";
-  import { getAppContext, Select, SettingsRow, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SettingsRow, saveOnLeave, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
   import { coerceFormula } from "@shadowcat/formula";
   import { buildUpdate, type WireDocument, type ResourceRegistryEngine, type Resource, type ResourceBinding } from "@shadowcat/core";
 
@@ -150,8 +150,7 @@
         <input
           type="number" step="1"
           aria-label={ctx.t("gameSettings.resources.orderFor", { key })}
-          value={entry.order}
-          onchange={(e) => writeField(key, "/order", entry.order, Number((e.currentTarget as HTMLInputElement).value))}
+          use:saveOnLeave={{ target: `${registry.id}#${key}`, value: String(entry.order), save: (_, typed) => writeField(key, "/order", entry.order, Number(typed)) }}
         />
       </SettingsRow>
       <SettingsRow label={ctx.t("gameSettings.resources.kind")}>

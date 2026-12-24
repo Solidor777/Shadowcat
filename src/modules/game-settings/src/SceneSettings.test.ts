@@ -12,6 +12,18 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   return { ...actual, listAssets: vi.fn().mockResolvedValue([]) };
 });
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 /** Renders the category over one scene.
  * @returns The `dispatchIntent` spy.
  * @example
@@ -38,7 +50,7 @@ describe("SceneSettings grid edits under a background picture", () => {
   it("changing the cell size rewrites the bounds to cover the picture on the new size, in the same update", async () => {
     vi.mocked(listAssets).mockResolvedValueOnce([picture]);
     const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.gridSize"), "70");
     await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [
@@ -51,7 +63,7 @@ describe("SceneSettings grid edits under a background picture", () => {
   it("under a stored background scale and offset the cell size rewrites the bounds to the picture as drawn", async () => {
     vi.mocked(listAssets).mockResolvedValueOnce([picture]);
     const dispatchIntent = renderCategory({ background: "a1", backgroundScale: 2, backgroundOffset: { x: 10, y: 0 }, bounds: { width: 28, height: 21 } });
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.gridSize"), "70");
     await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [
@@ -74,7 +86,7 @@ describe("SceneSettings grid edits under a background picture", () => {
   it("a failed picture lookup still applies the grid edit and leaves the bounds alone", async () => {
     vi.mocked(listAssets).mockRejectedValueOnce(new Error("list failed: 500"));
     const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.gridSize"), "70");
     await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/grid/size", old: 100, new: 70 }] },
@@ -90,7 +102,7 @@ describe("SceneSettings grid edits under a background picture", () => {
     documents.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", undefined, "ws1") }, { op: "create", doc: scene }] });
     const context = setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent });
     const view = render(SceneSettings, { context, props: { scenes: [scene], scene, ssys: scene.engine as SceneEngine, onpick: vi.fn() } });
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "80" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.gridSize"), "80");
     const landed = buildSceneDoc("w1", { background: "a1", bounds: { width: 20, height: 15 }, grid: { kind: "square", size: 70, distance: null } }, "s1");
     await view.rerender({ scenes: [landed], scene: landed, ssys: landed.engine as SceneEngine, onpick: vi.fn() });
     resolveLookup([picture]);
@@ -105,7 +117,7 @@ describe("SceneSettings grid edits under a background picture", () => {
 
   it("a scene with no background writes only the grid field", async () => {
     const dispatchIntent = renderCategory();
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await typeAndLeave(screen.getByLabelText("gameSettings.scene.gridSize"), "70");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/grid/size", old: 100, new: 70 }] },
     ]);

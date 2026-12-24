@@ -32,12 +32,14 @@
 // neither declares a top-level discriminated union of its own to narrow.
 import type { Logger } from "./logger";
 import type {
+  ChangeRef,
   CombatsPayload,
   DoorState,
   PortalOfferOption,
   RegionShape,
   ServerConfig,
   TlsStatus,
+  UndoWarning,
 } from "@shadowcat/types";
 import { z } from "zod";
 
@@ -57,6 +59,23 @@ export const RejectReasonSchema = z.enum([
   "invalid",
   "paused",
 ]);
+/** One thing about an undo that did not go back as it was. Mirrors `crate::ws::protocol::UndoWarning`. */
+export const UndoWarningSchema = z.object({
+  kind: z.enum([
+    "changed_since",
+    "gone",
+    "already_there",
+    "no_parent",
+    "moved_to_top",
+    "removed_inside",
+    "kept",
+    "not_valid",
+    "link_gone",
+  ]),
+  document: z.string(),
+  doc_type: z.string(),
+  field: z.string().nullable(),
+});
 export const PathErrorReasonSchema = z.enum(["unreachable", "invalid", "exceeded"]);
 /** Why a pathfind failed, as the server reports it on a `path_error` frame. */
 export type WirePathErrorReason = z.infer<typeof PathErrorReasonSchema>;
@@ -1287,6 +1306,28 @@ export type ServerMsg =
       outcome: WireMergeOutcome;
     }
   | {
+      /** The answer to an `undo_change`. Addressed to the originating connection only; what was
+       * written arrives as the ordinary broadcast `event`. */
+      type: "undo_result";
+      /** The originating request's correlation token. */
+      request_id: string;
+      /** The change that puts this request's work back in its turn; `null` when there was
+       * nothing to write. */
+      now: ChangeRef | null;
+      /** What did not go back as it was. */
+      warnings: UndoWarning[];
+    }
+  | {
+      /** An `undo_change` was refused and nothing was written. */
+      type: "undo_error";
+      /** The refused request's correlation token. */
+      request_id: string;
+      /** Why it was refused. Only `invalid` says that the change can never be put back. */
+      reason: z.infer<typeof RejectReasonSchema>;
+      /** Player-presentable text; `null` when the session pause refused the request. */
+      detail: string | null;
+    }
+  | {
       /** A `merge_pull`/`merge_push`/`merge_revert` with this `request_id` was rejected.
        * Addressed to the originating connection only; never broadcast. */
       type: "merge_error";
@@ -1657,6 +1698,18 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     type: z.literal("merge_result"),
     request_id: z.string(),
     outcome: mergeOutcomeSchemaImpl,
+  }),
+  z.object({
+    type: z.literal("undo_result"),
+    request_id: z.string(),
+    now: z.object({ seq: int, change: z.string() }).nullable(),
+    warnings: z.array(UndoWarningSchema),
+  }),
+  z.object({
+    type: z.literal("undo_error"),
+    request_id: z.string(),
+    reason: RejectReasonSchema,
+    detail: z.string().nullable(),
   }),
   z.object({
     type: z.literal("merge_error"),
@@ -2351,6 +2404,17 @@ export type ClientMsg =
       request_id: string;
       /** The token that stands in the portal region. */
       token: string;
+    }
+  | {
+      /** Put one of the sender's own changes back, or do it again when the change named is itself
+       * an undo. Replies `undo_result` or `undo_error`. */
+      type: "undo_change";
+      /** Correlation token for the reply; the change written carries it as its `intent_id`. */
+      request_id: string;
+      /** The number of the change to put back. */
+      seq: number;
+      /** The id of the request that caused it. */
+      change: string;
     };
 
 /**

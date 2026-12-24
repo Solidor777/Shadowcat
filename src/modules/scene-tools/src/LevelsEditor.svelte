@@ -1,37 +1,23 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, saveOnLeave } from "@shadowcat/ui-kit";
   import { randomUuid, type SceneLevel } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
 
   let {
+    target,
     levels,
     onCommit,
   }: {
+    /** The id of the scene whose floors these are. */
+    target: string;
     /** The scene's currently-authored floors. */
     levels: SceneLevel[];
-    /** Called with the WHOLE updated array on any add/remove/edit — every mutation clones the
-     * array, mutates the clone, and calls this once. */
-    onCommit: (next: SceneLevel[]) => void;
+    /** Called on any add/remove/edit with the edited scene and a change to apply to its stored
+     * floors. A typed field may be saved after another scene is shown, so the scene is named. */
+    onCommit: (scene: string, change: (now: SceneLevel[]) => SceneLevel[]) => void;
   } = $props();
-
-  /**
-   * Clones `levels`, applies `mutate` to the clone, and commits the result.
-   * @param mutate Mutates the cloned array in place (push/splice/field edit).
-   * @returns Nothing; calls `onCommit` as a side effect.
-   * @example
-   * ```
-   * declare const next: SceneLevel[];
-   * // private helper; not part of the public API — invoked from every row control
-   * commit((clone) => clone.push(next[0]));
-   * ```
-   */
-  function commit(mutate: (clone: SceneLevel[]) => void): void {
-    const clone = structuredClone(levels);
-    mutate(clone);
-    onCommit(clone);
-  }
 
   /**
    * Appends a new level row with a generated id and a default 10-unit band stacked directly
@@ -39,7 +25,7 @@
    * default for every row would collide with an already-authored level's identical default band,
    * and the server's `SceneEngine::validate` rejects overlapping bands outright — stacking keeps
    * every freshly-added row valid without requiring the author to immediately re-edit it.
-   * @returns Nothing; dispatches the updated array as a side effect.
+   * @returns Nothing; calls `onCommit` as a side effect.
    * @example
    * ```
    * // private helper; not part of the public API — invoked from the "add" button
@@ -47,16 +33,16 @@
    * ```
    */
   function addLevel(): void {
-    commit((clone) => {
-      const bottom = clone.reduce((max, l) => Math.max(max, l.top), 0);
-      clone.push({ id: randomUuid(), name: "", bottom, top: bottom + 10, background: null });
+    onCommit(target, (now) => {
+      const bottom = now.reduce((max, l) => Math.max(max, l.top), 0);
+      return [...now, { id: randomUuid(), name: "", bottom, top: bottom + 10, background: null }];
     });
   }
 
   /**
    * Removes one level row by id.
    * @param id The level id to remove.
-   * @returns Nothing; dispatches the updated array as a side effect.
+   * @returns Nothing; calls `onCommit` as a side effect.
    * @example
    * ```
    * declare const id: string;
@@ -65,36 +51,49 @@
    * ```
    */
   function removeLevel(id: string): void {
-    commit((clone) => {
-      const i = clone.findIndex((l) => l.id === id);
-      if (i !== -1) clone.splice(i, 1);
-    });
+    onCommit(target, (now) => now.filter((l) => l.id !== id));
   }
 
   /**
    * Edits one field of one level row by id.
+   * @param scene The scene the level belongs to.
    * @param id The level id to edit.
    * @param field The field to overwrite.
    * @param value The new value.
-   * @returns Nothing; dispatches the updated array as a side effect.
+   * @returns Nothing; calls `onCommit` as a side effect.
    * @example
    * ```
    * declare const id: string;
-   * // private helper; not part of the public API — invoked from a row's inputs
-   * editLevel(id, "name", "Upper Floor");
+   * // private helper; not part of the public API — invoked from a row's controls
+   * editLevel("scene-1", id, "name", "Upper Floor");
    * ```
    */
-  function editLevel<K extends keyof SceneLevel>(id: string, field: K, value: SceneLevel[K]): void {
-    commit((clone) => {
-      const row = clone.find((l) => l.id === id);
-      if (row) row[field] = value;
-    });
+  function editLevel<K extends keyof SceneLevel>(scene: string, id: string, field: K, value: SceneLevel[K]): void {
+    onCommit(scene, (now) => now.map((l) => (l.id === id ? { ...l, [field]: value } : l)));
   }
 
   /**
-   * Opens the asset picker for a level's background, writing the picked (or cleared) asset id.
+   * The save callback of one row's text or number field. The level id is taken now, so a save
+   * that runs while the row is being removed still names its own level.
+   * @param id The row's level id.
+   * @param field Which field the input edits.
+   * @returns The callback `saveOnLeave` calls.
+   * @example
+   * ```
+   * declare const id: string;
+   * // private helper; not part of the public API
+   * saves(id, "name")("scene-1", "Upper Floor");
+   * ```
+   */
+  function saves(id: string, field: "name" | "bottom" | "top"): (scene: string, typed: string) => void {
+    return (scene, typed) => editLevel(scene, id, field, field === "name" ? typed : Number(typed));
+  }
+
+  /**
+   * Opens the asset picker for a level's background, writing the picked asset id to the scene
+   * that was shown when the picker opened.
    * @param id The level id being edited.
-   * @returns Nothing; dispatches the updated array as a side effect once the picker resolves.
+   * @returns Nothing; calls `onCommit` as a side effect once the picker resolves.
    * @example
    * ```
    * declare const id: string;
@@ -103,9 +102,10 @@
    * ```
    */
   function pickBackground(id: string): void {
+    const scene = target;
     void ctx.pickAsset({ kind: "image" }).then((assetId) => {
       if (assetId === null) return;
-      editLevel(id, "background", assetId);
+      editLevel(scene, id, "background", assetId);
     });
   }
 </script>
@@ -119,8 +119,7 @@
         data-testid="level-name"
         aria-label={t("levels.name")}
         placeholder={t("levels.fallbackName", { n: index + 1 })}
-        value={level.name}
-        oninput={(e) => editLevel(level.id, "name", e.currentTarget.value)}
+        use:saveOnLeave={{ target, value: level.name, save: saves(level.id, "name") }}
       />
       <input
         class="level-field"
@@ -128,8 +127,7 @@
         data-testid="level-bottom"
         aria-label={t("levels.bottom")}
         aria-invalid={level.bottom >= level.top}
-        value={level.bottom}
-        oninput={(e) => editLevel(level.id, "bottom", Number(e.currentTarget.value))}
+        use:saveOnLeave={{ target, value: String(level.bottom), save: saves(level.id, "bottom") }}
       />
       <input
         class="level-field"
@@ -137,8 +135,7 @@
         data-testid="level-top"
         aria-label={t("levels.top")}
         aria-invalid={level.bottom >= level.top}
-        value={level.top}
-        oninput={(e) => editLevel(level.id, "top", Number(e.currentTarget.value))}
+        use:saveOnLeave={{ target, value: String(level.top), save: saves(level.id, "top") }}
       />
       <button type="button" data-testid="level-background" onclick={() => pickBackground(level.id)}>
         {t("levels.background")}
@@ -147,7 +144,7 @@
         <button
           type="button"
           data-testid="level-background-clear"
-          onclick={() => editLevel(level.id, "background", null)}
+          onclick={() => editLevel(target, level.id, "background", null)}
         >
           {t("levels.backgroundClear")}
         </button>

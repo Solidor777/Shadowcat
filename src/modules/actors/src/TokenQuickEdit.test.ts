@@ -13,6 +13,18 @@ import {
 import TokenQuickEdit from "./TokenQuickEdit.svelte";
 import { buildConditionRegistryDoc } from "@shadowcat/core/test";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 const leafBar: BarAttribute = { label: "HP", current: "hp.value", max: "hp.max", color: "#cc2222", mode: "always" };
 const computedBar: BarAttribute = { label: "Temp", current: "hp.value + 2", max: 10, color: "#2222cc", mode: "always" };
 const actorEngine = {
@@ -81,12 +93,12 @@ describe("TokenQuickEdit", () => {
   it("entering a value writes it, and text that is not a number writes nothing", async () => {
     const dispatchIntent = vi.fn();
     render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered]), dispatchIntent, canEdit: () => true }), props: { tokenId: "tok1" } });
-    await fireEvent.change(screen.getByTestId("quick-bar-value"), { target: { value: "3" } });
+    await typeAndLeave(screen.getByTestId("quick-bar-value"), "3");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "act1", changes: [{ path: "/system/hp/value", old: 7, new: 3 }] },
     ]);
     dispatchIntent.mockClear();
-    await fireEvent.change(screen.getByTestId("quick-bar-value"), { target: { value: "" } });
+    await typeAndLeave(screen.getByTestId("quick-bar-value"), "");
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 

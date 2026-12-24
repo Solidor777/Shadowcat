@@ -44,6 +44,12 @@ export type { IntentInput } from "./generated/IntentInput";
 export type { MergePullInput } from "./generated/MergePullInput";
 export type { MergePushInput } from "./generated/MergePushInput";
 export type { MergeResultReply } from "./generated/MergeResultReply";
+export type { ChangeRef } from "./generated/ChangeRef";
+export type { UndoWarning } from "./generated/UndoWarning";
+export type { UndoWarningKind } from "./generated/UndoWarningKind";
+export type { UndoChangeInput } from "./generated/UndoChangeInput";
+export type { UndoResultReply } from "./generated/UndoResultReply";
+export type { UndoErrorReply } from "./generated/UndoErrorReply";
 export type { MergeRevertInput } from "./generated/MergeRevertInput";
 export type { MoveRequestInput } from "./generated/MoveRequestInput";
 export type { MoveStreamReply } from "./generated/MoveStreamReply";
@@ -139,6 +145,8 @@ export type { BulkAssetRequest } from "./generated/BulkAssetRequest";
 export type { CreateUploadRequest } from "./generated/CreateUploadRequest";
 export type { CreateUploadResponse } from "./generated/CreateUploadResponse";
 export type { AgentPresenceMsg } from "./generated/AgentPresenceMsg";
+export type { AgentKeyView } from "./generated/AgentKeyView";
+export type { MintedAgentKey } from "./generated/MintedAgentKey";
 export type { AssetOp } from "./generated/AssetOp";
 
 // Engine band (data/engine/*.rs) — server-validated per-doc-type bodies + shared shapes.

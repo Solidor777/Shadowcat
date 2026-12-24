@@ -42,6 +42,13 @@ describe("tool intent", () => {
     expect(await w.read(doc.id)).toBeUndefined();
   });
 
+  it("does: 50 documents in one intent", async () => {
+    const docs = Array.from({ length: 50 }, (_, i) => item(`Torch ${i}`));
+    const made = await w.agent.call("intent", { ops: docs.map((doc) => ({ op: "create", doc })) });
+    expect(made.commands).toHaveLength(1);
+    expect(await weight(docs[49].id)).toBe(1);
+  });
+
   it("refuses: a change of a value that is not there any more", async () => {
     const doc = item("Rope", 2);
     await w.create(doc);

@@ -3,6 +3,13 @@ import {
   WsClient,
   NotConnectedError,
   SessionPausedError,
+  RequestTimeoutError,
+  UndoError,
+  UndoStack,
+  labelOf,
+  sessionFreezes,
+  type PutBackAnswer,
+  type UndoLabel,
   OptimisticClient,
   DocumentStore,
   ContributionRegistry,
@@ -95,11 +102,11 @@ import {
   AssetMetaCache,
   apiPath,
 } from "@shadowcat/core";
-import type { DoorState, WorldRole, InstalledModuleInfo, RegionShape, RejectReason } from "@shadowcat/types";
+import type { ChangeRef, DoorState, WorldRole, InstalledModuleInfo, RegionShape, RejectReason } from "@shadowcat/types";
 import { SceneInteractionBridge, Dice3DBridge, ActorSelection, TokenSelection, SettingsNav, ShareRulerPreference, i18n, performanceController } from "@shadowcat/ui-kit";
-import type { HooksEmitApi, MemberProfile } from "@shadowcat/ui-kit";
+import type { HooksEmitApi, MemberProfile, UndoApi } from "@shadowcat/ui-kit";
 import { AudioEngine, DEFAULT_DUCK_DEPTH, DEFAULT_LATE_SOUND_WAIT_SECS, setMediaElementFactory } from "@shadowcat/audio";
-import { SvelteMap, createSubscriber } from "svelte/reactivity";
+import { SvelteMap, SvelteSet, createSubscriber } from "svelte/reactivity";
 import { getWorldSnapshot, listWorlds } from "./api";
 import { getAudioChannels, getKeybindings, getSessionState, setAudioChannels, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
 import { readAudioMirror, writeAudioMirror } from "./sessionState.svelte";
@@ -110,6 +117,49 @@ interface HeldEvent {
   cmd: WireCommand;
   /** The id of the own intent that caused it, or `null`. */
   intentId: string | null;
+}
+
+/** A change of this person's that was sent and is not yet on the undo history. */
+interface AwaitedChange {
+  /** What the history is to call it. */
+  label: UndoLabel;
+  /** The token, when a player moves it; `null` otherwise. */
+  playerMoveOf: string | null;
+}
+
+/** A request to put a change back that has no answer yet. */
+interface AwaitedPutBack {
+  /** The number of the command it wrote, once its event has come; `null` before. */
+  seq: number | null;
+  /** `true` once the connection closed before the reply: the event may still be replayed. */
+  dropped: boolean;
+  /** Answers the request and forgets it. */
+  settle: (answer: PutBackAnswer) => void;
+}
+
+/** The documents whose position `ops` writes, or which they move to another parent or make anew.
+ * Mirrors the server's test for a token that someone else moved.
+ * @param ops One command's operations.
+ * @returns The document ids.
+ * @example
+ * ```
+ * positionWrites([{ op: "move", doc_id: "t1", parent_id: "s2", old_parent_id: "s1" }]); // ["t1"]
+ * ```
+ */
+function positionWrites(ops: WireOperation[]): string[] {
+  return ops.flatMap((op) => {
+    if (op.op === "move") return [op.doc_id];
+    if (op.op === "create") return [op.doc.id];
+    if (op.op === "delete") return [];
+    const moved = op.changes.some((change) => {
+      if (change.path === "/engine/x" || change.path === "/engine/y") return true;
+      if (change.path !== "/engine") return false;
+      const before = change.old as Partial<TokenEngine> | undefined;
+      const after = change.new as Partial<TokenEngine> | undefined;
+      return before?.x !== after?.x || before?.y !== after?.y;
+    });
+    return moved ? [op.doc_id] : [];
+  });
 }
 
 /** The WS connection lifecycle a `WorldSession` exposes as its reactive `state`. */
@@ -434,6 +484,10 @@ export class WorldSession {
    * valid. Once the roster read lands every member has an entry; before it, an absent key
    * means unknown, not offline. */
   readonly presence = new SvelteMap<string, boolean>();
+  /** The members with a program at work in the world, seeded from each Welcome's `agent_users` and
+   * kept current by the server's `agent_presence` frames. It says nothing about whether the member
+   * is online. Mutated in place, like `presence`. */
+  readonly agents = new SvelteSet<string>();
   /** Counter appended to a live-updated avatar URL (`avatarUrl`'s `version`) so an image
    * element re-requests bytes whose URL did not change. */
   #profileVersion = 0;
@@ -498,6 +552,25 @@ export class WorldSession {
    * next resync either confirms them (their event names the id) or leaves them in the set, and
    * `onResyncComplete` then undoes the ones still pending. */
   #sentWhenDropped = new Set<string>();
+  /** The person's changes that can be undone and redone. It lives as long as this session. */
+  #undoStack = new UndoStack({
+    now: () => Date.now(),
+    settled: () => this.#settled(),
+    state: () => this.#undoState(),
+    putBack: (change) => this.#putBack(change),
+  });
+  /** Changes waiting for their event, keyed by intent or request id. */
+  #awaited = new Map<string, AwaitedChange>();
+  /** Ids of the moves, doors, placed effects and portals that are sent and not yet answered. */
+  #underWay = new Set<string>();
+  /** Requests to put a change back with no answer yet, keyed by request id. */
+  #putBacks = new Map<string, AwaitedPutBack>();
+  /** The token of each portal offer received, keyed by offer id. */
+  #offerTokens = new Map<string, string>();
+  /** Those waiting in `#settled`. */
+  #settledWaiters: (() => void)[] = [];
+  /** Bridges the history's listeners to Svelte reactivity. */
+  #historyChanged = createSubscriber((update) => this.#undoStack.subscribe(update));
   /** `true` once a resync replay began later than the watermark asked for: the events between
    * were never delivered, so current state must be reloaded when that resync completes. */
   #replayGap = false;
@@ -1091,6 +1164,29 @@ export class WorldSession {
    */
   dispatchIntent(ops: WireOperation[]): boolean {
     const intentId = randomUuid();
+    // Named before it is predicted, from the documents as they were; a document that an earlier
+    // unconfirmed change made is only in the predicted view.
+    if (ops.length > 0) {
+      const label = labelOf(ops, { get: (id) => this.store.get(id) ?? this.#optimistic.get(id) });
+      this.#awaited.set(intentId, { label, playerMoveOf: null });
+    }
+    const sent = this.#sendIntent(ops, intentId);
+    if (!sent) this.#awaited.delete(intentId);
+    return sent;
+  }
+
+  /** Predicts and sends one intent as `dispatchIntent` describes, and puts nothing on the undo
+   * history.
+   * @param ops The operations.
+   * @param intentId The intent's id.
+   * @returns `false` when they were dropped.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#sendIntent([], randomUuid());
+   * ```
+   */
+  #sendIntent(ops: WireOperation[], intentId: string): boolean {
     if (this.#ws?.connected && this.#synced && this.#offlineQueue.length === 0) {
       this.#optimistic.applyIntent(intentId, ops);
       this.#ws.send({ type: "intent", intent_id: intentId, ops });
@@ -1136,6 +1232,218 @@ export class WorldSession {
     if (touches) {
       this.#combatEmitter.emit(deriveCombatHookEvents((id) => before.get(id), cmd, this.store));
     }
+    this.#noteCommand(cmd, intentId);
+  }
+
+  /** Keeps the undo history in step with one command of the server: an awaited change of the person's
+   * becomes an item, and a player's moves of a token that someone else moved leave the history.
+   * @param cmd The command.
+   * @param intentId The id of the own intent or request that caused it, or `null`.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const cmd: WireCommand;
+   * this.#noteCommand(cmd, null);
+   * ```
+   */
+  #noteCommand(cmd: WireCommand, intentId: string | null): void {
+    if (intentId !== null) {
+      const awaited = this.#awaited.get(intentId);
+      if (awaited) {
+        this.#awaited.delete(intentId);
+        this.#undoStack.push({ ...awaited, change: { seq: cmd.seq, change: intentId } });
+      }
+      this.#underWay.delete(intentId);
+      const putBack = this.#putBacks.get(intentId);
+      if (putBack) {
+        putBack.seq = cmd.seq;
+        if (putBack.dropped) putBack.settle({ ok: true, now: { seq: cmd.seq, change: intentId }, warnings: [] });
+      }
+    }
+    if (cmd.author !== this.selfId) {
+      for (const id of positionWrites(cmd.ops)) this.#undoStack.dropMovesOf(id);
+    }
+    this.#checkSettled();
+  }
+
+  /** Whether a request to put a change back can be made now.
+   * @returns `"offline"` without a synced connection, `"paused"` while the session pause holds this
+   * person, else `"ready"`.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#undoState();
+   * ```
+   */
+  #undoState(): "ready" | "offline" | "paused" {
+    if (!this.#ws?.connected || !this.#synced) return "offline";
+    return this.role && sessionFreezes(this.#optimistic, this.role) ? "paused" : "ready";
+  }
+
+  /** Whether none of the person's changes is under way, or no answer can come.
+   * @returns `true` when an undo need not wait.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#isSettled();
+   * ```
+   */
+  #isSettled(): boolean {
+    if (!this.#ws?.connected || !this.#synced) return true;
+    return this.#underWay.size === 0 && this.#optimistic.pendingIntents().length === 0;
+  }
+
+  /** Waits until the person's changes under way are answered.
+   * @returns Resolves then, or when the connection is lost.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * await this.#settled();
+   * ```
+   */
+  #settled(): Promise<void> {
+    if (this.#isSettled()) return Promise.resolve();
+    return new Promise((resolve) => this.#settledWaiters.push(resolve));
+  }
+
+  /** Releases those waiting in `#settled` once there is nothing to wait for.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#checkSettled();
+   * ```
+   */
+  #checkSettled(): void {
+    if (this.#settledWaiters.length === 0 || !this.#isSettled()) return;
+    for (const resolve of this.#settledWaiters.splice(0)) resolve();
+  }
+
+  /** Asks the server to put a change back. A connection that closes before the reply leaves the
+   * request open until the replay after the reconnect has or has not brought its event.
+   * @param change The command to put back.
+   * @returns The answer.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * await this.#putBack({ seq: 4, change: "intent-1" });
+   * ```
+   */
+  #putBack(change: ChangeRef): Promise<PutBackAnswer> {
+    const ws = this.#ws;
+    const lost: PutBackAnswer = { ok: false, reason: "lost", detail: null };
+    if (!ws) return Promise.resolve(lost);
+    const id = randomUuid();
+    return new Promise((resolve) => {
+      const awaited: AwaitedPutBack = {
+        seq: null,
+        dropped: false,
+        settle: (answer) => {
+          this.#putBacks.delete(id);
+          resolve(answer);
+        },
+      };
+      this.#putBacks.set(id, awaited);
+      ws.undoChange(change, id).then(
+        ({ now, warnings }) => awaited.settle({ ok: true, now, warnings }),
+        (e: unknown) => {
+          if (e instanceof UndoError) awaited.settle({ ok: false, reason: e.reason, detail: e.detail });
+          else if (!(e instanceof NotConnectedError) || this.#left) awaited.settle(lost);
+          else if (awaited.seq !== null) awaited.settle({ ok: true, now: { seq: awaited.seq, change: id }, warnings: [] });
+          else awaited.dropped = true;
+        },
+      );
+    });
+  }
+
+  /** Counts a request that only an event or a refusal answers as under way, until one of them or the
+   * silence that means success.
+   * @param id The request's id.
+   * @param awaited What the history is to call the change.
+   * @param send Sends the request.
+   * @returns What `send` returns.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const id: string;
+   * declare const awaited: AwaitedChange;
+   * declare const ws: WsClient;
+   * this.#track(id, awaited, () => ws.toggleDoor("s1", "w1", "open", id));
+   * ```
+   */
+  #track<T>(id: string, awaited: AwaitedChange, send: () => Promise<T>): Promise<T> {
+    this.#awaited.set(id, awaited);
+    this.#underWay.add(id);
+    const sent = send();
+    sent.then(
+      () => this.#answered(id),
+      (e: unknown) => {
+        // With no reply the change may still be stored, and its replayed event then names it.
+        if (!(e instanceof NotConnectedError || e instanceof RequestTimeoutError)) this.#awaited.delete(id);
+        this.#answered(id);
+      },
+    );
+    return sent;
+  }
+
+  /** Marks a tracked request as answered.
+   * @param id The request's id.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const id: string;
+   * this.#answered(id);
+   * ```
+   */
+  #answered(id: string): void {
+    this.#underWay.delete(id);
+    this.#checkSettled();
+  }
+
+  /** Names a change the server makes from a request, out of the confirmed documents.
+   * @param verb What it does.
+   * @param docId The document it changes.
+   * @returns The label.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#requestLabel("moved", "token-1");
+   * ```
+   */
+  #requestLabel(verb: UndoLabel["verb"], docId: string): UndoLabel {
+    const doc = this.store.get(docId);
+    return { verb, docType: doc?.doc_type ?? "", name: doc?.name ?? null, count: 1 };
+  }
+
+  /** The undo history of this session and the ways to move in it. Reading `history`, `canUndo` or
+   * `canRedo` in a reactive context follows it.
+   * @returns The history's face for `AppContext.undo`.
+   * @example
+   * ```
+   * declare const session: WorldSession;
+   * if (session.undo.canUndo) await session.undo.undo();
+   * ```
+   */
+  get undo(): UndoApi {
+    const stack = this.#undoStack;
+    const read = () => {
+      this.#historyChanged();
+      return stack.history();
+    };
+    return {
+      get history() {
+        return read();
+      },
+      get canUndo() {
+        return read().current > 0;
+      },
+      get canRedo() {
+        const { items, current } = read();
+        return current < items.length;
+      },
+      undo: () => stack.undo(),
+      redo: () => stack.redo(),
+      jump: (index) => stack.jump(index),
+    };
   }
 
   /** Undoes every intent that was sent on a transport that has since closed and is still
@@ -1154,6 +1462,7 @@ export class WorldSession {
     for (const id of this.#sentWhenDropped) {
       if (!stillPending.has(id)) continue;
       this.#optimistic.reject(id);
+      this.#awaited.delete(id);
       lost = true;
     }
     this.#sentWhenDropped.clear();
@@ -1222,6 +1531,7 @@ export class WorldSession {
           if (snapshot && cmd.seq <= snapshot.seq) {
             // Already in the snapshot: only its own intent's prediction is left to drop.
             if (intentId !== null) this.#optimistic.reject(intentId);
+            this.#noteCommand(cmd, intentId);
             continue;
           }
           this.#applyCommand(cmd, intentId);
@@ -1237,6 +1547,7 @@ export class WorldSession {
         for (const id of this.#optimistic.pendingIntents()) {
           if (queued.has(id)) continue;
           this.#optimistic.reject(id);
+          this.#awaited.delete(id);
           if (this.#sentWhenDropped.has(id)) dropped = true;
         }
         if (dropped) this.opts.onIntentsLost?.(true);
@@ -1287,6 +1598,11 @@ export class WorldSession {
       // Prediction was applied at dispatch; only transmit, preserving order.
       this.#ws.send({ type: "intent", intent_id: q.intentId, ops: q.ops });
     }
+    // The replay is over: an undo whose event it did not bring got no answer.
+    for (const putBack of [...this.#putBacks.values()]) {
+      if (putBack.dropped) putBack.settle({ ok: false, reason: "lost", detail: null });
+    }
+    this.#checkSettled();
   }
 
   /** Subscribe to asset replace/delete notices; returns an unsubscribe.
@@ -1436,7 +1752,13 @@ export class WorldSession {
    */
   choosePortal(offerId: string, choice: number | null): Promise<void> {
     if (!this.#ws) return Promise.reject(new NotConnectedError());
-    return this.#ws.choosePortal(offerId, choice);
+    const ws = this.#ws;
+    const token = this.#offerTokens.get(offerId);
+    // A declined offer changes nothing.
+    if (choice === null || token === undefined) return ws.choosePortal(offerId, choice);
+    const id = randomUuid();
+    const awaited = { label: this.#requestLabel("moved", token), playerMoveOf: this.role === "gm" ? null : token };
+    return this.#track(id, awaited, () => ws.choosePortal(offerId, choice, id));
   }
 
   /** Ask the server to re-issue the portal offer for `token`. Thin delegate to
@@ -1661,18 +1983,21 @@ export class WorldSession {
       return Promise.reject(new NotConnectedError());
     }
     const ws = this.#ws;
+    const id = randomUuid();
+    const awaited = { label: this.#requestLabel("moved", tokenId), playerMoveOf: this.role === "gm" ? null : tokenId };
     // While the transport is open but not synced, queued edits are still unsent: the move waits
     // for them. Its reply time limit starts when it is sent, not while it waits.
-    const p: Promise<MoveStream> =
+    const p: Promise<MoveStream> = this.#track(id, awaited, () =>
       ws.connected && !this.#synced
         ? new Promise<MoveStream>((resolve, reject) => {
             this.#offlineQueue.push({
               kind: "move",
-              run: () => ws.moveRequest(scene, tokenId, path).then(resolve, reject),
+              run: () => ws.moveRequest(scene, tokenId, path, {}, id).then(resolve, reject),
               refuse: reject,
             });
           })
-        : ws.moveRequest(scene, tokenId, path);
+        : ws.moveRequest(scene, tokenId, path, {}, id),
+    );
     // An observability signal derived from THIS SAME promise without altering its
     // resolution for the caller. Derived from geometry, NOT from the frame's `truncated`
     // flag, because the two answer different questions: `stream.stop` is the mover's own
@@ -1691,6 +2016,8 @@ export class WorldSession {
     const goal = path.at(-1) ?? null;
     p.then(
       (stream) => {
+        // A move that got nowhere stores nothing.
+        if (stream.durationMs === 0) this.#awaited.delete(id);
         const executed = goal !== null && stream.stop[0] === goal[0] && stream.stop[1] === goal[1];
         for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome: executed ? "executed" : "truncated" });
       },
@@ -1809,7 +2136,10 @@ export class WorldSession {
    */
   toggleDoor(sceneId: string, wallId: string, to: DoorState): Promise<void> {
     if (!this.#ws) return Promise.reject(new NotConnectedError());
-    return this.#ws.toggleDoor(sceneId, wallId, to);
+    const ws = this.#ws;
+    const id = randomUuid();
+    const awaited = { label: this.#requestLabel("changed", wallId), playerMoveOf: null };
+    return this.#track(id, awaited, () => ws.toggleDoor(sceneId, wallId, to, id));
   }
 
   /** Request a module-placed effect over an area. Thin delegate to `WsClient.placeEffect`;
@@ -1831,7 +2161,10 @@ export class WorldSession {
    */
   placeEffect(module: string, placement: string, sceneId: string, shape: RegionShape, caster?: string): Promise<void> {
     if (!this.#ws) return Promise.reject(new NotConnectedError());
-    return this.#ws.placeEffect(module, placement, sceneId, shape, caster);
+    const ws = this.#ws;
+    const id = randomUuid();
+    const label: UndoLabel = { verb: "added", docType: "region", name: null, count: 1 };
+    return this.#track(id, { label, playerMoveOf: null }, () => ws.placeEffect(module, placement, sceneId, shape, caster, id));
   }
 
   /** GM-only roll correction. Resolves/rejects with the correlated outcome.
@@ -2043,6 +2376,8 @@ export class WorldSession {
         },
         onReject: (id, reason, detail) => {
           this.#optimistic.reject(id);
+          this.#awaited.delete(id);
+          this.#checkSettled();
           this.opts.onReject?.(reason, detail);
         },
         onWelcome: (w) => {
@@ -2076,6 +2411,7 @@ export class WorldSession {
           for (const id of this.#optimistic.pendingIntents()) {
             if (!queued.has(id)) this.#sentWhenDropped.add(id);
           }
+          this.#checkSettled();
         },
         onError: (e) => this.#logger.error("world session ws error", e),
         onEvicted: (reason) => {
@@ -2110,6 +2446,7 @@ export class WorldSession {
           for (const cb of this.#emoteListeners) cb(msg);
         },
         onPortalOffer: (msg) => {
+          this.#offerTokens.set(msg.offerId, msg.token);
           for (const cb of this.#portalOfferListeners) cb(msg);
         },
         onScrollingText: (msg) => {
@@ -2137,6 +2474,10 @@ export class WorldSession {
           void this.reconcileInstalledModules();
         },
         onPresence: (user, online) => this.presence.set(user, online),
+        onAgentPresence: (user, connected) => {
+          if (connected) this.agents.add(user);
+          else this.agents.delete(user);
+        },
         // The frame carries the roster's own projection, so it lands in `members` and
         // `memberProfiles` exactly as a roster read does: a member with nothing set has no
         // profile entry. A member seated mid-session is new to `members`; its presence is
@@ -2312,6 +2653,8 @@ export class WorldSession {
       // applies on top of the snapshot, and a reconnect drops entries the old connection left.
       this.presence.clear();
       for (const user of w.online_users) this.presence.set(user, true);
+      this.agents.clear();
+      for (const user of w.agent_users) this.agents.add(user);
       // Snapshot BEFORE any await below: a scene subscription added while this
       // Welcome's async chain is still in flight (module activation / external-module
       // load / member fetch) already self-establishes via `subscribeScene`'s own
@@ -2413,7 +2756,7 @@ export class WorldSession {
       // Welcome — or a scene from another GM — does not double-create. The rare
       // multi-GM simultaneous-first-entry double-create is accepted.
       if (this.role === "gm" && this.world && this.#optimistic.query("scene").length === 0) {
-        this.dispatchIntent([{ op: "create", doc: buildSceneDoc(this.world) }]);
+        this.#sendIntent([{ op: "create", doc: buildSceneDoc(this.world) }], randomUuid());
       }
     } catch (e) {
       this.#logger.error("world session welcome handling failed", e);
@@ -2775,6 +3118,9 @@ export class WorldSession {
     }
     this.#ws?.stop();
     this.#ws = null;
+    this.#awaited.clear();
+    for (const putBack of [...this.#putBacks.values()]) putBack.settle({ ok: false, reason: "lost", detail: null });
+    this.#checkSettled();
     this.state = "closed";
     this.role = null;
     this.world = null;

@@ -3,7 +3,15 @@
 // reconnects with exponential backoff, and tracks the server time offset. It
 // emits in-order commands and rejects to its handlers; wiring to the document
 // store / optimistic engine is the caller's job.
-import type { DoorState, FalloffCurve, PortalOfferOption, RegionShape, RejectReason } from "@shadowcat/types";
+import type {
+  ChangeRef,
+  DoorState,
+  FalloffCurve,
+  PortalOfferOption,
+  RegionShape,
+  RejectReason,
+  UndoResultReply,
+} from "@shadowcat/types";
 import {
   parseServerMsg,
   type ClientMsg,
@@ -233,6 +241,22 @@ export class MergeIntentError extends Error {
    */
   constructor(public readonly reason: WireMergeErrorKind) {
     super(mergeErrorMessage(reason));
+  }
+}
+
+/** The server refused an undo or a redo and wrote nothing. Only the reason `invalid` says that the
+ * change can never be put back; after any other the same request may work later. */
+export class UndoError extends Error {
+  /** Construct from the fields of `ServerMsg::UndoError`.
+   * @param reason Why it was refused.
+   * @param detail Player-presentable text, or `null` when the session pause refused it.
+   * @example new UndoError("paused", null);
+   */
+  constructor(
+    public readonly reason: RejectReason,
+    public readonly detail: string | null,
+  ) {
+    super(detail ?? reason);
   }
 }
 
@@ -593,6 +617,11 @@ export interface WsClientHandlers {
    * @param user The member whose presence changed.
    * @param online `true` when the member's first connection opened, `false` when the last closed. */
   onPresence?(user: string, online: boolean): void;
+  /** A program of a member came to work in this world, or the last one of theirs left (carries no
+   * seq). The members with a program already at work arrive on the `welcome` frame's `agent_users`.
+   * @param user The member whose key the program uses.
+   * @param connected `true` when their first program came, `false` when the last one left. */
+  onAgentPresence?(user: string, connected: boolean): void;
   /** A member changed their account profile (carries no seq); delivered to every connection in
    * each world the member is seated in, the member's own included.
    * @param profile The member and their new colour, pronouns and avatar flag. */
@@ -827,6 +856,20 @@ export class WsClient {
     }
   >();
 
+  /** Undo requests awaiting their reply, by `request_id`. */
+  private undoPending = new Map<
+    string,
+    {
+      /** Resolves with the correlated `undo_result`. */
+      resolve: (reply: UndoResultReply) => void;
+      /** Rejects with an `UndoError` on `undo_error`, a plain `Error` on timeout or
+       * disconnect. */
+      reject: (e: Error) => void;
+      /** Timeout handle that rejects if no correlated reply arrives in time. */
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
   /** Resolved `WsClientOptions.now`. */
   private readonly now: () => number;
   /** Resolved `WsClientOptions.sleep`. */
@@ -1037,6 +1080,11 @@ export class WsClient {
       p.reject(new NotConnectedError(reason));
     }
     this.mergePending.clear();
+    for (const p of this.undoPending.values()) {
+      clearTimeout(p.timer);
+      p.reject(new NotConnectedError(reason));
+    }
+    this.undoPending.clear();
   }
 
   /** Run a consumer callback in isolation: a throw is routed to `onError` and
@@ -1605,6 +1653,24 @@ export class WsClient {
         }
         break;
       }
+      case "undo_result": {
+        const p = this.undoPending.get(msg.request_id);
+        if (p) {
+          clearTimeout(p.timer);
+          this.undoPending.delete(msg.request_id);
+          p.resolve({ request_id: msg.request_id, now: msg.now, warnings: msg.warnings });
+        }
+        break;
+      }
+      case "undo_error": {
+        const p = this.undoPending.get(msg.request_id);
+        if (p) {
+          clearTimeout(p.timer);
+          this.undoPending.delete(msg.request_id);
+          p.reject(new UndoError(msg.reason, msg.detail));
+        }
+        break;
+      }
       case "merge_result": {
         const p = this.mergePending.get(msg.request_id);
         if (p) {
@@ -1664,6 +1730,9 @@ export class WsClient {
         break;
       case "presence":
         this.safeEmit(() => this.opts.handlers.onPresence?.(msg.user, msg.online));
+        break;
+      case "agent_presence":
+        this.safeEmit(() => this.opts.handlers.onAgentPresence?.(msg.user, msg.connected));
         break;
       case "member_profile":
         this.safeEmit(() =>
@@ -1925,6 +1994,8 @@ export class WsClient {
    * `move_stream`/`move_error` before rejecting) defaults to 10000.
    * @returns The mover's `MoveStream` (full trajectory + `moverVision`); observers instead
    * receive their own clipped copy via `onMoveStream`, never through this promise.
+   * @param requestId The request's correlation token. A caller that will undo the move passes its
+   * own, since the change the move writes carries it as its `intent_id`.
    * @example
    * ```ts
    * import { WsClient, webSocketConnect } from "@shadowcat/core";
@@ -1942,8 +2013,9 @@ export class WsClient {
     tokenId: string,
     path: [number, number][],
     opts: WsTimeoutOptions = {},
+    requestId: string = randomUuid(),
   ): Promise<MoveStream> {
-    const request_id = randomUuid();
+    const request_id = requestId;
     const timeoutMs = opts.timeoutMs ?? 10_000;
     return new Promise<MoveStream>((resolve, reject) => {
       if (!this.transport) {
@@ -2361,6 +2433,8 @@ export class WsClient {
    * with the server's reason (`SessionPausedError` when the session pause refused the accept).
    * @param offerId The offer being answered (`PortalOfferNotice.offerId`).
    * @param choice The chosen option's `index`, or `null` to decline.
+   * @param requestId The request's correlation token. A caller that will undo the teleport passes
+   * its own, since the change it writes carries it as its `intent_id`.
    * @returns Resolves (void) once no refusal arrives; rejects with the server's
    * player-presentable reason otherwise.
    * @example
@@ -2375,8 +2449,8 @@ export class WsClient {
    * await client.choosePortal("offer-1", 0);
    * ```
    */
-  choosePortal(offerId: string, choice: number | null): Promise<void> {
-    const request_id = randomUuid();
+  choosePortal(offerId: string, choice: number | null, requestId: string = randomUuid()): Promise<void> {
+    const request_id = requestId;
     const p = this.trackSilenceSettled(this.portalPending, request_id);
     this.send({ type: "choose_portal", request_id, offer_id: offerId, choice });
     return p;
@@ -2416,6 +2490,8 @@ export class WsClient {
    * parent, never trusted to select).
    * @param wallId The wall whose door state flips.
    * @param to The target state (`closed`/`open`; `locked` is GM-only).
+   * @param requestId The request's correlation token. A caller that will undo the toggle passes
+   * its own, since the change it writes carries it as its `intent_id`.
    * @returns Resolves (void) once the toggle is accepted; rejects with the server's
    * player-presentable reason otherwise.
    * @example
@@ -2430,8 +2506,8 @@ export class WsClient {
    * await client.toggleDoor("scene-1", "wall-1", "open");
    * ```
    */
-  toggleDoor(sceneId: string, wallId: string, to: DoorState): Promise<void> {
-    const request_id = randomUuid();
+  toggleDoor(sceneId: string, wallId: string, to: DoorState, requestId: string = randomUuid()): Promise<void> {
+    const request_id = requestId;
     const p = this.trackDoorToggle(request_id);
     this.send({ type: "toggle_door", request_id, scene_id: sceneId, wall_id: wallId, to });
     return p;
@@ -2447,6 +2523,8 @@ export class WsClient {
    * @param sceneId The scene the region is created on.
    * @param shape The area the player chose, scene units.
    * @param caster The caster token id, required when the declaration's `who` is `caster_owner`.
+   * @param requestId The request's correlation token. A caller that will undo the placement passes
+   * its own, since the change it writes carries it as its `intent_id`.
    * @returns Resolves (void) once no refusal arrives; rejects with the server's
    * player-presentable reason otherwise.
    * @example
@@ -2461,8 +2539,15 @@ export class WsClient {
    * await client.placeEffect("spells", "fireball", "scene-1", { kind: "circle", points: [0, 0, 3] }, "token-1");
    * ```
    */
-  placeEffect(module: string, placement: string, sceneId: string, shape: RegionShape, caster?: string): Promise<void> {
-    const request_id = randomUuid();
+  placeEffect(
+    module: string,
+    placement: string,
+    sceneId: string,
+    shape: RegionShape,
+    caster?: string,
+    requestId: string = randomUuid(),
+  ): Promise<void> {
+    const request_id = requestId;
     const p = this.trackSilenceSettled(this.placePending, request_id);
     this.send({ type: "place_effect", request_id, module, placement, scene_id: sceneId, shape, ...(caster ? { caster } : {}) });
     return p;
@@ -2561,6 +2646,48 @@ export class WsClient {
       }, timeoutMs);
       this.mergePending.set(msg.request_id, { resolve, reject, timer });
       this.send(msg);
+    });
+  }
+
+  /**
+   * Put one of the caller's own changes back, or do it again when `change` names an undo. What
+   * the server writes arrives as an ordinary `event`.
+   * @param change The change to put back: its number and the id of the request that caused it.
+   * @param requestId The request's correlation token; the change written carries it as its
+   * `intent_id`.
+   * @param opts Request options; `timeoutMs` (how long to wait for the reply before rejecting)
+   * defaults to 10000.
+   * @returns The reply: the change that puts this one back, and what did not go back as it was.
+   * Rejects with an `UndoError` when the server refuses.
+   * @example
+   * ```ts
+   * import { WsClient, webSocketConnect } from "@shadowcat/core";
+   *
+   * const client = new WsClient({
+   *   connect: webSocketConnect("wss://example.test/ws"),
+   *   world: "world-1",
+   *   handlers: { onWelcome: () => {}, onCommand: () => {}, onReject: () => {} },
+   * });
+   * const done = await client.undoChange({ seq: 7, change: "request-1" }, "request-2");
+   * ```
+   */
+  undoChange(
+    change: ChangeRef,
+    requestId: string,
+    opts: WsTimeoutOptions = {},
+  ): Promise<UndoResultReply> {
+    const timeoutMs = opts.timeoutMs ?? 10_000;
+    return new Promise<UndoResultReply>((resolve, reject) => {
+      if (!this.transport) {
+        reject(new NotConnectedError());
+        return;
+      }
+      const timer = setTimeout(() => {
+        this.undoPending.delete(requestId);
+        reject(new RequestTimeoutError("undo_change timeout"));
+      }, timeoutMs);
+      this.undoPending.set(requestId, { resolve, reject, timer });
+      this.send({ type: "undo_change", request_id: requestId, seq: change.seq, change: change.change });
     });
   }
 

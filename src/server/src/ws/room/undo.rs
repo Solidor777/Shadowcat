@@ -28,6 +28,7 @@ mod build;
 mod fields;
 mod lists;
 mod scene;
+mod warnings;
 
 use build::{build, may_stand_alone, Change, Group, Need, Plan};
 
@@ -128,7 +129,8 @@ fn impossible() -> UndoRefusal {
     UndoRefusal::Impossible("that change can't be undone".to_string())
 }
 
-/// The refusal for an error that says nothing about the change itself.
+/// The refusal for an error that says nothing about the change itself. A person reads its text, so a
+/// fault of the store goes to the log, and they are told to try again.
 ///
 /// # Examples
 ///
@@ -136,7 +138,14 @@ fn impossible() -> UndoRefusal {
 /// let change = repo.stored_command(world, seq).await.map_err(not_now)?;
 /// ```
 fn not_now(error: DataError) -> UndoRefusal {
-    UndoRefusal::NotNow(error.to_string())
+    UndoRefusal::NotNow(match error {
+        DataError::Conflict(text) => text,
+        DataError::Sqlx(error) => {
+            tracing::error!(%error, "the store failed during an undo");
+            "the server could not do that; try again".to_string()
+        }
+        error => error.to_string(),
+    })
 }
 
 /// The refusal for an error of a check of rights: `text` when the person lacks the right, and the
@@ -406,7 +415,15 @@ impl Room {
             undone: !change.is_redo(),
             spent,
         };
-        self.write_plan(repo, ctx, plan, kind, req).await
+        let mut done = self.write_plan(repo, ctx, plan, kind, req).await?;
+        let notes = std::mem::take(&mut done.notes);
+        let told = self.warnings(repo, ctx, &stored, done.command.as_ref(), notes);
+        // What was written stays written, so a failed read only costs the warnings.
+        done.notes = told.await.unwrap_or_else(|error| {
+            tracing::error!(%error, "the warnings of an undo were not read");
+            Vec::new()
+        });
+        Ok(done)
     }
 
     /// The change that `named` names, and the person's first change it belongs to: itself, or the

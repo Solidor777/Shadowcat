@@ -721,6 +721,13 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
       outcome: { kind: "pull", child_id: "c", status: "applied" },
     },
     merge_error: { type: "merge_error", request_id: "r", reason: "forbidden" },
+    undo_result: {
+      type: "undo_result",
+      request_id: "r",
+      now: { seq: 2, change: "c" },
+      warnings: [{ kind: "link_gone", document: "d", doc_type: "token", field: "/engine/actor_id" }],
+    },
+    undo_error: { type: "undo_error", request_id: "r", reason: "invalid", detail: "text" },
     move_stream: {
       type: "move_stream",
       request_id: "r",

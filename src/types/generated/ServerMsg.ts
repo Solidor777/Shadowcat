@@ -18,6 +18,8 @@ import type { RoleCapabilities } from "./RoleCapabilities";
 import type { SchemaDeclaration } from "./SchemaDeclaration";
 import type { SearchHit } from "./SearchHit";
 import type { SearchResultReply } from "./SearchResultReply";
+import type { UndoErrorReply } from "./UndoErrorReply";
+import type { UndoResultReply } from "./UndoResultReply";
 import type { WorldRole } from "./WorldRole";
 import type { WsErrorCode } from "./WsErrorCode";
 
@@ -484,7 +486,7 @@ elevation: number | null,
 /**
  * Fresh per-broadcast id — the render layer's one-shot node key (`oneshot:<id>`).
  */
-id: string, } | { "type": "present_note", 
+id: string, } | { "type": "undo_result" } & UndoResultReply | { "type": "undo_error" } & UndoErrorReply | { "type": "present_note", 
 /**
  * The `note` document being presented.
  */
