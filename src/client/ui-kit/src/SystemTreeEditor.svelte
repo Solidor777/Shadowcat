@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "./appContext";
+  import { saveOnLeave } from "./saveOnLeave";
   import { getPointer, type WireDocument } from "@shadowcat/core";
   import { setField, setFields, unsetField } from "./sheetEdit";
   import Self from "./SystemTreeEditor.svelte";
@@ -106,6 +107,23 @@
   function editLeaf(key: string, value: unknown): void {
     const path = `${basePath}/${key}`;
     setField(ctx, doc.id, path, getPointer(doc, path), value);
+  }
+
+    /**
+   * Save a typed number to a leaf of the document it was typed for. A leaf or document removed
+   * meanwhile takes no write.
+   * @param id The document the text was typed for.
+   * @param key The child key or array index within `root`.
+   * @param typed The number field's text.
+   * @example editNumber("actor-1", "hp", "12");
+   */
+  function editNumber(id: string, key: string, typed: string): void {
+    const current = id === doc.id ? doc : ctx.documents.get(id);
+    if (!current) return;
+    const path = `${basePath}/${key}`;
+    const old = getPointer(current, path);
+    if (old === undefined) return;
+    setField(ctx, id, path, old, Number(typed));
   }
 
   /**
@@ -225,8 +243,8 @@
         <input aria-label={key} value={value as string} disabled={readOnly}
           onchange={(e) => editLeaf(key, (e.currentTarget as HTMLInputElement).value)} />
       {:else if kindOf(value) === "number"}
-        <input type="number" aria-label={key} value={value as number} disabled={readOnly}
-          onchange={(e) => editLeaf(key, Number((e.currentTarget as HTMLInputElement).value))} />
+        <input type="number" aria-label={key} disabled={readOnly}
+          use:saveOnLeave={{ target: doc.id, value: String(value), save: (id, typed) => editNumber(id, key, typed) }} />
       {:else if kindOf(value) === "boolean"}
         <input type="checkbox" aria-label={key} checked={value as boolean} disabled={readOnly}
           onchange={(e) => editLeaf(key, (e.currentTarget as HTMLInputElement).checked)} />

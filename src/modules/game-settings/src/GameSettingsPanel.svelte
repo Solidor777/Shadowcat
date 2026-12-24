@@ -367,7 +367,7 @@
   {#if chatDoc && chatsys}<ChatSettings {chatDoc} {chatsys} {set} />{/if}
 {/snippet}
 {#snippet audioBody()}
-  {#if wsys}<AudioSettings {wsys} {setAudio} {setPauseAudio} />{/if}
+  {#if ws && wsys}<AudioSettings target={ws.id} {wsys} {setAudio} {setPauseAudio} />{/if}
 {/snippet}
 {#snippet sceneBody()}
   {#if scene && ssys}<SceneSettings {scenes} {scene} {ssys} onpick={(id) => (selectedSceneId = id)} />{/if}

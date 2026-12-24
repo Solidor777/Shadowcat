@@ -16,7 +16,7 @@ Installed-module enablement lives in the separate GM-only Modules panel.
 
 The built-in categories, listed under the "Core" heading: General (language,
 role, leave world, log out), Appearance (theme and custom themes), Performance,
-Account (profile, password), Shortcuts (keybindings), Invites (GM only) and
+Account (profile, password), Shortcuts (keybindings), Invites (GM only), Agents (GM only) and
 Server (accounts, trash, backups, world transfer, port forwarding; server admin only). A
 category with no section for the viewer is not listed. Sections contributed
 without a built-in `category` join one category per module under the "Modules"
@@ -54,6 +54,12 @@ The transfer adapter is `createUserSettingsTransfer`, which implements `Settings
   settings section (a section with `serverAdminOnly` is rendered, heading
   included, only for a server admin). See below.
 - `InviteManager.svelte` — world invite codes and the world's members. Each member row has a role select and **Remove** (which asks "Remove {name} from this world?" first). The server closes a member's open connections to the world when they are removed or their role changes; saving the role they already have closes nothing. The server refuses to demote or remove the last GM; the message shows and the list shows the true role again. **Add member** (an account picker of non-members plus a role; nothing is picked until the admin picks, and one click adds one account) shows only to a server admin, because the server does not tell a GM which accounts exist. A GM who is not an admin adds people with an invite code.
+- `AgentKeys.svelte` — the GM's keys for programs that work in the world through
+  its agent door. **Create** (after a name) shows the new key once, with **Copy**,
+  and a line that adds this world to Claude Code from a terminal. The key cannot be
+  shown again. Each key lists its name and last use, with **Revoke** (asks first;
+  a program using the key is cut off). The roster in the top bar marks a member
+  whose program is at work with a robot icon.
 - `ModuleManager.svelte` — installed community modules: discovery list +
   per-world enable toggles (engine-compat gate surfaced here), plus a second
   "Run sandboxed validators" toggle for any enabled module that declares

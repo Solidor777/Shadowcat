@@ -22,6 +22,19 @@ function storeWith(...docs: WireDocument[]): DocumentStore {
   return s;
 }
 
+/** Types into a field and leaves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @example
+ * ```
+ * await fireEvent.change(input, { target: { value: "5" } });
+ * ```
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
+
 describe("ActorsPanel — create-form gated by canCreate", () => {
   it("hides the create form for a player without a create grant", () => {
     render(ActorsPanel, {
@@ -155,7 +168,7 @@ describe("ActorsPanel — vision-assignment authoring", () => {
     // The create form's editor: one row, switched to tremorsense with an explicit range.
     await fireEvent.click(screen.getByTestId("vision-add"));
     await pickOption(screen.getByTestId("vision-mode-0"), "Tremorsense");
-    await fireEvent.change(screen.getByTestId("vision-range-0"), { target: { value: "12" } });
+    await typeAndLeave(screen.getByTestId("vision-range-0"), "12");
     await fireEvent.click(screen.getByText("actors.create"));
 
     const ops = dispatchIntent.mock.calls[0][0];
@@ -188,7 +201,7 @@ describe("ActorsPanel — vision-assignment authoring", () => {
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalled());
     // Toggle the aura section on and set its radius; sound/vfx stay null.
     await fireEvent.click(screen.getByLabelText("actors.aura"));
-    await fireEvent.change(screen.getByLabelText("actors.auraRadius"), { target: { value: "3" } });
+    await typeAndLeave(screen.getByLabelText("actors.auraRadius"), "3");
     await fireEvent.click(screen.getByText("actors.create"));
     const engine = dispatchIntent.mock.calls[0][0][0].doc.engine;
     expect(engine.aura).toEqual({ color: "#ffcc66", opacity: 0.4, radius: 3, enabled: true });
@@ -511,7 +524,7 @@ describe("ActorsPanel — carried light", () => {
     // The create-form carried-light toggle (no rows exist here, so this is unambiguous).
     await fireEvent.click(screen.getByLabelText("actors.carriedLight"));
     // The field editor appears once pendingLight is set.
-    await fireEvent.change(screen.getByTestId("emission-dim"), { target: { value: "9" } });
+    await typeAndLeave(screen.getByTestId("emission-dim"), "9");
 
     await fireEvent.click(screen.getByText("actors.create"));
     const ops = dispatchIntent.mock.calls.at(-1)![0] as WireOperation[];

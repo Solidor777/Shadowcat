@@ -40,7 +40,7 @@
     visual?: TokenVisual;
   }
 
-  /** The row's display name: the authored display name, else the envelope name. */
+  /** The row's display name: the envelope name, else the authored display name. */
   const label = $derived(
     actorDisplayName({ name: actor.name, displayName: (actor.engine as RowEngine | undefined)?.displayName }),
   );

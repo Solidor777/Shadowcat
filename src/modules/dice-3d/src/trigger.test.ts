@@ -15,6 +15,9 @@ import {
 } from "./trigger";
 import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
+/** The fixtures' `updated_at`, so every fixture message is one just said. */
+const NOW = 1;
+
 function outcome(recordCount = 1): RollOutcome {
   return {
     total: 1,
@@ -31,7 +34,7 @@ function messageDoc(id: string, content: unknown[]): WireDocument {
   return {
     id, scope: { kind: "world", world_id: "w1" }, doc_type: "message", schema_version: 1,
     name: null, source: null, owner: "u1",
-    permissions: { default: "observer", users: {} } as WireDocument["permissions"],
+    permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: "observer" } as WireDocument["permissions"],
     embedded: {}, parent_id: null,
     engine: { channel: "general", user_owner: "u1", kind: "roll", audience: { kind: "public" }, content },
     system: {}, created_at: 1, updated_at: 1,
@@ -56,7 +59,7 @@ describe("seedFromSnapshot + scanForPlays", () => {
     const store = storeWith(rollEmbedDoc("m1", "r1", 0));
     const state = createTriggerState();
     seedFromSnapshot(state, store);
-    expect(scanForPlays(state, store)).toEqual([]);
+    expect(scanForPlays(state, store, NOW)).toEqual([]);
   });
 
   it("a message arriving after mount plays exactly once", () => {
@@ -64,9 +67,9 @@ describe("seedFromSnapshot + scanForPlays", () => {
     const state = createTriggerState();
     seedFromSnapshot(state, store);
     store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: rollEmbedDoc("m1", "r1", 0) }] });
-    const plays = scanForPlays(state, store);
+    const plays = scanForPlays(state, store, NOW);
     expect(plays.map((p) => p.rollId)).toEqual(["r1"]);
-    expect(scanForPlays(state, store)).toEqual([]); // a repeat scan never re-plays
+    expect(scanForPlays(state, store, NOW)).toEqual([]); // a repeat scan never re-plays
   });
 
   it("a table_draw plays, including its nested draws", () => {
@@ -80,7 +83,7 @@ describe("seedFromSnapshot + scanForPlays", () => {
     const state = createTriggerState();
     seedFromSnapshot(state, store);
     store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: draw }] });
-    const plays = scanForPlays(state, store).map((p) => p.rollId).sort();
+    const plays = scanForPlays(state, store, NOW).map((p) => p.rollId).sort();
     expect(plays).toEqual(["d1", "d2"]);
   });
 
@@ -89,7 +92,7 @@ describe("seedFromSnapshot + scanForPlays", () => {
     const state = createTriggerState();
     seedFromSnapshot(state, store);
     store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: rollEmbedDoc("m1", "r1", 1) }] });
-    const plays = scanForPlays(state, store);
+    const plays = scanForPlays(state, store, NOW);
     expect(plays).toHaveLength(1);
     expect(plays[0].recalcCount).toBe(1);
   });
@@ -108,18 +111,56 @@ describe("seedFromSnapshot + scanForPlays", () => {
         { kind: "table_draw", table_id: "t1", table_name: "Loot", roll_id: "d1" },
       ], { kind: "blind" }) },
     ] });
-    expect(scanForPlays(state, store)).toEqual([]);
+    expect(scanForPlays(state, store, NOW)).toEqual([]);
     store.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [
       { op: "create", doc: { ...rollEmbedDoc("m2", "r2", 0) } },
     ] });
-    expect(scanForPlays(state, store).map((p) => p.rollId)).toEqual(["r2"]);
+    expect(scanForPlays(state, store, NOW).map((p) => p.rollId)).toEqual(["r2"]);
   });
 
   it("a non-message, non-roll document contributes nothing", () => {
     const store = storeWith(buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const state = createTriggerState();
     seedFromSnapshot(state, store);
-    expect(scanForPlays(state, store)).toEqual([]);
+    expect(scanForPlays(state, store, NOW)).toEqual([]);
+  });
+});
+
+describe("old messages", () => {
+  const LATER = NOW + 120_000;
+  const create = (store: DocumentStore, seq: number, doc: WireDocument): void =>
+    store.applyCommand({ seq, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
+
+  it("an unseen message two minutes old plays nothing; one updated now plays", () => {
+    const store = storeWith();
+    const state = createTriggerState();
+    seedFromSnapshot(state, store);
+    create(store, 2, rollEmbedDoc("m1", "r1", 0));
+    expect(scanForPlays(state, store, LATER)).toEqual([]);
+    expect(scanForPlays(state, store, LATER)).toEqual([]);
+    create(store, 3, { ...rollEmbedDoc("m2", "r2", 0), updated_at: LATER });
+    expect(scanForPlays(state, store, LATER).map((p) => p.rollId)).toEqual(["r2"]);
+  });
+
+  // An update leaves the page's copy of `updated_at` as it was.
+  it("a roll that arrives in a message the page holds plays, however old the message is", () => {
+    const store = storeWith(messageDoc("m1", [{ kind: "roll_embed", roll_id: "r1" }]));
+    const state = createTriggerState();
+    seedFromSnapshot(state, store);
+    const content = [{ kind: "roll_embed", roll_id: "r1", formula: "1d20", outcome: outcome() }];
+    store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [
+      { op: "update", doc_id: "m1", changes: [{ path: "/engine/content", old: null, new: content }] },
+    ] });
+    expect(scanForPlays(state, store, LATER).map((p) => p.rollId)).toEqual(["r1"]);
+  });
+
+  it("a deleted message that gets its old roll back plays nothing", () => {
+    const doc = messageDoc("m1", []);
+    const store = storeWith({ ...doc, engine: { ...(doc.engine as object), deleted_at: NOW } });
+    const state = createTriggerState();
+    seedFromSnapshot(state, store);
+    create(store, 2, rollEmbedDoc("m1", "r1", 0));
+    expect(scanForPlays(state, store, LATER)).toEqual([]);
   });
 });
 
@@ -132,7 +173,7 @@ describe("roll card", () => {
     const state = createTriggerState();
     seedFromSnapshot(state, store);
     store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
-    const [play] = scanForPlays(state, store);
+    const [play] = scanForPlays(state, store, NOW);
     expect(play.card).toEqual({ flavor: "Stealth", formula: "1d20", userOwner: "u1" });
   });
 
@@ -144,7 +185,7 @@ describe("roll card", () => {
     const state = createTriggerState();
     seedFromSnapshot(state, store);
     store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
-    const [play] = scanForPlays(state, store);
+    const [play] = scanForPlays(state, store, NOW);
     expect(play.card).toMatchObject({ formula: "1d6", userOwner: "u1" });
   });
 

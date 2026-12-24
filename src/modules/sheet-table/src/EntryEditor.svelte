@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Select, TextBox } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, TextBox, saveOnLeave } from "@shadowcat/ui-kit";
   import { TABLE_DOC_TYPE, type TableEntry, type WireSearchHit } from "@shadowcat/core";
 
   // One result entry inside a `RowEditor` row. Purely presentational + local picker state —
@@ -122,11 +122,7 @@
     {/if}
     <label>{t("sheetTable.count")}
       <input data-testid="entry-count" type="number" min="1" aria-label={t("sheetTable.count")} {disabled}
-        value={entry.count} onchange={(e) => {
-          const v = Number((e.currentTarget as HTMLInputElement).value);
-          if (Number.isNaN(v)) return;
-          onChange({ ...entry, count: v });
-        }} /></label>
+        use:saveOnLeave={{ target: "entry", value: String(entry.count), save: (_, typed) => { const v = Number(typed); if (!Number.isNaN(v) && entry.kind === "draw") onChange({ ...entry, count: v }); } }} /></label>
   {/if}
 
   <button type="button" data-testid="entry-remove" {disabled} onclick={onRemove}>{t("sheetTable.removeEntry")}</button>

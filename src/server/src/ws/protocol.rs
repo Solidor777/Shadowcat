@@ -264,6 +264,11 @@ pub enum ClientMsg {
     /// `ws::room::Room::handle_open_portal` under the same owner-or-GM rule as `ChoosePortal`.
     /// The offer arrives as a `ServerMsg::PortalOffer`; a refusal replies `PortalChoiceError`.
     OpenPortal(OpenPortalInput),
+    /// Put one of the sender's own changes back, or do it again when the change named is itself
+    /// an undo. Handled by `ws::room::Room::put_back`; replies `UndoResult` or `UndoError`, and
+    /// what was written reaches everyone as an ordinary `Event`. A paused session refuses every
+    /// one of a non-GM (`ws::session_pause::blocks_msg`).
+    UndoChange(UndoChangeInput),
 }
 
 /// One option of a `ServerMsg::PortalOffer`: what the chooser shows for one destination. The
@@ -1463,6 +1468,12 @@ pub enum ServerMsg {
         /// Fresh per-broadcast id — the render layer's one-shot node key (`oneshot:<id>`).
         id: Uuid,
     },
+    /// The answer to `ClientMsg::UndoChange`, addressed to the originating connection only; what
+    /// was written arrives as the ordinary broadcast `Event`.
+    UndoResult(UndoResultReply),
+    /// A `ClientMsg::UndoChange` was refused and nothing was written. Addressed to the
+    /// originating connection only; never broadcast.
+    UndoError(UndoErrorReply),
     /// A relayed "the GM is presenting this note" focus signal. Out-of-band (no seq, never
     /// buffered, resynced or logged), mirroring `Vfx`; carries no note content, so a recipient
     /// who cannot read the note fails closed when its client tries to open the sheet.

@@ -34,6 +34,7 @@ import pause from "@phosphor-icons/core/assets/regular/pause-circle.svg?raw";
 import pausePlain from "@phosphor-icons/core/assets/regular/pause.svg?raw";
 import audio from "@phosphor-icons/core/assets/regular/speaker-high.svg?raw";
 import actors from "@phosphor-icons/core/assets/regular/users.svg?raw";
+import agent from "@phosphor-icons/core/assets/regular/robot.svg?raw";
 import assetBrowser from "@phosphor-icons/core/assets/regular/image.svg?raw";
 import chat from "@phosphor-icons/core/assets/regular/chat-circle.svg?raw";
 import combat from "@phosphor-icons/core/assets/regular/sword.svg?raw";
@@ -102,6 +103,8 @@ import smiley from "@phosphor-icons/core/assets/regular/smiley.svg?raw";
  * `actors` through `vfx` are also the names a built-in panel's `PanelMeta.icon` carries, as is `fileText` for
  * the sheets panel. The entries after `vfx` draw in-panel controls. */
 export const ICONS = {
+  /** A program at work for a member. */
+  agent,
   /** The default token image: a token with no picture, and a token whose identity is hidden. */
   defaultToken,
   /** The select tool. */

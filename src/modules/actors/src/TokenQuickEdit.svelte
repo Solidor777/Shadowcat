@@ -6,8 +6,8 @@
   // names. The rows come from the server's `"bars"` channel, the same redacted delivery the canvas
   // draws, so a bar this viewer is not sent never appears here.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, ConditionTogglePalette, disabledReason } from "@shadowcat/ui-kit";
-  import { buildUpdate, type WireDocument } from "@shadowcat/core";
+  import { getAppContext, ConditionTogglePalette, disabledReason, saveOnLeave } from "@shadowcat/ui-kit";
+  import { buildUpdate, getPointer, type WireDocument } from "@shadowcat/core";
   import TokenElevationControl from "./TokenElevationControl.svelte";
   import { resolveQuickBars, type QuickBar } from "./barQuickEdit";
 
@@ -81,19 +81,27 @@
     ctx.dispatchIntent([buildUpdate(row.target.doc.id, [{ path: row.target.path, old: row.current, value }])]);
   }
 
-  /** Commits the value input's text, ignoring anything that is not a number.
-   * @param row The bar row.
-   * @param raw The input's raw string.
+  /** The save function of a row's value field. It holds the leaf the row targets, so text typed
+   * for one token is written there after another token is selected. Anything that is not a
+   * number is ignored.
+   * @param row The bar row the text is typed into.
+   * @returns A save function that writes the typed number to the row's leaf.
    * @example
    * ```
-   * // private helper; wired to the value input's onchange
+   * // private helper; wired to the value input
    * declare const row: QuickBar;
-   * commitValue(row, "4");
+   * valueSaver(row)("actor-1#/system/hp", "4");
    * ```
    */
-  function commitValue(row: QuickBar, raw: string): void {
-    if (raw.trim() === "") return;
-    setValue(row, Number(raw));
+  function valueSaver(row: QuickBar): (target: string, raw: string) => void {
+    const leaf = row.target;
+    return (_target, raw) => {
+      if (!leaf || raw.trim() === "") return;
+      const doc = ctx.documents.get(leaf.doc.id);
+      if (!doc) return;
+      const current = getPointer(doc, leaf.path);
+      if (typeof current === "number") setValue({ ...row, current, target: { doc, path: leaf.path } }, Number(raw));
+    };
   }
 </script>
 
@@ -114,7 +122,8 @@
           <button type="button" data-testid="quick-bar-dec" title={reason} aria-label={t("actors.quickBarDecrease", { label: row.label })} use:disabledReason={{ disabled: reason !== undefined, reason: reason ?? "" }} onclick={() => setValue(row, row.current - step)}>−</button>
           <input
             type="number" step="any" data-testid="quick-bar-value" title={reason} aria-label={t("actors.quickBarValue", { label: row.label })}
-            value={row.current} disabled={reason !== undefined} onchange={(e) => commitValue(row, e.currentTarget.value)}
+            disabled={reason !== undefined}
+            use:saveOnLeave={{ target: `${row.target?.doc.id ?? tokenId}#${row.target?.path ?? i}`, value: String(row.current), save: valueSaver(row) }}
           />
           <button type="button" data-testid="quick-bar-inc" title={reason} aria-label={t("actors.quickBarIncrease", { label: row.label })} use:disabledReason={{ disabled: reason !== undefined, reason: reason ?? "" }} onclick={() => setValue(row, row.current + step)}>+</button>
           <span class="max">/ {row.max}</span>

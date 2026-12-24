@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { createAssetMeta, getAppContext, setField, Icon, ICONS, Select, SoundVolume } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, setField, Icon, ICONS, Select, SoundVolume, saveOnLeave } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
-  import { getPointer, consoleLogger, defaultPlaylistFadeMs, playlistStartGain, worldStartGain } from "@shadowcat/core";
+  import { getPointer, consoleLogger, defaultPlaylistFadeMs, playlistStartGain } from "@shadowcat/core";
   import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel, SoundSource } from "@shadowcat/core";
   import { addTrack, removeTrack, moveTrack, setTrack } from "./trackOps";
 
   const log = consoleLogger();
 
   // Playlist sheet: edits the playlist engine body. Every scalar field is one `setField`
-  // call on `change`; the tracks editor replaces the WHOLE `tracks` array per mutation
+  // call, made on `change`, or for a number field when it is left; the tracks editor replaces the WHOLE `tracks` array per mutation
   // (`set_pointer` cannot grow arrays — `trackOps` clones, never mutates the store's array).
   let {
     docId,
@@ -112,17 +112,17 @@
     return ms == null ? "" : (ms / 1000).toFixed(1);
   }
 
-  /** What a fade field holds after a change.
-   * @param field The number field, in seconds.
+  /** What a fade field's text means.
+   * @param typed The number field's text, in seconds.
    * @returns The time, ms, held to 0 and the longest fade; `null` for an emptied field, which sets none.
    * @example
    * ```
    * // private helper; exercised through `PlaylistSheet.test.ts`'s fade cases
    * ```
    */
-  function fadeMs(field: HTMLInputElement): number | null {
-    if (field.value === "") return null;
-    return Math.round(Math.min(MAX_FADE_SECS, Math.max(0, Number(field.value))) * 10) * 100;
+  function fadeMs(typed: string): number | null {
+    if (typed === "") return null;
+    return Math.round(Math.min(MAX_FADE_SECS, Math.max(0, Number(typed))) * 10) * 100;
   }
 
   /** Apply a partial edit to one track as a whole-array write.
@@ -134,7 +134,8 @@
    * ```
    */
   function patchTrack(i: number, patch: Partial<PlaylistTrack>): void {
-    if (!engine) return;
+    // A field left because another user removed its row has no track to write.
+    if (!engine || i >= engine.tracks.length) return;
     const next = setTrack(engine.tracks, i, { ...engine.tracks[i], ...patch });
     setField(ctx, docId, tracksPath, engine.tracks, next);
   }
@@ -186,18 +187,34 @@
     ctx.audio.transport({ type: "play", playlist: docId, asset: null, track_index: i, channel: null, gain: null, loop: null });
   }
 
-  /** Save the playlist's starting volume; an emptied field follows the world's again and shows it.
-   * @param field The number field, in percent.
+  /** Save the playlist's starting volume; an emptied field follows the world's again.
+   * @param typed The number field's text, in percent.
+   * @returns `false`, so the field shows the volume in force and not the text as typed.
    * @example
    * ```
    * // private handler; exercised through `PlaylistSheet.test.ts`'s starting-volume cases
    * ```
    */
-  function setStartGain(field: HTMLInputElement): void {
-    if (!engine) return;
-    const gain = field.value === "" ? null : Math.min(1, Math.max(0, Number(field.value) / 100));
-    field.value = percent(gain ?? worldStartGain(engine.channel, ctx.documents));
+  function setStartGain(typed: string): false {
+    if (!engine) return false;
+    const gain = typed === "" ? null : Math.min(1, Math.max(0, Number(typed) / 100));
     setField(ctx, docId, `${enginePrefix}/startGain`, engine.startGain ?? null, gain);
+    return false;
+  }
+
+  /** Save one of the playlist's own fades; an emptied field follows the channel's default again.
+   * @param field Which fade.
+   * @param typed The number field's text, in seconds.
+   * @returns `false`, so the field shows the time in force and not the text as typed.
+   * @example
+   * ```
+   * // private handler; exercised through `PlaylistSheet.test.ts`'s fade cases
+   * ```
+   */
+  function setFade(field: (typeof FADES)[number]["field"], typed: string): false {
+    if (!engine) return false;
+    setField(ctx, docId, `${enginePrefix}/${field}`, engine[field] ?? null, fadeMs(typed));
+    return false;
   }
 
   /** A volume as the starting-volume field shows it.
@@ -273,8 +290,7 @@
         step="5"
         data-testid="playlist-start-gain"
         disabled={readOnly}
-        value={percent(startGain)}
-        onchange={(e) => setStartGain(e.currentTarget)}
+        use:saveOnLeave={{ target: docId, value: percent(startGain), save: (_, typed) => setStartGain(typed) }}
       />
       %
     </label>
@@ -291,12 +307,7 @@
           data-testid="playlist-{fade.id}"
           aria-label={t(fade.own)}
           disabled={readOnly}
-          value={shown}
-          onchange={(e) => {
-            const ms = fadeMs(e.currentTarget);
-            if (ms === null) e.currentTarget.value = fadeText(defaultPlaylistFadeMs(engine.channel));
-            setField(ctx, docId, `${enginePrefix}/${fade.field}`, engine[fade.field] ?? null, ms);
-          }}
+          use:saveOnLeave={{ target: docId, value: shown, save: (_, typed) => setFade(fade.field, typed) }}
         />
         {t("sheetPlaylist.seconds")}
       </label>
@@ -352,9 +363,8 @@
                 data-testid="track-{fade.id}"
                 aria-label={t(fade.track, { n: i + 1 })}
                 disabled={readOnly}
-                value={fadeText(track[fade.field])}
                 placeholder={fadeText(engine[fade.field] ?? defaultPlaylistFadeMs(engine.channel))}
-                onchange={(e) => patchTrack(i, { [fade.field]: fadeMs(e.currentTarget) })}
+                use:saveOnLeave={{ target: `${docId}#${i}`, value: fadeText(track[fade.field]), save: (_, typed) => patchTrack(i, { [fade.field]: fadeMs(typed) }) }}
               />
               {t("sheetPlaylist.seconds")}
             </label>

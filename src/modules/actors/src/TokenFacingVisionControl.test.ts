@@ -12,6 +12,18 @@ import {
 } from "@shadowcat/core";
 import TokenFacingVisionControl from "./TokenFacingVisionControl.svelte";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
@@ -84,7 +96,7 @@ describe("TokenFacingVisionControl", () => {
     expect((screen.getByTestId("facing-arc") as HTMLInputElement).value).toBe("60");
     expect(screen.queryByTestId("facing-enabled")).toBeNull();
 
-    await fireEvent.change(screen.getByTestId("facing-arc"), { target: { value: "90" } });
+    await typeAndLeave(screen.getByTestId("facing-arc"), "90");
     expect(dispatchIntent.mock.calls[0][0][0].changes[0].new.facing_vision).toEqual({ arc: 90, near: 0 });
 
     await pickOption(screen.getByTestId("token-facing-mode"), "actors.facingInherit");

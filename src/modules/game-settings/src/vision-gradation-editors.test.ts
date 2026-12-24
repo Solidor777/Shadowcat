@@ -25,6 +25,18 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   };
 });
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
@@ -98,7 +110,7 @@ describe("gradation band editor", () => {
   it("a threshold edit still writes the indexed pointer with the raw stored value as old", async () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildLightGradationDoc("w1", undefined, "lg1")]);
-    await fireEvent.change(screen.getByLabelText("Floor for band dark"), { target: { value: "0.1" } });
+    await typeAndLeave(screen.getByLabelText("Floor for band dark"), "0.1");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "lg1", changes: [{ path: "/engine/bands/2/minIllumination", old: 0, new: 0.1 }] },
     ]);
@@ -126,7 +138,7 @@ describe("vision-mode editor", () => {
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/illuminationFloor", old: "dark", new: "dim" }] },
     ]);
 
-    await fireEvent.change(screen.getByLabelText("Default range (cells) for vision mode darkvision"), { target: { value: "24" } });
+    await typeAndLeave(screen.getByLabelText("Default range (cells) for vision mode darkvision"), "24");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/defaultRange", old: 12, new: 24 }] },
     ]);
@@ -184,7 +196,7 @@ describe("vision-mode editor", () => {
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/normal/renderHint", old: wash, new: { ...wash, color: "#112233" } }] },
     ]);
 
-    await fireEvent.change(screen.getByLabelText("Render hint opacity for vision mode normal"), { target: { value: "0.5" } });
+    await typeAndLeave(screen.getByLabelText("Render hint opacity for vision mode normal"), "0.5");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/normal/renderHint", old: wash, new: { ...wash, opacity: 0.5 } }] },
     ]);

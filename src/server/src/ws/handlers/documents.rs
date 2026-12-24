@@ -1,21 +1,29 @@
-//! Changes to documents: the general write and the three merges between a template and its copies.
+//! Changes to documents: the general write, the undo of one's own change and the three merges
+//! between a template and its copies.
 
 use std::sync::Arc;
 
 use super::{data_detail, data_reason};
 use crate::commands::{CallCtx, Outcome};
 use crate::data::command::WriteOrigin;
+use crate::data::document::WorldRole;
 use crate::ws::conn::merge_intents::handle_merge_intent;
-use crate::ws::protocol::{ClientMsg, IntentInput, MergeErrorKind, RejectReason, ServerMsg};
+use crate::ws::protocol::{
+    ChangeRef, ClientMsg, IntentInput, MergeErrorKind, RejectReason, ServerMsg, UndoChangeInput,
+    UndoErrorReply, UndoResultReply,
+};
+use crate::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
 use crate::ws::session_pause;
 
-/// Sizing assumption for the largest *legitimate* client-authored `Intent` frame this
-/// protocol admits: one document at its three-block cap (`system`+`engine`+`base`, see
-/// `MAX_DOCUMENT_BLOCK_BYTES`). This crate places no explicit cap on `ClientMsg::Intent.ops`'s
-/// length or on embedded-child count/depth, so a batch of several such documents (e.g. a
-/// multi-select move/duplicate) is the realistic upper bound a legitimate client sends in one
-/// frame — sized generously below at `WS_MAX_MESSAGE_BYTES`, never assumed unbounded.
+/// The most operations a player's `Intent` may carry, and the count `WS_MAX_MESSAGE_BYTES` is
+/// sized from: that many documents, each at its three-block cap (`system`+`engine`+`base`, see
+/// `MAX_DOCUMENT_BLOCK_BYTES`). Embedded children have no cap of their own on count or depth; the
+/// frame's byte limit bounds them.
 pub(crate) const MAX_INTENT_DOCS: usize = 16;
+
+/// The most operations a GM's `Intent` may carry: preparing a scene writes hundreds of small
+/// documents as one change. The frame's byte limit is the same as for a player.
+const MAX_INTENT_OPS_GM: usize = 500;
 
 /// Map a write-path error to the client-actionable reject category, plus an optional
 /// player-presentable detail string carried on `ServerMsg::Reject.detail`.
@@ -44,12 +52,15 @@ pub(crate) async fn intent(call: &CallCtx<'_>, input: IntentInput) -> Outcome {
         reason,
         detail,
     };
-    // The byte limit of a frame is derived from this count, so both bound the same quantity. It is
-    // checked before any operation is authorized: a frame of tiny documents can pass the byte
+    // Checked before any operation is authorized: a frame of tiny documents can pass the byte
     // limit and still hold any number of them.
-    if ops.len() > MAX_INTENT_DOCS {
+    let limit = match call.ctx.world_role {
+        WorldRole::Gm => MAX_INTENT_OPS_GM,
+        _ => MAX_INTENT_DOCS,
+    };
+    if ops.len() > limit {
         let detail = Some(format!(
-            "intent carries {} ops, exceeding the {MAX_INTENT_DOCS}-op limit",
+            "intent carries {} ops, exceeding the {limit}-op limit",
             ops.len()
         ));
         let frame = rejected(RejectReason::Invalid, detail.clone());
@@ -76,6 +87,45 @@ pub(crate) async fn intent(call: &CallCtx<'_>, input: IntentInput) -> Outcome {
             let (reason, detail) = reject_reason(&e);
             tracing::debug!(world = %call.room.world_id, %intent_id, ?reason, error = ?e, "intent rejected");
             Outcome::refused(data_reason(&e), data_detail(&e), rejected(reason, detail))
+        }
+    }
+}
+
+/// Puts one of the caller's own changes back, or does it again (`Room::put_back`). It always
+/// answers; what was written reaches everyone as an event.
+pub(crate) async fn undo_change(call: &CallCtx<'_>, input: UndoChangeInput) -> Outcome {
+    let modules_dir = call.state.config.modules_path();
+    let modules = ModuleSource {
+        dir: &modules_dir,
+        cache: &call.state.ws.module_scan_cache,
+    };
+    let req = UndoRequest {
+        request_id: input.request_id,
+        change: ChangeRef {
+            seq: input.seq,
+            change: input.change,
+        },
+        ts: call.now,
+    };
+    let repo = call.state.repo.as_ref();
+    match call.room.put_back(repo, call.ctx, modules, req).await {
+        Ok(done) => Outcome::Done(Some(Box::new(ServerMsg::UndoResult(UndoResultReply {
+            request_id: input.request_id,
+            now: done.now,
+            warnings: done.notes,
+        })))),
+        Err(refusal) => {
+            let (word, reason, detail) = match refusal {
+                UndoRefusal::Impossible(text) => ("invalid", RejectReason::Invalid, text),
+                UndoRefusal::Forbidden(text) => ("forbidden", RejectReason::Forbidden, text),
+                UndoRefusal::NotNow(text) => ("conflict", RejectReason::Conflict, text),
+            };
+            let frame = ServerMsg::UndoError(UndoErrorReply {
+                request_id: input.request_id,
+                reason,
+                detail: Some(detail.clone()),
+            });
+            Outcome::refused(word, Some(detail), frame)
         }
     }
 }

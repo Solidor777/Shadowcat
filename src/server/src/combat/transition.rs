@@ -717,7 +717,7 @@ fn expiry_mode(snap: &CombatSnapshot) -> ExpiryNotice {
 }
 
 /// The document `id` among `doc` and everything embedded under it, or `None` when it is absent.
-fn find_embedded(doc: &Document, id: Uuid) -> Option<&Document> {
+pub(crate) fn find_embedded(doc: &Document, id: Uuid) -> Option<&Document> {
     if doc.id == id {
         return Some(doc);
     }

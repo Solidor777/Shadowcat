@@ -16,6 +16,18 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   };
 });
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create", doc })) });
@@ -56,7 +68,7 @@ describe("ResourceRegistryEditor", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } })), dispatchIntent, t }) });
     const order = screen.getByLabelText("Order for resource gold") as HTMLInputElement;
-    await fireEvent.change(order, { target: { value: "5" } });
+    await typeAndLeave(order, "5");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "rr1", changes: [{ path: "/engine/resources/gold/order", old: 0, new: 5 }] },
     ]);

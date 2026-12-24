@@ -11,6 +11,18 @@ import { buildFactionRegistryDoc, buildChannelRegistryDoc, buildConditionRegistr
 
 afterEach(() => cleanup());
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 const FULL_CAN: CombatAffordances = {
   start: true, pause: true, end: true, advance: true, rewind: true, sort: true, edit: true,
   roll: () => true, resource: () => true,
@@ -97,13 +109,13 @@ describe("CombatantRow", () => {
 
   it("initiative input dispatches setInitiative", async () => {
     const { getByLabelText, combat } = renderRow(actorRow("a", { initiative: 5 }));
-    await fireEvent.change(getByLabelText("combatTracker.initiative"), { target: { value: "12" } });
+    await typeAndLeave(getByLabelText("combatTracker.initiative"), "12");
     expect(combat.calls.setInitiative).toEqual([["a", 12, undefined]]);
   });
 
   it("clearing initiative dispatches null", async () => {
     const { getByLabelText, combat } = renderRow(actorRow("a", { initiative: 5 }));
-    await fireEvent.change(getByLabelText("combatTracker.initiative"), { target: { value: "" } });
+    await typeAndLeave(getByLabelText("combatTracker.initiative"), "");
     expect(combat.calls.setInitiative).toEqual([["a", null, undefined]]);
   });
 
@@ -169,7 +181,7 @@ describe("CombatantRow", () => {
     const { getByTestId, combat } = renderRow(row, { registry: [["hp", tracked]] });
     const input = getByTestId("combat-tracker:resource-hp").querySelector("input") as HTMLInputElement;
     expect(input.value).toBe("5");
-    await fireEvent.change(input, { target: { value: "7" } });
+    await typeAndLeave(input, "7");
     expect(combat.calls.modifyResource).toEqual([["combat-1", "a", "hp", { kind: "set", value: 7 }]]);
   });
 
@@ -347,7 +359,7 @@ describe("CombatantRow", () => {
       props: { row: actorRow("a"), combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
       context: setAppContextForTest({ store, documents: store, combat }),
     });
-    await fireEvent.change(getByLabelText("combatTracker.initiative"), { target: { value: "17" } });
+    await typeAndLeave(getByLabelText("combatTracker.initiative"), "17");
     expect(combat.calls.setInitiative).toEqual([["a", 17, undefined]]);
     await fireEvent.click(getByTestId("combat-tracker:roll-a"));
     expect(combat.calls.roll).toEqual([["combat-1", "general", [{ combatant_id: "a", notation: "1d20" }]]]);

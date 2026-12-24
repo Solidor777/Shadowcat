@@ -7,7 +7,7 @@
   // rejects an Update whose `old` differs). Role gating belongs to the host.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { buildUpdate, getPointer, type ActorEngine, type BarAttribute, type BarDisplayMode, type Condition, type ConditionRegistryEngine, type FacingVision, type TokenVisual, type WireDocument } from "@shadowcat/core";
+  import { buildUpdate, deepEqual, getPointer, type ActorEngine, type BarAttribute, type BarDisplayMode, type Condition, type ConditionRegistryEngine, type FacingVision, type TokenVisual, type WireDocument } from "@shadowcat/core";
   import BarModeSelect from "./BarModeSelect.svelte";
   import BarsEditor from "./BarsEditor.svelte";
   import FacingVisionControl from "./FacingVisionControl.svelte";
@@ -60,16 +60,23 @@
     ctx.dispatchIntent([buildUpdate(docId, [{ path: `${basePrefix}/engine/${field}`, old, value }])]);
   }
 
-  /** Writes the facing-limited field of view.
-   * @param next The new value, or `null` for all-round sight.
+  /** Writes an edit of an actor's facing-limited field of view.
+   * @param target The document the edit was made for.
+   * @param change Maps the stored value to the new one, `null` for all-round sight.
    * @example
    * ```
    * // private helper; wired to the facing control
-   * commitFacing(null);
+   * commitFacing("actor-1", () => null);
    * ```
    */
-  function commitFacing(next: FacingVision | null): void {
-    write("facing_vision", engine?.facing_vision ?? null, next);
+  function commitFacing(target: string, change: (now: FacingVision | null) => FacingVision | null): void {
+    const current = ctx.documents.get(target);
+    if (!current) return;
+    const path = `${basePrefix}/engine/facing_vision`;
+    const old = (getPointer(current, path) as FacingVision | undefined) ?? null;
+    const next = change(old);
+    if (deepEqual(next, old)) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path, old, value: next }])]);
   }
 
   /** Writes the bar list; an empty list is stored as `null`, the canonical absent.
@@ -118,7 +125,7 @@
   <div class="actor-options">
     <div class="facing-edit" aria-label={t("actors.facingVision")}>
       <span>{t("actors.facingVision")}</span>
-      <FacingVisionControl value={engine.facing_vision ?? null} onCommit={commitFacing} />
+      <FacingVisionControl target={docId} value={engine.facing_vision ?? null} onCommit={commitFacing} />
     </div>
     <div class="bars-edit" aria-label={t("actors.bars")}>
       <span>{t("actors.bars")}</span>

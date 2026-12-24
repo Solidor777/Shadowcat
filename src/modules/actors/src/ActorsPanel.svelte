@@ -358,11 +358,11 @@
     </label>
     <div class="vision-edit">
       <span>{t("actors.visionModes")}</span>
-      <VisionAssignmentsEditor value={pendingVision} modes={visionModes} onCommit={(next) => (pendingVision = next)} />
+      <VisionAssignmentsEditor target="" value={pendingVision} modes={visionModes} onCommit={(_, change) => (pendingVision = change(pendingVision))} />
     </div>
     <div class="facing-edit">
       <span>{t("actors.facingVision")}</span>
-      <FacingVisionControl value={pendingFacing} onCommit={(next) => (pendingFacing = next)} />
+      <FacingVisionControl target="" value={pendingFacing} onCommit={(_, change) => (pendingFacing = change(pendingFacing))} />
     </div>
     <div class="movement-edit">
       <span>{t("actors.movementTags")}</span>
@@ -389,17 +389,18 @@
         {t("actors.carriedLight")}
       </label>
       {#if pendingLight}
-        <LightEmissionEditor value={pendingLight} carriedByToken onCommit={(next) => (pendingLight = next)} />
+        <LightEmissionEditor target="new" value={pendingLight} carriedByToken onCommit={(_, change) => (pendingLight = pendingLight && change(pendingLight))} />
       {/if}
     {/if}
     <VisualKindEditor bind:this={visualEditor} conditionOptions={conditionOptions} onBuild={(v) => (pendingVisual = v)} />
     <EmissionEditor
+      target="new"
       aura={pendingAura}
       sound={pendingSound}
       vfx={pendingVfx}
-      onAura={(v) => (pendingAura = v)}
-      onSound={(v) => (pendingSound = v)}
-      onVfx={(v) => (pendingVfx = v)}
+      onAura={(_, change) => (pendingAura = change(pendingAura))}
+      onSound={(_, change) => (pendingSound = change(pendingSound))}
+      onVfx={(_, change) => (pendingVfx = change(pendingVfx))}
     />
     <button type="submit" class="btn-primary" disabled={!name || !pendingVisual}>{t("actors.create")}</button>
   </form>

@@ -5,6 +5,18 @@ import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TableSheet from "./TableSheet.svelte";
 import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function engine(rows: TableEngine["rows"] = []): TableEngine {
   return { draw: { kind: "weighted" }, rows, description: "" };
 }
@@ -292,6 +304,25 @@ describe("TableSheet rows", () => {
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect(getByTestId("row-lo")).toBeTruthy();
     expect(getByTestId("row-hi")).toBeTruthy();
+  });
+});
+
+describe("TableSheet number fields", () => {
+  it("saves a row weight and a draw count once each, on leaving the field", async () => {
+    const calls: unknown[] = [];
+    const rows = [{ weight: 1, range: null, label: "a", results: [{ kind: "draw" as const, table_id: "", count: 1 }] }];
+    const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
+    await fireEvent.input(getByTestId("row-weight"), { target: { value: "2" } });
+    expect(calls).toEqual([]);
+    await typeAndLeave(getByTestId("row-weight"), "25");
+    await typeAndLeave(getByTestId("entry-count"), "3");
+    expect(calls).toHaveLength(2);
+    expect((documents.get("t1")!.engine as TableEngine).rows).toEqual([
+      { ...rows[0], weight: 25, results: [{ ...rows[0].results[0], count: 3 }] },
+    ]);
   });
 });
 

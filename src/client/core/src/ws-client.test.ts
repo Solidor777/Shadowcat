@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { WsClient, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError } from "./ws-client";
+import { WsClient, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError, UndoError } from "./ws-client";
 import type { MoveStream, WsClientHandlers } from "./ws-client";
 import { MockServer } from "./mock-server";
 import { DocumentStore } from "./store";
@@ -2221,6 +2221,19 @@ describe("WsClient portal frames", () => {
         owner: "u1",
       },
     ]);
+    client.stop();
+  });
+
+  it("undoChange resolves on its own request_id and rejects on undo_error", async () => {
+    const { client, sent, deliver } = await startPortalClient();
+    const done = client.undoChange({ seq: 7, change: "c1" }, "r1");
+    const refused = client.undoChange({ seq: 8, change: "c2" }, "r2");
+    expect(JSON.parse(sent.at(-2)!)).toEqual({ type: "undo_change", request_id: "r1", seq: 7, change: "c1" });
+    deliver({ type: "undo_error", request_id: "r2", reason: "conflict", detail: "wait" });
+    deliver({ type: "undo_result", request_id: "r1", now: { seq: 9, change: "r1" }, warnings: [] });
+    await expect(done).resolves.toEqual({ request_id: "r1", now: { seq: 9, change: "r1" }, warnings: [] });
+    await expect(refused).rejects.toBeInstanceOf(UndoError);
+    await expect(refused).rejects.toMatchObject({ reason: "conflict", detail: "wait" });
     client.stop();
   });
 

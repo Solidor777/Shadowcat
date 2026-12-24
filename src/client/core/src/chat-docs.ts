@@ -24,6 +24,10 @@ export const MESSAGE_DOC_TYPE = "message";
 export const CHANNEL_REGISTRY_DOC_TYPE = "channel-registry";
 /** Server-enforced content cap (`chat::MAX_MESSAGE_CHARS`) — composer pre-validates. */
 export const MAX_MESSAGE_CHARS = 4096;
+/** How long after its `updated_at` a message new to the page still counts as just said, so it may
+ * raise a speech bubble or roll its 3D dice. An older one is history that came back (a restore
+ * makes a message again with its saved times). */
+export const NEW_MESSAGE_MS = 60_000;
 
 /** Validates a message's `kind` tag. `"system"` is reserved for server-authored
  * notices — no client-reachable parse path can ever produce it. */

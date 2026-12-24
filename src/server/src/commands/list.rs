@@ -33,7 +33,8 @@ use crate::ws::protocol::{
     PathResultReply, PathfindInput, PlaceEffectInput, PlayVfxInput, PresentNoteInput,
     RecalcRollInput, ResetExploredFogInput, ResyncRequestInput, ReviseAudienceInput,
     RulerUpdateInput, ScenePingInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput,
-    SearchResultReply, SendMessageInput, TimePingInput, ToggleDoorInput, UnsubscribeInput,
+    SearchResultReply, SendMessageInput, TimePingInput, ToggleDoorInput, UndoChangeInput,
+    UnsubscribeInput,
 };
 use crate::ws::session_pause;
 
@@ -488,6 +489,11 @@ command_list! {
                 the token's owner and the GMs and names each destination with its number; \
                 choose_portal answers it. A GM or the token's owner may ask. Refused with `portal \
                 rejected` when the token stands in no portal that the caller may use."
+    }
+    UndoChange(UndoChangeInput) = "undo_change" {
+        kind: Plumbing, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: input(documents::undo_change),
+        about: "Puts one of the sender's own changes back, or does it again."
     }
 }
 

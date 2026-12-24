@@ -6,7 +6,7 @@
   // `resolveTokenActor`'s precedence), so both render nothing here.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, LightEmissionEditor, Select } from "@shadowcat/ui-kit";
-  import { resolveTokenActor, DEFAULT_LIGHT_EMISSION, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type LightEmission } from "@shadowcat/core";
+  import { resolveTokenActor, DEFAULT_LIGHT_EMISSION, buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type LightEmission } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -59,7 +59,7 @@
    * @param next The new override emission, or `null` to inherit the actor's light again.
    * @example
    * ```
-   * // private helper; wired to the mode select + the editor's onCommit
+   * // private helper; wired to the mode select
    * setOverride(null); // back to inherit
    * ```
    */
@@ -69,6 +69,25 @@
     const cur = engine?.overrides ?? null;
     const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null, aura: null, sound: null, vfx: null, disposition: null };
     ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/overrides", old: cur, value: { ...base, light: next } }])]);
+  }
+
+  /** Apply an edit of the custom emission to the token it was made for. The token is read from
+   * the store, because a typed field is saved when it is left and another token may be selected
+   * by then. Nothing is written when the token or its override is gone or the edit changes nothing.
+   * @param target The token id.
+   * @param change Maps the stored override emission to the new one.
+   * @example
+   * ```
+   * // private helper; wired to the editor's onCommit
+   * changeOverride("tok-1", (now) => ({ ...now, dimRadius: 6 }));
+   * ```
+   */
+  function changeOverride(target: string, change: (now: LightEmission) => LightEmission): void {
+    const cur = (ctx.documents.get(target)?.engine as TokenEngine | undefined)?.overrides;
+    if (!cur?.light) return;
+    const light = change(cur.light);
+    if (deepEqual(light, cur.light)) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/overrides", old: cur, value: { ...cur, light } }])]);
   }
 
   /** The mode select's commit: inherit clears the override; suppress writes the effective (or
@@ -104,7 +123,7 @@
       />
     </div>
     {#if mode === "custom" && rawOverride}
-      <LightEmissionEditor value={rawOverride} carriedByToken onCommit={(next) => setOverride(next)} />
+      <LightEmissionEditor target={token.id} value={rawOverride} carriedByToken onCommit={changeOverride} />
     {/if}
   </div>
 {/if}

@@ -87,7 +87,7 @@ export { NotificationCenter } from "./notifications";
 export type { NotificationLevel, Notification, NotificationListener, NotificationProgress } from "./notifications";
 export { OptimisticClient } from "./optimistic";
 export { noticeOncePerGesture } from "./gesture-notice";
-export { WsClient, MergeIntentError, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError } from "./ws-client";
+export { WsClient, MergeIntentError, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError, UndoError } from "./ws-client";
 export type {
   WsClientOptions,
   WsClientHandlers,
@@ -112,6 +112,17 @@ export type {
   DrawTableOptions,
 } from "./ws-client";
 export { randomUuid } from "./uuid";
+export { labelOf, type LabelDocs, type UndoLabel } from "./undo-label";
+export {
+  UndoStack,
+  UNDO_LIMIT,
+  type PutBackAnswer,
+  type UndoDeps,
+  type UndoHistory,
+  type UndoItem,
+  type UndoReason,
+  type UndoResult,
+} from "./undo-stack";
 export { RULER_LIMITS } from "./ruler";
 export { webSocketConnect } from "./transport";
 export type { Transport, TransportHandlers, Connect } from "./transport";
@@ -215,6 +226,8 @@ export type {
 } from "./backup-rest";
 export { getPortMapStatus, setPortForward } from "./portmap-rest";
 export type { PortMapStatus } from "@shadowcat/types";
+export { listAgentKeys, createAgentKey, revokeAgentKey } from "./agent-rest";
+export type { AgentKeyView, MintedAgentKey } from "@shadowcat/types";
 export { fmtBytes } from "./format";
 export { ACTOR_DOC_TYPE, buildSceneDoc, sceneShowsWalls, isDoorWall, buildTokenDoc, buildSceneEntityDoc, buildActorDoc, buildTokenFromActor, setNameHidden, DEFAULT_WORLD_SETTINGS, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, compareScenesByCreation, queryScenesInCreationOrder, DEFAULT_GRADATION, resolveGradation, SEED_VISION_MODES, resolveVisionModes, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildRegionDoc, anchoredRegionGeometry, offsetRegionGeometry, carrierPoseFor, resolveRegionGeometry, reanchorRegion, setRegionVisibility, templateToRegionShape, buildRegionFromTemplate, DEFAULT_SCENE_BOUNDS, boundsForPicture, boundsEditForPicture, drawnPictureBounds, type PictureGrid, type PicturePlacement, MAX_SCENE_PADDING_CELLS, envelope, buildItemDoc, ITEM_DOC_TYPE, deterministicId, COMBAT_DOC_TYPE, COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, RESOURCE_REGISTRY_DOC_TYPE, EFFECT_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, ENGINE_COMBAT_DEFAULTS, buildEffectDoc, SYSTEM_DEFAULTS_DOC_TYPE, resolveSettingProvenance, AUTHOR_CAPS, grantAuthor } from "./scene-docs";
 export type { RegionAnchor, RegionAnchorWrites, RegionCarrierPose, TemplateRegionRefusal, TemplateRegionShapeResult, TemplateRegionBatchResult, SceneEngine, TokenEngine, ActorEngine, TokenOverrides, RenderVisual, AnimatedSource, GeneratedCrop, GeneratedBorder, GeneratedBackground, VisualTransform, TransformAnchor, FaceVisual, TokenVisual, AuraEmission, SoundEmission, VfxEmission, VfxAnchor, Faction, FactionStance, FactionRegistryEngine, Condition, ConditionFx, ConditionRegistryEngine, MovementRestriction, MovementModel, FogPooling, FacingTurnRule, FacingVision, LightMode, DiagonalRule, EasingMode, EnvironmentLight, GridDistance, SceneVisionOverrides, SceneLightingOverrides, WorldSceneDefaults, WorldSettingsEngine, SessionState, BackgroundAudioItem, Occlusion, AudioOverlay, ResolvedSceneSettings, GradationBand, LightGradationEngine, VisionMode, RenderHint, Perception, VisionModesEngine, VisionAssignment, LightEngine, LightEmission, Falloff, FalloffCurve, RegionShapeKind, RegionShape, RegionGeometry, CompoundShapePart, RegionBehavior, RegionEngine, RegionTrigger, TriggerEvent, TriggerEffect, PortalTarget, PortalOption, NoticeAudience, AmbientLightMode, AmbientLightOverride, RegionOcclusion, SceneDimensions, ItemSystem, DrawingEngine, DrawingShape, TemplateEngine, TemplateShape, Stroke, Fill, Grid, WallEngine, Seg, DoorState, WallDirection, WallSightTier, WallProximity, WallSense, CombatEngine, CombatantEngine, CombatantGroupEngine, CombatantKind, CombatantResource, CombatDefaults, MovementRules, Interpretation, Enforcement, TurnControl, ResourceRegistryEngine, Resource, ResourceBinding, Recovery, Formula, EffectEngine, EffectOrigin, ExpiryNotice, Duration, DurationUnit, ExpiryPoint, EffectLifecycle, EffectLifecycleDefaults, EffectSnapshot, CapturedCombatant, TurnRecord, CombatHistoryEngine, CombatantDocOptions, SystemDefaultsEngine, SceneDefaultsOverlay, PathfindingOverlay, AnimationOverlay, SettingSource, SettingPath } from "./scene-docs";
@@ -249,7 +262,7 @@ export { CHAT_COMPOSER_HOOK_VERSION, defineChatComposerHooks } from "./chat-hook
 export type { ChatComposerSendPayload } from "./chat-hooks";
 export { SHEET_CONTRACT_PREFIX, SHEET_FALLBACK_CONTRACT, sheetContract, resolveDocRef, pickSheetContribution, isDiceNotation } from "./sheets";
 export type { SheetRef, SheetTarget } from "./sheets";
-export { MESSAGE_DOC_TYPE, CHANNEL_REGISTRY_DOC_TYPE, DICE_SETTINGS_DOC_TYPE, CHAT_SETTINGS_DOC_TYPE, MAX_MESSAGE_CHARS, MessageKindSchema, DieRecordSchema, RollOutcomeSchema, DocLinkTargetSchema, ChatSegmentSchema, SegmentListSchema, ChatMessageEngineSchema, WireDieKindSchema, WireRawRollSchema, RecalcHistoryEntrySchema, RollEmbedSegmentSchema, parseMessageEngine, isKnownSegment, baseRollDice, numericBounds, firstChannel } from "./chat-docs";
+export { MESSAGE_DOC_TYPE, CHANNEL_REGISTRY_DOC_TYPE, DICE_SETTINGS_DOC_TYPE, CHAT_SETTINGS_DOC_TYPE, MAX_MESSAGE_CHARS, NEW_MESSAGE_MS, MessageKindSchema, DieRecordSchema, RollOutcomeSchema, DocLinkTargetSchema, ChatSegmentSchema, SegmentListSchema, ChatMessageEngineSchema, WireDieKindSchema, WireRawRollSchema, RecalcHistoryEntrySchema, RollEmbedSegmentSchema, parseMessageEngine, isKnownSegment, baseRollDice, numericBounds, firstChannel } from "./chat-docs";
 export type { MessageKind, DieRecord, RollOutcome, DocLinkTarget, ChatSegment, UnknownSegment, ChatMessageEngine, ChannelRegistryEngine, ChatSettingsEngine, DiceSettingsEngine, ConstTerm, WireDieKind, WireRawRoll, RecalcHistoryEntry, RollEmbedSegment, TableDrawSegment, SecretSegment, DrawnRow } from "./chat-docs";
 export { buildMoveOp } from "./move-op";
 export { allocateSortKey, appendSortKey, computeReorderUpdate, buildReorderOps, SORT_KEY_DENSITY } from "./sort-key";

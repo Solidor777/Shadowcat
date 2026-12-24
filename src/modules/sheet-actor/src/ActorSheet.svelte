@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade } from "@shadowcat/ui-kit";
-  import { ACTOR_SHEET_SECTION_CONTRACT, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
+  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade, saveOnLeave } from "@shadowcat/ui-kit";
+  import { ACTOR_SHEET_SECTION_CONTRACT, deepEqual, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode, type VisionAssignment } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
   // as real controls + the opaque `system` body as a tree editor + the embedded-items
@@ -114,6 +114,58 @@
     setField(ctx, docId, path, getPointer(doc, path), value);
   }
 
+  /** Apply an emission editor's change to the engine field of the document it was made for,
+   * reading the stored value from the store: a typed field is saved when it is left, which can be
+   * as the sheet closes. Nothing is written when the document is gone or nothing changes.
+   * @param target The document id the editor showed.
+   * @param field The field name under `/engine`.
+   * @param change Maps the stored value (`null` when absent) to the new one.
+   * @example
+   * ```
+   * // private function; wired to the emission editors below
+   * changeEngine("actor-1", "aura", () => null);
+   * ```
+   */
+  function changeEngine<T>(target: string, field: string, change: (now: T) => T): void {
+    const current = ctx.documents.get(target);
+    if (!current) return;
+    const path = `${enginePrefix}/${field}`;
+    const old = getPointer(current, path) ?? null;
+    const next = change(old as T);
+    if (deepEqual(next, old)) return;
+    setField(ctx, target, path, old, next);
+  }
+
+  /** Saves a typed token size to the actor it was typed for.
+   * @param target The document id.
+   * @param axis Which dimension the field holds.
+   * @param raw The field's text.
+   * @example
+   * ```
+   * saveSize("actor-1", "w", "2");
+   * ```
+   */
+  function saveSize(target: string, axis: "w" | "h", raw: string): void {
+    const value = Number(raw);
+    if (Number.isNaN(value)) return;
+    changeEngine<ActorEngine["size"]>(target, "size", (now) => ({ w: now?.w ?? 1, h: now?.h ?? 1, [axis]: value }));
+  }
+
+  /** Applies an edit of a document's vision assignments; an emptied list is stored as null.
+   * @param target The document id.
+   * @param change Maps the stored assignments to the new ones.
+   * @example
+   * ```
+   * commitVision("actor-1", (now) => now.slice(1));
+   * ```
+   */
+  function commitVision(target: string, change: (now: VisionAssignment[]) => VisionAssignment[]): void {
+    changeEngine<VisionAssignment[] | null>(target, "vision", (now) => {
+      const next = change(now ?? []);
+      return next.length > 0 ? next : null;
+    });
+  }
+
   /** Update the envelope `name` field.
    * @param value The new name.
    * @example
@@ -171,26 +223,18 @@
           disabled={readOnly}
         /></label>
       <label>{t("sheetActor.sizeW")}
-        <input type="number" min="0" step="0.5" aria-label={t("sheetActor.sizeW")} value={engine.size?.w ?? 1} disabled={readOnly}
-          onchange={(e) => {
-            const w = Number((e.currentTarget as HTMLInputElement).value);
-            if (Number.isNaN(w)) return;
-            setEngine("size", { w, h: engine.size?.h ?? 1 });
-          }} /></label>
+        <input type="number" min="0" step="0.5" aria-label={t("sheetActor.sizeW")} disabled={readOnly}
+          use:saveOnLeave={{ target: docId, value: String(engine.size?.w ?? 1), save: (doc, typed) => saveSize(doc, "w", typed) }} /></label>
       <label>{t("sheetActor.sizeH")}
-        <input type="number" min="0" step="0.5" aria-label={t("sheetActor.sizeH")} value={engine.size?.h ?? 1} disabled={readOnly}
-          onchange={(e) => {
-            const h = Number((e.currentTarget as HTMLInputElement).value);
-            if (Number.isNaN(h)) return;
-            setEngine("size", { w: engine.size?.w ?? 1, h });
-          }} /></label>
+        <input type="number" min="0" step="0.5" aria-label={t("sheetActor.sizeH")} disabled={readOnly}
+          use:saveOnLeave={{ target: docId, value: String(engine.size?.h ?? 1), save: (doc, typed) => saveSize(doc, "h", typed) }} /></label>
       <!-- Vision assignments are owner-writable like the fields above (self-scoped per the
            server's write-gate posture — only `light` joins the shared field and carries the
            GM-only gate). An emptied list commits null, the canonical absent. -->
       <div class="vision-field">
         <span>{t("actors.visionModes")}</span>
-        <VisionAssignmentsEditor value={engine.vision ?? []} modes={visionModes} disabled={readOnly}
-          onCommit={(next) => setEngine("vision", next.length > 0 ? next : null)} />
+        <VisionAssignmentsEditor target={docId} value={engine.vision ?? []} modes={visionModes} disabled={readOnly}
+          onCommit={commitVision} />
       </div>
       <!-- Movement-type tags share vision's owner-writable posture (only `light` carries the
            GM-only gate). Unlike `vision` the field is a required non-null array, so an emptied
@@ -208,19 +252,20 @@
         <!-- GM-only like the server's carried-light write gate (`carried_light_touched`):
              an emission edits the SHARED illumination field, unlike the owner-writable fields
              above. -->
-        <LightEmissionEditor value={engine.light} carriedByToken disabled={readOnly || ctx.role !== "gm"} onCommit={(next) => setEngine("light", next)} />
+        <LightEmissionEditor target={docId} value={engine.light} carriedByToken disabled={readOnly || ctx.role !== "gm"} onCommit={(target, change) => changeEngine(target, "light", change)} />
       {/if}
       <!-- Aura/sound/VFX emissions: owner-writable like the fields above — unlike `light`
            just above (a shared, GM-only field), `aura`/`sound`/`vfx` carry no GM gate. -->
       <fieldset class="emissions" disabled={readOnly}>
         <legend>{t("sheetActor.emissions")}</legend>
         <EmissionEditor
+          target={docId}
           aura={engine.aura ?? null}
           sound={engine.sound ?? null}
           vfx={engine.vfx ?? null}
-          onAura={(v) => setEngine("aura", v)}
-          onSound={(v) => setEngine("sound", v)}
-          onVfx={(v) => setEngine("vfx", v)}
+          onAura={(target, change) => changeEngine(target, "aura", change)}
+          onSound={(target, change) => changeEngine(target, "sound", change)}
+          onVfx={(target, change) => changeEngine(target, "vfx", change)}
           disabled={readOnly}
         />
       </fieldset>

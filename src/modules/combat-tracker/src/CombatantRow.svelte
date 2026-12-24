@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Popover, Select, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Popover, Select, CONTEXT_MENU_SLOP_PX, saveOnLeave, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type CombatantGroupEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
   import { combatMenuItems } from "./combatMenu";
@@ -255,18 +255,19 @@
   }
 
   /**
-   * Writes this row's initiative from the input's text, clearing it (`null`) on a blank or
+   * Writes a combatant's initiative from the input's text, clearing it (`null`) on a blank or
    * non-finite value.
+   * @param id The combatant the text was typed for.
    * @param value The initiative input's raw text.
    * @example
    * ```
    * // private function; not part of the public API — invoked from the initiative input
-   * setInitiative("14");
+   * setInitiative("combatant-1", "14");
    * ```
    */
-  function setInitiative(value: string): void {
+  function setInitiative(id: string, value: string): void {
     const n = value === "" ? null : Number(value);
-    ctx.combat.setInitiative(row.doc.id, Number.isFinite(n) ? n : null);
+    ctx.combat.setInitiative(id, Number.isFinite(n) ? n : null);
   }
 
   /**
@@ -362,17 +363,18 @@
   }
 
   /**
-   * Sets one of this row's resources to an absolute value.
+   * Sets one of a combatant's resources to an absolute value.
+   * @param id The combatant the value was typed for.
    * @param key The resource-registry key being set.
    * @param value The new absolute value.
    * @example
    * ```
    * // private function; not part of the public API — invoked from a resource's number input
-   * resourceSet("movement", 2);
+   * resourceSet("combatant-1", "movement", 2);
    * ```
    */
-  function resourceSet(key: string, value: number): void {
-    void run(() => ctx.combat.modifyResource(combatId, row.doc.id, key, { kind: "set", value }));
+  function resourceSet(id: string, key: string, value: number): void {
+    void run(() => ctx.combat.modifyResource(combatId, id, key, { kind: "set", value }));
   }
 </script>
 
@@ -429,7 +431,7 @@
           <Icon svg={ICONS.warning} label={ctx.t("combatTracker.resourceError")} />
         {:else if resource.binding.kind === "tracked" && mayEditResource}
           <button type="button" class="step btn-ghost" disabled={busy} aria-label={ctx.t("combatTracker.resourceDecrease")} title={ctx.t("combatTracker.resourceDecrease")} onclick={() => resourceDelta(key, -1)}><Icon svg={ICONS.minus} /></button>
-          <input type="number" class="box" aria-label={resource.name} disabled={frozen} value={view?.current ?? ""} onchange={(e) => resourceSet(key, Number((e.currentTarget as HTMLInputElement).value))} />
+          <input type="number" class="box" aria-label={resource.name} disabled={frozen} use:saveOnLeave={{ target: row.doc.id, value: String(view?.current ?? ""), save: (id, typed) => resourceSet(id, key, Number(typed)) }} />
           <button type="button" class="step btn-ghost" disabled={busy} aria-label={ctx.t("combatTracker.resourceIncrease")} title={ctx.t("combatTracker.resourceIncrease")} onclick={() => resourceDelta(key, 1)}><Icon svg={ICONS.plus} /></button>
         {:else}
           <span class="box">{formatResource(view)}</span>
@@ -438,8 +440,7 @@
     {/if}
 
     {#if can.edit || mayEditResource}
-      <input type="number" class="box" aria-label={ctx.t("combatTracker.initiative")} disabled={frozen} value={engine.initiative ?? ""}
-        onchange={(e) => setInitiative((e.currentTarget as HTMLInputElement).value)} />
+      <input type="number" class="box" aria-label={ctx.t("combatTracker.initiative")} disabled={frozen} use:saveOnLeave={{ target: row.doc.id, value: String(engine.initiative ?? ""), save: setInitiative }} />
     {:else if !(engine.initiative === null && mayRoll)}
       <span class="box">{engine.initiative ?? ""}</span>
     {/if}

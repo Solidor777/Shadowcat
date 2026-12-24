@@ -68,6 +68,7 @@ export interface Agent {
  * @returns The key.
  * @example
  * ```
+ * const server = await startTestServer();
  * const key = await makeKey(server, "gm", "pw");
  * ```
  */
@@ -91,6 +92,7 @@ export async function makeKey(server: TestServer, user: string, password: string
  * @returns The connected program.
  * @example
  * ```
+ * const server = await startTestServer();
  * const agent = await connectAgent(server, await makeKey(server, "gm", "pw"));
  * await agent.call("search", { query: "dragon", limit: 5 });
  * ```
@@ -229,7 +231,7 @@ export interface ToolWorld {
  * @example
  * ```
  * const w = await startToolWorld();
- * await w.create(buildSceneDoc(w.world));
+ * await w.create(plainDoc(w.world, "note", { source: "A page" }));
  * await w.stop();
  * ```
  */
@@ -347,7 +349,7 @@ export async function startToolWorld(opts: Parameters<typeof startTestServer>[0]
  * @returns The document, ready for `create`.
  * @example
  * ```
- * const note = plainDoc(w.world, "note", { source: "A page" }, { name: "Rumours" });
+ * const note = plainDoc("00000000-0000-4000-8000-000000000001", "note", { source: "A page" }, { name: "Rumours" });
  * ```
  */
 export function plainDoc(world: string, docType: string, engine: unknown, extra: Partial<WireDocument> = {}): WireDocument {

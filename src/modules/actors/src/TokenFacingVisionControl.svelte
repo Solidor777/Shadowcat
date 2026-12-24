@@ -7,7 +7,7 @@
   // effect only on a scene whose resolved `facingVision` switch is on.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, Select } from "@shadowcat/ui-kit";
-  import { resolveTokenFacingVision, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type FacingVision } from "@shadowcat/core";
+  import { resolveTokenFacingVision, buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type FacingVision } from "@shadowcat/core";
   import FacingVisionControl from "./FacingVisionControl.svelte";
 
   const ctx = getAppContext();
@@ -57,33 +57,41 @@
   /** Dispatch a whole-object `/engine/overrides` write with only `facing_vision` changed (the
    * whole object is written so the write never depends on nested-pointer intermediate creation;
    * `old` is the RAW stored overrides object).
-   * @param next The new override value, or `null` to inherit the actor's again.
+   * @param target The token's document id.
+   * @param change Maps the stored override to the new one, `null` to inherit the actor's again.
    * @example
    * ```
    * // private helper; wired to the mode select and the editor's onCommit
-   * setOverride(null); // back to inherit
+   * setOverride("token-1", () => null); // back to inherit
    * ```
    */
-  function setOverride(next: FacingVision | null): void {
-    const tok = token;
-    if (!tok || !editable) return;
-    const cur = engine?.overrides ?? null;
+  function setOverride(target: string, change: (now: FacingVision | null) => FacingVision | null): void {
+    const tok = ctx.documents.get(target);
+    if (!tok || ctx.role !== "gm" || !ctx.canEdit(tok, "/engine/overrides")) return;
+    const cur = (tok.engine as TokenEngine).overrides ?? null;
+    const old = cur?.facing_vision ?? null;
+    const next = change(old);
+    if (deepEqual(next, old)) return;
     const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null, aura: null, sound: null, vfx: null, disposition: null };
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/overrides", old: cur, value: { ...base, facing_vision: next ?? undefined } }])]);
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/overrides", old: cur, value: { ...base, facing_vision: next ?? undefined } }])]);
   }
 
   /** Dispatch an `/engine/facing_vision` write on an actorless token.
-   * @param next The new value, or `null` to clear it.
+   * @param target The token's document id.
+   * @param change Maps the stored value to the new one, `null` to clear it.
    * @example
    * ```
    * // private helper; wired to the editor's onCommit for an actorless token
-   * setOwn({ arc: 90, near: 0 });
+   * setOwn("token-1", () => ({ arc: 90, near: 0 }));
    * ```
    */
-  function setOwn(next: FacingVision | null): void {
-    const tok = token;
-    if (!tok || !editable) return;
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/facing_vision", old: rawOwn, value: next }])]);
+  function setOwn(target: string, change: (now: FacingVision | null) => FacingVision | null): void {
+    const tok = ctx.documents.get(target);
+    if (!tok || ctx.role !== "gm" || !ctx.canEdit(tok, "/engine/facing_vision")) return;
+    const old = (tok.engine as TokenEngine).facing_vision ?? null;
+    const next = change(old);
+    if (deepEqual(next, old)) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/facing_vision", old, value: next }])]);
   }
 
   /** The mode select's commit: inherit clears the override; custom seeds from the stored
@@ -96,8 +104,9 @@
    * ```
    */
   function chooseMode(next: string): void {
-    if (next === "inherit") setOverride(null);
-    else setOverride(rawOverride ?? effective ?? { arc: 120, near: 1 });
+    if (!token) return;
+    if (next === "inherit") setOverride(token.id, () => null);
+    else setOverride(token.id, (now) => now ?? effective ?? { arc: 120, near: 1 });
   }
 </script>
 
@@ -119,10 +128,10 @@
         />
       </div>
       {#if mode === "custom"}
-        <FacingVisionControl value={rawOverride} toggleable={false} onCommit={setOverride} />
+        <FacingVisionControl target={token.id} value={rawOverride} toggleable={false} onCommit={setOverride} />
       {/if}
     {:else}
-      <FacingVisionControl value={rawOwn} onCommit={setOwn} />
+      <FacingVisionControl target={token.id} value={rawOwn} onCommit={setOwn} />
     {/if}
   </div>
 {/if}

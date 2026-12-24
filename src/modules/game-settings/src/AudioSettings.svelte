@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SettingsRow, saveOnLeave } from "@shadowcat/ui-kit";
   import type { AudioOverlay, Occlusion, WorldSettingsEngine } from "@shadowcat/core";
 
   /** AudioSettings props. */
   interface Props {
+    /** The world-settings document id, the target of the number fields. */
+    target: string;
     /** `ws.engine`, cast: the world-settings body holding the audio overlay. */
     wsys: WorldSettingsEngine;
     /** Writes the whole audio overlay with `patch` merged in; a `null` leaf clears it. */
@@ -11,7 +13,7 @@
     /** Writes the whole `/engine/session` block with `pauseAudio` set to `on`, keeping `paused` and `message`. */
     setPauseAudio: (on: boolean) => void;
   }
-  const { wsys, setAudio, setPauseAudio }: Props = $props();
+  const { target, wsys, setAudio, setPauseAudio }: Props = $props();
   const ctx = getAppContext();
 
   /** The channel starting-volume leaves, each shown as a percentage of full volume. */
@@ -87,8 +89,7 @@
   <input
     type="number" min="0" max="100" step="5"
     aria-label={ctx.t("gameSettings.audio.throughWallGain")}
-    value={percentOf(wsys.audio?.throughWallGain)}
-    onchange={(e) => setAudio({ throughWallGain: gainOf((e.currentTarget as HTMLInputElement).value) })}
+    use:saveOnLeave={{ target, value: String(percentOf(wsys.audio?.throughWallGain)), save: (_, typed) => setAudio({ throughWallGain: gainOf(typed) }) }}
   />
   <output data-testid="through-wall-gain-unit">%</output>
 </SettingsRow>
@@ -102,8 +103,7 @@
     <input
       type="number" min="0" max="100" step="5"
       aria-label={ctx.t(field.label)}
-      value={percentOf(wsys.audio?.[field.key], 100)}
-      onchange={(e) => setAudio({ [field.key]: gainOf((e.currentTarget as HTMLInputElement).value) })}
+      use:saveOnLeave={{ target, value: String(percentOf(wsys.audio?.[field.key], 100)), save: (_, typed) => setAudio({ [field.key]: gainOf(typed) }) }}
     />
     <output data-testid={`${field.key}-unit`}>%</output>
   </SettingsRow>
@@ -118,11 +118,7 @@
   <input
     type="number" min="0" step="1"
     aria-label={ctx.t("gameSettings.audio.lateSoundWait")}
-    value={wsys.audio?.lateSoundWaitSecs ?? 5}
-    onchange={(e) => {
-      const raw = (e.currentTarget as HTMLInputElement).value;
-      setAudio({ lateSoundWaitSecs: raw === "" ? null : Math.max(0, Number(raw)) });
-    }}
+    use:saveOnLeave={{ target, value: String(wsys.audio?.lateSoundWaitSecs ?? 5), save: (_, typed) => setAudio({ lateSoundWaitSecs: typed === "" ? null : Math.max(0, Number(typed)) }) }}
   />
   <output data-testid="late-sound-wait-unit">s</output>
 </SettingsRow>

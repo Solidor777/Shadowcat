@@ -4,7 +4,7 @@ Shared types are in the index file's "Interfaces used by more than one task".
 
 **Undo in one paragraph.** The stack lives in the tab. It only remembers which confirmed changes were the person's own, in order. To undo one, the tab names it, and the server puts it back from what it recorded when the change was made. The answer names the command that did this, and redo takes back that command in the same way. So a chain of undo and redo stays exact.
 
-**Backups in one paragraph.** A backup is a file with one document in it. A checkpoint is a file with a list of backups. Both lie in the server's backup folder, one folder per world, and there is no table for them in the database. Restoring documents is an ordinary write in the room. Restoring a whole world replaces the world's rows and makes every tab load the world again.
+**Backups in one paragraph.** A backup is a file with one document in it. A checkpoint is a file with a list of backups. Both lie in the server's backup folder, one folder per world, and there is no table for them in the database. There are three kinds, and each is put back on its own: documents (one, some, one type, a world), a world's settings, and a server backup, which is one world checkpoint for every world. Every restore is an ordinary write in the room, so open tabs follow it like any other change. No restore touches accounts, passwords, members, invites, agent keys or uploaded files, and no backup holds an agent key.
 
 **Words.** "Own change" means a change to documents sent from this tab: through `dispatchIntent`, `moveRequest`, `toggleDoor`, `placeEffect`, or `choosePortal` with a destination. "Server-made" means a backup or checkpoint the server made by itself.
 
@@ -341,7 +341,7 @@ How `UndoStack` works:
 | The connection ends while an undo is under way | Stays. The replayed event answers it. If it was missed, the next press asks again and gets the same command |
 | The server restarts | Stays. The records are in the database |
 | The page is reloaded, the person leaves the world, or a GM changes the person's role (the page then opens the world anew) | Gone |
-| The whole world is restored from a checkpoint | Empties (Task 27) |
+| Documents or the whole world are restored from a backup | Stays |
 
 - [ ] **Step 1:** Make the changes. The test context gets a stub with an empty history.
 - [ ] **Step 2: Run it once.** In a browser as GM: rename an actor, move a token over a trap, delete a scene with 20 walls. Call undo three times and redo three times from the console, and watch a second browser. Restart the server between two of them. Keep the output to show the user.
@@ -435,16 +435,19 @@ While a person types, a new value for the same target is not written over the te
 
 ### Task 26: Backup and checkpoint files
 
+This task is built in `.worktrees/backups`. The text says what must hold at the end; Task 26b lists what the built code still has to change.
+
 **Files:**
 - Create: `src/server/src/checkpoint/mod.rs` (types and ids), `src/server/src/checkpoint/files.rs` (paths, reading, writing), `src/server/src/checkpoint/store.rs` (`CheckpointStore`), `src/server/src/data/sqlite/saved_documents.rs`
-- Modify: `src/server/src/lib.rs`, `src/server/src/config.rs`, `src/server/src/main.rs`, `src/server/src/backup/catalog.rs` (`resolve_backup`), `src/server/src/data/repository.rs`, `src/server/src/data/command.rs` (`WriteOrigin::BackupRestore`), `src/server/src/ws/mod.rs`, `src/server/src/ws/room.rs` (`commit_ops_locked`, `publish_correlated`, `commit_combat_and_fire`), `src/server/src/ws/room/registry.rs`, `src/server/src/ws/conn/merge_intents.rs` (`push`), `src/server/src/http/routes.rs` (`delete_world`), `src/server/src/bin/test_server.rs` and `src/client/core/src/e2e/server-process.ts` (a `--world-backups-dir` argument: the store's root, a temporary folder per server), `src/server/test-support/src/lib.rs` (a temporary root per harness server), `src/client/shell/e2e-support/server-process.ts` (its comment that an in-memory server has no backups folder), the fake repository in `src/server/src/ws/vfx/tests.rs`
-- Test: `src/server/src/checkpoint/tests.rs`, `src/server/src/backup/catalog/tests.rs`, `src/server/src/ws/room/tests/checkpoints.rs`, `src/server/tests/dry_run.rs`
+- Modify: `src/server/src/lib.rs`, `src/server/src/config.rs`, `src/server/src/main.rs`, `src/server/src/data/world_seed.rs` (`SETTINGS_DOC_TYPES`), `src/server/src/data/repository.rs`, `src/server/src/data/command.rs` (`WriteOrigin::BackupRestore`), `src/server/src/ws/mod.rs`, `src/server/src/ws/room.rs` (`commit_ops_locked`), `src/server/src/ws/room/registry.rs`, `src/server/src/ws/conn/merge_intents.rs` (`push`), `src/server/src/http/routes.rs` (`delete_world`), `src/server/src/bin/test_server.rs` and `src/client/core/src/e2e/server-process.ts` (a `--world-backups-dir` argument: the store's root, a temporary folder per server), `src/server/test-support/src/lib.rs` (a temporary root per harness server), `src/client/shell/e2e-support/server-process.ts` (its comment that an in-memory server has no backups folder), the fake repository in `src/server/src/ws/vfx/tests.rs`
+- Test: `src/server/src/checkpoint/tests.rs`, `src/server/src/http/tests/world_backups.rs`, `src/server/src/ws/room/tests/checkpoints.rs`, `src/server/tests/dry_run.rs`
 
 **Interfaces:**
 - Consumes: `WriteTag.preview` (Task 17), `Trash::discard`, `normalize_tags`, `descendants_first`, `world_settings_keys`, `flate2`, `ring::digest`.
 - Produces: `BackupId`, `SavedId`, `BackupScope`, `AutomaticReason`, `BackupView`, `CheckpointView`, `CheckpointEntry`, `SavedRow`, `SavedPage`, `BackupFilter`, `Made` (index file).
 - Produces: `Config::world_backups_path(&self) -> PathBuf`: `backups_dir`, else `backups/` beside the database, else beside the assets folder as `trash_path` does; then `worlds`.
-- Produces: `Repository::read_saved(&self, world: Uuid, scope: &BackupScope) -> Result<SavedDocuments, DataError>` with `SavedDocuments { documents: Vec<SavedDocument>, settings: BTreeMap<String, String> }` and `SavedDocument { document: Document, created_seq: i64, named: bool }`; `Repository::count_changed(&self, ops: &[Operation]) -> Result<usize, DataError>`; `SqliteRepository::document_types(&self, world: Uuid) -> Result<Vec<BackupTypeCount>, DataError>`.
+- Produces: `Repository::read_saved(&self, world: Uuid, scope: &BackupScope) -> Result<SavedDocuments, DataError>` with `SavedDocuments { documents: Vec<SavedDocument>, settings: BTreeMap<String, String> }` (the rows are filled for the scope `Settings` only) and `SavedDocument { document: Document, named: bool }`; `Repository::documents_changed_by(&self, ops: &[Operation]) -> Result<Vec<Uuid>, DataError>`; `SqliteRepository::document_types(&self, world: Uuid) -> Result<Vec<BackupTypeCount>, DataError>`.
+- Produces, in `data/world_seed.rs`: `pub const SETTINGS_DOC_TYPES: &[&str]` and `pub fn is_document_to_back_up(doc_type: &str) -> bool`, false for those types and for `system-defaults`.
 - Produces, on `CheckpointStore` (async; the file work runs on a blocking thread):
 
 ```rust
@@ -452,93 +455,141 @@ pub fn new(root: PathBuf, trash: Arc<Trash>) -> Self;
 pub async fn make(&self, repo: &dyn Repository, req: MakeBackup) -> Result<Made, BackupFault>;
 pub async fn list(&self, world: Uuid, filter: &BackupFilter) -> Result<SavedPage, BackupFault>;
 pub async fn entries(&self, world: Uuid, checkpoint: Uuid) -> Result<Vec<CheckpointEntry>, BackupFault>;
-pub async fn settings(&self, world: Uuid, checkpoint: Uuid) -> Result<BTreeMap<String, String>, BackupFault>;
+pub async fn settings(&self, world: Uuid, checkpoint: Uuid) -> Result<SavedSettings, BackupFault>;
 pub async fn read(&self, world: Uuid, backup: BackupId) -> Result<SavedDocument, BackupFault>;
 pub async fn update(&self, world: Uuid, item: SavedId, name: Option<String>, tags: Option<Vec<String>>) -> Result<SavedRow, BackupFault>;
 pub async fn delete(&self, world: Uuid, item: SavedId) -> Result<(), BackupFault>;
 pub async fn drop_old(&self, world: Uuid) -> Result<(), BackupFault>;
 pub async fn discard_world(&self, world: Uuid) -> Result<(), BackupFault>;
-pub struct MakeBackup { pub world: Uuid, pub scope: BackupScope, pub name: Option<String>, pub tags: Vec<String>, pub made_by: Uuid, pub automatic: Option<AutomaticReason>, pub now: i64 }
-pub enum BackupFault { NotFound, Listed(Vec<String>), Damaged { file: String, reason: String }, Invalid(String), Io(std::io::Error), Data(DataError) }
+pub struct MakeBackup { pub world: Uuid, pub scope: BackupScope, pub name: Option<String>, pub tags: Vec<String>, pub made_by: Uuid, pub automatic: Option<AutomaticReason>, pub server: Option<Uuid>, pub port_forwarding: Option<bool>, pub now: i64 }
+pub struct SavedSettings { pub rows: BTreeMap<String, String>, pub port_forwarding: Option<bool> }
+pub enum BackupFault { NotFound, Damaged { file: String, reason: String }, Invalid(String), Io(std::io::Error), Data(DataError) }
 ```
 
-- Produces: `AUTOMATIC_CHECKPOINT_OVER: usize = 100`, `AUTOMATIC_KEPT: usize = 20`, `Room::checkpoint_before(&self, repo: &dyn Repository, ctx: &PermissionContext, documents: usize, ts: i64) -> Result<(), DataError>`, `WriteTag.size_checked: bool`, `WsState::with_checkpoints(self, store: Arc<CheckpointStore>) -> Self`. The registry gives the store to each room.
+- Produces: `AUTOMATIC_CHECKPOINT_OVER: usize = 100`, `AUTOMATIC_KEPT: usize = 20`, `Room::checkpoint_before(&self, repo: &dyn Repository, ctx: &PermissionContext, documents: &[Uuid], ts: i64) -> Result<(), DataError>`, `WsState::with_checkpoints(self, store: Arc<CheckpointStore>) -> Self`. The registry gives the store to each room.
 
 **The folder of one world:** `<backup folder>/worlds/<world id>/`
 
 | File | Holds |
 |---|---|
-| `documents/<document id>.<hash>.json.gz` | One backup. The first line has the facts: format version, document type and name, when, who. The rest is the document as stored with its `created_seq`. |
-| `backups/<document id>.<hash>.json` | The name, tags, time, maker and reason of a backup that was asked for alone, or named or tagged later. |
-| `checkpoints/<checkpoint id>.list.json.gz` | Its backups, each with document id, type, name, parent and whether the scope named it. A world checkpoint also has the settings rows. |
-| `checkpoints/<checkpoint id>.json` | Name, tags, scope, time, maker, reason, number of documents by type, size. Written last: no such file, no checkpoint. |
+| `backups/<document id>.<hash>.json.gz` | One single backup: the document as stored. |
+| `backups/<document id>.<hash>.json` | Its facts: format version, document type and name, name, tags, time, maker and reason. Written last: no such file, no backup. |
+| `checkpoints/<checkpoint id>.documents.json.gz` | All its documents as stored, one to a line, packed together. |
+| `checkpoints/<checkpoint id>.list.json.gz` | Its backups, each with document id, hash, type, name, parent and whether the scope named it. A settings checkpoint also has the settings rows and, when an admin made it, whether port forwarding was on. |
+| `checkpoints/<checkpoint id>.json` | Name, tags, scope, time, maker, reason, number of documents by type, size, and the id of the server backup it is part of. Written last: no such file, no checkpoint. |
+
+A checkpoint is one packed file and not one file for each document: thousands of small files take minutes to write on a disk that a virus scanner watches. Checkpoints share nothing, so each can be deleted without looking at the others.
 
 **Names.** Every file name is made of ids and a hash, so it is legal on every system. A person's name for a thing is inside the file. A caller's text becomes a `Uuid`, or a `BackupId` (a `Uuid`, a dot, 32 hex digits), before a path is built from it. So a caller cannot name a path outside the world's folder. A link in place of a file is not followed. A file with any other name is ignored.
 
-**Unchanged documents.** The hash is the first 16 bytes of the SHA-256 of the document text. A document whose hash already has a file is not written again. The `seq` column of the documents table would be cheaper to compare, but it does not do: restoring a whole-server backup winds the number back while these files stay, so one number could stand for two contents.
+**The hash** is the first 16 bytes of the SHA-256 of the document text. With the document's id it names one saved version, whether that version lies alone or in a checkpoint. It is also the check against damage, and tells that a single backup would save nothing new.
 
-**Writing.** Each file is written under a `.tmp` name in the same folder, flushed to disk and renamed. The order is documents, then the list, then the checkpoint's own file. After a crash the documents already written are used by the next backup. A lock per world keeps a new backup and a deletion apart.
+**Writing.** Each file is written under a `.tmp` name in the same folder, flushed to disk and renamed. The order is documents, then the list, then the file with the facts. A file without its facts file is ignored. A lock per world keeps a new backup and a deletion apart.
 
-**No index in the database.** A list reads only the small files in `checkpoints` and `backups`. A document's saved versions are the files whose name starts with its id. Only two things read the lists of other checkpoints: showing which checkpoints hold a version, and deleting. Step 2 measures the list with 200 checkpoints of a world with 5,000 documents. Over 500 ms, stop and tell the user the number before adding an index.
+**No index in the database.** A list reads only the small files with the facts. A document's saved versions are the single backups whose name starts with its id, and the entries for it in the checkpoints' lists; one content that lies in several places is one version. Reading a version that lies only in a checkpoint finds that checkpoint by its list. Step 2 measures the list, and a document's versions, with 200 checkpoints of a world with 5,000 documents. Over 500 ms, stop and tell the user the number before adding an index.
 
-**Damage.** Reading checks the hash of a document and the shape of the rest, and unpacks at most 64 MiB. A file that fails is a `SavedRow::Damaged` with its file name and the reason; the rest of the list still shows. Reading or restoring it is refused with the same reason. While any checkpoint's list cannot be read, deleting another checkpoint leaves the document files in place, since the broken one may need them.
+**Damage.** Reading checks the hash of a document and the shape of the rest,. A file that fails is a `SavedRow::Damaged` with its file name and the reason; the rest of the list still shows. Reading or restoring it is refused with the same reason.
+**Making.** The documents of the scope and everything under them are read in one transaction. One document gives a backup, more than one a checkpoint. The scopes "world" and "settings" always give a checkpoint, however few documents there are. When nothing changed since a backup asked for alone, `make` returns that one with `unchanged: true` and applies a name or tags that were given. Default names: the document's name, else its type; "N documents"; the type; the world's name; "Settings"; "Before a large change"; "Before a restore". Names have 1 to 255 characters and tags go through `normalize_tags`, as for assets. A scope that names an unknown document is `NotFound`; a type with no document is `Invalid`.
 
-**Making.** The documents of the scope and everything under them are read in one transaction. One document gives a backup, more than one a checkpoint. The scope "world" always gives a checkpoint, because of the settings. When nothing changed since a backup asked for alone, `make` returns that one with `unchanged: true` and applies a name or tags that were given. Default names: the document's name, else its type; "N documents"; the type; the world's name; "Before a large change"; "Before a restore". Names have 1 to 255 characters and tags go through `normalize_tags`, as for assets. A scope that names an unknown document is `NotFound`; a type with no document is `Invalid`.
+**Settings are not documents to back up.** A type counts as a setting when it is edited in the Game settings or Modules screens: `world-settings`, `vision-modes`, `light-gradation`, `chat-settings`, `dice-settings`, `resource-registry` and `module-settings`. They are in the scope `Settings`, with the five rows of `world_settings_keys` (modules, permission settings, schemas, contracts), and in no other scope. Factions, conditions, chat channels, what is playing, and each scene's own overrides are documents. `system-defaults` is in no backup, because the server copies it from the enabled game system. A scope that names a settings type or the id of such a document is `Invalid`: "settings are backed up on their own". The key that signs logins and the agent keys are in no scope.
 
-**Types.** `document_types` counts the documents of each type the world holds now. So a type that a module adds is listed by itself. `standalone` is true when at least one document of the type has no parent, or sits in a folder or under its own type. Those come first (scenes, actors, items, notes). Types that only live inside others (walls, combatants) come after.
+**Types.** `document_types` counts the documents of each type the world holds now, settings left out. So a type that a module adds is listed by itself. `standalone` is true when at least one document of the type has no parent, or sits in a folder or under its own type. Those come first (scenes, actors, items, notes). Types that only live inside others (walls, combatants) come after.
 
-**The server's own checkpoint.** It is made before any one call that changes more than `AUTOMATIC_CHECKPOINT_OVER` documents. The count is for the call and not for each command, because some calls commit in a loop:
+**The server's own checkpoint.** It is made before any one call that changes or deletes more than `AUTOMATIC_CHECKPOINT_OVER` documents that exist. It holds those documents as they are now, and no others. So it is quick to make, and restoring it puts back what that call did and leaves everyone else's work alone. New documents are not counted: there is nothing of them to save.
 
-| Where | What is counted, before the first write |
+| Where | Which documents, before the first write |
 |---|---|
-| `commit_ops_locked`, for a call with one command | `count_changed`. By query it includes what sits under a deleted document, all walls of a scene whose `wallsVisible` setting changes, and all tokens linked to an actor whose picture pool (`/engine/visual`) is saved, because the server writes those too |
+| `commit_ops_locked` | `documents_changed_by`: those the operations name, and by query what sits under a deleted document, all walls of a scene whose `wallsVisible` setting changes, and all tokens linked to an actor whose picture pool (`/engine/visual`) is saved, because the server writes those too |
 | `push` of a template, which writes one command per copy | The copies it is about to write |
-| `publish_correlated`, when placed tokens may fire triggers afterwards | `count_changed` and one more for each placed token |
-| `commit_combat_and_fire`, when turn or round triggers follow | `count_changed` and one more for each token in the plan |
 
-The three last call `checkpoint_before` themselves and set `size_checked` on their commits, so `commit_ops_locked` does not count again. Look through the callers of `publish` and `commit_ops_locked` for one more loop whose length has no limit under 100; if there is one, give it a row here.
+`checkpoint_before` does nothing at or under the limit, and in a dry run it only adds the note "the real call makes a checkpoint first". A restore (`BackupRestore`) does not call it, since it makes its own backup. In `commit_ops_locked` the command runs once as a preview before the checkpoint, so a call that would be refused makes nothing. A push has worked out who may write what before it starts. A failed checkpoint refuses the call with "no backup could be made, so nothing was changed" (for a push, `merge_error` with `internal`). After the write `drop_old` runs; a failure there is logged. The checks inside hold `publish_guard`, and `checkpoint_before` takes it when the caller does not hold it (`push`).
 
-`checkpoint_before` does nothing at or under the limit, and in a dry run it only adds the note "the real call makes a checkpoint first". A restore (`BackupRestore`) does not call it, since it makes its own backup. Where the call is one command, that command runs once as a preview before the checkpoint, so a call that would be refused makes nothing. A push has worked out who may write what before it starts. A failed checkpoint refuses the call with "no backup could be made, so nothing was changed" (for a push, `merge_error` with `internal`). After the write `drop_old` runs; a failure there is logged. The checks inside hold `publish_guard`, and `checkpoint_before` takes it when the caller does not hold it (`push`).
+**How long the world waits.** While this checkpoint is written, nobody else's change in that world is saved. The limit is 2 seconds for a call that changes 5,000 documents. Step 2 measures it. Over the limit, stop and report the number.
 
-**How long the world waits.** While this checkpoint is written, nobody else's change in that world is saved. The limit is 2 seconds for a world with 5,000 documents, for the first checkpoint, which writes every document, and for a second one. Step 2 measures both. Over the limit, stop and ask the user, with the two numbers.
-
-**Deleting.** A backup that a checkpoint lists is refused as `Listed` with those checkpoints' names. Deleting a checkpoint also takes the documents that no other checkpoint lists and that have no file in `backups`. The files are first moved into one folder `removed-<uuid>` beside them, the checkpoint's own file first, and that folder goes to `Trash::discard` as one entry. A `removed-` folder left by a crash goes to the trash at the next start. `drop_old` counts server-made checkpoints and server-made single backups apart, keeps `AUTOMATIC_KEPT` of each, and removes the oldest over that in the same way. Deleting a world sends its folder to the trash, beside its assets.
-
-**The whole-server backup** keeps its own folders in the same place. Its list already skips a folder without `world.db`, so `worlds` never shows and is never pruned. `resolve_backup` accepts any folder name, though, so a request to delete "worlds" would throw every world's backups away: it refuses that name from now on. A whole-server backup copies the database and the assets, and not this folder.
+**Deleting.** A single backup and a checkpoint are deleted on their own; neither touches the other. A version that lies only in a checkpoint has nothing of its own to delete and is `NotFound`. The files are first moved into one folder `removed-<uuid>` beside them, the file with the facts first, and that folder goes to `Trash::discard` as one entry. A `removed-` folder left by a crash goes to the trash at the next start. `drop_old` counts server-made settings checkpoints, other server-made checkpoints and server-made single backups apart, keeps `AUTOMATIC_KEPT` of each, and removes the oldest over that in the same way. Deleting a world sends its folder to the trash, beside its assets.
 
 - [ ] **Step 1:** Write the types, the files and the store.
-- [ ] **Step 2: Run it once** on a copy of a real world, from a scratch test: a world checkpoint, a second one right after, and one after changing three documents. Write down times, sizes and the number of new files, and the time of a list with 200 checkpoints of 5,000 documents. In the same world, measure how long another person's change waits while the server makes its own checkpoint, the first time and the second time (limit: 2 seconds). Show the numbers to the user.
+- [ ] **Step 2: Run it once** from a scratch test, release build, on a world with 5,000 documents: a world checkpoint and a second one, with times and sizes; the list, and one document's versions, with 200 checkpoints of 5,000 documents; and how long another person's change waits while the server makes its own checkpoint for a call that changes all 5,000, and for the deletion of a scene with 1,000 walls (limit: 2 seconds). Show the numbers to the user.
 - [ ] **Step 3: Write the tests.** `checkpoint/tests.rs`:
-  - `one_document_is_a_backup_and_a_scene_with_walls_is_a_checkpoint`; a type and a group give checkpoints; a world's holds a whisper and the settings rows.
-  - `an_unchanged_document_is_not_saved_again`: two checkpoints with one change between them add one file, and the second lists the first's files.
-  - `the_same_number_with_other_content_is_saved_again`: a document with the same `seq` and other text gets a new file.
-  - `a_checkpoint_without_its_own_file_is_not_listed`, and its documents are used by the next one.
+  - `one_document_is_a_backup_and_a_scene_with_walls_is_a_checkpoint`; a type and a group give checkpoints; a world's holds a whisper.
+  - `settings_are_only_in_the_settings_scope`: a world's checkpoint and `document_types` have no `dice-settings` and no `system-defaults`, and no row; the scope `Settings` has the seven types and the rows and no actor; the type `dice-settings` and the id of that document are `Invalid`.
+  - `an_unchanged_document_is_not_saved_again`: a second single backup of the same content is the first one, with `unchanged`.
+  - `a_checkpoint_without_its_own_file_is_not_listed`.
   - `a_damaged_file_is_named_and_the_rest_is_listed`: a cut list, a changed byte in a document, text that is no JSON. Reading each gives `Damaged`.
-  - `a_backup_in_a_checkpoint_cannot_be_deleted_alone`; `deleting_a_checkpoint_keeps_what_another_lists`; `a_deleted_checkpoint_is_one_entry_in_the_trash`; `with_a_damaged_list_no_document_file_is_removed`.
-  - `the_oldest_server_made_one_is_dropped`: with 21 checkpoints and 20 single backups made by the server, one checkpoint goes and no single backup; with 21 of each, one of each. Older ones a person asked for are still there.
+  - `a_deleted_checkpoint_is_one_entry_in_the_trash`, and a single backup of a document it held is still there.
+  - `the_versions_of_a_document`: one content in a single backup and two checkpoints is one version that names both; another content is a second one, and reads back.
+  - `the_oldest_server_made_one_is_dropped`: with 21 checkpoints and 20 single backups made by the server, one checkpoint goes and no single backup; with 21 of each, one of each; 20 settings checkpoints do not push another kind out. Older ones a person asked for are still there.
   - `a_type_added_by_a_module_is_listed_with_its_count`: a document of type `mock-vehicle`.
   - `only_ids_become_paths`: `..`, `a/b`, `C:\\x`, a `Uuid` with a tail, and a 31-digit hash do not parse as `SavedId`.
   - `names_and_tags_live_in_the_files`: a new store on the same folder lists them.
-  `backup/catalog/tests.rs`: `the_world_backups_folder_is_no_whole_server_backup`: not listed, not planned for pruning, and `resolve_backup(root, "worlds")` is an error.
-  `ws/room/tests/checkpoints.rs`: `a_call_over_100_documents_makes_a_checkpoint_first`: 101 updates give one, which holds the values from before; 100 give none; deleting a scene with 100 walls gives one; undoing that deletion gives one. `what_the_server_adds_is_counted`: saving the picture pool of an actor with 100 linked tokens (101 documents) gives one and with 99 none; the same for `wallsVisible` on a scene with 100 and with 99 walls. `an_undo_whose_checkpoint_fails_can_be_tried_again`: the root is a file, the undo of a large change is `NotNow` and nothing changes; with a good root the same request works. `a_refused_large_call_makes_no_checkpoint`; `a_large_call_whose_checkpoint_fails_is_refused` (the root is a file). `a_push_to_101_copies_makes_a_checkpoint_before_it_starts`: it holds all 101 copies as they were; a push to 100 makes none; with a root that is a file the push is refused and no copy has changed. `a_call_and_its_triggers_count_together`: 60 tokens placed on a trap make one before the first of them is written. In `src/server/tests/dry_run.rs`: a dry run of the push to 101 copies has the note. In `src/server/src/http/tests/world_backups.rs` (new, declared in `http/tests.rs`): `deleting_a_world_trashes_its_backups`.
+  `ws/room/tests/checkpoints.rs`: `a_call_over_100_documents_makes_a_checkpoint_first`: 101 updates give one, which holds those 101 with the values from before and nothing else; 100 give none, and so do 200 new documents; deleting a scene with 100 walls gives one. `what_the_server_adds_is_counted`: saving the picture pool of an actor with 100 linked tokens (101 documents) gives one and with 99 none; the same for `wallsVisible` on a scene with 100 and with 99 walls. `an_undo_whose_checkpoint_fails_can_be_tried_again`: the root is a file, the undo of a large change is `NotNow` and nothing changes; with a good root the same request works. `a_refused_large_call_makes_no_checkpoint`; `a_large_call_whose_checkpoint_fails_is_refused` (the root is a file). `a_push_to_101_copies_makes_a_checkpoint_before_it_starts`: it holds all 101 copies as they were; a push to 100 makes none. In `src/server/tests/dry_run.rs`: a dry run of the push to 101 copies has the note. In `src/server/src/http/tests/world_backups.rs` (new, declared in `http/tests.rs`): `deleting_a_world_trashes_its_backups`.
 - [ ] **Step 4: Verify.** `cargo test -p shadowcat checkpoint`, `cargo test -p shadowcat`, `pnpm lint:walk-sites` pass. If the last one names the new folder reads, add them to `scripts/walk-sites.json` with their reason.
 - [ ] **Step 5: Commit** with subject `feat: the server keeps backups and checkpoints of a world as files`.
 
-### Task 27: Restore documents, and restore a world
+### Task 26b: Bring the built backup files to the new design
+
+The code of Task 26 lies uncommitted in `.worktrees/backups`. It was built when a world checkpoint still held the world's settings. This task changes only what the list names; the rest of that code stays.
 
 **Files:**
-- Create: `src/server/src/ws/room/restore.rs`, `src/server/src/data/sqlite/world_restore.rs`
-- Modify: `src/server/src/data/sqlite.rs` (`connect` and the checks named below), `src/server/src/ws/room.rs`, `src/server/src/ws/room/registry.rs`, `src/server/src/ws/conn.rs` (`replay`, the send loop, `handle_socket`), `src/server/src/ws/protocol.rs` (`Welcome`), `src/server/src/ws/room/undo.rs`, `src/client/core/src/wire.ts`, `src/server/src/agent/events.rs`, `src/server/src/agent/session.rs`, `src/client/shell/src/lib/worldSession.svelte.ts` (`#reloadWorldState`, the `welcome` handler)
-- Test: `src/server/src/ws/room/tests/restore.rs`, `src/server/tests/world_restore.rs`, `src/client/shell/src/lib/worldSession.test.ts`, `src/client/shell/src/lib/worldSession.undo.test.ts`, `src/client/core/src/wire.test.ts`
+- Modify: `src/server/src/checkpoint/mod.rs`, `files.rs`, `store.rs`, `tests.rs`, `src/server/src/data/sqlite/saved_documents.rs`, `src/server/src/data/world_seed.rs`, `src/server/src/http/tests/world_backups.rs`, `src/server/src/ws/room/tests/checkpoints.rs`; restore `src/server/src/backup/catalog.rs` and `src/server/src/backup/catalog/tests.rs` to what is committed
+
+**Interfaces:** as Task 26 and the index file state them now.
+
+- [ ] **Step 1: Change the code.**
+  1. `SETTINGS_DOC_TYPES` and `is_document_to_back_up` in `world_seed.rs`. The scopes `World`, `Type` and `Documents`, and `document_types`, use the second; a scope that names such a type or document is `Invalid`.
+  2. The new scope `BackupScope::Settings` reads the documents of `SETTINGS_DOC_TYPES` and the five rows. The other scopes read no rows.
+  3. `created_seq` leaves `SavedDocument` and the files. A document that is made again gets a new one, as any new document does, and chat is ordered by `created_at`.
+  4. `MakeBackup` gains `server` and `port_forwarding`; `CheckpointView` gains `server`; the list file of a settings checkpoint holds `SavedSettings`. No file of the old form exists outside a test folder, so nothing reads the old form.
+  5. `BackupFilter.scope` also takes `settings`. With no scope given, `list` leaves settings checkpoints out.
+  6. `drop_old` counts server-made settings checkpoints apart.
+  7. A checkpoint is one packed file, single backups lie in `backups/` with their facts, and nothing is shared between them, as the table of Task 26 says. `BackupFault::Listed` and the reading of other checkpoints on deletion go.
+  8. The server's own checkpoint holds only the documents the call changes. `count_changed` becomes `documents_changed_by`. `WriteTag.size_checked`, `planned_tokens` and the calls in `publish_correlated` and `commit_combat_and_fire` go.
+  9. The refusal of the name "worlds" in `resolve_backup` goes, with its test: Task 26c removes that code.
+- [ ] **Step 2: Measure** as step 2 of Task 26 says, before the tests.
+- [ ] **Step 3: Change the tests** to the list of Task 26: add `settings_are_only_in_the_settings_scope`, extend `the_oldest_server_made_one_is_dropped`, trash nothing but the test bodies the list no longer has.
+- [ ] **Step 4: Verify.** `cargo test -p shadowcat checkpoint`, `cargo test -p shadowcat --lib http::tests::world_backups` and `cargo test -p shadowcat --test dry_run` pass.
+- [ ] **Step 5: Commit** with subject `feat: the server keeps backups and checkpoints of a world as files`, together with Task 26.
+
+### Task 26c: The full copy of the server goes: server and command line
+
+The user decided that the program makes no full copy of the server any more. To be safe against a dead disk, a person stops the server and copies its folder. The screen of the full copy goes with Task 30.
+
+**Files:**
+- Trash: `src/server/src/backup.rs`, `src/server/src/backup/`, `src/server/src/http/backups.rs`, `src/server/tests/backup_cli.rs`, and the generated types `BackupEntry`, `BackupListing`, `BackupManifest`, `BackupRetention`, `PruneResult`, `RestoreStaged` in `src/types/generated`
+- Modify: `src/server/src/lib.rs`, `src/server/src/main.rs`, `src/server/src/config.rs`, `src/server/src/http/mod.rs`, `src/server/src/commands/tests/routes.rs`, `src/server/src/http/assets.rs`, `src/server/src/http/assets/uploads.rs`, `src/server/src/http/routes.rs`, `src/server/src/http/world_bundle.rs`, `src/server/src/chat/post_publish.rs`, `src/server/src/bin/test_server.rs`, `src/server/src/http/tests.rs`, `src/server/src/ws/conn/tests/tab_close.rs`, `src/server/tests/tls_cli.rs`, `src/server/tests/first_run.rs`, `src/server/tests/audio_monitor_cli.rs` (its comment), `src/server/tests/agent_keys.rs` (its list of admin routes names `/api/admin/trash` in place of `/api/admin/backups`), every other file that names `write_barrier` (most are doc examples that build an `AppState`), `src/types/index.ts`, `scripts/check-skill-api-refs.mjs` and its test (the route they name as an example), `docs/site/guides/hosting.md`
+
+**What goes**
+- The six routes under `/api/admin/backup` and `/api/admin/backups`. Task 28c uses the second path again for the server backup.
+- The command-line options `--backup-to`, `--restore-from`, `--force` (only those two used it), `--backup-keep-last` and `--backup-keep-days`, with `run_backup`, `run_restore`, the rules on which options exclude each other, and `apply_staged_restore` at start.
+- The config keys `backup_keep_last` and `backup_keep_days`. A config file that still has them starts the server as before, because unknown keys are ignored. No code is needed for that.
+- `write_barrier`, in `AppState` and wherever it is read. Only the full copy ever held it for writing, so without it the lock guards nothing.
+
+**What stays**
+- `backups_dir`: the world backups lie in its folder `worlds`. Folders of old full copies beside it are never read or removed.
+- `WsState::trigger_shutdown` (the graceful stop uses it), `db::database_file`, `db::open_read_only_pool`, which other code uses. `LogSink` moves from `backup/tests.rs` to `src/server/src/test_log.rs` (`#[cfg(test)]`), because two other tests use it.
+- The rule that `trash_dir` may not lie in or around `backups_dir`.
+
+**The guide.** "Backup and restore" in `hosting.md` says instead: stop the server, copy the folder that holds the database (and any folder the config file puts elsewhere), start the server. To go back, stop it, put the copy in place, start it. The copy holds everything: accounts, password hashes, agent keys and the certificate's private key, so keep it private. The rows of the two config keys, the passages on in-app copies, on the manual start and on `restore-failed.json`, the troubleshooting line on `--backup-to`, and the mention beside `--tls-regenerate` go. One line says that old copies in the backups folder are not used by the program and can be put back by hand: `world.db` is the database and `assets/` the files. "Trash" keeps its placement rule without the sentence on what a backup copies.
+
+- [ ] **Step 1:** Remove it. Search the whole of `src`, `scripts` and `docs/site` for each removed name afterwards; what is left is in the client files that Task 30 lists, and in history documents.
+- [ ] **Step 2: Tests.** No new test. The tests of the full copy go with it, in `http/tests.rs` and `tls_cli.rs` too. A test that used `write_barrier` or the backup options only as a means keeps its subject and loses that part.
+- [ ] **Step 3: Verify.** `cargo clippy --all-targets -- -D warnings`, `cargo test -p shadowcat`, `pnpm docs:check-rust-examples`, `pnpm lint:walk-sites` pass. Start the program once with a config file that has `backup_keep_last = 5`: it serves.
+- [ ] **Step 4: Commit** with subject `feat!: the program no longer makes full copies of the server`.
+
+### Task 27: Put documents or a whole world back
+
+**Files:**
+- Create: `src/server/src/ws/room/restore.rs`
+- Modify: `src/server/src/data/sqlite.rs` (the checks named below), `src/server/src/ws/room.rs`
+- Test: `src/server/src/ws/room/tests/restore.rs`
 
 **Interfaces:**
-- Consumes: Task 26.
-- Produces: `Room::restore_documents(&self, repo: &SqliteRepository, ctx: &PermissionContext, saved: Vec<SavedDocument>, ts: i64) -> Result<RestoreReport, DataError>`.
-- Produces: `RoomRegistry::restore_world(&self, state: &AppState, ctx: &PermissionContext, world: Uuid, checkpoint: Uuid, ts: i64) -> Result<RestoreReport, DataError>`.
-- Produces: `RestoreReport` (index file); `SqliteRepository::replace_world_rows(&self, world: Uuid, saved: &SavedDocuments) -> Result<i64, DataError>`, which returns the new sequence number.
-- Produces the table `world_restores(world_id TEXT PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE, seq INTEGER NOT NULL)`, made at every start like the key table in Task 8. It holds no backup, only the number below which a world's events no longer count.
+- Consumes: Task 26; `may_stand_alone` and `keeps_saved_state` (Task 20); `settle_region_membership`, `placed_tokens`, `standing_tokens`.
+- Produces: `Room::restore(&self, repo: &SqliteRepository, ctx: &PermissionContext, what: RestoreOf, ts: i64) -> Result<RestoreReport, DataError>`.
+- Produces: `pub enum RestoreOf { Documents(Vec<SavedDocument>), World(Vec<SavedDocument>) }` and `RestoreReport` (index file). Task 28b adds the settings to both.
+- Produces: `RESTORE_COMMAND_BYTES: usize = 4 * 1024 * 1024`.
 
-**Restoring documents.** For one backup, some backups of a checkpoint, and a whole checkpoint of anything but a world. It holds `publish_guard` from start to end.
+Both kinds are one function, in the open room, under `publish_guard` from start to end. They differ in one thing: a world restore also takes away the documents that the checkpoint does not have. There is no restart, no reload and no second room.
 
 | Now | Operation |
 |---|---|
@@ -546,69 +597,69 @@ The three last call `checkpoint_before` themselves and set `size_checked` on the
 | There, other parent | `Move` |
 | There, other content | One `Update` with each top-level field that differs, whole |
 | Equal | None |
+| There, not in the checkpoint, world restore only | `Delete`. Settings and `system-defaults` (`is_document_to_back_up` is false) stay |
 
-`created_at` and `updated_at` are left out, of the comparison and of the `Update`: no one may write them, and the server sets the second at every write. A document that is made again keeps its saved `created_at`.
+`created_at` and `updated_at` are left out, of the comparison and of the `Update`: no one may write them, and the server sets the second at every write. A document that is made again keeps its saved `created_at`, so a chat message returns to its place.
 
 Rules:
-- Everything else is left alone, documents made since included.
-- The saved parent is gone and is not in the same restore: a document that may stand alone (`may_stand_alone`, Task 20) goes to the top level, and the report lists it under `moved_to_top`. For any other the whole restore is refused as `invalid`, and the text names the document and says to restore its parent too.
+- For documents, everything else is left alone, documents made since included.
+- The saved parent is gone and is not in the same restore: a document that may stand alone (`may_stand_alone`) goes to the top level, and the report lists it under `moved_to_top`. For any other the whole restore is refused as `invalid`, and the text names the document and says to restore its parent too. A world checkpoint whose list was cut meets the same rule.
+- A document whose type exists once per world (factions, conditions, channels, what is playing) is matched by its type and not by its id, so the saved content goes into the one the world has.
 - An owner whose account is gone is left out.
-- The writes go through the room's ordinary write path with `WriteOrigin::BackupRestore`, as one command. Open tabs get it as an ordinary event. It fires no region triggers. After it, `settle_region_membership` runs for each token that was put back or moved, and a glide of it that is still running ends, as after an undo. The new origin joins three matches in `WriteOrigin`: `is_server_authored`, `skips_capability_gates` and `keeps_saved_state`.
-- **No picture is drawn at random,** because of `keeps_saved_state` (Task 20). A token that comes back or goes back keeps the picture it was saved with, and restoring an actor leaves the pictures of its linked tokens alone.
-- **The rest of what the server adds to a change still happens.** The clearest case: a restored scene whose `wallsVisible` differs from now also changes the roles of its walls, those made since included. So "everything else is left alone" holds for what people wrote, and not for what the server works out from it.
-- For this origin only, these checks allow it: a new or changed `audio-state`, `system-defaults` or `message` document; the paths `/base`, `/source` and `/schema_version` in an `Update`; and what `keeps_saved_state` keeps for a `Create`. The engine-body, size, containment and wall checks run as always. A config document whose type exists once per world and now has another id is refused, with its name.
-- Before it: the operations run once as a preview, so a restore that would be refused makes nothing. Then the server backs up the documents it is about to change, as they are now, with the reason `BeforeRestore`. When every one of them is missing now, there is nothing to save and `safety` is empty.
+- The writes have the origin `WriteOrigin::BackupRestore`. For this origin only, these checks allow it: a new or changed `audio-state` or `message` document; the paths `/base`, `/source` and `/schema_version` in an `Update`; and what `keeps_saved_state` keeps for a `Create`. The engine-body, size, containment and wall checks run as always.
+- It fires no region triggers. After it, `settle_region_membership` runs for each token that was put back or moved, and a glide of it that is still running ends, as after an undo.
+- **No picture is drawn at random,** because of `keeps_saved_state`. A token that comes back or goes back keeps the picture it was saved with, and restoring an actor leaves the pictures of its linked tokens alone.
+- **The rest of what the server adds to a change still happens.** The clearest case: a restored scene whose `wallsVisible` differs from now also changes the roles of its walls, those made since included.
+- The active scene and the pause are settings and stay. When a world restore takes the active scene away, the world shows its oldest scene, as after any deletion of the active scene.
+- What players have explored, members, invites and asset files are not touched. A file in a folder made since the checkpoint goes to no folder, as when such a folder is deleted.
 
-**Restoring a world.** For a whole world checkpoint. In this order:
-1. Read every backup of the checkpoint and its settings. Run each document through `normalize_engine_opt`, and look for its parent in the checkpoint. A document that is damaged, fails or has a parent that is not there refuses the restore with its name, before anything is made or changed. This step is one function, `check_world_checkpoint`; a dry run calls it too, so both give the same refusal.
-2. Hold the live room's `publish_guard`. Make a world checkpoint with the reason `BeforeRestore`.
-3. Mark the world as being restored in the registry. From here `get_or_create` answers `Err(DataError::Conflict("the world is being restored"))` for it, before it looks at the open rooms. `join_refusal` turns that into `internal`, after which a tab tries again by itself. It must not be `Ok(None)`, as for a world being deleted: a tab takes "world not found" as final. The mark goes on every way out, also after an error.
-4. One transaction, `replace_world_rows`: with foreign keys checked at the end, write every saved document, keeping `created_seq`; then delete the documents the checkpoint does not hold, children first, with `delete_document_tx`. Not "delete all, then insert": that would take every asset out of its folder. Then write the five settings rows, work out the folder tags of assets again, raise `worlds.seq` by one and store that number in `world_restores`. Search text follows each write. An owner whose account is gone is left out. If it fails, the old room goes on as before.
-5. Mark the old room as retired. `commit_ops_locked` on a retired room answers `conflict` ("the world was restored; read it again"), so a call that was under way cannot write old state.
-6. Build the new room from the database with `open_room`, the part of `get_or_create` that reads and places a room, which does not look at the mark. It takes the old room's place. Run `reseed_world_config` on it. Steps 5 to 8 are one function, `RoomRegistry::swap_restored_room`.
-7. Take the mark away. A tab that joins from now on gets the new room.
-8. Only now close every connection of the old room, with `RoomEvent::Restart`, a new kind that ends the socket without the frame that tells a tab it was removed. The tab connects again by itself.
+**Order of the operations.** First, every combat that is active now and was not active in the same scene then is turned off, because a scene has one active combat. Then `Create` and `Move`, parents before children in the saved tree. Then `Update`. Last `Delete`, children before parents, one per document.
 
-**No way out leaves the old room in use.** From the end of step 4 a guard holds the old room. When the function ends in any way before step 8, by an error or because the caller went away, the guard marks the old room as retired, takes it out of the registry, takes the mark away and closes every connection of the old room. The next tab that joins then opens the room from the database.
+**In this order:**
+1. Work out the operations. Run them all once as one preview. A refusal ends here, names the document, and has made and changed nothing. A dry run ends here too and answers with the operations.
+2. Make the safety backup with the reason `BeforeRestore`: for a world, a world checkpoint; for documents, those it is about to change, as they are now. When every one of them is missing now, there is nothing to save and `safety` is empty.
+3. Write. The operations go out as one command, or as several when their text is over `RESTORE_COMMAND_BYTES`, cut between two operations. One huge command would do harm: the server closes a connection that takes longer than `stall_timeout` (60 seconds) for one message, and a slow player who connects again would be sent the same message again. `RestoreReport.seq` is the number of the last command.
 
-One gap is left: a connection that took the old room before step 5 and subscribes to it after step 8 would never be closed. So `handle_socket` looks at the room once more after it subscribed, and refuses with `internal` when it is retired.
+A store fault between two commands ends the restore with the error. What was written stays valid, the safety backup holds the state before, and the same restore can be asked for again and does the rest.
 
-The room's own memory (moves under way, open portal offers, the ring of recent events, sound timers) ends with the old room. This is the same as after a server start: the music of the active scene starts again when a person enters. The combat clock is in documents and comes back as saved. What players have explored is not part of a checkpoint and stays as it is, also for a scene that comes back (Task 20). A picture deleted since shows as missing, and files added since stay.
+**Undo.** A restore is on nobody's stack; the safety backup takes it back. Older items stay and follow their usual rule: undo sets the fields that change had touched, and warns where they hold something else by now.
 
-**How tabs reload.** `RoomRegistry::get_or_create` reads the number in `world_restores` into the room. `replay` starts no lower than one past it, so a tab that asks for older events sees the gap it already knows (`onReplayGap`) and loads the world again. `events_wait` gives `gap: true` below the same number. `#reloadWorldState` also calls `reconcileInstalledModules`, because the enabled modules may have changed.
-
-**The undo stacks.** `Welcome` gains `restored_at: Option<i64>`, the number in `world_restores`. A tab that sees another value than at its last `welcome` empties its stack. The server also refuses to put back a change at or below that number, with "the world was restored since", so a tab that asks at the wrong moment cannot write old values into the restored world.
-
-An agent's session goes on; `AgentSessions::touch` marks the agent in the new room at its next call.
-
-- [ ] **Step 1:** Write the restore of documents.
-- [ ] **Step 2:** Write the restore of a world.
-- [ ] **Step 3: Run it once.** Two browsers, GM and player. Make a world checkpoint; change an actor, delete a scene, send chat, put an asset in another folder; restore only the scene and what was in it; then restore the whole world and watch both reload. Record both to show the user.
-- [ ] **Step 4: Write the tests.**
-  `ws/room/tests/restore.rs`:
+- [ ] **Step 1:** Write it.
+- [ ] **Step 2: Run it once.** Two browsers, GM and player. Make a world checkpoint; change an actor, delete a scene, send chat, put an asset in another folder; restore only the scene and what was in it; then restore the whole world and watch both follow without a reload. Then on a world with 5,000 documents and 5,000 chat messages, half of them changed or deleted since: write down how long the restore holds other people's changes, and how long an open tab takes to follow. Over 10 seconds for either, stop and tell the user the numbers. Record the first part to show the user.
+- [ ] **Step 3: Write the tests,** all in `ws/room/tests/restore.rs`:
   - `a_changed_document_goes_back_and_a_deleted_one_returns`: id, owner, permissions, `base` and parent equal the saved ones; a wall added since is still there; an actor not in the restore is unchanged.
-  - `some_documents_come_back_out_of_a_world_checkpoint`: a scene with its walls and one chat message, of five changed documents.
+  - `a_world_goes_back_whole`: the documents and the chat, in its order, equal those of the checkpoint; a document made since is gone; a changed `dice-settings` and the enabled modules are as they were just before the restore; members are unchanged; an asset in a folder made since has no folder.
   - `a_table_whose_folder_is_gone_goes_to_the_top` (in `moved_to_top`), and `a_token_whose_scene_is_gone_is_refused_and_nothing_changes`: no new file either.
-  - `times_are_not_compared`: a document that was changed and changed back has another `updated_at`; the restore writes nothing for it, and one that did change is restored with no refusal over `/updated_at`.
-  - `no_picture_is_drawn`: an actor with a random picture and two linked tokens are saved. Then the pool changes so that it can no longer give the saved pictures, and a third linked token is placed. The actor and one unchanged token are restored. That token has its saved picture, and so has the second, which is not in the restore; the third keeps the one it had.
+  - `a_document_swaps_places_with_its_parent`: folder A was in folder B and B is in A now; the world restore puts both right.
+  - `another_combat_is_active_now`: the saved one is active again and the present one, made since, is gone.
+  - `times_are_not_compared`: a document that was changed and changed back has another `updated_at`; the restore writes nothing for it.
+  - `no_picture_is_drawn`: an actor with a random picture and two linked tokens are saved. Then the pool changes so that it can no longer give the saved pictures, and a third linked token is placed. The actor and one unchanged token are restored. Each token keeps the picture it had.
   - `walls_outside_the_restore_follow_their_scene`: the scene was saved with `wallsVisible` on and has it off now; restoring only the scene makes a wall drawn since readable for players.
-  - `a_restore_can_be_taken_back`: restoring `safety` gives the state before.
-  - `a_restore_fires_no_triggers`: a token goes back out of a region with an enter and a turn trigger, in the middle of a glide; no further command follows, and the token can move at once. Then its turn comes: the turn trigger does not fire. A token restored into the region does fire it at its turn.
+  - `a_restore_can_be_taken_back`: restoring `safety` of a world restore gives the state before.
+  - `a_restore_fires_no_triggers`: a token goes back out of a region with an enter trigger, in the middle of a glide; no further command follows, and the token can move at once.
   - `a_player_receives_a_restore_filtered`: the event a player gets lacks the GM-only part.
-  `tests/world_restore.rs`:
-  - `a_world_goes_back_whole`: documents, chat and settings rows equal those of the checkpoint, and a document made since is gone; members and invites are as they were at the restore; an asset in a folder that stayed is still in it; one in a folder made since has no folder.
-  - `open_connections_restart_and_see_a_gap`: the socket closes with no `evicted` frame; a new one that names an old number gets `resync_begin` with `from_seq` above it.
-  - `tabs_that_connect_during_the_restore_end_in_the_restored_world`: the test holds the store's one connection, so step 4 waits. One tab that was in the world reconnects and one that was not joins. Both are refused with `internal` and never with `world_not_found`; when the store is free they try again and get the restored documents. A third takes the old room before the restore and subscribes after it: it is refused with `internal`.
-  - `a_failed_restore_leaves_the_world_open`: the test adds a trigger to its database that refuses the write to `world_restores`, so step 4 fails; the old room still takes writes and a new tab joins.
-  - `a_checkpoint_that_lacks_a_parent_is_refused_first`: a list with the scene of a token taken out; the refusal names the token, no checkpoint was made and the world is unchanged.
-  - `a_failure_after_the_rows_were_replaced_closes_the_old_room`: `swap_restored_room` with a store whose pool is closed gives an error; the registry has no room for the world, the old connection is closed, and with an open store a new tab gets the restored documents.
-  - `an_undo_from_before_the_restore_is_refused`: the answer is `invalid` and nothing changes.
-  - `a_write_under_way_does_not_reach_the_restored_world`: a held intent on the old room gets `conflict`.
-  - `a_damaged_backup_refuses_the_world_restore`: the world is unchanged and a new connection gets `welcome`.
-  - `events_wait_reports_the_restore_as_a_gap`.
-  `worldSession.test.ts`: a reload after a gap calls `reconcileInstalledModules`. `worldSession.undo.test.ts`: `a restored world empties the stack`, and a `welcome` with the same number keeps it.
-- [ ] **Step 5: Verify.** `cargo test -p shadowcat restore`, `cargo test -p shadowcat --test world_restore --test ws_convergence`, `pnpm --filter @shadowcat/core test wire`, `pnpm --filter @shadowcat/shell test worldSession` pass.
-- [ ] **Step 6: Commit** with subject `feat: a backup, a checkpoint or some of its documents can be put back while the world is open`.
+  - `a_large_restore_is_sent_in_parts`: documents of 5 MiB in all give two commands, the parent in the first; `seq` is that of the second.
+- [ ] **Step 4: Verify.** `cargo test -p shadowcat --lib ws::room` passes.
+- [ ] **Step 5: Commit** with subject `feat: a backup, a checkpoint or a whole world can be put back while the world is open`.
+
+### Task 27b: Old chat that comes back stays quiet
+
+A restore brings deleted chat messages back as ordinary new documents. Today the page would then roll the 3D dice and show a speech bubble for each of them.
+
+**Files:**
+- Modify: `src/modules/dice-3d/src/trigger.ts`, `src/modules/dice-3d/src/DiceOverlay.svelte`, `src/modules/chat-bubbles/src/bubbles.ts`, `src/modules/chat-bubbles/src/BubbleOverlay.svelte`, `src/modules/chat/src/channels.ts` (a comment)
+- Test: `src/modules/dice-3d/src/trigger.test.ts`, `src/modules/chat-bubbles/src/bubbles.test.ts`
+
+**Interfaces:**
+- Produces: `scanForPlays(state: TriggerState, documents: ReadableDocuments, now: number)` and `scanNewMessages(seen: Set<string>, documents: ReadableDocuments, now: number)`. Both callers pass `ctx.audio.serverNow()`, the server's clock as the page knows it.
+- Produces: `export const NEW_MESSAGE_MS = 60_000` in `src/client/core/src/chat-docs.ts`.
+
+A message that was not seen before is played or shown only when its `updated_at` is at most `NEW_MESSAGE_MS` before `now`. An older one counts as seen and does nothing. A message that is made again keeps its saved `updated_at`, and a hidden roll that the GM reveals gets a new one, so revealed rolls still play. The comment at `deriveVisibleDocs` that says messages are never removed is changed to what the code does.
+
+- [ ] **Step 1:** Build it.
+- [ ] **Step 2: Write the tests,** one in each test file: an unseen message two minutes old gives nothing, then or at the next scan; one of now does. In `trigger.test.ts` also: a roll in an old message whose `updated_at` is now plays.
+- [ ] **Step 3: Verify.** `pnpm --filter @shadowcat/module-dice-3d test`, `pnpm --filter @shadowcat/module-chat-bubbles test`, `pnpm -r typecheck` pass.
+- [ ] **Step 4: Commit** with subject `fix: chat that comes back does not roll dice or show bubbles again`.
 
 ### Task 28: Backup tools and routes
 
@@ -632,67 +683,184 @@ An agent's session goes on; `AgentSessions::touch` marks the agent in the new ro
 | `backup_restore { item, documents?, children? }` | `POST /backups/{item}/restore` | `RestoreReport` |
 | `backup_delete { item }` | `DELETE /backups/{item}` | 204 |
 
-- Produces, in `world-backup-rest.ts` on `apiPath`: `createWorldBackup`, `listWorldBackups`, `listBackupTypes`, `listBackupDocuments`, `getBackupDocument`, `updateWorldBackup`, `restoreWorldBackup`, `deleteWorldBackup`, each with the world's id first. The names `listBackups`, `restoreBackup` and `deleteBackup` belong to the whole-server backup.
+- Produces, in `world-backup-rest.ts` on `apiPath`: `createWorldBackup`, `listWorldBackups`, `listBackupTypes`, `listBackupDocuments`, `getBackupDocument`, `updateWorldBackup`, `restoreWorldBackup`, `deleteWorldBackup`, each with the world's id first.
 
-`limit` is 50 by default and at most 200. `backup_restore` on a world checkpoint with no `documents` restores the world. In every other case it restores documents: the named ones, or all. `children` is true by default and adds what sat under a named document in that checkpoint. It has `DryRun::Supported`. A dry run of documents gives the operations as any other. A dry run of a world runs every check of step 1 in Task 27 and gives the same refusal as the real call. Without one it changes nothing, makes no checkpoint, and gives a note with the number of documents that go back, return and leave. The other tools that change something have `NotApplicable`, because they change no document.
+`limit` is 50 by default and at most 200. `backup_list` leaves settings backups out unless `scope` is `settings`. `backup_restore` on a world checkpoint with no `documents` restores the world (`RestoreOf::World`). In every other case it restores documents: the named ones, or all. It reads every backup it needs first; a damaged one refuses the whole restore with its name. `children` is true by default and adds what sat under a named document in that checkpoint. It has `DryRun::Supported`. A dry run gives the operations as any other, of a world too, or the refusal the real call would give; it makes no checkpoint. Settings checkpoints are restored by Task 28b, which adds them to these same tools. The other tools that change something have `NotApplicable`, because they change no document.
 
-`BackupFault` maps to a tool error: `NotFound` → `not_found`; `Listed` → `conflict`, with the checkpoints' names; `Damaged` and `Invalid` → `invalid`, with the reason; `Io` → `internal`. A server with no backup folder set up answers `unavailable`.
+`BackupFault` maps to a tool error: `NotFound` → `not_found`; `Damaged` and `Invalid` → `invalid`, with the reason; `Io` → `internal`. A server with no backup folder set up answers `unavailable`.
 
 `get_info` gains one line: before risky work made of many calls, make a checkpoint with `backup_create`, and put it back with `backup_restore` when the work went wrong.
 
 - [ ] **Step 1:** Write the routes, the entries and the client functions.
 - [ ] **Step 2: Run it once.** With the terminal agent: back up all actors, change three, read one as saved, put that one back, then the rest. Keep the output to show the user.
-- [ ] **Step 3: Write the tests.** Tool tests, a `does` and a `refuses` for each of the eight. `backup_document` `does: shows a whisper as it was saved`. `backup_restore` `does: one scene with its walls out of a world checkpoint, and the rest stays`, `does: a whole world`. `backup_list` `does: the versions of one document from two checkpoints`. Each `refuses` uses an item of a second world the same GM runs (`not_found`); `backup_create` refuses a document that is not there; `backup_delete` also `refuses: a backup a checkpoint lists` (`conflict`). In `dry_run.rs`: `backup_restore` for documents, for a world, and for two world checkpoints, one with a damaged backup and one that lacks a parent (each refused with the same text as the real call), all through `assert_untouched`, which now also compares the names of the files in the backup folder. In `agent_keys.rs`: `a_player_reaches_no_backup`: 403 on all eight routes with a player's login. In `src/server/src/http/tests/world_backups.rs`: `an_item_with_a_path_in_it_is_refused`: `..%2F..%2Fx` → 404 and no file read. Rest functions: the path carries the base path, and an error answer becomes the thrown text.
+- [ ] **Step 3: Write the tests.** Tool tests, a `does` and a `refuses` for each of the eight. `backup_document` `does: shows a whisper as it was saved`. `backup_restore` `does: one scene with its walls out of a world checkpoint, and the rest stays`, `does: a whole world`. `backup_list` `does: the versions of one document from two checkpoints`. Each `refuses` uses an item of a second world the same GM runs (`not_found`); `backup_create` refuses a document that is not there. In `dry_run.rs`: `backup_restore` for documents and for a world, through `assert_untouched`, which now also compares the names of the files in the backup folder. In `agent_keys.rs`: `a_player_reaches_no_backup`: 403 on all eight routes with a player's login. In `src/server/src/http/tests/world_backups.rs`: `an_item_with_a_path_in_it_is_refused`: `..%2F..%2Fx` → 404 and no file read; `a_damaged_backup_refuses_the_world_restore`: the text names the file, the world is unchanged and no checkpoint was made. Rest functions: the path carries the base path, and an error answer becomes the thrown text.
 - [ ] **Step 4: Verify.** `cargo test -p shadowcat`, `pnpm --filter @shadowcat/core test`, `pnpm --filter @shadowcat/core test:e2e`, `pnpm lint:command-tests`, `pnpm lint:route-prefix` pass.
 - [ ] **Step 5: Commit** with subject `feat: a GM and a program can make, read and restore backups`.
+
+### Task 28b: Back up and put back the settings
+
+Settings have their own backup. It holds a world's settings documents, its enabled modules and its permission settings, and for an admin also the server's own setting. The only server setting that can be changed in the program is port forwarding; all others are in the config file.
+
+**Files:**
+- Modify: `src/server/src/ws/room/restore.rs`, `src/server/src/data/sqlite.rs` (`replace_settings`), `src/server/src/http/world_backups.rs`, `src/server/src/http/module_routes.rs`, `src/server/src/http/port_forward.rs`, `src/server/src/commands/list.rs`, `src/server/src/agent/route_tools.rs`, `src/client/core/src/world-backup-rest.ts`
+- Test: `src/server/src/ws/room/tests/restore.rs`, `src/server/src/http/tests/world_backups.rs`, `src/client/core/src/e2e/tools/backups.e2e.test.ts`, `src/server/tests/dry_run.rs`
+
+**Interfaces:**
+- Consumes: Tasks 26, 27 and 28.
+- Produces: `RestoreOf::Settings { documents: Vec<SavedDocument>, rows: BTreeMap<String, String> }`; `RestoreReport.left_out: Vec<LeftOut>` with `LeftOut::Module { id: String }` and `LeftOut::PortForwarding` (index file).
+- Produces: `SqliteRepository::replace_settings(&self, keys: &[String], rows: &BTreeMap<String, String>) -> Result<(), DataError>`: one transaction that writes `rows` and removes each of `keys` that is not in them.
+- Produces, in `module_routes.rs`: `fn cannot_enable(entry: &WorldModuleEntry, installed: &[InstalledModule]) -> Option<String>` (not installed, or not made for this server version), taken out of `set_world_enabled_modules`, which keeps using it; and `async fn announce_modules(state: &AppState, world: Uuid) -> Result<(), AppError>`, the reseeding and the `ModulesChanged` message that route ends with.
+- Produces, in `port_forward.rs`: `async fn set_port_forwarding(state: &AppState, on: bool) -> Result<(), AppError>`, the body of `put_status`, with its refusal when the config file fixes the value.
+
+**Making.** `backup_create` takes the scope `settings`. When the caller is a server admin signed in with a password, the route passes whether port forwarding is on. With an agent key it never does, since no key does admin work. `made_by` says who made it.
+
+**Reading.** The answer of `backup_documents` gains `settings: SavedSettingsView | null`, filled for a settings checkpoint: `{ modules: WorldModuleEntry[], permissions: { defaults, requirements }, port_forwarding: boolean | null }`. `port_forwarding` is null for everyone but an admin signed in with a password.
+
+**Restoring.** `backup_restore` on a settings checkpoint puts all of it back; `documents` with it is `invalid`. In the order of Task 27, with a settings backup as the safety backup, which holds port forwarding too when the restore may set it:
+- The documents go back by type, as every document whose type exists once. Three fields of `world-settings` say what is going on at the table and keep their present value: `/engine/activeScene`, `/engine/session/paused` and `/engine/session/message`.
+- Then the rows go in with `replace_settings`. A module that `cannot_enable` names is left out of the enabled set and stands in `left_out`; the rest is put back.
+- Then `announce_modules`, so open tabs load and unload modules as after a change on the Modules screen. Permission settings count from the next request on, as when they are changed today.
+- Last, for an admin signed in with a password, `set_port_forwarding` when the backup has a value that differs from now. When the config file fixes it, it stands in `left_out`.
+
+A dry run answers with the document operations, and a note for the modules that would change or be left out.
+
+- [ ] **Step 1:** Build it.
+- [ ] **Step 2: Run it once** in two browsers: back up the settings, change the dice settings, switch a module off, pause the game, restore; the module is back in both, and the game is still paused.
+- [ ] **Step 3: Write the tests.**
+  - `ws/room/tests/restore.rs`: `settings_go_back_and_the_table_goes_on`: dice settings and all five rows equal the saved ones, a row that did not exist then is gone, actors are unchanged, and the active scene and the pause keep their present value.
+  - `http/tests/world_backups.rs`: `a_module_that_is_gone_is_left_out_and_named`, with one `ModulesChanged` sent; `port_forwarding_goes_with_the_admin`: an admin's backup has it and the admin's restore sets it; the same item read or restored by a GM who is no admin, or with the admin's agent key, neither shows nor sets it.
+  - `backups.e2e.test.ts`: `backup_create` and `backup_restore` `does: the settings of a world`.
+  - `dry_run.rs`: a settings restore through `assert_untouched`.
+- [ ] **Step 4: Verify.** `cargo test -p shadowcat --lib ws::room::tests::restore`, `cargo test -p shadowcat --lib http::`, `cargo test -p shadowcat --test dry_run`, `pnpm --filter @shadowcat/core test:e2e` pass.
+- [ ] **Step 5: Commit** with subject `feat: a world's settings have a backup of their own`.
+
+### Task 28c: Back up the documents of every world
+
+A server backup is one ordinary world checkpoint in each world, made one after the other and joined by one id. So it is saved, listed, opened and restored by the code of Tasks 26 and 27.
+
+**Files:**
+- Create: `src/server/src/http/server_backups.rs`, `src/client/core/src/server-backup-rest.ts`, `src/client/core/src/server-backup-rest.test.ts`
+- Modify: `src/server/src/checkpoint/store.rs` (`server_checkpoints`), `src/server/src/http/mod.rs`, `src/server/src/http/world_backups.rs` (the refusal below), `src/server/src/commands/tests/routes.rs` (the four routes, with the reason "server administration, signed in with a password only"), `src/client/core/src/index.ts`
+- Test: `src/server/src/http/tests/world_backups.rs`
+
+**Interfaces:**
+- Consumes: Tasks 26, 26c and 27; `AdminUser`, which refuses an agent key.
+- Produces: `CheckpointStore::server_checkpoints(&self) -> Result<Vec<(Uuid, CheckpointView)>, BackupFault>`: of every world folder, the checkpoints with a `server` id.
+- Produces `ServerBackup` and `ServerRestoreRow` (index file) and these routes:
+
+| Route | Answer |
+|---|---|
+| `GET /api/admin/backups` | `ServerBackup[]`, newest first |
+| `POST /api/admin/backups { name? }` | `ServerBackup` |
+| `POST /api/admin/backups/{id}/restore` | `ServerRestoreRow[]`, one per world |
+| `DELETE /api/admin/backups/{id}` | 204 |
+
+- Produces, in `server-backup-rest.ts` on `apiPath`: `listServerBackups()`, `createServerBackup(name?: string)`, `restoreServerBackup(id: string)`, `deleteServerBackup(id: string)`.
+
+Rules:
+- Making: when one world fails, those already made for this backup are deleted and the answer is the error with the world's name.
+- Restoring runs the world restore of Task 27 in each world that has a checkpoint of this id. A refused or failed world is reported in its row, and the others go on. Each world gets its own safety checkpoint. Worlds made since stay as they are. A world deleted since is not in the list, because its backups went to the trash with it; it does not come back.
+- A GM sees the checkpoint of their world among the world's backups, may open it and may restore their world from it. `backup_delete` refuses it with `conflict`: "part of a server backup; an admin can delete it".
+- There is no tool: work on all worlds is admin work, which an agent key does not open.
+
+- [ ] **Step 1:** Build it. **Run it once** on a server with three worlds and keep the output to show the user.
+- [ ] **Step 2: Write the tests.** `a_server_backup_puts_every_world_back`: two worlds changed, restored, both as saved; a third made since is unchanged; accounts, an agent key made since and a member added since are still there. `one_refused_world_does_not_stop_the_others`: one damaged file. `a_gm_cannot_delete_a_part_of_it`. `server_backups_are_for_admins`: 403 on all four for a GM and 401 with an admin's agent key. Rest functions: the path carries the base path, and an error answer becomes the thrown text.
+- [ ] **Step 3: Verify.** `cargo test -p shadowcat --lib http::tests::world_backups`, `cargo test -p shadowcat --lib commands::`, `pnpm --filter @shadowcat/core test`, `pnpm lint:route-prefix` pass.
+- [ ] **Step 4: Commit** with subject `feat: an admin backs up and restores the documents of every world`.
 
 ### Task 29: The backup browser
 
 **Files:**
-- Create: `src/modules/backup-browser/` with `package.json`, `tsconfig.json`, `svelte.config.js`, `typedoc.json`, `vitest.config.ts`, `vitest.setup.ts` (copies of the scene browser's, with the new name), `src/index.ts`, `src/BackupBrowserPanel.svelte`, `src/BackupFilters.svelte`, `src/CheckpointRow.svelte`, `src/SavedDocument.svelte`, `src/restoreText.ts`, `src/BackupBrowserPanel.test.ts`, `src/CheckpointRow.test.ts`, `src/SavedDocument.test.ts`, `src/restoreText.test.ts`; `docs/site/modules/backup-browser.md`; `src/client/ui-kit/src/backupNav.svelte.ts`, `src/client/ui-kit/src/backupNav.test.ts`; `src/client/shell/e2e/backup-browser.spec.ts`
+- Create: `src/modules/backup-browser/` with `package.json`, `tsconfig.json`, `svelte.config.js`, `typedoc.json`, `vitest.config.ts`, `vitest.setup.ts` (copies of the scene browser's, with the new name), `src/index.ts`, `src/BackupBrowserPanel.svelte`, `src/BackupFilters.svelte`, `src/CheckpointRow.svelte`, `src/DocumentChecklist.svelte`, `src/SavedDocument.svelte`, `src/restoreText.ts`, `src/BackupBrowserPanel.test.ts`, `src/CheckpointRow.test.ts`, `src/SavedDocument.test.ts`, `src/restoreText.test.ts`; `docs/site/modules/backup-browser.md`; `src/client/ui-kit/src/backupNav.svelte.ts`, `src/client/ui-kit/src/backupNav.test.ts`; `src/client/shell/e2e/backup-browser.spec.ts`
 - Modify: `src/client/shell/src/App.svelte` (the module list), `src/client/shell/package.json`, `pnpm-lock.yaml`, `src/client/ui-kit/src/appContext.ts`, `src/client/ui-kit/src/index.ts`, `src/client/shell/src/lib/Table.svelte`, `src/client/ui-kit/src/__fixtures__/appContextTest.ts`, `src/client/ui-kit/src/__fixtures__/SurfaceHarness.svelte`, `src/client/ui-kit/src/locales/en.ts`, `docs/site/.vitepress/config.mts`, `docs/site/modules/index.md`
 
 **Interfaces:**
 - Consumes: `world-backup-rest.ts`, `docTypeLabel`; from ui-kit `TagChips`, `Select`, `EmptyState`, `scrollFade`, `ContextMenu`, `RowMenuButton`, `createContextMenuTrigger`, `createArrowGroup`, `confirmDialog`, `promptDialog`, `SystemTreeEditor`.
 - Produces: the panel `backup-browser:panel` (`icon: "archive"`, `group: "content"`, order 7, `gmOnly: true`).
-- Produces: `BackupNav` (index file), in the shape of `SettingsNav`; on the context as `AppContext.backupNav`.
-- Produces: `restoreText(ctx: AppContext, what: { item: SavedRow; chosen: CheckpointEntry[] | null }): { titleKey: string; messageKey: string; messageParams: Record<string, string | number> }`.
+- Produces: `BackupNav` (index file), in the shape of `SettingsNav`; on the context as `AppContext.backupNav`. Write this file first: Tasks 30 and 30c wait for it.
+- Produces: `DocumentChecklist.svelte` with the props `items: ChecklistItem[]`, `checked: SvelteSet<string> | null` (null: no checkboxes), `onopen?: (id: string) => void` and `export interface ChecklistItem { id: string; docType: string; name: string | null; parentId: string | null }`: rows with a checkbox, children under their parent, a search field and a type filter above when there are more than 50 rows. Task 30b uses it for the documents of the world.
+- Produces: `restoreText(ctx: AppContext, what: { item: SavedRow; chosen: CheckpointEntry[] | null; settings: SavedSettingsView | null }): { titleKey: string; messageKey: string; messageParams: Record<string, string | number> }`.
 
-**List.** Checkpoints first, as folders, then single backups. A row has the name; the scope in words ("World", "Actors", "Crypt", "12 documents"); time; size; tags; and "Auto" for a server-made one. Above it a search field and a "Filters" button with tags, type, scope and "Auto", laid out like the asset browser's `FilterBar.svelte`. It loads 50 rows at a time and more as it scrolls. A damaged file shows as a row with "Damaged" and the reason, and offers only "Delete".
+**List.** Checkpoints first, as folders, then single backups. A row has the name; the scope in words ("World", "Actors", "Crypt", "12 documents", "Settings"); "Server" when it is part of a server backup; time; size; tags; and "Auto" for a server-made one. Above it a search field and a "Filters" button with tags, type, scope and "Auto", laid out like the asset browser's `FilterBar.svelte`. It loads 50 rows at a time and more as it scrolls. A damaged file shows as a row with "Damaged" and the reason, and offers only "Delete".
+
+The filter on the scope "Settings" shows settings backups, and only them; without it they are not in the list, because they hold no documents of play. A request of `backupNav` with a scope sets that filter.
 
 **One document's versions.** When a document's menu opened the panel, a chip with the document's name shows and can be removed. The list then has that document's saved versions, each with its time and the checkpoints that hold it.
 
-**Inside a checkpoint.** Opening the folder loads its documents: rows with a checkbox, name and type, children under their parent, with a search field and a type filter above when there are more than 50. Checking a row checks what is under it; each can be unchecked. Choosing a document shows it as it was saved, read-only, in `SystemTreeEditor` with `readOnly` and the whole document as its root. Nothing is hidden, whispers included. On a phone the document covers the list, with "Back".
+**Inside a checkpoint.** Opening the folder loads its documents into `DocumentChecklist`. Checking a row checks what is under it; each can be unchecked. Choosing a document shows it as it was saved, read-only, in `SystemTreeEditor` with `readOnly` and the whole document as its root. Nothing is hidden, whispers included. On a phone the document covers the list, with "Back". A settings backup has no checkboxes, since it goes back as a whole; it shows its documents the same way, and under them "Modules", "Permissions" and, for an admin, "Port forwarding" as they were saved.
 
-**Row menu,** by the "..." button, right click or long press: Restore, Rename, Tags, Delete. "Restore" on a checkpoint puts back the checked documents, or the whole when none is checked. "Rename" uses `promptDialog`. "Delete" asks first and says it goes to the server's trash; for a checkpoint it says that saved versions no other checkpoint lists go too. A backup inside a checkpoint has only "Restore" and "Rename"; naming it makes it a single backup as well, which stays when the checkpoint goes.
+**Row menu,** by the "..." button, right click or long press: Restore, Rename, Tags, Delete. "Restore" on a checkpoint puts back the checked documents, or the whole when none is checked. "Rename" uses `promptDialog`. "Delete" asks first and says it goes to the server's trash; for a checkpoint it says how many saved documents go with it, and that single backups stay. A backup inside a checkpoint has only "Restore" and "Rename"; naming it makes it a single backup as well, which stays when the checkpoint goes. The row of a server backup has no "Delete": an admin deletes it in the settings.
 
-**Restore asks first.** The text says what will be put back. For documents: how many, by name up to five, that everything else stays, and that their present state is saved first. For one version of a document that had others in it, such as a scene: that only the scene itself goes back, and that its checkpoint holds the rest. For a world: that all documents, chat and settings go back to the time of the checkpoint, that work since then leaves the world but is kept in a checkpoint made first, that everyone reloads, and that files, members and invites stay. The world's button is red. After it a notice says what came back, and names documents that went to the top level.
+**Restore asks first.** The text says what will be put back. For documents: how many, by name up to five, that everything else stays, and that their present state is saved first. For one version of a document that had others in it, such as a scene: that only the scene itself goes back, and that its checkpoint holds the rest. For a world: that all documents and the chat go back to the time of the checkpoint, that work since then leaves the world but is kept in a checkpoint made first, and that settings, files, members and invites stay. For settings: that the world's settings, modules and permission settings go back, that open pages load or unload modules, and, when the backup says so for this person, that port forwarding is switched on or off; it reads the backup first to know. The buttons for a world and for settings are red. After it a notice says what came back, names documents that went to the top level, and names modules that were left out because they are not installed or do not fit this version, or says that the config file fixes port forwarding.
 
 - [ ] **Step 1:** Build it.
 - [ ] **Step 2: Run it once** in a real browser at phone, tablet and desktop width, on a world with a few hundred documents and 60 checkpoints. Take screenshots of the list, an open checkpoint, a saved document and both restore texts to show the user.
-- [ ] **Step 3: Write the tests.** `BackupBrowserPanel.test.ts`: a search, a type and a scope filter reach `listWorldBackups` as parameters; a pending `backupNav` request shows its chip and is used once; a damaged row shows its reason and no "Restore". `CheckpointRow.test.ts`: its documents are asked for only when it opens; checking a scene checks its walls; "Restore" sends the checked ids with `children: false`; "Cancel" sends nothing. `SavedDocument.test.ts`: no input is enabled. `restoreText.test.ts`: one document, seven documents, a single scene version, a world. `backupNav.test.ts`: `consume` empties it. `backup-browser.spec.ts`, one path from end to end: back up an actor through its route, rename the actor, find the backup by name, open it, see the old name, restore, see the old name on the actor; a player has no such panel.
+- [ ] **Step 3: Write the tests.** `BackupBrowserPanel.test.ts`: a search, a type and a scope filter reach `listWorldBackups` as parameters; a pending `backupNav` request for a document shows its chip and is used once, and one for settings sets the filter; a damaged row shows its reason and no "Restore". `CheckpointRow.test.ts`: its documents are asked for only when it opens; checking a scene checks its walls; "Restore" sends the checked ids with `children: false`; "Cancel" sends nothing. `SavedDocument.test.ts`: no input is enabled. `restoreText.test.ts`: one document, seven documents, a single scene version, a world, settings with and without port forwarding. `backupNav.test.ts`: `consume` empties it. `backup-browser.spec.ts`, one path from end to end: back up an actor through its route, rename the actor, find the backup by name, open it, see the old name, restore, see the old name on the actor; a player has no such panel.
 - [ ] **Step 4: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint:scroll-fade`, `pnpm lint:aria-labels`, `pnpm build:all`, `pnpm --filter @shadowcat/shell e2e backup-browser` pass.
 - [ ] **Step 5: Commit** with subject `feat: a GM browses, opens and restores backups in a panel`.
 
-### Task 30: "Back up" in the settings and in document menus
+### Task 30: "Backups" in the settings
 
 **Files:**
-- Create: `src/modules/settings/src/WorldBackupSection.svelte`, `src/modules/settings/src/WorldBackupSection.test.ts`, `src/client/ui-kit/src/backupMenu.ts`, `src/client/ui-kit/src/backupMenu.test.ts`
-- Modify: `src/modules/settings/src/Settings.svelte`, `src/modules/settings/src/index.ts`, `src/client/ui-kit/src/index.ts`, `src/client/ui-kit/src/DocFolderTree.svelte`, `src/modules/scene-browser/src/SceneBrowserPanel.svelte`, `src/modules/actors/src/ActorsPanel.svelte`, `src/modules/notes/src/NoteTree.svelte`, `src/modules/tables/src/TablesPanel.svelte`, `src/modules/audio/src/AudioPanel.svelte`, `src/client/ui-kit/src/locales/en.ts`, `src/modules/settings/src/userSettingsTransfer.ts` (`BUILTIN_CATEGORIES`), `docs/site/modules/settings.md`, `src/client/shell/e2e/backups.spec.ts`, `src/client/shell/e2e/backups-restore.spec.ts`, and `base-controls.spec.ts`, `cover-support.ts` and `onboarding.spec.ts` in the same folder, which press "Back up now"
-- Test: the test file of each changed panel, `src/modules/settings/src/Settings.test.ts`, `src/modules/settings/src/index.test.ts`, `src/modules/settings/src/userSettingsTransfer.test.ts`, `src/client/shell/e2e/backup-browser.spec.ts`
+- Create: `src/modules/settings/src/WorldBackupSection.svelte`, `src/modules/settings/src/WorldBackupSection.test.ts`, `src/modules/settings/src/SettingsBackupSection.svelte`, `src/modules/settings/src/SettingsBackupSection.test.ts`, `src/modules/settings/src/ServerBackupSection.svelte`, `src/modules/settings/src/ServerBackupSection.test.ts`
+- Trash: `src/modules/settings/src/BackupManager.svelte` and its test, `src/client/core/src/backup-rest.ts` and its test, `src/client/shell/e2e/backups-restore.spec.ts`
+- Modify: `src/client/core/src/index.ts`, `src/client/core/src/route-prefix-rest.test.ts`, `src/modules/settings/src/Settings.svelte`, `src/modules/settings/src/index.ts`, `src/client/ui-kit/src/locales/en.ts` (the keys `settings.backups.*`), `src/modules/settings/src/userSettingsTransfer.ts` (`BUILTIN_CATEGORIES`), `docs/site/modules/settings.md`, `src/client/shell/e2e/backups.spec.ts`, and `base-controls.spec.ts`, `cover-support.ts` and `onboarding.spec.ts` in the same folder
+- Test: also `src/modules/settings/src/Settings.test.ts`, `src/modules/settings/src/index.test.ts`, `src/modules/settings/src/userSettingsTransfer.test.ts`
 
 **Interfaces:**
-- Consumes: `createWorldBackup`, `listBackupTypes`, `BackupNav`, `docTypeLabel`.
+- Consumes: `createWorldBackup`, `listBackupTypes`, the functions of `server-backup-rest.ts`, `BackupNav` (Task 29), `docTypeLabel`.
+
+A new category "Backups" (id `backups`) between "Invites" and "Server", with three parts. The GM sees the first two, an admin the third. Each part has one line that says what it holds and what it leaves alone.
+
+| Part | Holds |
+|---|---|
+| "World" | One choice of what to back up, a name field that may stay empty, "Back up", and "Restore", which opens the backup browser. The choice starts with "World" and then lists what `listBackupTypes` gives, each with its count: "Actors (24)". That list comes from the documents in the world at that moment. So a type a module adds is there as soon as one such document exists, under the module's own label, or under the type's name when the module gives none |
+| "Settings" | A name field, "Back up", and "Restore", which opens the browser with the filter on settings. For an admin the line also names port forwarding |
+| "Server" | A name field and "Back up"; below it the list of server backups: name, time, number of worlds, size, with "Restore" and "Delete" in each row. "Restore" asks first: the documents of each named world go back to that time and each world's present state is saved first; worlds deleted since do not come back; accounts, members, settings, agent keys and files stay. After it, a refused world shows with its reason. `BackupManager.svelte` has the layout to take over |
+
+"Back up" shows a progress notice until the server answers, in all three.
+
+The screen of the full copy goes with everything only it used: the section `settings:backups` in `index.ts`, its rest functions, its texts and its browser test of the restore after a server start. `withHeldNotice` in `cover-support.ts` holds the `POST` of a world backup instead and presses "Back up" in the part "World"; its callers open the new category first.
+
+- [ ] **Step 1:** Build it. Look at the three parts at phone, tablet and desktop width; take screenshots to show the user.
+- [ ] **Step 2: Write the tests.** `WorldBackupSection.test.ts`: the choice lists the types the server gave, one with a module's label and one with a bare type name; "Back up" on a type sends `{ kind: "type", doc_type }`. `SettingsBackupSection.test.ts`: "Back up" sends `{ kind: "settings" }`; "Restore" opens the browser with the settings filter. `ServerBackupSection.test.ts`: "Restore" asks and then shows the refused world with its reason; "Cancel" sends nothing. `Settings.test.ts`: the category in its order; a GM who is no admin has two parts. `userSettingsTransfer.test.ts` has it among those that cannot be reset. `backups.spec.ts`, one path: an admin makes a server backup, renames an actor, restores, and sees the old name with no reload.
+- [ ] **Step 3: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint:aria-labels`, `pnpm --filter @shadowcat/shell e2e backups base-controls onboarding card-placement` pass. A search for `BackupListing`, `restore-failed` and `settings.backups` finds nothing the new screen does not use.
+- [ ] **Step 4: Commit** with subject `feat: back up and restore a world, its settings or the whole server from the settings`.
+
+### Task 30c: "Back up" and "Restore" in document menus
+
+**Files:**
+- Create: `src/client/ui-kit/src/backupMenu.ts`, `src/client/ui-kit/src/backupMenu.test.ts`
+- Modify: `src/client/ui-kit/src/index.ts`, `src/client/ui-kit/src/DocFolderTree.svelte`, `src/modules/scene-browser/src/SceneBrowserPanel.svelte`, `src/modules/actors/src/ActorsPanel.svelte`, `src/modules/notes/src/NoteTree.svelte`, `src/modules/tables/src/TablesPanel.svelte`, `src/modules/audio/src/AudioPanel.svelte`, `src/client/ui-kit/src/locales/en.ts`
+- Test: the test file of each changed panel, `src/client/shell/e2e/backup-browser.spec.ts`
+
+**Interfaces:**
+- Consumes: `createWorldBackup`, `BackupNav`.
 - Produces: `export function backupMenuItems(ctx: AppContext, doc: { id: string; name: string | null }): ContextMenuItem[]`. For a GM it gives "Back up" and "Restore" after a divider; for anyone else an empty list. "Back up" makes the backup and shows a notice with "Open"; for an unchanged document the notice says it was already saved. "Restore" calls `ctx.backupNav.open({ document: id, name })` and opens `backup-browser:panel`.
 
-**Settings.** A new category "Backups" (id `backups`), between "Invites" and "Server". The GM's part has one choice of what to back up, a name field that may stay empty, "Back up", and "Browse", which opens the panel. The choice starts with "World" and then lists what `listBackupTypes` gives, each with its count: "Actors (24)". That list comes from the documents in the world at that moment. So a type a module adds is there as soon as one such document exists, under the module's own label, or under the type's name when the module gives none. For an admin, `BackupManager` moves from "Server" into this category as its own part, headed "Server"; nothing else about it changes.
+The two items go into the row menus of scenes, actors, notes, tables, table folders and playlists. Playlist rows have no menu today; they get one with these two items, by "...", right click and long press. `DocFolderTree` takes `backup?: boolean`, which the tables panel sets. The asset browser does not set it, because a backup of an asset folder would not hold its files.
 
-**Menus.** The two items go into the row menus of scenes, actors, notes, tables, table folders and playlists. Playlist rows have no menu today; they get one with these two items, by "...", right click and long press. `DocFolderTree` takes `backup?: boolean`, which the tables panel sets. The asset browser does not set it, because a backup of an asset folder would not hold its files.
+- [ ] **Step 1:** Build it. Look at one menu at the three widths; take screenshots to show the user.
+- [ ] **Step 2: Write the tests.** `backupMenu.test.ts`: two items for a GM, none for a player; "Restore" sets the request and opens the panel. One case in the test file of each of the five panels: the row's menu holds both items for a GM. `backup-browser.spec.ts`: right click on an actor, "Back up", then "Restore" shows the panel with that one version.
+- [ ] **Step 3: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint:aria-labels`, `pnpm --filter @shadowcat/shell e2e backup-browser` pass.
+- [ ] **Step 4: Commit** with subject `feat: back up a document from its menu`.
 
-- [ ] **Step 1:** Build it. Look at both parts of the settings and one menu at the three widths; take screenshots to show the user.
-- [ ] **Step 2: Write the tests.** `WorldBackupSection.test.ts`: the choice lists the types the server gave, one with a module's label and one with a bare type name; "Back up" on a type sends `{ kind: "type", doc_type }`. `backupMenu.test.ts`: two items for a GM, none for a player; "Restore" sets the request and opens the panel. One case in the test file of each of the five panels: the row's menu holds both items for a GM. `backup-browser.spec.ts`: right click on an actor, "Back up", then "Restore" shows the panel with that one version. `Settings.test.ts` lists the new category in its order, and `userSettingsTransfer.test.ts` has it among those that cannot be reset. Every browser test that presses "Back up now" opens the new category first.
-- [ ] **Step 3: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint:aria-labels`, `pnpm --filter @shadowcat/shell e2e backup base-controls onboarding` and each spec that uses `withHeldNotice` pass.
-- [ ] **Step 4: Commit** with subject `feat: back up a world, a type or a document from the settings and from menus`.
+### Task 30b: Pick several documents for one backup
+
+**Files:**
+- Create: `src/modules/backup-browser/src/NewBackup.svelte`, `src/modules/backup-browser/src/NewBackup.test.ts`
+- Modify: `src/modules/backup-browser/src/BackupBrowserPanel.svelte`, `src/client/ui-kit/src/locales/en.ts`, `docs/site/modules/backup-browser.md`
+- Test: also `src/client/shell/e2e/backup-browser.spec.ts`
+
+**Interfaces:**
+- Consumes: `DocumentChecklist.svelte` (Task 29), `listBackupTypes`, `createWorldBackup`, `ctx.documents`.
+
+The backup browser gets a button "New" above its list. It opens a view in the panel, in the place of the list, with "Back" on top: `DocumentChecklist` over the documents the world has now, a name field that may stay empty, and "Back up (3)" with the number chosen, off while it is 0. The list holds the documents of every type for which `listBackupTypes` says `standalone`, by type and then name, with the search field and the type filter. What sits inside a document, such as a scene's walls, comes with it; a line above the list says so. The choice stays while the search or the filter changes. "Back up" sends `{ kind: "documents", ids }`, goes back to the list and shows the new row.
+
+- [ ] **Step 1:** Build it. Look at it at phone, tablet and desktop width on a world with a few hundred documents; take screenshots to show the user.
+- [ ] **Step 2: Write the tests.** `NewBackup.test.ts`: two documents of two types, the second found by search after the first was chosen, are sent as `ids` with the name; a wall is not in the list; with none chosen the button is off. `backup-browser.spec.ts`: pick an actor and a note, back up, and the new row opens with both.
+- [ ] **Step 3: Verify.** `pnpm --filter @shadowcat/module-backup-browser test`, `pnpm -r typecheck`, `pnpm lint:scroll-fade`, `pnpm lint:aria-labels`, `pnpm --filter @shadowcat/shell e2e backup-browser` pass.
+- [ ] **Step 4: Commit** with subject `feat: a GM picks several documents for one backup`.
 
 ### Task 31: The key screen and the roster mark
 
@@ -713,3 +881,23 @@ An agent's session goes on; `AgentSessions::touch` marks the agent in the new ro
 - [ ] **Step 2: Write the tests.** `AgentKeys.test.ts`: the key is shown after "Create" and is gone after the list reloads; "Revoke" asks first. `agent-rest.test.ts`: the path carries the base path, and an error answer becomes the thrown text. `Presence.test.ts`: the mark shows for a member in `agents` who is offline, and that member still shows as offline. `agents.spec.ts`, one browser test from end to end: make a key on the screen, back up an actor with it, use it to change the actor's name, see the mark and the new name, restore from the actor's menu, see the old name.
 - [ ] **Step 3: Verify.** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint:scroll-fade`, `pnpm lint:aria-labels` and `pnpm --filter @shadowcat/shell e2e agents` pass.
 - [ ] **Step 4: Commit** with subject `feat: a GM manages agent keys in the settings and sees agents on the roster`.
+
+## Order of the backup tasks
+
+Two checkouts: "backups" is `.worktrees/backups`, "main" is the main checkout. Two tasks that change Rust never run at once in one checkout, because a half-edited tree breaks the other's compile.
+
+| Task | Where | Waits on | Files it shares with others |
+|---|---|---|---|
+| 26b Bring the built files to the new design | backups | 26 | the `checkpoint/` folder with 28c |
+| 26c Full copy goes: server and command line | main, the only Rust there | 26b, merged into main | `http/mod.rs` and `commands/tests/routes.rs` with 28 and 28c; `http/tests.rs` with 26b |
+| 27 Put documents or a world back | backups | 26b; 22 and 23 merged in | `ws/room/restore.rs` with 28b |
+| 27b Old chat stays quiet | main | none | none |
+| 28 Backup tools and routes | backups | 27 | `http/world_backups.rs` with 28b and 28c; `world-backup-rest.ts` with 28b; `core/src/index.ts` with 28c and 30 |
+| 28b Settings backup | backups | 28 | as named for 27 and 28 |
+| 28c Server backup | backups | 28b; 26c merged in | as named for 26b, 26c and 28 |
+| 29 Backup browser | main | 28c, merged into main; 31 | `en.ts` with 30, 30b and 30c; `backup-browser.spec.ts` with 30b and 30c |
+| 30 "Backups" in the settings | main | 28c, merged into main; 31; the `BackupNav` file of 29 | `en.ts`; the settings module with 31 |
+| 30c Document menus | main | 28, merged into main; the `BackupNav` file and the spec file of 29 | `en.ts`, `backup-browser.spec.ts` |
+| 30b Pick several documents | main | 29, 30 and 30c | `en.ts`, `backup-browser.spec.ts` |
+
+26c, 27 and 27b run at the same time. The builder of 29 writes `backupNav.svelte.ts` first; after that 29, 30 and 30c run at the same time. Each adds its own block of keys to `en.ts`. 26b, 27 and 28b touch locking or the order of writes, and 28b and 28c touch who may do what: they are the ones to review with most care.

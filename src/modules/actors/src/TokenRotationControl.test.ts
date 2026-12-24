@@ -10,6 +10,18 @@ import {
 } from "@shadowcat/core";
 import TokenRotationControl from "./TokenRotationControl.svelte";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 const cmd = (ops: WireOperation[]) => ({
   seq: 1,
   world_id: "w1",
@@ -88,9 +100,7 @@ describe("TokenRotationControl", () => {
       }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByLabelText("actors.tokenRotation"), {
-      target: { value: "90" },
-    });
+    await typeAndLeave(screen.getByLabelText("actors.tokenRotation"), "90");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",

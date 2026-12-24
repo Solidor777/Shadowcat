@@ -199,24 +199,16 @@ export function deriveVisibleDocs(cache: ChatDerivationCache, allMessages: WireD
       if (member) cache.order.splice(insertionIndex(cache, doc), 0, doc.id);
     }
   }
-  // A live message doc is never removed from this client's store by a
-  // per-doc delete: `ops_target_message` rejects a client-authored
-  // Create/Delete targeting a `message` doc_type at both ingress points
-  // (guarding the WS `Intent` arm in `handle_socket` and the HTTP
-  // `write_ops` mirror), and a message's `parent_id` is always `None`
-  // (`build_message_doc`), so it can never be swept up as a descendant of
-  // some other doc's cascading delete either — `handle_delete_message`
-  // only ever produces a soft-tombstoning `Operation::Update`. A world
-  // switch tears down this whole cache and store rather than removing ids
-  // from a live one (a new `WorldSession`/`DocumentStore` per `App`'s
-  // `enterWorld` call), so it is not a "removal" in the sense checked here
-  // either. The scan below still runs correctly if
-  // any of that ever changes; skipping it is only a fast path taken when
-  // the store's message count didn't shrink. Reconciles against
-  // `cache.refs`'s own key set, not just `cache.order` — a non-member id
-  // (member === false) is cached in `refs`/`members` but never enters
-  // `order`, so scanning only `order` would leave its entry behind forever
-  // once the doc disappears.
+  // A message leaves this client's store when the server sends a `Delete` for
+  // it: this reader lost the right to read it (an audience revision), or a
+  // world restore took away a message the checkpoint does not have. A player's
+  // own delete is not one: `handle_delete_message` only soft-tombstones with an
+  // `Operation::Update`. A world switch replaces this cache and the store. The
+  // scan below runs only when `refs` holds an id the store no longer has. It
+  // reconciles against `cache.refs`'s own key set, not just `cache.order` — a
+  // non-member id (member === false) is cached in `refs`/`members` but never
+  // enters `order`, so scanning only `order` would leave its entry behind
+  // forever once the doc disappears.
   if (seen.size !== cache.refs.size) {
     for (const id of cache.refs.keys()) {
       if (!seen.has(id)) {

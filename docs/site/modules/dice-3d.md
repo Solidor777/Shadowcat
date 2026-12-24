@@ -18,7 +18,9 @@ device with 3D dice turned off.
 ## Components
 
 - `DiceOverlay.svelte` — the overlay canvas: mounts/resizes with the stage, subscribes to
-  the document store directly for new rolls, and manages the tumble queue.
+  the document store directly for new rolls, and manages the tumble queue. A message the page did
+  not hold and that was last written more than a minute ago rolls nothing, so chat a restore brings
+  back stays quiet.
 - `DiceAppearance.svelte` — the "3D dice" section of the Appearance settings: a dice color (with a
   "Use theme" button that falls back to the theme's accent), a number color and a material (Plastic,
   Metal or Glass). The number color is automatic unless a person picks one: light numbers on dark

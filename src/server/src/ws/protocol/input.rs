@@ -495,6 +495,20 @@ pub struct ChoosePortalInput {
     pub choice: Option<u32>,
 }
 
+/// The fields of `ClientMsg::UndoChange`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct UndoChangeInput {
+    /// Correlation token for `UndoResult`/`UndoError`. The change the request writes carries it
+    /// as its `intent_id`.
+    pub request_id: Uuid,
+    /// The number of the change to put back.
+    #[ts(type = "number")]
+    pub seq: i64,
+    /// The id of the request that caused it.
+    pub change: Uuid,
+}
+
 /// The fields of `ClientMsg::OpenPortal`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]

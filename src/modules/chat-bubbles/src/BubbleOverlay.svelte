@@ -87,7 +87,7 @@
    * ```
    */
   function scan(seen: Set<string>): void {
-    for (const msg of scanNewMessages(seen, ctx.documents)) {
+    for (const msg of scanNewMessages(seen, ctx.documents, ctx.audio.serverNow())) {
       if (!preference.enabled) continue;
       const tokenId = resolveSpeakerToken(msg.owner, ctx.documents, ctx.viewedSceneId, ctx.viewedLevel);
       if (!tokenId) continue;

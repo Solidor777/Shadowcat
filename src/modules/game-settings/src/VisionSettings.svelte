@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Select, SettingsRow, TextBox } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SettingsRow, TextBox, saveOnLeave } from "@shadowcat/ui-kit";
   import {
     resolveGradation,
     VISION_TREATMENT_CONTRACT,
@@ -84,6 +84,54 @@
   function removeBand(i: number): void {
     if (!lgDoc || !lgsys) return;
     set(lgDoc.id, "/engine/bands", lgsys.bands, lgsys.bands.filter((_, j) => j !== i));
+  }
+
+    /**
+   * Commit a band's typed floor. The band is found by its name, so a band removed meanwhile takes
+   * no write.
+   * @param name The band's name.
+   * @param raw The number field's text.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to each band's number field
+   * commitBandFloor("dim", "0.4");
+   * ```
+   */
+  function commitBandFloor(name: string, raw: string): void {
+    const i = lgsys?.bands.findIndex((b) => b.name === name) ?? -1;
+    if (!lgDoc || !lgsys || i < 0) return;
+    set(lgDoc.id, `/engine/bands/${i}/minIllumination`, lgsys.bands[i].minIllumination, Number(raw));
+  }
+
+  /**
+   * Commit a mode's typed default range; a mode removed meanwhile takes no write.
+   * @param id The mode's registry id.
+   * @param raw The number field's text.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to each mode's range field
+   * commitModeRange("darkvision", "12");
+   * ```
+   */
+  function commitModeRange(id: string, raw: string): void {
+    const mode = vmsys?.modes[id];
+    if (!vmDoc || !mode) return;
+    set(vmDoc.id, `/engine/modes/${id}/defaultRange`, mode.defaultRange, Number(raw));
+  }
+
+  /**
+   * Commit a colour wash's typed opacity, ignoring text that is not a number.
+   * @param id The mode's registry id.
+   * @param raw The number field's text.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the opacity field
+   * commitWashOpacity("darkvision", "0.5");
+   * ```
+   */
+  function commitWashOpacity(id: string, raw: string): void {
+    const opacity = Number(raw);
+    if (Number.isFinite(opacity)) patchModeRenderHint(id, { opacity });
   }
 
   /**
@@ -295,8 +343,7 @@
         <input
           type="number" min="0" max="1" step="0.01"
           aria-label={ctx.t("gameSettings.gradationFloorFor", { band: band.name })}
-          value={band.minIllumination}
-          onchange={(e) => set(lgDoc.id, `/engine/bands/${i}/minIllumination`, band.minIllumination, Number((e.currentTarget as HTMLInputElement).value))}
+          use:saveOnLeave={{ target: lgDoc.id, value: String(band.minIllumination), save: (_, typed) => commitBandFloor(band.name, typed) }}
         />
         <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.gradationRemoveFor", { band: band.name })}
           onclick={() => removeBand(i)}>{ctx.t("gameSettings.gradationRemove")}</button>
@@ -375,11 +422,7 @@
               <input
                 type="number" min="0" max="1" step="0.05"
                 aria-label={ctx.t("gameSettings.renderHintOpacityFor", { id: mode.id })}
-                value={wash.opacity}
-                onchange={(e) => {
-                  const opacity = Number((e.currentTarget as HTMLInputElement).value);
-                  if (Number.isFinite(opacity)) patchModeRenderHint(mode.id, { opacity });
-                }}
+                use:saveOnLeave={{ target: `${vmDoc.id}#${mode.id}`, value: String(wash.opacity), save: (_, typed) => commitWashOpacity(mode.id, typed) }}
               />
             </SettingsRow>
           {/if}
@@ -420,8 +463,7 @@
             <input
               type="number" min="0" step="1"
               aria-label={ctx.t("gameSettings.visionModeRangeFor", { id: mode.id })}
-              value={mode.defaultRange}
-              onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/defaultRange`, mode.defaultRange, Number((e.currentTarget as HTMLInputElement).value))}
+              use:saveOnLeave={{ target: `${vmDoc.id}#${mode.id}`, value: String(mode.defaultRange), save: (_, typed) => commitModeRange(mode.id, typed) }}
             />
           </SettingsRow>
           <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.visionModeRemoveFor", { id: mode.id })}

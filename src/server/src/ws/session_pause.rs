@@ -23,7 +23,7 @@ use crate::data::engine::{engine_of, SessionState, WorldSettingsEngine};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::ws::protocol::{
-    ChoosePortalInput, ClientMsg, MoveRequestInput, RejectReason, ServerMsg,
+    ChoosePortalInput, ClientMsg, MoveRequestInput, RejectReason, ServerMsg, UndoErrorReply,
 };
 use crate::ws::room::Room;
 
@@ -94,13 +94,14 @@ pub(crate) fn blocks_intent_op(doc_type: &str, position_write: bool) -> bool {
     }
 }
 
-/// Whether a paused session refuses a typed client request: a `MoveRequest`, one of the ten
-/// combat intents, or a `ChoosePortal` that picks a destination (it teleports the token, a
+/// Whether a paused session refuses a typed client request: a `MoveRequest`, an `UndoChange` (it
+/// may move a token or set combat state back), one of the ten combat intents, or a `ChoosePortal` that picks a destination (it teleports the token, a
 /// position write like a move). Declining an offer moves nothing and stays allowed.
 pub(crate) fn blocks_msg(msg: &ClientMsg) -> bool {
     matches!(
         msg,
         ClientMsg::MoveRequest(_)
+            | ClientMsg::UndoChange(_)
             | ClientMsg::ChoosePortal(ChoosePortalInput {
                 choice: Some(_),
                 ..
@@ -117,8 +118,8 @@ pub(crate) fn session_of(doc: Option<&Document>) -> SessionState {
 }
 
 /// The correlated refusal frame for a blocked typed request: `MoveError` for a move,
-/// `PortalChoiceError` for a portal choice, `CombatError` for a combat intent, each carrying
-/// `RejectReason::Paused`. `None` when `msg` is not blocked.
+/// `PortalChoiceError` for a portal choice, `UndoError` for an undo, `CombatError` for a combat
+/// intent, each carrying `RejectReason::Paused`. `None` when `msg` is not blocked.
 fn paused_reply(msg: &ClientMsg) -> Option<ServerMsg> {
     let message = "the game is paused".to_string();
     let reason = Some(RejectReason::Paused);
@@ -133,6 +134,13 @@ fn paused_reply(msg: &ClientMsg) -> Option<ServerMsg> {
             message,
             reason,
         });
+    }
+    if let ClientMsg::UndoChange(input) = msg {
+        return Some(ServerMsg::UndoError(UndoErrorReply {
+            request_id: input.request_id,
+            reason: RejectReason::Paused,
+            detail: None,
+        }));
     }
     let request_id = match msg {
         ClientMsg::MoveRequest(MoveRequestInput { request_id, .. }) => *request_id,

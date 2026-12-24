@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, saveOnLeave } from "@shadowcat/ui-kit";
   import { buildUpdate, type WireDocument } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -52,22 +52,26 @@
   });
 
   /**
-   * Dispatches an `/engine/rotation` Update on the selected token, gated by `ctx.canEdit` — the
+   * Dispatches an `/engine/rotation` Update on a token, gated by `ctx.canEdit` — the
    * advisory client-side mirror of the server's Update-path capability check (owner-or-gm for an
    * ordinary engine field); the server remains authoritative and re-checks independently. A
-   * no-op if there is no selected token or the gate refuses.
-   * @param next The new rotation, in degrees.
+   * no-op if the token is gone, the gate refuses or the text is not a number.
+   * @param target The token's document id.
+   * @param raw The field's text.
    * @returns Nothing; dispatches an intent as a side effect.
    * @example
    * ```
-   * // private helper; not part of the public API — invoked from the rotation `<input>`'s `oninput`
-   * setRotation(90);
+   * // private helper; not part of the public API — invoked when the rotation field is left
+   * setRotation("token-1", "90");
    * ```
    */
-  function setRotation(next: number): void {
-    const tok = token;
-    if (!tok || !ctx.canEdit(tok, "/engine/rotation")) return;
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/rotation", old: currentRotation(tok), value: next }])]);
+  function setRotation(target: string, raw: string): void {
+    const tok = ctx.documents.get(target);
+    const next = raw.trim() === "" ? NaN : Number(raw);
+    if (!tok || !Number.isFinite(next) || !ctx.canEdit(tok, "/engine/rotation")) return;
+    const old = currentRotation(tok);
+    if (next === old) return;
+    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/rotation", old, value: next }])]);
   }
 </script>
 
@@ -78,11 +82,7 @@
       <input
         type="number"
         step="1"
-        value={currentRotation(token)}
-        onchange={(e) => {
-          const n = e.currentTarget.valueAsNumber;
-          if (Number.isFinite(n)) setRotation(n);
-        }}
+        use:saveOnLeave={{ target: token.id, value: String(currentRotation(token)), save: setRotation }}
       />
     </label>
   </div>

@@ -191,7 +191,7 @@
         {row}
         draw={engine.draw}
         disabled={readOnly}
-        onChange={(next) => setRows(setRow(engine!.rows, i, next))}
+        onChange={(next) => i < engine!.rows.length && setRows(setRow(engine!.rows, i, next))}
         onRemove={() => setRows(removeRow(engine!.rows, i))}
         onMoveUp={i > 0 ? () => setRows(moveRow(engine!.rows, i, -1)) : undefined}
         onMoveDown={i < engine.rows.length - 1 ? () => setRows(moveRow(engine!.rows, i, 1)) : undefined}

@@ -5,13 +5,16 @@
   // (no senses vs. inherit) and owns the dispatch, so the raw-`old` OCC pre-image read stays
   // at the call site that knows the document path.
   import { getAppContext } from "./appContext";
+  import { saveOnLeave } from "./saveOnLeave";
   import Select from "./Select.svelte";
   import type { VisionAssignment, VisionMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
 
-  let { value, modes, disabled = false, onCommit }: {
+  let { target, value, modes, disabled = false, onCommit }: {
+    /** The document the assignments belong to; empty for an unsaved draft. */
+    target: string;
     /** The assignments being edited (never `null` — the parent normalizes its stored
      * `vision: VisionAssignment[] | null` before rendering and interprets the committed
      * empty list itself). */
@@ -21,10 +24,10 @@
     modes: VisionMode[];
     /** Read-only mode (a sheet the viewer may not edit). */
     disabled?: boolean;
-    /** Commit callback: receives the WHOLE updated assignment list (whole-payload
-     * replacement — the list is one nested value, so a single write carries every row's
-     * change). The list is passed through verbatim, INCLUDING when empty. */
-    onCommit: (next: VisionAssignment[]) => void;
+    /** Commit callback: `change` maps the list stored on `target` to the WHOLE updated list
+     * (whole-payload replacement — the list is one nested value, so a single write carries every
+     * row's change). The list is passed through verbatim, INCLUDING when empty. */
+    onCommit: (target: string, change: (now: VisionAssignment[]) => VisionAssignment[]) => void;
   } = $props();
 
   /** The mode ids the select offers — plus, per row, the row's own id when it is dangling
@@ -35,37 +38,39 @@
 
   /**
    * Commit the list with one row replaced.
+   * @param doc The document the row was edited for.
    * @param i The row index.
    * @param patch The field(s) to change on that row.
    * @example
    * ```
-   * // private helper; wired to each row control's onchange
-   * commitRow(0, { mode: "tremorsense" });
+   * // private helper; wired to each row control
+   * commitRow("actor-1", 0, { mode: "tremorsense" });
    * ```
    */
-  function commitRow(i: number, patch: Partial<VisionAssignment>): void {
-    onCommit(value.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+  function commitRow(doc: string, i: number, patch: Partial<VisionAssignment>): void {
+    onCommit(doc, (now) => now.map((a, j) => (j === i ? { ...a, ...patch } : a)));
   }
 
   /**
    * Commit a row's range from the raw input string: empty inherits the mode's own default
    * range (`null`), a finite number overrides it, anything else is ignored.
+   * @param doc The document the range was typed for.
    * @param i The row index.
    * @param raw The input's raw string value.
    * @example
    * ```
-   * // private helper; wired to each range input's onchange
-   * commitRange(0, ""); // → range: null (inherit the mode default)
+   * // private helper; wired to each range input
+   * commitRange("actor-1", 0, ""); // → range: null (inherit the mode default)
    * ```
    */
-  function commitRange(i: number, raw: string): void {
+  function commitRange(doc: string, i: number, raw: string): void {
     if (raw.trim() === "") {
-      commitRow(i, { range: null });
+      commitRow(doc, i, { range: null });
       return;
     }
     const n = Number(raw);
     if (!Number.isFinite(n)) return;
-    commitRow(i, { range: n });
+    commitRow(doc, i, { range: n });
   }
 
   /**
@@ -79,7 +84,7 @@
   function addRow(): void {
     const first = modeOptions[0];
     if (first === undefined) return;
-    onCommit([...value, { mode: first, range: null }]);
+    onCommit(target, (now) => [...now, { mode: first, range: null }]);
   }
 
   /**
@@ -92,7 +97,7 @@
    * ```
    */
   function removeRow(i: number): void {
-    onCommit(value.filter((_, j) => j !== i));
+    onCommit(target, (now) => now.filter((_, j) => j !== i));
   }
 </script>
 
@@ -108,7 +113,7 @@
         ]}
         value={assignment.mode}
         {disabled}
-        onchange={(next) => commitRow(i, { mode: next })}
+        onchange={(next) => commitRow(target, i, { mode: next })}
       />
       <input
         type="number"
@@ -117,9 +122,8 @@
         data-testid="vision-range-{i}"
         aria-label={t("actors.visionRange")}
         title={t("actors.visionRange")}
-        value={assignment.range ?? ""}
         {disabled}
-        onchange={(e) => commitRange(i, e.currentTarget.value)}
+        use:saveOnLeave={{ target, value: String(assignment.range ?? ""), save: (doc, typed) => commitRange(doc, i, typed) }}
       />
       <button type="button" data-testid="vision-remove-{i}" {disabled} onclick={() => removeRow(i)}>
         {t("actors.visionRemove")}

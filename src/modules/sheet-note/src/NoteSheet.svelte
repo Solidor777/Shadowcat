@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox, saveOnLeave } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, parseNoteBody, parseNotePageKind, buildNoteDoc, appendNoteSortKey, NOTE_DOC_TYPE, type WireDocument } from "@shadowcat/core";
   import { collectHeadings, findAnchor, type TocEntry } from "./note-toc";
 
@@ -388,12 +388,7 @@
     {/if}
 
     <label>{t("sheetNote.sort")}
-      <input data-testid="note-sort" type="number" aria-label={t("sheetNote.sort")} value={sort}
-        onchange={(e) => {
-          const v = Number((e.currentTarget as HTMLInputElement).value);
-          if (Number.isNaN(v)) return;
-          setSort(v);
-        }} /></label>
+      <input data-testid="note-sort" type="number" aria-label={t("sheetNote.sort")} use:saveOnLeave={{ target: docId, value: String(sort), save: (_, typed) => { if (!Number.isNaN(Number(typed))) setSort(Number(typed)); } }} /></label>
 
     {#if parentName !== undefined}
       <button type="button" onclick={() => ctx.openDocument({ docId: doc?.parent_id ?? "" })}>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, EmissionEditor } from "@shadowcat/ui-kit";
-  import { buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type AuraEmission, type SoundEmission, type VfxEmission } from "@shadowcat/core";
+  import { buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -51,25 +51,33 @@
   }
 
   /**
-   * Dispatches a `/engine/overrides/<kind>` Update on the selected token — one emission kind at
-   * a time, wholesale per kind (a kind's payload replaces or clears, never merges) — gated by
-   * `ctx.canEdit`, the advisory client-side mirror of the server's Update-path capability check;
-   * the server remains authoritative and re-checks independently. A no-op if there is no linked
-   * selected token or the gate refuses.
+   * Dispatches a `/engine/overrides/<kind>` Update on the token the edit was made for — one
+   * emission kind at a time, wholesale per kind (a kind's payload replaces or clears, never
+   * merges). The token is read from the store, not from the selection, because a typed field is
+   * saved when it is left and another token may be selected by then. Gated by `ctx.canEdit`, the
+   * advisory client-side mirror of the server's Update-path capability check. A no-op if the
+   * token is gone, the gate refuses or the change leaves the stored value as it is.
    * @param kind Which override field to write (`aura`/`sound`/`vfx`).
-   * @param v The replacement emission payload, or `null` to clear the override.
+   * @param target The token id.
+   * @param change Maps the stored override (or `null`) to the new one.
    * @returns Nothing; dispatches an intent as a side effect.
    * @example
    * ```
    * // private helper; not part of the public API — invoked from the EmissionEditor callbacks below
-   * write("aura", null);
+   * write("aura", "tok-1", () => null);
    * ```
    */
-  function write(kind: "aura" | "sound" | "vfx", v: AuraEmission | SoundEmission | VfxEmission | null): void {
-    const tok = linkedToken;
+  function write<K extends "aura" | "sound" | "vfx">(
+    kind: K,
+    target: string,
+    change: (now: NonNullable<TokenOverrides[K]> | null) => NonNullable<TokenOverrides[K]> | null,
+  ): void {
+    const tok = ctx.documents.get(target);
     if (!tok || !ctx.canEdit(tok, "/engine/overrides")) return;
     const old = rawOverrides(tok)?.[kind] ?? null;
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: `/engine/overrides/${kind}`, old, value: v }])]);
+    const next = change(old);
+    if (deepEqual(next, old)) return;
+    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: `/engine/overrides/${kind}`, old, value: next }])]);
   }
 </script>
 
@@ -77,12 +85,13 @@
   <div class="token-emissions">
     <p class="hint">{t("actors.tokenEmissionsHint")}</p>
     <EmissionEditor
+      target={linkedToken.id}
       aura={rawOverrides(linkedToken)?.aura ?? null}
       sound={rawOverrides(linkedToken)?.sound ?? null}
       vfx={rawOverrides(linkedToken)?.vfx ?? null}
-      onAura={(v) => write("aura", v)}
-      onSound={(v) => write("sound", v)}
-      onVfx={(v) => write("vfx", v)}
+      onAura={(target, change) => write("aura", target, change)}
+      onSound={(target, change) => write("sound", target, change)}
+      onVfx={(target, change) => write("vfx", target, change)}
     />
   </div>
 {/if}

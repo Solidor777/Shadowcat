@@ -5,6 +5,18 @@ import systemTreeEditorSource from "./SystemTreeEditor.svelte?raw";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
 import { DocumentStore, type WireDocument, type WireCommand } from "@shadowcat/core";
 
+
+/** Types into a field, then leaves it, the gesture that saves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @returns Resolves once both events are handled.
+ * @example
+ * await typeAndLeave(input, "5");
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
 function doc(system: unknown): WireDocument {
   return { id: "d1", scope: { kind: "world", world_id: "w1" }, doc_type: "actor", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: null, system, created_at: 0, updated_at: 0 };
 }
@@ -18,6 +30,18 @@ describe("SystemTreeEditor", () => {
     const input = getByDisplayValue("Goblin");
     await fireEvent.change(input, { target: { value: "Orc" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "d1", changes: [{ path: "/system/name", old: "Goblin", new: "Orc" }] }]]);
+  });
+
+  it("saves a number leaf once, on leaving the field", async () => {
+    const calls: unknown[] = [];
+    const context = setAppContextForTest({ dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
+    const d = doc({ hp: 7 });
+    const { getByDisplayValue } = render(SystemTreeEditor, { props: { doc: d, basePath: "/system", root: d.system, readOnly: false }, context });
+    const input = getByDisplayValue("7");
+    await fireEvent.input(input, { target: { value: "1" } });
+    expect(calls).toEqual([]);
+    await typeAndLeave(input, "12");
+    expect(calls).toEqual([[{ op: "update", doc_id: "d1", changes: [{ path: "/system/hp", old: 7, new: 12 }] }]]);
   });
 
   it("renders read-only inputs when readOnly is set (no dispatch)", async () => {

@@ -130,7 +130,8 @@ enum Egress {
 const MAX_DOCUMENT_BLOCK_BYTES: usize = crate::data::validation::MAX_SYSTEM_BYTES;
 
 /// Upper bound on one WebSocket message/frame, in bytes, set on both `max_message_size` and
-/// `max_frame_size` in `ws_handler`'s `WebSocketUpgrade`. Derived from `MAX_INTENT_DOCS`
+/// `max_frame_size` in `ws_handler`'s `WebSocketUpgrade`. Derived from `MAX_INTENT_DOCS` (a
+/// player's operation cap; a GM's intent may hold more operations, within the same bytes)
 /// documents each at `3 * MAX_DOCUMENT_BLOCK_BYTES`, plus 64 KiB of headroom for JSON
 /// structural overhead (field names, string escaping, the frame envelope) — never a bare
 /// magic number. Well below `config::Config::default`'s `upload_max_bytes` (25 MiB): a WS

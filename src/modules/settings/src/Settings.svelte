@@ -15,6 +15,7 @@
     type SettingsCategory,
   } from "@shadowcat/ui-kit";
   import InviteManager from "./InviteManager.svelte";
+  import AgentKeys from "./AgentKeys.svelte";
   import UserManager from "./UserManager.svelte";
   import ChangePasswordForm from "./ChangePasswordForm.svelte";
   import ProfileEditor from "./ProfileEditor.svelte";
@@ -101,6 +102,13 @@
       description: t("settings.category.invitesDescription"),
       group: "core",
       sections: role === "gm" ? [{ id: "invites", label: t("settings.invites.title"), render: invitesSection }] : [],
+    },
+    {
+      id: "agents",
+      label: t("settings.category.agents"),
+      description: t("settings.category.agentsDescription"),
+      group: "core",
+      sections: role === "gm" ? [{ id: "agents", label: t("settings.agents.title"), render: agentsSection }] : [],
     },
     {
       id: "server",
@@ -285,6 +293,10 @@
 
 {#snippet invitesSection()}
   <InviteManager />
+{/snippet}
+
+{#snippet agentsSection()}
+  <AgentKeys />
 {/snippet}
 
 {#snippet usersSection()}

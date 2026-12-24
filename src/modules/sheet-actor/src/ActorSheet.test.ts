@@ -41,6 +41,19 @@ function storeWithEmbeddedActor(fields: Record<string, unknown>) {
   return s;
 }
 
+/** Types into a field and leaves it.
+ * @param field The input.
+ * @param value The text typed.
+ * @example
+ * ```
+ * await fireEvent.change(input, { target: { value: "5" } });
+ * ```
+ */
+async function typeAndLeave(field: Element, value: string): Promise<void> {
+  await fireEvent.input(field, { target: { value } });
+  await fireEvent.blur(field);
+}
+
 describe("module-sheet-actor registration", () => {
   it("registers ActorSheet under shadowcat.sheet:actor at priority 0", () => {
     const contributions = new ContributionRegistry();
@@ -146,7 +159,7 @@ describe("ActorSheet edits", () => {
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 2, h: 3 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
-    await fireEvent.change(getByLabelText("sheetActor.sizeW"), { target: { value: "5" } });
+    await typeAndLeave(getByLabelText("sheetActor.sizeW"), "5");
     expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/engine/size", old: { w: 2, h: 3 }, new: { w: 5, h: 3 } }] }]]);
   });
 
@@ -195,8 +208,8 @@ describe("ActorSheet edits", () => {
     const context = setAppContextForTest({ documents, dispatchIntent, canEdit: () => true });
     const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
 
-    await fireEvent.change(getByLabelText("sheetActor.sizeW"), { target: { value: "5" } });
-    await fireEvent.change(getByLabelText("sheetActor.sizeH"), { target: { value: "9" } });
+    await typeAndLeave(getByLabelText("sheetActor.sizeW"), "5");
+    await typeAndLeave(getByLabelText("sheetActor.sizeH"), "9");
 
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/size", old: { w: 1, h: 1 }, new: { w: 5, h: 1 } }] }],
@@ -256,7 +269,7 @@ describe("ActorSheet carried light", () => {
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, light: torch });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
-    await fireEvent.change(getByTestId("emission-bright"), { target: { value: "3" } });
+    await typeAndLeave(getByTestId("emission-bright"), "3");
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/light", old: torch, new: { ...torch, brightRadius: 3 } }] }],
     ]);
@@ -264,6 +277,20 @@ describe("ActorSheet carried light", () => {
 });
 
 describe("ActorSheet emissions (aura/sound/vfx)", () => {
+  it("a radius typed before the sheet closes is saved", async () => {
+    const calls: unknown[] = [];
+    const aura = { color: "#ffcc66", opacity: 0.4, radius: 2, enabled: true };
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, aura });
+    const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
+    const { getByLabelText, unmount } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    await fireEvent.input(getByLabelText("actors.auraRadius"), { target: { value: "5" } });
+    expect(calls).toEqual([]);
+    unmount();
+    expect(calls).toEqual([
+      [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/aura", old: aura, new: { ...aura, radius: 5 } }] }],
+    ]);
+  });
+
   it("toggling aura on dispatches /engine/aura with the raw stored null as old", async () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, aura: null });
@@ -302,7 +329,7 @@ describe("ActorSheet vision assignments", () => {
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, vision: stored });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
-    await fireEvent.change(getByTestId("vision-range-0"), { target: { value: "20" } });
+    await typeAndLeave(getByTestId("vision-range-0"), "20");
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/vision", old: stored, new: [{ mode: "darkvision", range: 20 }] }] }],
     ]);

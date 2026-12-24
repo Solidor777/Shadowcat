@@ -1,7 +1,7 @@
 import { test, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import Presence from "./Presence.svelte";
 
@@ -118,6 +118,24 @@ test("a member's pronouns follow the name in the badge title and label, ahead of
   memberProfiles.set("u1", { colour: null, pronouns: "they/them", avatar: null });
   await tick();
   expect(screen.getByTestId("presence-u1").getAttribute("title")).toBe("Ada (they/them)");
+});
+
+test("a member whose program is at work carries the agent mark, and an offline one still shows as offline", async () => {
+  const members = new Map([
+    ["u1", "Ada"],
+    ["u2", "Bo"],
+  ]);
+  const presence = new SvelteMap([["u1", false]]);
+  const agents = new SvelteSet<string>();
+  render(Presence, { context: setAppContextForTest({ members, presence, agents }) });
+  expect(screen.queryByTestId("presence-agent-u1")).toBeNull();
+
+  agents.add("u1");
+  await tick();
+  expect(screen.getByRole("img", { name: "topbar.agent" })).toBe(screen.getByTestId("presence-agent-u1").firstElementChild);
+  expect(screen.queryByTestId("presence-agent-u2")).toBeNull();
+  expect(screen.getByTestId("presence-u1").getAttribute("aria-label")).toBe("Ada (topbar.offline, topbar.agent)");
+  expect(screen.getByTestId("presence-dot-u1").classList.contains("offline")).toBe(true);
 });
 
 test("renders an empty roster group when there are no members", () => {

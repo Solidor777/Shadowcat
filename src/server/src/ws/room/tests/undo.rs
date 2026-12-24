@@ -452,7 +452,9 @@ async fn one_condition_goes_and_the_traps_stays() {
     let conditions = p.value(1, "/engine/conditions").await;
     assert_eq!(conditions, Some(json!(["blinded", "prone"])));
     let (_, notes) = p.back(&p.gm, change).await;
-    assert_eq!(notes, []);
+    // The fixture's token names a picture that does not exist, which is told on any write to it.
+    let picture = Some("/engine/visual/asset".to_string());
+    assert_eq!(notes, [(UndoWarningKind::LinkGone, test_uuid(1), picture)]);
     assert_eq!(
         p.value(1, "/engine/conditions").await,
         Some(json!(["prone"]))
@@ -719,8 +721,9 @@ async fn an_embedded_item_someone_deleted_is_skipped() {
     p.set(&p.other, 1, "/embedded/items", items).await;
 
     let (_, notes) = p.back(&p.gm, change).await;
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert_eq!(notes[0].0, UndoWarningKind::Gone);
+    // The fixture's actor names a picture that does not exist, which is told on any write to it.
+    let kinds: Vec<_> = notes.iter().map(|note| note.0).collect();
+    assert_eq!(kinds, [UndoWarningKind::Gone, UndoWarningKind::LinkGone]);
     let items = p.stored(1).await.embedded["items"].clone();
     assert_eq!(items.len(), 1);
     assert_eq!((items[0].id, &items[0].system), (test_uuid(3), &json!({})));
