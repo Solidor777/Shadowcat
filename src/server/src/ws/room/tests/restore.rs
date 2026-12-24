@@ -10,8 +10,11 @@ use super::*;
 use crate::chat::{build_message_doc, Audience, MessageDraft, MessageKind, Segment};
 use crate::checkpoint::{BackupFilter, BackupScope, CheckpointStore, Made, MakeBackup, SavedRow};
 use crate::data::asset::{Asset, AssetMeta};
-use crate::data::document::{DocRole, Source, Visibility};
+use crate::data::document::{
+    CapabilityRequirement, ContractDeclaration, DocRole, Source, Visibility,
+};
 use crate::data::repository::SavedDocument;
+use crate::data::sqlite::world_settings_keys;
 use crate::data::world_seed::{is_document_to_back_up, missing_config_ops};
 use crate::test_ids::test_uuid;
 use crate::trash::{Trash, TrashRetention};
@@ -662,4 +665,108 @@ async fn a_large_restore_is_sent_in_parts() {
     assert_eq!(parts.len(), 2);
     assert_eq!(parts[0][0], test_uuid(100));
     assert_eq!(t.all().await, before);
+}
+
+/// The five settings rows of the world, `None` for one that is absent.
+async fn settings_rows(t: &Table) -> Vec<Option<String>> {
+    let mut rows = Vec::new();
+    for key in world_settings_keys(t.world) {
+        rows.push(t.repo.get_setting(&key).await.unwrap());
+    }
+    rows
+}
+
+/// Writes the permission, contract and module rows, naming `word` in each.
+async fn set_rows(t: &Table, word: &str) {
+    let caps = serde_json::from_value(json!({ "by_type": { word: {} } })).unwrap();
+    t.repo.set_world_cap_defaults(t.world, &caps).await.unwrap();
+    let reqs = json!([{ "path_prefix": format!("/system/{word}"), "caps": [] }]);
+    let reqs: Vec<CapabilityRequirement> = serde_json::from_value(reqs).unwrap();
+    let set = t.repo.set_world_cap_requirements(t.world, &reqs);
+    set.await.unwrap();
+    let contracts = json!([{ "module_id": word, "version": "1.0.0" }]);
+    let contracts: Vec<ContractDeclaration> = serde_json::from_value(contracts).unwrap();
+    let set = t.repo.set_world_contract_declarations(t.world, &contracts);
+    set.await.unwrap();
+    let module = crate::modules::WorldModuleEntry {
+        id: word.into(),
+        validators_enabled: false,
+    };
+    let modules = std::slice::from_ref(&module);
+    let set = t.repo.set_world_enabled_modules(t.world, modules);
+    set.await.unwrap();
+}
+
+#[tokio::test]
+async fn settings_go_back_and_the_table_goes_on() {
+    let t = table().await;
+    let config = missing_config_ops(&[], t.world, None, 1);
+    t.room
+        .publish(&t.repo, &t.gm, config, 1, WriteOrigin::ConfigSeed)
+        .await
+        .unwrap();
+    t.make(vec![
+        t.doc(2, "scene"),
+        t.doc(3, "scene"),
+        t.doc(4, "actor"),
+    ])
+    .await;
+    let of_type = |doc_type: &'static str| t.repo.query_documents(t.world, doc_type);
+    let dice = of_type("dice-settings").await.unwrap().remove(0);
+    let table_doc = of_type("world-settings").await.unwrap().remove(0).id;
+    t.set(table_doc, "/engine/activeScene", json!(test_uuid(2)))
+        .await;
+    set_rows(&t, "saved").await;
+    let saved_rows = settings_rows(&t).await;
+    let request = MakeBackup {
+        world: t.world,
+        scope: BackupScope::Settings,
+        name: None,
+        tags: Vec::new(),
+        made_by: t.gm.user_id,
+        automatic: None,
+        server: None,
+        port_forwarding: None,
+        now: 3,
+    };
+    let made = t.store.make(&t.repo, request).await.unwrap();
+    let documents = t.held(&made).await;
+    let SavedRow::Checkpoint(view) = &made.row else {
+        panic!("a checkpoint was made");
+    };
+    let held = t.store.settings(t.world, view.id).await.unwrap().unwrap();
+
+    t.set(dice.id, "/engine/mode", json!("success_count")).await;
+    t.set(table_doc, "/engine/activeScene", json!(test_uuid(3)))
+        .await;
+    let paused = json!({ "paused": true, "message": "Snacks", "pauseAudio": false });
+    t.set(table_doc, "/engine/session", paused).await;
+    t.set(test_uuid(4), "/name", json!("Old Goblin")).await;
+    set_rows(&t, "later").await;
+    let set = t.repo.set_world_schema_declarations(t.world, &[]);
+    set.await.unwrap();
+
+    let what = RestoreOf::Settings {
+        documents,
+        rows: held.rows,
+        port_forwarding: None,
+    };
+    let report = t.restore(what).await.unwrap();
+
+    assert!(report.safety.is_some());
+    let dice_now = t.repo.get_document(dice.id).await.unwrap().unwrap();
+    assert_eq!(dice_now.engine, dice.engine);
+    assert_eq!(settings_rows(&t).await, saved_rows);
+    assert_eq!(t.stored(4).await.name.as_deref(), Some("Old Goblin"));
+    let engine = t
+        .repo
+        .get_document(table_doc)
+        .await
+        .unwrap()
+        .unwrap()
+        .engine;
+    let engine = engine.unwrap();
+    assert_eq!(engine["activeScene"], json!(test_uuid(3)));
+    assert_eq!(engine["session"]["paused"], json!(true));
+    assert_eq!(engine["session"]["message"], json!("Snacks"));
 }

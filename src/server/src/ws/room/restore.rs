@@ -4,9 +4,10 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
+use serde_json::Value;
 use ts_rs::TS;
 use uuid::Uuid;
 
@@ -16,11 +17,12 @@ use crate::checkpoint::{AutomaticReason, BackupScope, CheckpointStore, Made, Mak
 use crate::commands::call::dry_run;
 use crate::data::command::{values_semantically_eq, Command, FieldChange, Operation, WriteOrigin};
 use crate::data::document::{Document, WorldRole};
+use crate::data::engine::WORLD_SETTINGS_DOC_TYPE;
 use crate::data::engine::{CombatEngine, COMBAT_DOC_TYPE};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::{IntentWrite, Repository, SavedDocument};
 use crate::data::snapshot::WriteTag;
-use crate::data::sqlite::SqliteRepository;
+use crate::data::sqlite::{world_settings_keys, SqliteRepository};
 use crate::data::world_seed::{is_document_to_back_up, CONFIG_SINGLETON_DOC_TYPES};
 use crate::data::DataError;
 
@@ -55,6 +57,68 @@ pub enum RestoreOf {
     Documents(Vec<SavedDocument>),
     /// The documents of a world checkpoint. A document it does not have is deleted.
     World(Vec<SavedDocument>),
+    /// What a checkpoint of the settings holds. The settings documents go back by type, and what
+    /// says what is going on at the table keeps its present value.
+    Settings {
+        /// The settings documents.
+        documents: Vec<SavedDocument>,
+        /// The world's settings rows by key: a row of the world that is not here is removed.
+        rows: BTreeMap<String, String>,
+        /// What the caller does with port forwarding once the world's part is back; `None` when
+        /// the restore may not set it.
+        port_forwarding: Option<ForwardingChange>,
+    },
+}
+
+/// Port forwarding around a restore of the settings. It is a setting of the server, so the
+/// restore only saves its present value with the backup of what it writes over.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::room::ForwardingChange;
+///
+/// let change = ForwardingChange { now: false, saved: true };
+/// assert_ne!(change.now, change.saved);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForwardingChange {
+    /// Whether it is on now.
+    pub now: bool,
+    /// Whether it was on when the backup was made.
+    pub saved: bool,
+}
+
+/// A part of a backup of the settings that a restore does not put back.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::room::LeftOut;
+///
+/// let gone = LeftOut::Module { id: "dice-3d".into() };
+/// assert_eq!(serde_json::to_value(gone).unwrap()["kind"], "module");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LeftOut {
+    /// A module that was on and cannot be switched on: it is not installed, or not made for this
+    /// server.
+    Module {
+        /// The module's install folder.
+        id: String,
+    },
+    /// Port forwarding, which the server's configuration fixes.
+    PortForwarding,
+}
+
+/// What a restore of the settings writes besides documents.
+struct SettingsPart {
+    /// The world's settings rows from now on.
+    rows: BTreeMap<String, String>,
+    /// Port forwarding, when the restore may set it.
+    port_forwarding: Option<ForwardingChange>,
 }
 
 /// What a restore did; in a dry run, what it would do.
@@ -69,6 +133,7 @@ pub enum RestoreOf {
 ///     created: 0,
 ///     removed: 0,
 ///     moved_to_top: Vec::new(),
+///     left_out: Vec::new(),
 ///     safety: None,
 ///     seq: 7,
 /// };
@@ -85,6 +150,8 @@ pub struct RestoreReport {
     pub removed: u32,
     /// Documents that went to the top level, since what they were in is gone.
     pub moved_to_top: Vec<Uuid>,
+    /// What a backup of the settings holds and the restore did not put back.
+    pub left_out: Vec<LeftOut>,
     /// The backup of what the restore wrote over; `None` when it wrote over nothing.
     pub safety: Option<Made>,
     /// The number of the last command; the world's number when nothing was written.
@@ -124,6 +191,7 @@ impl Plan {
             created,
             removed: count(removed.len()),
             moved_to_top: self.moved_to_top.clone(),
+            left_out: Vec::new(),
             safety: None,
             seq,
         }
@@ -179,6 +247,43 @@ fn differences(now: &Document, saved: &Document) -> Result<Vec<FieldChange>, Dat
             })
         })
         .collect())
+}
+
+/// Gives the saved settings of the world the present value of what says what is going on at the
+/// table: the active scene, whether the session is paused, and what the pause says.
+fn keep_table_state(saved: &mut [Document], current: &[Document]) {
+    let of_the_world = |doc: &&Document| doc.doc_type == WORLD_SETTINGS_DOC_TYPE;
+    let Some(now) = current.iter().find(of_the_world) else {
+        return;
+    };
+    let now = now.engine.clone().unwrap_or_default();
+    let then = saved
+        .iter_mut()
+        .find(|doc| doc.doc_type == WORLD_SETTINGS_DOC_TYPE);
+    let Some(Value::Object(then)) = then.and_then(|doc| doc.engine.as_mut()) else {
+        return;
+    };
+    keep(then, &now, "activeScene");
+    let session = now.get("session").cloned().unwrap_or_default();
+    let mut held = match then.remove("session") {
+        Some(Value::Object(held)) => held,
+        _ => serde_json::Map::new(),
+    };
+    keep(&mut held, &session, "paused");
+    keep(&mut held, &session, "message");
+    if held.is_empty() {
+        keep(then, &now, "session");
+    } else {
+        then.insert("session".into(), Value::Object(held));
+    }
+}
+
+/// Makes the member `key` of `then` what it is in `now`, absent when it is absent there.
+fn keep(then: &mut serde_json::Map<String, Value>, now: &Value, key: &str) {
+    match now.get(key) {
+        Some(value) => then.insert(key.into(), value.clone()),
+        None => then.remove(key),
+    };
 }
 
 /// Works out what to write so that the documents `current`, those of the world that a backup
@@ -325,7 +430,9 @@ impl Room {
     /// Puts `what` back, holding `publish_guard` from start to end. Only a GM may.
     ///
     /// The whole restore is checked before anything is kept, and the documents it writes over are
-    /// backed up first (`RestoreReport::safety`): for a world, a checkpoint of the world. It fires
+    /// backed up first (`RestoreReport::safety`): for a world, a checkpoint of the world, and for
+    /// the settings, a checkpoint of the settings. The settings rows are written after the
+    /// documents. It fires
     /// no region trigger, draws no random picture and is on nobody's undo list. It is written as
     /// one command, or as several when it is over `RESTORE_COMMAND_BYTES`; a store fault between
     /// two leaves what was written, and asking again does the rest. In a dry run nothing is kept
@@ -360,20 +467,41 @@ impl Room {
         if ctx.world_role != WorldRole::Gm {
             return Err(DataError::Forbidden);
         }
-        let (whole, saved) = match what {
-            RestoreOf::Documents(saved) => (false, saved),
-            RestoreOf::World(saved) => (true, saved),
+        let (whole, saved, settings) = match what {
+            RestoreOf::Documents(saved) => (false, saved, None),
+            RestoreOf::World(saved) => (true, saved, None),
+            RestoreOf::Settings {
+                documents,
+                rows,
+                port_forwarding,
+            } => {
+                let part = SettingsPart {
+                    rows,
+                    port_forwarding,
+                };
+                (false, documents, Some(part))
+            }
         };
         let _guard = self.publish_guard.lock().await;
         let mut saved: Vec<Document> = saved.into_iter().map(|held| held.document).collect();
         drop_gone_owners(repo, &mut saved).await?;
-        let world = repo.read_saved(self.world_id, &BackupScope::World).await?;
+        let held_scope = match settings {
+            Some(_) => BackupScope::Settings,
+            None => BackupScope::World,
+        };
+        let world = repo.read_saved(self.world_id, &held_scope).await?;
         let current: Vec<Document> = world
             .documents
             .into_iter()
             .map(|held| held.document)
-            .filter(|doc| is_document_to_back_up(&doc.doc_type))
+            .filter(|doc| settings.is_some() || is_document_to_back_up(&doc.doc_type))
             .collect();
+        if settings.is_some() {
+            keep_table_state(&mut saved, &current);
+        }
+        let rows_change = settings.as_ref().is_some_and(|s| s.rows != world.settings);
+        let forwarding = settings.as_ref().and_then(|s| s.port_forwarding);
+        let forwarding_change = forwarding.is_some_and(|f| f.now != f.saved);
         let names: HashMap<Uuid, String> = current
             .iter()
             .chain(&saved)
@@ -381,13 +509,13 @@ impl Room {
             .collect();
         let plan = plan(whole, saved, &current)?;
         let mut report = plan.report(self.current_seq());
-        if plan.ops.is_empty() {
+        if plan.ops.is_empty() && !rows_change && !forwarding_change {
             return Ok(report);
         }
         let ops = plan.ops;
         let mut parts = parts(ops.clone())?;
         if dry_run() {
-            parts = vec![ops.clone()];
+            parts = Vec::from_iter((!ops.is_empty()).then(|| ops.clone()));
         } else if parts.len() > 1 {
             if let Err(error) = self.try_restore(repo, ctx, ops.clone(), ts).await {
                 return Err(self.named(repo, ctx, &ops, ts, &names, error).await);
@@ -397,7 +525,9 @@ impl Room {
             _ if dry_run() => None,
             None => return Err(DataError::NoBackup),
             Some(store) => {
-                let scope = if whole {
+                let scope = if settings.is_some() {
+                    Some(BackupScope::Settings)
+                } else if whole {
                     Some(BackupScope::World)
                 } else {
                     let ids = repo.documents_changed_by(&ops).await?;
@@ -412,7 +542,7 @@ impl Room {
                         made_by: ctx.user_id,
                         automatic: Some(AutomaticReason::BeforeRestore),
                         server: None,
-                        port_forwarding: None,
+                        port_forwarding: forwarding.map(|f| f.now),
                         now: ts,
                     };
                     (store, request)
@@ -425,9 +555,10 @@ impl Room {
             None => None,
         };
         let mut safety = None;
-        // A restore of several commands was tried as a whole, so its backup is written first. One
-        // command does all its checks in its own write, which makes the backup as its last step.
-        if parts.len() > 1 {
+        // A restore of several commands was tried as a whole, so its backup is written first, as is
+        // one that writes no document. One command does all its checks in its own write, which
+        // makes the backup as its last step.
+        if parts.len() != 1 {
             if let Some((store, prepared)) = backup.take() {
                 let made = match prepared {
                     Ok(prepared) => store.write(prepared).await,
@@ -452,6 +583,10 @@ impl Room {
                 Ok(command) => report.seq = command.seq,
                 Err(error) => return Err(self.named(repo, ctx, &ops, ts, &names, error).await),
             }
+        }
+        if let Some(part) = settings.filter(|_| rows_change && !dry_run()) {
+            let keys = world_settings_keys(self.world_id);
+            repo.replace_settings(&keys, &part.rows).await?;
         }
         report.safety = safety;
         Ok(report)

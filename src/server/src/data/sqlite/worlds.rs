@@ -357,6 +357,52 @@ impl SqliteRepository {
         Ok(())
     }
 
+    /// Writes `rows` to the `settings` table and removes each of `keys` that is not among them,
+    /// in one transaction.
+    ///
+    /// # Errors
+    ///
+    /// `DataError::Sqlx` when the database cannot be written; nothing changes then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// repo.set_setting("mock_key", "mock_value").await?;
+    /// repo.replace_settings(&["mock_key".to_string()], &Default::default()).await?;
+    /// assert_eq!(repo.get_setting("mock_key").await?, None);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn replace_settings(
+        &self,
+        keys: &[String],
+        rows: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), DataError> {
+        let mut tx = self.pool.begin().await?;
+        for key in keys.iter().filter(|key| !rows.contains_key(*key)) {
+            sqlx::query("DELETE FROM settings WHERE key = ?")
+                .bind(key.as_str())
+                .execute(&mut *tx)
+                .await?;
+        }
+        for (key, value) in rows {
+            sqlx::query(
+                "INSERT INTO settings (key, value) VALUES (?, ?) \
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            )
+            .bind(key.as_str())
+            .bind(value.as_str())
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Set a world's capability configuration (per-document defaults + world-level
     /// role_caps). Stored as JSON in the settings table.
     ///

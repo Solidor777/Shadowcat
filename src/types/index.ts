@@ -297,5 +297,8 @@ export type { CheckpointRef } from "./generated/CheckpointRef";
 export type { CheckpointView } from "./generated/CheckpointView";
 export type { Made } from "./generated/Made";
 export type { RestoreReport } from "./generated/RestoreReport";
+export type { LeftOut } from "./generated/LeftOut";
+export type { SavedSettingsView } from "./generated/SavedSettingsView";
+export type { SavedPermissions } from "./generated/SavedPermissions";
 export type { SavedPage } from "./generated/SavedPage";
 export type { SavedRow } from "./generated/SavedRow";

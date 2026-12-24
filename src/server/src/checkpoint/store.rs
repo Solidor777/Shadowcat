@@ -325,7 +325,7 @@ impl CheckpointStore {
         Ok(self.listed(world, checkpoint).await?.entries)
     }
 
-    /// What `checkpoint` saved of the settings besides their documents; empty unless its scope is
+    /// What `checkpoint` saved of the settings besides their documents; `None` unless its scope is
     /// the settings.
     ///
     /// # Examples
@@ -340,8 +340,16 @@ impl CheckpointStore {
         &self,
         world: Uuid,
         checkpoint: Uuid,
-    ) -> Result<SavedSettings, BackupFault> {
-        Ok(self.listed(world, checkpoint).await?.settings)
+    ) -> Result<Option<SavedSettings>, BackupFault> {
+        let world = self.world(world);
+        blocking(move || {
+            let facts: CheckpointFacts = read_facts(&world, &world.checkpoint(checkpoint))?;
+            if facts.scope != BackupScope::Settings {
+                return Ok(None);
+            }
+            Ok(Some(read_list(&world, checkpoint)?.settings))
+        })
+        .await
     }
 
     /// The list of a checkpoint that exists.

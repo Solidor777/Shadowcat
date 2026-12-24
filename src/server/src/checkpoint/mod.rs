@@ -17,6 +17,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::http::world_backups::SavedSettingsView;
+
 mod files;
 mod store;
 
@@ -469,7 +471,7 @@ pub struct BackupFilter {
 /// ```
 /// use shadowcat::checkpoint::CheckpointPage;
 ///
-/// let page = CheckpointPage { entries: vec![], next_offset: None };
+/// let page = CheckpointPage { entries: vec![], next_offset: None, settings: None };
 /// assert!(page.entries.is_empty());
 /// ```
 #[derive(JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -479,6 +481,8 @@ pub struct CheckpointPage {
     pub entries: Vec<CheckpointEntry>,
     /// Where the next page starts; `None` on the last one.
     pub next_offset: Option<u32>,
+    /// What a checkpoint of the settings holds besides its documents; `None` for every other item.
+    pub settings: Option<SavedSettingsView>,
 }
 
 /// What a request to make a backup gave.

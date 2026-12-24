@@ -6,31 +6,68 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::agent::auth::Caller;
 use crate::agent::route_tools::{LIST_DEFAULT, LIST_MAX};
+use crate::auth::role::ServerRole;
 use crate::checkpoint::{
     BackupFault, BackupFilter, BackupScope, BackupTypeCount, CheckpointEntry, CheckpointPage,
-    CheckpointStore, Made, MakeBackup, SavedId, SavedPage, SavedRow,
+    CheckpointStore, Made, MakeBackup, SavedId, SavedPage, SavedRow, SavedSettings,
 };
-use crate::data::document::Document;
-use crate::data::repository::SavedDocument;
+use crate::commands::call::{dry_run, note_difference};
+use crate::data::document::{Document, WorldCapDefaults};
+use crate::data::membership::PermissionContext;
+use crate::data::repository::{Repository, SavedDocument};
+use crate::data::sqlite::{world_caps_key, world_caps_req_key, world_modules_key};
+use crate::data::DataError;
 use crate::http::error::AppError;
+use crate::http::module_routes::{announce_modules, cannot_enable};
+use crate::http::port_forward::set_port_forwarding;
 use crate::http::routes::require_gm;
 use crate::http::AppState;
-use crate::ws::room::{RestoreOf, RestoreReport};
+use crate::modules::WorldModuleEntry;
+use crate::portmap::runtime::{effective_enabled, read_stored_toggle};
+use crate::ws::room::{ForwardingChange, LeftOut, RestoreOf, RestoreReport};
 use crate::ws::time::now_millis;
 
 /// How long a caller is told to wait on a server with no backup folder.
 const NO_STORE_RETRY_SECS: u64 = 60;
+
+/// What a checkpoint of the settings holds besides its documents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct SavedSettingsView {
+    /// The modules that were on.
+    pub modules: Vec<WorldModuleEntry>,
+    /// What the roles of the world could do.
+    pub permissions: SavedPermissions,
+    /// Whether port forwarding was on; only for an admin signed in with a password, and `None`
+    /// too when who made the checkpoint was none.
+    pub port_forwarding: Option<bool>,
+}
+
+/// The permission settings a checkpoint of the settings holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct SavedPermissions {
+    /// The default capability grants, as `capability_defaults_get` gives them.
+    #[ts(type = "unknown")]
+    pub defaults: Value,
+    /// The capability requirements, as `capability_requirements_get` gives them.
+    #[ts(type = "unknown")]
+    pub requirements: Value,
+}
 
 /// What to back up, and how to find it again.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -149,23 +186,157 @@ fn page_size(limit: Option<u32>) -> u32 {
     limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX)
 }
 
+/// Whether `caller` does admin work: a server admin signed in with a password. No key does.
+fn is_admin_in_person(caller: &Caller) -> bool {
+    caller.agent.is_none() && caller.user.role == ServerRole::Admin
+}
+
+/// Whether port forwarding is on.
+async fn forwarding_now(state: &AppState) -> bool {
+    effective_enabled(&state.config, read_stored_toggle(&state.repo).await)
+}
+
+/// The row of `key` read as JSON, or `absent` when there is none.
+fn row_value(
+    rows: &BTreeMap<String, String>,
+    key: &str,
+    absent: impl Serialize,
+) -> Result<Value, AppError> {
+    let value = match rows.get(key) {
+        Some(row) => serde_json::from_str(row),
+        None => serde_json::to_value(absent),
+    };
+    Ok(value.map_err(DataError::from)?)
+}
+
+/// The modules that the settings rows `rows` of `world` switch on.
+fn modules_of(
+    rows: &BTreeMap<String, String>,
+    world: Uuid,
+) -> Result<Vec<WorldModuleEntry>, AppError> {
+    let Some(row) = rows.get(&world_modules_key(world)) else {
+        return Ok(Vec::new());
+    };
+    Ok(WorldModuleEntry::parse_legacy_tolerant(row).map_err(DataError::from)?)
+}
+
+/// What `saved` of `world` shows to `caller`.
+fn settings_view(
+    saved: SavedSettings,
+    world: Uuid,
+    caller: &Caller,
+) -> Result<SavedSettingsView, AppError> {
+    let permissions = SavedPermissions {
+        defaults: row_value(
+            &saved.rows,
+            &world_caps_key(world),
+            WorldCapDefaults::default(),
+        )?,
+        requirements: row_value(&saved.rows, &world_caps_req_key(world), [(); 0])?,
+    };
+    Ok(SavedSettingsView {
+        modules: modules_of(&saved.rows, world)?,
+        permissions,
+        port_forwarding: saved.port_forwarding.filter(|_| is_admin_in_person(caller)),
+    })
+}
+
+/// Takes from `rows` each module that cannot be switched on here, and returns them. In a dry run,
+/// says which modules the restore would switch on, switch off and leave out.
+async fn drop_unusable_modules(
+    state: &AppState,
+    world: Uuid,
+    rows: &mut BTreeMap<String, String>,
+) -> Result<Vec<LeftOut>, AppError> {
+    let installed = crate::modules::scan_installed_modules(&state.config.modules_path());
+    let mut kept = modules_of(rows, world)?;
+    let mut left_out = Vec::new();
+    kept.retain(|entry| {
+        let Some(reason) = cannot_enable(entry, &installed) else {
+            return true;
+        };
+        note_difference(&format!("left out: {reason}"));
+        left_out.push(LeftOut::Module {
+            id: entry.id.clone(),
+        });
+        false
+    });
+    if !left_out.is_empty() {
+        let row = serde_json::to_string(&kept).map_err(DataError::from)?;
+        rows.insert(world_modules_key(world), row);
+    }
+    if dry_run() {
+        let now = state.repo.world_enabled_modules(world).await?;
+        for (from, to, what) in [(&now, &kept, "on"), (&kept, &now, "off")] {
+            for entry in to.iter().filter(|e| from.iter().all(|o| o.id != e.id)) {
+                note_difference(&format!("module '{}' would be switched {what}", entry.id));
+            }
+        }
+    }
+    Ok(left_out)
+}
+
+/// Puts a checkpoint of the settings back: the documents and rows in the room, then the modules of
+/// open tabs, then port forwarding.
+async fn restore_settings(
+    state: &AppState,
+    caller: &Caller,
+    ctx: &PermissionContext,
+    world: Uuid,
+    documents: Vec<SavedDocument>,
+    mut saved: SavedSettings,
+) -> Result<RestoreReport, AppError> {
+    let mut left_out = drop_unusable_modules(state, world, &mut saved.rows).await?;
+    let mut port_forwarding = None;
+    if let Some(then) = saved.port_forwarding.filter(|_| is_admin_in_person(caller)) {
+        let now = forwarding_now(state).await;
+        if !state.portmap.locked_by_config() {
+            port_forwarding = Some(ForwardingChange { now, saved: then });
+        } else if now != then {
+            left_out.push(LeftOut::PortForwarding);
+        }
+    }
+    let room = state.ws.rooms.get_or_create(state.repo.as_ref(), world);
+    let room = room.await?.ok_or(AppError::NotFound)?;
+    let what = RestoreOf::Settings {
+        documents,
+        rows: saved.rows,
+        port_forwarding,
+    };
+    let repo = state.repo.as_ref();
+    let mut report = room.restore(repo, ctx, what, now_millis()).await?;
+    report.left_out = left_out;
+    if !dry_run() {
+        announce_modules(state, world).await?;
+        if let Some(change) = port_forwarding.filter(|change| change.now != change.saved) {
+            set_port_forwarding(state, change.saved).await?;
+        }
+    }
+    Ok(report)
+}
+
 /// `POST /api/worlds/{id}/backups`: a backup or a checkpoint of `scope`.
 pub(crate) async fn create(
-    Caller { user, .. }: Caller,
+    caller: Caller,
     State(state): State<AppState>,
     Path(world): Path<Uuid>,
     Json(new): Json<NewBackup>,
 ) -> Result<Json<Made>, AppError> {
-    require_gm(&state, &user, world).await?;
+    require_gm(&state, &caller.user, world).await?;
+    let port_forwarding = if new.scope == BackupScope::Settings && is_admin_in_person(&caller) {
+        Some(forwarding_now(&state).await)
+    } else {
+        None
+    };
     let request = MakeBackup {
         world,
         scope: new.scope,
         name: new.name,
         tags: new.tags,
-        made_by: user.id,
+        made_by: caller.user.id,
         automatic: None,
         server: None,
-        port_forwarding: None,
+        port_forwarding,
         now: now_millis(),
     };
     let made = store(&state)?.make(state.repo.as_ref(), request).await;
@@ -211,15 +382,21 @@ pub(crate) async fn types(
 
 /// `GET /api/worlds/{id}/backups/{item}/documents`: the documents a saved item holds.
 pub(crate) async fn documents(
-    Caller { user, .. }: Caller,
+    caller: Caller,
     State(state): State<AppState>,
     Path((world, item)): Path<(Uuid, String)>,
     Query(wanted): Query<DocumentFilter>,
 ) -> Result<Json<CheckpointPage>, AppError> {
-    require_gm(&state, &user, world).await?;
+    require_gm(&state, &caller.user, world).await?;
     let store = store(&state)?;
+    let mut settings = None;
     let entries = match saved_id(&item)? {
-        SavedId::Checkpoint(id) => store.entries(world, id).await.map_err(of_fault)?,
+        SavedId::Checkpoint(id) => {
+            if let Some(saved) = store.settings(world, id).await.map_err(of_fault)? {
+                settings = Some(settings_view(saved, world, &caller)?);
+            }
+            store.entries(world, id).await.map_err(of_fault)?
+        }
         SavedId::Backup(id) => {
             let saved = store.read(world, id).await.map_err(of_fault)?;
             vec![CheckpointEntry {
@@ -251,6 +428,7 @@ pub(crate) async fn documents(
     Ok(Json(CheckpointPage {
         entries,
         next_offset,
+        settings,
     }))
 }
 
@@ -309,19 +487,30 @@ pub(crate) async fn update(
 
 /// `POST /api/worlds/{id}/backups/{item}/restore`: the documents of a saved item as they were
 /// saved. Every backup it needs is read before anything is written, so a damaged one refuses the
-/// whole restore.
+/// whole restore. A checkpoint of the settings is put back as a whole.
 pub(crate) async fn restore(
-    Caller { user, .. }: Caller,
+    caller: Caller,
     State(state): State<AppState>,
     Path((world, item)): Path<(Uuid, String)>,
     Json(wanted): Json<RestoreRequest>,
 ) -> Result<Json<RestoreReport>, AppError> {
-    let ctx = require_gm(&state, &user, world).await?;
+    let ctx = require_gm(&state, &caller.user, world).await?;
     let store = store(&state)?;
     let whole = wanted.documents.is_none();
     let children = wanted.children.unwrap_or(true);
     let item = saved_id(&item)?;
     let (scope, saved) = read_item(&store, world, item, wanted.documents, children).await?;
+    if let (SavedId::Checkpoint(id), Some(BackupScope::Settings)) = (item, &scope) {
+        if !whole {
+            return Err(AppError::Unprocessable(
+                "the settings are put back as a whole; leave `documents` out".into(),
+            ));
+        }
+        let settings = store.settings(world, id).await.map_err(of_fault)?;
+        let settings = settings.ok_or(AppError::NotFound)?;
+        let report = restore_settings(&state, &caller, &ctx, world, saved, settings).await?;
+        return Ok(Json(report));
+    }
     let what = if whole && scope == Some(BackupScope::World) {
         RestoreOf::World(saved)
     } else {

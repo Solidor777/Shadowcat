@@ -118,17 +118,28 @@ pub async fn put_status(
     State(state): State<AppState>,
     Json(body): Json<SetPortForward>,
 ) -> Result<Json<PortMapStatus>, AppError> {
+    set_port_forwarding(&state, body.enabled).await?;
+    Ok(Json(state.portmap.status()))
+}
+
+/// Stores the port-forwarding toggle and applies it at once.
+///
+/// # Errors
+///
+/// `AppError::Conflict` when the `port_forward` configuration key fixes the toggle, and
+/// `AppError::Internal` when the toggle cannot be stored.
+pub(crate) async fn set_port_forwarding(state: &AppState, on: bool) -> Result<(), AppError> {
     if state.portmap.locked_by_config() {
         return Err(AppError::Conflict(
             "port_forward is set in the server configuration; change it there".to_owned(),
         ));
     }
-    write_stored_toggle(&state.repo, body.enabled)
+    write_stored_toggle(&state.repo, on)
         .await
         .map_err(|error| {
             tracing::error!(%error, "port forwarding toggle could not be stored");
             AppError::Internal
         })?;
-    state.portmap.apply(body.enabled).await;
-    Ok(Json(state.portmap.status()))
+    state.portmap.apply(on).await;
+    Ok(())
 }

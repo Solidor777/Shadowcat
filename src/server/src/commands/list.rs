@@ -774,7 +774,8 @@ route_list! {
         about: "Saves documents of the world as they are now, to put them back later: the whole \
                 world, every document of one type, or the documents you name. What sits under a \
                 saved document is saved with it. One document alone makes a single backup; more \
-                make a checkpoint. Do this before \
+                make a checkpoint. The scope `settings` saves the world's settings, its enabled \
+                modules and its permission settings, which the other scopes leave out. Do this before \
                 risky work made of many calls. Refused as `not_found` when a named document is \
                 not there, and as `invalid` when there is nothing to save."
     }
@@ -791,8 +792,9 @@ route_list! {
     "backup_documents" (BackupDocumentsInput) -> CheckpointPage {
         changes: false, dry_run: NotApplicable,
         routes: ["GET" "/api/worlds/{id}/backups/{item}/documents"],
-        about: "Lists the documents that a checkpoint or a backup holds. Refused as `not_found` \
-                when the world has no such item."
+        about: "Lists the documents that a checkpoint or a backup holds; for a checkpoint of the \
+                settings, `settings` also gives its modules and permission settings. Refused as \
+                `not_found` when the world has no such item."
     }
     "backup_document" (BackupDocumentInput) -> Document {
         changes: false, dry_run: NotApplicable,
@@ -811,8 +813,10 @@ route_list! {
         routes: ["POST" "/api/worlds/{id}/backups/{item}/restore"],
         about: "Puts documents back as a checkpoint or a backup saved them. A checkpoint of the \
                 world with no `documents` named puts the whole world back: what was made since is \
-                deleted. Otherwise only the saved documents are written, and everything else \
-                stays. What it writes over is saved first. Refused as `not_found` when the item \
+                deleted. A checkpoint of the settings puts all of them back and takes no \
+                `documents`; the active scene and the pause stay as they are, and a module that \
+                cannot be switched on is named in `left_out`. Otherwise only the saved documents \
+                are written, and everything else stays. What it writes over is saved first. Refused as `not_found` when the item \
                 or a named document in it is not there, and as `invalid`, naming the file, when a \
                 saved file is damaged; then nothing changes."
     }

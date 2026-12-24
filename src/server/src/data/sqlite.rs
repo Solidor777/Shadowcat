@@ -3344,12 +3344,12 @@ impl Repository for SqliteRepository {
 }
 
 /// Settings key holding a world's default capability grants (JSON).
-fn world_caps_key(world: Uuid) -> String {
+pub(crate) fn world_caps_key(world: Uuid) -> String {
     format!("world_caps:{world}")
 }
 
 /// Settings key holding a world's declarative capability requirements (JSON).
-fn world_caps_req_key(world: Uuid) -> String {
+pub(crate) fn world_caps_req_key(world: Uuid) -> String {
     format!("world_caps_req:{world}")
 }
 
@@ -3364,7 +3364,7 @@ fn world_schemas_key(world: Uuid) -> String {
 }
 
 /// Settings key holding a world's enabled installed-module ids (JSON).
-fn world_modules_key(world: Uuid) -> String {
+pub(crate) fn world_modules_key(world: Uuid) -> String {
     format!("world_modules:{world}")
 }
 
@@ -3372,7 +3372,7 @@ fn world_modules_key(world: Uuid) -> String {
 /// settings blobs exist": `delete_world`'s purge iterates this array, so a
 /// new per-world blob added here is purged automatically (never-fork; adding
 /// a sixth key fn without extending this array is the drift this prevents).
-fn world_settings_keys(world: Uuid) -> [String; 5] {
+pub(crate) fn world_settings_keys(world: Uuid) -> [String; 5] {
     [
         world_caps_key(world),
         world_caps_req_key(world),

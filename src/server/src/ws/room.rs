@@ -58,7 +58,7 @@ pub(crate) use triggers::CombatTriggerTail;
 use triggers::{TriggerEffectPlan, TriggerReport, TurnRoundDedup};
 mod restore;
 pub mod undo;
-pub use restore::{RestoreOf, RestoreReport, RESTORE_COMMAND_BYTES};
+pub use restore::{ForwardingChange, LeftOut, RestoreOf, RestoreReport, RESTORE_COMMAND_BYTES};
 
 /// What a dry run says of a call that makes a checkpoint.
 const CHECKPOINT_FIRST: &str = "the real call makes a checkpoint first";

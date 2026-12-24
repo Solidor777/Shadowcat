@@ -80,6 +80,15 @@ describe("tool backup_create", () => {
     expect((await rows({ tags: "cellar" })).map((r) => r.name)).toEqual(["Kit"]);
   });
 
+  it("does: the settings of a world", async () => {
+    const item = await save({ kind: "settings" });
+    const { data } = await w.agent.call("backup_documents", { item });
+    const types = (data!.entries as { doc_type: string }[]).map((e) => e.doc_type);
+    expect(types).toContain("dice-settings");
+    expect(types).not.toContain("item");
+    expect(data!.settings).toMatchObject({ modules: [], permissions: { requirements: expect.any(Array) }, port_forwarding: null });
+  });
+
   it("refuses: a document that is not there", async () => {
     const scope = { kind: "documents", ids: ["00000000-0000-4000-8000-00000000dead"] };
     expect((await w.agent.refuse("backup_create", { scope })).reason).toBe("not_found");
@@ -198,6 +207,18 @@ describe("tool backup_restore", () => {
     expect(data).toMatchObject({ changed: 1, removed: 1, safety: { row: { kind: "checkpoint" } } });
     expect(await nameOf(key.id)).toBe("Key");
     expect(await w.read(junk.id)).toBeUndefined();
+  });
+
+  it("does: the settings of a world", async () => {
+    const [dice] = await w.all("dice-settings");
+    const mode = (await w.engine<{ mode: string }>(dice.id)).mode;
+    const item = await save({ kind: "settings" });
+    await w.change(dice.id, "/engine/mode", mode, "success_count");
+    const refused = await w.agent.refuse("backup_restore", { item, documents: [dice.id] });
+    expect(refused.reason).toBe("invalid");
+    const { data } = await w.agent.call("backup_restore", { item });
+    expect(data).toMatchObject({ changed: 1, left_out: [], safety: { row: { scope: { kind: "settings" } } } });
+    expect((await w.engine<{ mode: string }>(dice.id)).mode).toBe(mode);
   });
 
   it("refuses: the item of another world", () => refusesFar("backup_restore"));
