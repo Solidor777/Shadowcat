@@ -111,7 +111,7 @@ async fn undo_record_only_for_a_persons_own_change() {
     assert_eq!(made, [json!("move"), Value::Null]);
     let pull = json!({ "child_id": test_doc_id(3) });
     let sent = message("merge_pull", "request_id", pull);
-    assert_eq!(records(&h, &mut tab, sent, 1).await, [Value::Null]);
+    assert_eq!(records(&h, &mut tab, sent, 1).await, ["merge"]);
     let say = json!({ "channel": "general", "content": "Hello" });
     let sent = message("send_message", "request_id", say);
     assert_eq!(records(&h, &mut tab, sent, 1).await, [Value::Null]);

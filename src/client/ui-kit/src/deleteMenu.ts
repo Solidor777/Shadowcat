@@ -1,4 +1,4 @@
-import { buildUpdate, queryScenesInCreationOrder, type TokenEngine, type WireDocument, tokenDisplayName } from "@shadowcat/core";
+import { buildUpdate, type CombatEngine, type CombatantEngine, queryScenesInCreationOrder, type TokenEngine, type WireDocument, tokenDisplayName } from "@shadowcat/core";
 import type { AppContext } from "./appContext";
 import { confirmDialog } from "./confirmDialog";
 import type { ContextMenuItem } from "./contextMenu";
@@ -42,6 +42,34 @@ interface DeleteQuestion {
 }
 
 /**
+ * Whether a place in an encounter goes with one of the documents: a combatant goes with its
+ * token, and one that names no token goes with its actor. Only the combatants the user can read
+ * are known here.
+ * @param ctx - Supplies the documents.
+ * @param docs - The documents being deleted.
+ * @returns `true` when a combatant goes with them.
+ * @example
+ * ```
+ * declare const ctx: DeleteContext;
+ * declare const token: WireDocument;
+ * isFighting(ctx, [token]); // true while the token is in an encounter
+ * ```
+ */
+function isFighting(ctx: DeleteContext, docs: WireDocument[]): boolean {
+  const going = new Set(docs.map((doc) => doc.id));
+  for (const token of ctx.documents.query("token")) {
+    const actor = (token.engine as TokenEngine | undefined)?.actor_id;
+    if (actor && going.has(actor)) going.add(token.id);
+  }
+  return ctx.documents.query("combatant").some((combatant) => {
+    const kind = (combatant.engine as CombatantEngine | undefined)?.kind;
+    if (kind?.type !== "actor") return false;
+    const creature = kind.token_id ?? kind.actor_id;
+    return creature != null && going.has(creature);
+  });
+}
+
+/**
  * The delete question: the name, and what else goes when something does.
  * @param ctx - Supplies the translator and the documents.
  * @param docs - The documents being deleted; more than one share one type.
@@ -55,19 +83,23 @@ interface DeleteQuestion {
  */
 function deleteQuestion(ctx: DeleteContext, docs: WireDocument[]): DeleteQuestion {
   const [doc] = docs;
+  const fighting = isFighting(ctx, docs) ? "Fighting" : "";
   if (docs.length > 1) {
-    return { messageKey: "delete.several", messageParams: { count: docs.length, type: docTypeLabel(ctx.t, doc.doc_type, true) } };
+    return { messageKey: `delete.several${fighting}`, messageParams: { count: docs.length, type: docTypeLabel(ctx.t, doc.doc_type, true) } };
   }
   const name = documentName(ctx, doc);
-  if (name === null) return { messageKey: "delete.unnamed", messageParams: { type: docTypeLabel(ctx.t, doc.doc_type) } };
-  if (doc.doc_type === "scene") return { messageKey: "delete.scene", messageParams: { name } };
+  if (name === null) return { messageKey: `delete.unnamed${fighting}`, messageParams: { type: docTypeLabel(ctx.t, doc.doc_type) } };
+  if (doc.doc_type === "scene") {
+    const fought = ctx.documents.query("combat").some((combat) => (combat.engine as CombatEngine | undefined)?.scene_id === doc.id);
+    return { messageKey: fought ? "delete.sceneFighting" : "delete.scene", messageParams: { name } };
+  }
   if (doc.doc_type === "actor") {
     // Only a link makes a token go with the actor; one that carries its own copy stays.
     const count = ctx.documents.query("token").filter((tok) => (tok.engine as TokenEngine | undefined)?.actor_id === doc.id).length;
-    if (count > 0) return { messageKey: count === 1 ? "delete.actorToken" : "delete.actorTokens", messageParams: { name, count } };
+    if (count > 0) return { messageKey: `${count === 1 ? "delete.actorToken" : "delete.actorTokens"}${fighting}`, messageParams: { name, count } };
   }
   const holdsNotes = doc.doc_type === "note" && ctx.documents.query("note").some((n) => n.parent_id === doc.id);
-  return { messageKey: holdsNotes ? "delete.noteTree" : "delete.named", messageParams: { name } };
+  return { messageKey: holdsNotes ? "delete.noteTree" : `delete.named${fighting}`, messageParams: { name } };
 }
 
 /**

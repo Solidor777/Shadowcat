@@ -16,6 +16,8 @@ use crate::test_ids::test_uuid;
 use crate::ws::protocol::{AssetOp, ChangeRef, UndoWarningKind};
 use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
 
+mod leave_fight;
+
 /// A world with two GMs and a player in it.
 struct Play {
     /// The store. It lives as long as the test program: the walking tests' helper holds it too.

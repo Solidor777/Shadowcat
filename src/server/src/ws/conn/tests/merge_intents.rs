@@ -22,7 +22,7 @@ use crate::ws::protocol::{
     MergeErrorKind, MergeOutcome, MergePullInput, MergePullStatus, MergePushInput,
     MergeResultReply, MergeRevertInput, MergeRevertStatus, PushInstanceStatus,
 };
-use crate::ws::room::undo::{ModuleSource, UndoRequest};
+use crate::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
 use crate::ws::room::{Room, RoomRegistry};
 
 /// A GM, a player, and an unrelated bystander in one world, with a live room.
@@ -392,6 +392,188 @@ async fn a_pull_is_undone_and_done_again() {
 
     put_back(&h, &h.player, undone.seq, undone.change).await;
     assert_eq!(h.get(child).await.system, json!({ "hp": 12 }));
+}
+
+/// The visibility rule of `doc` for `path`.
+fn rule(doc: &Document, path: &str) -> Option<Visibility> {
+    doc.permissions.property_overrides.get(path).cloned()
+}
+
+/// An undo and a redo of a pull put the values back and leave the copy's visibility rules as they
+/// are: the rule the pull added stays, as strict as the GM has made it since, so what the GM wrote
+/// under it stays hidden.
+#[tokio::test]
+async fn undoing_a_pull_keeps_the_visibility_rules_of_the_copy() {
+    let h = merge_harness().await;
+    let (template, child) = player_pullable(
+        &h,
+        crate::test_ids::test_uuid(0xE1F3),
+        crate::test_ids::test_uuid(0xE1F4),
+    )
+    .await;
+    h.set_system(template, json!({ "hp": 12 })).await;
+    h.set_overrides(template, &[("/system/note", Visibility::OwnerOrGm)])
+        .await;
+    let request = crate::test_ids::test_uuid(1);
+    let frame = ClientMsg::MergePull(MergePullInput {
+        request_id: request,
+        child_id: child,
+        resolutions: None,
+    });
+    handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, frame, 0)
+        .await
+        .expect("a reply");
+    let seq = h.room.current_seq();
+    h.set_overrides(child, &[("/system/note", Visibility::GmOnly)])
+        .await;
+    h.set_system(child, json!({ "hp": 12, "note": "secret" }))
+        .await;
+
+    let undone = put_back(&h, &h.player, seq, request).await;
+    let after = h.get(child).await;
+    assert_eq!(after.system, json!({ "hp": 10, "note": "secret" }));
+    assert_eq!(rule(&after, "/system/note"), Some(Visibility::GmOnly));
+
+    put_back(&h, &h.player, undone.seq, undone.change).await;
+    let after = h.get(child).await;
+    assert_eq!(after.system, json!({ "hp": 12, "note": "secret" }));
+    assert_eq!(rule(&after, "/system/note"), Some(Visibility::GmOnly));
+}
+
+/// The same holds for an embedded document of the copy, whose rules lie inside the collection that
+/// a pull writes as a whole.
+#[tokio::test]
+async fn undoing_a_pull_keeps_the_visibility_rules_of_embedded_documents() {
+    let h = merge_harness().await;
+    let (template, child) = (
+        crate::test_ids::test_uuid(0xE1F5),
+        crate::test_ids::test_uuid(0xE1F6),
+    );
+    let (item, copy) = (
+        crate::test_ids::test_uuid(0xE1F7),
+        crate::test_ids::test_uuid(0xE1F8),
+    );
+    let gm = h.gm.user_id;
+    let mut original = embedded_child(h.world_id, item, None, json!({ "qty": 1 }));
+    let mut doc = template_doc(h.world_id, template, gm, DocRole::Observer, json!({}));
+    doc.embedded.insert("items".into(), vec![original.clone()]);
+    h.create(doc).await;
+    let mut doc = instance_doc(
+        h.world_id,
+        child,
+        template,
+        gm,
+        DocRole::Observer,
+        json!({}),
+    );
+    let stamped = embedded_child(h.world_id, copy, Some(item), json!({ "qty": 1 }));
+    doc.embedded.insert("items".into(), vec![stamped]);
+    h.create(doc).await;
+    original.system = json!({ "qty": 2 });
+    original
+        .permissions
+        .property_overrides
+        .insert("/system/note".into(), Visibility::GmOnly);
+    h.set_items(template, vec![original]).await;
+    let request = crate::test_ids::test_uuid(1);
+    let frame = ClientMsg::MergePull(MergePullInput {
+        request_id: request,
+        child_id: child,
+        resolutions: None,
+    });
+    handle_merge_intent(&h.room, h.repo.as_ref(), &h.gm, frame, 0)
+        .await
+        .expect("a reply");
+    let seq = h.room.current_seq();
+    let mut items = h.get(child).await.embedded["items"].clone();
+    items[0]
+        .permissions
+        .property_overrides
+        .insert("/system/qty".into(), Visibility::GmOnly);
+    h.set_items(child, items).await;
+    let kept = h.get(child).await.embedded["items"][0]
+        .permissions
+        .property_overrides
+        .clone();
+    assert_eq!(kept.len(), 2);
+
+    let undone = put_back(&h, &h.gm, seq, request).await;
+    let after = h.get(child).await.embedded["items"][0].clone();
+    assert_eq!(after.system, json!({ "qty": 1 }));
+    assert_eq!(after.permissions.property_overrides, kept);
+
+    put_back(&h, &h.gm, undone.seq, undone.change).await;
+    let after = h.get(child).await.embedded["items"][0].clone();
+    assert_eq!(after.system, json!({ "qty": 2 }));
+    assert_eq!(after.permissions.property_overrides, kept);
+}
+
+/// A pull that kept the copy's own side wrote no value the player needs a right for. Its undo still
+/// takes what the pull takes now: the copy being theirs, and the template readable.
+#[tokio::test]
+async fn undoing_a_pull_is_refused_to_someone_who_could_not_pull_now() {
+    let h = merge_harness().await;
+    let (template, child) = player_pullable(
+        &h,
+        crate::test_ids::test_uuid(0xE1F9),
+        crate::test_ids::test_uuid(0xE1FA),
+    )
+    .await;
+    h.set_system(template, json!({ "hp": 12 })).await;
+    h.set_system(child, json!({ "hp": 11 })).await;
+    let request = crate::test_ids::test_uuid(1);
+    let frame = ClientMsg::MergePull(MergePullInput {
+        request_id: request,
+        child_id: child,
+        resolutions: Some(Vec::new()),
+    });
+    handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, frame, 0)
+        .await
+        .expect("a reply");
+    let seq = h.room.current_seq();
+    let (dir, cache) = (std::env::temp_dir(), Arc::new(ModuleScanCache::new()));
+    let undo = || {
+        let modules = ModuleSource {
+            dir: &dir,
+            cache: &cache,
+        };
+        let req = UndoRequest {
+            request_id: Uuid::new_v4(),
+            change: ChangeRef {
+                seq,
+                change: request,
+            },
+            ts: 0,
+        };
+        h.room.put_back(h.repo.as_ref(), &h.player, modules, req)
+    };
+    let set = |id: Uuid, path: &'static str, old: serde_json::Value, new: serde_json::Value| {
+        let op = Operation::Update {
+            doc_id: id,
+            changes: vec![FieldChange {
+                path: path.into(),
+                old,
+                new,
+                remove: false,
+            }],
+        };
+        h.room
+            .publish(h.repo.as_ref(), &h.gm, vec![op], 0, WriteOrigin::Client)
+    };
+
+    let path = "/permissions/default";
+    set(template, path, json!("observer"), json!("none"))
+        .await
+        .unwrap();
+    assert!(matches!(undo().await, Err(UndoRefusal::Forbidden(_))));
+    set(template, path, json!("none"), json!("observer"))
+        .await
+        .unwrap();
+    let owner = json!(h.player.user_id);
+    set(child, "/owner", owner, json!(h.gm.user_id))
+        .await
+        .unwrap();
+    assert!(matches!(undo().await, Err(UndoRefusal::Forbidden(_))));
 }
 
 /// A push's writes carry the request's id, so the pusher's client knows them for its own and drops

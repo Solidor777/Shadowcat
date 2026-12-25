@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 
+use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::data::document::{world_of, Document};
@@ -22,6 +23,7 @@ use crate::data::engine::{
     SYSTEM_DEFAULTS_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE,
 };
 use crate::data::repository::Repository;
+use crate::data::DataError;
 
 use super::CombatError;
 
@@ -65,7 +67,7 @@ use super::CombatError;
 /// let combatant = Combatant { doc, engine };
 /// assert_eq!(combatant.engine.initiative, Some(10.0));
 /// ```
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Combatant {
     /// The stored document.
     pub doc: Document,
@@ -107,7 +109,7 @@ pub struct Combatant {
 /// let group = CombatantGroup { doc, engine };
 /// assert_eq!(group.engine.name, "Rat swarm");
 /// ```
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct CombatantGroup {
     /// The stored document.
     pub doc: Document,
@@ -177,6 +179,7 @@ pub struct CombatantGroup {
 /// assert!(snapshot.combatants.is_empty());
 /// assert!(!snapshot.engine.active);
 /// ```
+#[derive(Debug)]
 pub struct CombatSnapshot {
     /// The combat document.
     pub combat: Document,
@@ -201,6 +204,43 @@ pub struct CombatSnapshot {
         Option<CombatDefaults>,
         Option<CombatDefaults>,
     ),
+}
+
+/// Where `load_from` reads documents: the store, or the documents of an open write.
+#[async_trait]
+pub(crate) trait SnapshotSource: Send {
+    /// The document `id`, when it is there.
+    async fn document(&mut self, id: Uuid) -> Result<Option<Document>, DataError>;
+    /// The documents whose parent is `parent`, in the order of their ids.
+    async fn children(&mut self, parent: Uuid) -> Result<Vec<Document>, DataError>;
+    /// The documents of `world` with one of the types `doc_types`, in the order of their ids.
+    async fn of_types(
+        &mut self,
+        world: Uuid,
+        doc_types: &[&str],
+    ) -> Result<Vec<Document>, DataError>;
+}
+
+/// The store as a `SnapshotSource`.
+struct Stored<'a>(&'a dyn Repository);
+
+#[async_trait]
+impl SnapshotSource for Stored<'_> {
+    async fn document(&mut self, id: Uuid) -> Result<Option<Document>, DataError> {
+        self.0.get_document(id).await
+    }
+
+    async fn children(&mut self, parent: Uuid) -> Result<Vec<Document>, DataError> {
+        self.0.query_children(parent).await
+    }
+
+    async fn of_types(
+        &mut self,
+        world: Uuid,
+        doc_types: &[&str],
+    ) -> Result<Vec<Document>, DataError> {
+        self.0.query_documents_by_types(world, doc_types).await
+    }
 }
 
 /// Loads a `CombatSnapshot` for `combat_id` in `world`. `NotFound` when the
@@ -292,8 +332,18 @@ pub async fn load_snapshot(
     world: Uuid,
     combat_id: Uuid,
 ) -> Result<CombatSnapshot, CombatError> {
-    let combat = repo
-        .get_document(combat_id)
+    load_from(&mut Stored(repo), world, combat_id).await
+}
+
+/// `load_snapshot` from any `SnapshotSource`. `hosts` also holds the tokens and actors that the
+/// history records name, so a rewind knows which of their combatants have a creature still.
+pub(crate) async fn load_from(
+    source: &mut impl SnapshotSource,
+    world: Uuid,
+    combat_id: Uuid,
+) -> Result<CombatSnapshot, CombatError> {
+    let combat = source
+        .document(combat_id)
         .await?
         .filter(|d| d.doc_type == COMBAT_DOC_TYPE && world_of(d) == Some(world))
         .ok_or(CombatError::NotFound)?;
@@ -303,7 +353,7 @@ pub async fn load_snapshot(
         .and_then(|v| serde_json::from_value(v).ok())
         .ok_or(CombatError::NotFound)?;
 
-    let children = repo.query_children(combat_id).await?;
+    let children = source.children(combat_id).await?;
     let mut combatants = Vec::new();
     let mut groups = Vec::new();
     let mut history = None;
@@ -356,29 +406,39 @@ pub async fn load_snapshot(
         }
     }
 
+    let recorded = history
+        .iter()
+        .flat_map(|(_, h)| &h.records)
+        .flat_map(|record| &record.combatants)
+        .map(|captured| &captured.engine.kind);
+    let named: std::collections::BTreeSet<Uuid> = combatants
+        .iter()
+        .map(|c| &c.engine.kind)
+        .chain(recorded)
+        .filter_map(|kind| match kind {
+            CombatantKind::Actor { token_id, actor_id } => Some([*token_id, *actor_id]),
+            CombatantKind::Event { .. } => None,
+        })
+        .flatten()
+        .flatten()
+        .collect();
     let mut hosts = HashMap::new();
-    for c in &combatants {
-        if let CombatantKind::Actor { token_id, actor_id } = &c.engine.kind {
-            for id in [token_id, actor_id].into_iter().flatten() {
-                if let std::collections::hash_map::Entry::Vacant(e) = hosts.entry(*id) {
-                    if let Some(doc) = repo.get_document(*id).await? {
-                        e.insert(doc);
-                    }
-                }
-            }
+    for id in named {
+        if let Some(doc) = source.document(id).await? {
+            hosts.insert(id, doc);
         }
     }
 
-    let registry = repo
-        .query_documents(world, RESOURCE_REGISTRY_DOC_TYPE)
+    let registry = source
+        .of_types(world, &[RESOURCE_REGISTRY_DOC_TYPE])
         .await?
         .into_iter()
         .next()
         .and_then(|d| d.engine)
         .and_then(|v| serde_json::from_value(v).ok());
 
-    let other_active = repo
-        .query_documents(world, COMBAT_DOC_TYPE)
+    let other_active = source
+        .of_types(world, &[COMBAT_DOC_TYPE])
         .await?
         .into_iter()
         .filter(|d| {
@@ -390,8 +450,8 @@ pub async fn load_snapshot(
         })
         .collect();
 
-    let defaults = repo
-        .query_documents_by_types(world, &[SYSTEM_DEFAULTS_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE])
+    let defaults = source
+        .of_types(world, &[SYSTEM_DEFAULTS_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE])
         .await?;
     let system = defaults
         .iter()
@@ -405,7 +465,7 @@ pub async fn load_snapshot(
         .and_then(|d| d.engine.clone())
         .and_then(|v| serde_json::from_value::<WorldSettingsEngine>(v).ok())
         .and_then(|e| e.combat);
-    let scene = match repo.get_document(engine.scene_id).await? {
+    let scene = match source.document(engine.scene_id).await? {
         Some(d) => d
             .engine
             .and_then(|v| serde_json::from_value::<SceneEngine>(v).ok())

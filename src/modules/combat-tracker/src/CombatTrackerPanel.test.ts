@@ -614,7 +614,7 @@ describe("CombatTrackerPanel row menu", () => {
     vi.mocked(confirmDialog).mockResolvedValue(true);
     await fireEvent.click(getByLabelText("combatTracker.rowActions"));
     await fireEvent.click(getByTestId("context-menu-item-remove"));
-    await vi.waitFor(() => expect(combat.calls.removeCombatant).toEqual([["c1", "a"]]));
+    await vi.waitFor(() => expect(combat.calls.removeCombatant).toEqual([["a"]]));
   });
 
   it("Clear initiative sets that combatant's initiative to null through the one clear intent", async () => {
@@ -624,11 +624,12 @@ describe("CombatTrackerPanel row menu", () => {
     expect(combat.calls.clearInitiative).toEqual([["c1", ["a"]]]);
   });
 
-  it("Remove combatant is inert on the combatant holding the turn", async () => {
-    const { getByLabelText, getByTestId } = mountPanel(oneCombatant({ current: true }));
+  it("Remove combatant removes the combatant holding the turn too", async () => {
+    const { getByLabelText, getByTestId, combat } = mountPanel(oneCombatant({ current: true }));
+    vi.mocked(confirmDialog).mockResolvedValue(true);
     await fireEvent.click(getByLabelText("combatTracker.rowActions"));
     await fireEvent.click(getByTestId("context-menu-item-remove"));
-    expect(confirmDialog).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(combat.calls.removeCombatant).toEqual([["a"]]));
   });
 
   it("a touch long press on the row opens the menu, but a long press on the grip that arms a reorder drag opens none", async () => {

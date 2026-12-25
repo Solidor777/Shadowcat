@@ -398,9 +398,9 @@ impl Working {
     /// `order` until a turn walk reaches its slot and `settle_turn`'s
     /// combatant lookup refuses with `NotFound` — permanently, since the
     /// walk never advances past the stale entry to self-correct. Routing
-    /// through `drop_departed` here means EVERY transition (`start`/
-    /// `advance` are the only two callers of `from_snapshot`) heals on its
-    /// own next commit, rather than only the transitions that already
+    /// through `drop_departed` here means every transition that
+    /// works through `Working` (`start`, `advance`, `leave`) heals on its
+    /// own next commit, not only the transitions that already
     /// resort `order` for their own reasons (`sort`/`roll`/a restoring
     /// `rewind`).
     ///
@@ -1471,6 +1471,86 @@ pub(crate) fn start_with_trigger_plan(
     Ok((w.ops, w.trigger_plan))
 }
 
+/// Takes the combatants `gone` out of the encounter, their creatures deleted or they themselves
+/// removed: each leaves `order` and is deleted. When one of them has the turn of a running
+/// encounter, the turn passes on as `advance` passes it, with the same boundaries and a new round
+/// after the last one. An encounter that is not running moves `turn` on with no boundary. With
+/// nobody left, the encounter stays with no turn and is no longer running. Every one of `gone`
+/// must be among `snap.combatants`, and one that is no longer stored gets a `Delete` that the
+/// caller drops.
+pub(crate) fn leave(
+    snap: &CombatSnapshot,
+    gone: &HashSet<Uuid>,
+    now: i64,
+    world: Uuid,
+    author: Uuid,
+) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>), CombatError> {
+    let mut w = Working::from_snapshot(snap)?;
+    let order = w.engine.order.clone();
+    let holder = w.engine.turn.filter(|turn| gone.contains(turn));
+    let running = w.engine.active;
+    if let Some(turn) = holder.filter(|_| running) {
+        run_turn_end(&mut w, turn)?;
+        // What the boundary writes to a combatant that goes has no document to go to.
+        w.ops
+            .retain(|op| !matches!(op, Operation::Update { doc_id, .. } if gone.contains(doc_id)));
+    }
+    let remaining: Vec<Uuid> = order
+        .iter()
+        .copied()
+        .filter(|id| !gone.contains(id))
+        .collect();
+    if remaining != w.engine.order {
+        let change = set_engine(&w.combat, "/engine/order", json!(remaining))?;
+        w.commit_combat(vec![change])?;
+    }
+    // As stored, not as the end of the turn left them: an undo makes each again from its delete.
+    let leavers: Vec<Combatant> = snap
+        .combatants
+        .iter()
+        .filter(|c| gone.contains(&c.doc.id))
+        .cloned()
+        .collect();
+    for leaver in &leavers {
+        w.commit_delete_combatant(leaver.doc.clone());
+    }
+    if let Some(turn) = holder {
+        // The place in the new order of whoever stood after the one that had the turn.
+        let next = order
+            .iter()
+            .take_while(|&&id| id != turn)
+            .filter(|id| !gone.contains(id))
+            .count();
+        if remaining.is_empty() {
+            stop_clock(&mut w)?;
+        } else if running {
+            let next = advance_from(&mut w, next, true)?;
+            match settle_turn(&mut w, snap, next, world, author, now) {
+                // Every entry left was an event that ran out.
+                Err(CombatError::Empty) => stop_clock(&mut w)?,
+                settled => settled?,
+            }
+        } else {
+            w.set_turn(remaining[next % remaining.len()])?;
+        }
+    }
+    w.flush_eval_notices(world, author, now);
+    // A hidden creature that just left still keeps its effects' names from the players.
+    w.combatants.extend(leavers);
+    w.flush_expiry_notices(expiry_mode(snap), world, author, now);
+    w.coalesce_updates(0);
+    Ok((w.ops, w.trigger_plan))
+}
+
+/// Leaves an encounter that nobody is in with no turn, not running.
+fn stop_clock(w: &mut Working) -> Result<(), CombatError> {
+    let changes = vec![
+        set_engine(&w.combat, "/engine/turn", serde_json::Value::Null)?,
+        set_engine(&w.combat, "/engine/active", json!(false))?,
+    ];
+    w.commit_combat(changes)
+}
+
 /// Shared implementation for `advance`: builds the ops for ending the
 /// current turn, advancing to the next combatant (wrapping the round when
 /// the order is exhausted), and settling the new turn. Returns the
@@ -1944,7 +2024,10 @@ fn round_first_turn(
     let start = round_run_start(records, end);
     let turn_control = snap.engine.turn_control;
     let first = (start..=end)
-        .find(|&i| !record_auto_resolves(&records[i], turn_control))
+        .find(|&i| {
+            history::turn_returns(snap, &records[i])
+                && !record_auto_resolves(&records[i], turn_control)
+        })
         .unwrap_or(end);
     if start == 0
         && !records[0].round_start
@@ -1998,10 +2081,15 @@ fn rewind_to_cursor(
     let Some((history_doc, history_engine)) = &snap.history else {
         return Err(CombatError::Unrewindable);
     };
-    let target = history_engine
+    // A record whose turn belonged to a creature that was deleted since is stepped over.
+    let new_cursor = history_engine
         .records
-        .get(new_cursor as usize)
-        .ok_or(CombatError::NotFound)?;
+        .get(..=new_cursor as usize)
+        .ok_or(CombatError::NotFound)?
+        .iter()
+        .rposition(|record| history::turn_returns(snap, record))
+        .ok_or(CombatError::Unrewindable)? as u32;
+    let target = &history_engine.records[new_cursor as usize];
 
     // `order` is rebuilt only alongside a restore: the rebuilt order is derived from the
     // documents `history::restore` will re-`Create`, so without that restore there is nothing

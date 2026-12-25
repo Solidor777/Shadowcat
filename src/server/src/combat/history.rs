@@ -22,8 +22,8 @@ use uuid::Uuid;
 use crate::data::command::{apply_field_change, FieldChange, Operation};
 use crate::data::document::{DocRole, Document, PermissionSet};
 use crate::data::engine::combat::{
-    CapturedCombatant, CombatEngine, CombatHistoryEngine, CombatantEngine, EffectSnapshot,
-    TurnRecord, MAX_TURN_HISTORY,
+    CapturedCombatant, CombatEngine, CombatHistoryEngine, CombatantEngine, CombatantKind,
+    EffectSnapshot, TurnRecord, MAX_TURN_HISTORY,
 };
 use crate::data::engine::{COMBATANT_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE};
 use crate::data::migrate::CURRENT_SCHEMA_VERSION;
@@ -405,6 +405,31 @@ fn coalesce_by_doc(ops: Vec<Operation>) -> Vec<Operation> {
     merged
 }
 
+/// Whether restoring `captured` leaves a combatant with its creature: it is there now, or the
+/// token it names (without one, the actor) is, or it stands for an event. A combatant whose
+/// creature was deleted is never made again by a restore.
+fn returns(snap: &CombatSnapshot, captured: &CapturedCombatant) -> bool {
+    if snap.combatants.iter().any(|c| c.doc.id == captured.id) {
+        return true;
+    }
+    match &captured.engine.kind {
+        CombatantKind::Actor { token_id, actor_id } => token_id
+            .or(*actor_id)
+            .is_none_or(|creature| snap.hosts.contains_key(&creature)),
+        CombatantKind::Event { .. } => true,
+    }
+}
+
+/// Whether the combatant whose turn `record` holds can have it again (`returns`): the clock only
+/// goes back to such a record.
+pub(crate) fn turn_returns(snap: &CombatSnapshot, record: &TurnRecord) -> bool {
+    record
+        .combatants
+        .iter()
+        .find(|c| c.id == record.turn)
+        .is_none_or(|c| returns(snap, c))
+}
+
 /// Builds the ops that snap every live document `record` describes back to
 /// its captured state: per combatant, an `Update` replacing `/engine` and
 /// `/system` (pre-imaged against the LIVE document) when either differs, or
@@ -423,7 +448,7 @@ pub(crate) fn restore(
     now: i64,
 ) -> Result<Vec<Operation>, CombatError> {
     let mut ops = Vec::new();
-    for captured in &record.combatants {
+    for captured in record.combatants.iter().filter(|c| returns(snap, c)) {
         match snap.combatants.iter().find(|c| c.doc.id == captured.id) {
             Some(live) => {
                 let mut changes = Vec::new();
@@ -520,6 +545,7 @@ pub(crate) fn resulting_combatants(snap: &CombatSnapshot, record: &TurnRecord) -
     let mut out: Vec<Combatant> = record
         .combatants
         .iter()
+        .filter(|captured| returns(snap, captured))
         .map(|captured| Combatant {
             // `rebuild_order` reads only `doc.id` plus the engine's
             // `initiative`/`tiebreak`; `now` never reaches a stored row from
@@ -568,7 +594,7 @@ pub(crate) fn fast_forward(
     let Some(next) = history_engine.records.get(cursor + 1) else {
         return Ok(None);
     };
-    if !live_equals(snap, current) {
+    if !live_equals(snap, current) || !turn_returns(snap, next) {
         return Ok(None);
     }
 

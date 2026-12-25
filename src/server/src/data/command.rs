@@ -525,8 +525,9 @@ impl WriteOrigin {
     }
 
     /// Whether this origin writes documents as they were saved. Such a write draws no random
-    /// picture, neither for a token it writes nor for the tokens linked to an actor it writes, and
-    /// a document it makes again keeps its saved `base`, permission overrides and combat resources.
+    /// picture, neither for a token it writes nor for the tokens linked to an actor it writes, a
+    /// document it makes again keeps its saved `base`, permission overrides and combat resources,
+    /// and a turn it passes on springs no region trigger.
     ///
     /// # Examples
     ///

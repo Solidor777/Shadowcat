@@ -7,13 +7,14 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::fields::{put_back, Found};
+use super::left_fight::LeftFights;
 use crate::data::command::{Command, Operation};
 use crate::data::document::Document;
 use crate::data::engine::{
     COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, TABLE_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
-use crate::data::permission::{token_actor_link, TOKEN_DOC_TYPE};
+use crate::data::permission::{paths_overlap, token_actor_link, TOKEN_DOC_TYPE};
 use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::StoredCommand;
 use crate::data::undo_record::{changes_between, DocTrace, MovedFiles, UndoKind, UndoRecord};
@@ -88,6 +89,9 @@ pub(super) struct Change<'a> {
     /// Whether the first change placed an effect: its region is the person's who placed it
     /// (`/system/placement/by`), and it has no owner.
     pub(super) placed: bool,
+    /// Whether the first change was a pull or revert of a template. Putting it back, either way,
+    /// leaves the visibility rules of the copy and of its embedded documents as they are now.
+    pub(super) merged: bool,
 }
 
 impl Change<'_> {
@@ -141,6 +145,8 @@ struct Builder<'a> {
     returning: HashSet<Uuid>,
     /// The documents that go back under another parent.
     leaving: HashSet<Uuid>,
+    /// What the change did to encounters.
+    left: LeftFights,
 }
 
 /// Works out what has to be written so that `change` is taken back, from the documents as they are
@@ -173,12 +179,40 @@ pub(super) async fn build(
         index: HashMap::new(),
         returning: HashSet::new(),
         leaving: HashSet::new(),
+        left: LeftFights::of(repo, change).await?,
     };
     builder.return_deleted().await?;
     builder.move_back().await?;
     builder.put_values_back().await?;
     builder.take_created_away().await?;
     Ok(builder.plan)
+}
+
+/// Gives each embedded document in `wanted`, at every depth, the visibility rules it has in
+/// `present`, matched by id. One that `present` does not hold keeps its own.
+///
+/// # Examples
+///
+/// ```text
+/// keep_embedded_rules(&present, &mut wanted);
+/// ```
+fn keep_embedded_rules(present: &Value, wanted: &mut Value) {
+    let Some(collections) = wanted.get_mut("embedded").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for (name, documents) in collections {
+        let Some(now) = present["embedded"][name].as_array() else {
+            continue;
+        };
+        for document in documents.as_array_mut().into_iter().flatten() {
+            let Some(now) = now.iter().find(|now| now["id"] == document["id"]) else {
+                continue;
+            };
+            let rules = &now["permissions"]["property_overrides"];
+            document["permissions"]["property_overrides"] = rules.clone();
+            keep_embedded_rules(now, document);
+        }
+    }
 }
 
 /// `documents` with each one after the document it lies in, and each once.
@@ -353,11 +387,23 @@ impl Builder<'_> {
     /// was turned on is turned on again after that one is off.
     async fn put_values_back(&mut self) -> Result<(), DataError> {
         let change = self.change;
+        // Doing a delete again moves the encounter on afresh, so nothing of it is put back.
+        if change.is_redo() && !self.left.rejoined.is_empty() {
+            return Ok(());
+        }
         let traces = change.record.docs.iter().rev();
         for DocTrace {
             doc: id, fields, ..
         } in traces.filter(|trace| !trace.fields.is_empty())
         {
+            let encounter = self.left.combats.contains(id);
+            // What the server wrote beside the encounter while moving it on: the history and
+            // what a turn's start or end changed. It goes back only while the clock stands where
+            // the change left it and nobody else has written it.
+            let beside = self.left.any() && !encounter && change.record.by_server.contains(id);
+            if beside && (self.left.moved_on || !change.by_server.contains(id)) {
+                continue;
+            }
             let Some(doc) = self.repo.get_document(*id).await? else {
                 let doc_type = change.type_of(*id);
                 self.note(UndoWarningKind::Gone, *id, &doc_type, None);
@@ -368,6 +414,12 @@ impl Builder<'_> {
             let (added, others): (Vec<_>, Vec<_>) =
                 fields.iter().partition(|field| field.before.is_none());
             for field in added.into_iter().chain(others) {
+                if encounter && self.left.moved_on && field.path != "/engine/order" {
+                    continue;
+                }
+                if change.merged && paths_overlap(&field.path, "/permissions/property_overrides") {
+                    continue;
+                }
                 let kind = match put_back(&mut wanted, field) {
                     Found::AsLeft => continue,
                     Found::Changed => UndoWarningKind::ChangedSince,
@@ -376,11 +428,14 @@ impl Builder<'_> {
                 };
                 self.note(kind, *id, &doc.doc_type, Some(&field.path));
             }
+            if change.merged {
+                keep_embedded_rules(&present, &mut wanted);
+            }
             let changes = changes_between(&present, &wanted);
             if changes.is_empty() {
                 continue;
             }
-            if !change.by_server.contains(id) {
+            if !encounter && !change.by_server.contains(id) {
                 self.need(RightToCheck::Update {
                     doc: *id,
                     changes: changes.clone(),
@@ -520,7 +575,7 @@ impl Builder<'_> {
             .ops
             .iter()
             .filter_map(|op| match op {
-                Operation::Create { doc } => Some(doc),
+                Operation::Create { doc } if !self.left.keeps(change, doc) => Some(doc),
                 _ => None,
             })
             .collect();

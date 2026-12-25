@@ -22,10 +22,12 @@ use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::{StoredCommand, WriteTag};
 use crate::data::undo_record::{MovedFiles, UndoKind, UNDO_KEPT};
 use crate::data::DataError;
+use crate::ws::conn::merge_intents::may_still_merge;
 use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarningKind};
 
 mod build;
 mod fields;
+mod left_fight;
 mod lists;
 mod scene;
 mod warnings;
@@ -201,22 +203,19 @@ fn ops_of(groups: &[Group]) -> Vec<Operation> {
     ops
 }
 
-/// `needs` without the two things a merge writes beside the instance's values, for which the person
-/// needs no right of their own: the snapshot of the template and the template's visibility rules.
+/// `needs` without what a merge writes beside the instance's values, for which the person needs no
+/// right of their own: the snapshot of the template.
 ///
 /// # Examples
 ///
 /// ```text
-/// self.check_needs(repo, ctx, &without_server_fields(&plan.needs)).await?;
+/// self.check_needs(repo, ctx, &without_snapshot(&plan.needs)).await?;
 /// ```
-fn without_server_fields(needs: &[Need]) -> Vec<Need> {
+fn without_snapshot(needs: &[Need]) -> Vec<Need> {
     let mut needs = needs.to_vec();
     for need in &mut needs {
         if let RightToCheck::Update { changes, .. } = &mut need.right {
-            changes.retain(|change| {
-                change.path != "/base"
-                    && !paths_overlap(&change.path, "/permissions/property_overrides")
-            });
+            changes.retain(|change| change.path != "/base");
         }
     }
     needs
@@ -292,6 +291,9 @@ impl Room {
     /// A move, a door, a placed effect and a portal hop were made under a rule of their own, which
     /// undo asks again in the place of the person's rights: the rule for moving the token, for
     /// turning the door, or the module's declaration for a placement made again.
+    ///
+    /// Putting back a pull or revert of a template, either way, takes what a pull takes now, and
+    /// leaves the visibility rules of the copy as they are.
     ///
     /// # Errors
     ///
@@ -392,6 +394,7 @@ impl Room {
             root: root.command.seq,
             by_server,
             placed: matches!(first, UndoKind::Placed { .. }),
+            merged: first == UndoKind::Merge,
         };
         let mut spent = None;
         let plan = match first {
@@ -419,7 +422,14 @@ impl Room {
                         let mut plan_needs = plan.needs.as_slice();
                         let merged;
                         if first == UndoKind::Merge {
-                            merged = without_server_fields(plan_needs);
+                            for trace in &change.record.docs {
+                                may_still_merge(repo, ctx, self.world_id, trace.doc)
+                                    .await
+                                    .map_err(|error| {
+                                        refused_by(error, "you may not change that any more")
+                                    })?;
+                            }
+                            merged = without_snapshot(plan_needs);
                             plan_needs = &merged;
                         }
                         self.check_needs(repo, ctx, plan_needs).await?;

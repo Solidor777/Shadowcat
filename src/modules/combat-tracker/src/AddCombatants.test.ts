@@ -22,10 +22,12 @@ function actorRow(id: string, tokenId: string | null): Row {
 const fixturePlural = (key: string, count: number): string => `${key}=${count}`;
 
 /** Creates a store already holding the combat document `"combat-1"`, which the component reads to ask
- * whether the combat's turn order may be edited. */
+ * whether the combat's turn order may be edited, and the tokens `"token-1"` and `"token-2"`. */
 function storeWithCombat(): DocumentStore {
   const store = new DocumentStore();
-  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildCombatDoc("w1", newCombatEngine("scene-1"), "combat-1") }] });
+  const combat = buildCombatDoc("w1", newCombatEngine("scene-1"), "combat-1");
+  const tokens = ["token-1", "token-2"].map((id): WireDocument => ({ ...combat, id, doc_type: "token", engine: {} }));
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [combat, ...tokens].map((doc) => ({ op: "create", doc })) });
   return store;
 }
 
@@ -44,10 +46,10 @@ function renderAdd(rows: Row[], selectedTokenIds: string[], groups: WireDocument
 }
 
 describe("AddCombatants", () => {
-  it("counts only selected tokens NOT already in the combat", () => {
+  it("counts only selected tokens that exist and are not already in the combat", () => {
     const rows = [actorRow("a", "token-1")];
-    const { getByTestId } = renderAdd(rows, ["token-1", "token-2"]);
-    // token-1 is already in the combat (row "a"); only token-2 counts. Asserted through the
+    const { getByTestId } = renderAdd(rows, ["token-1", "token-2", "deleted-token"]);
+    // token-1 is already in the combat (row "a") and deleted-token names no document; only token-2 counts. Asserted through the
     // fixture-driven `ctx.plural` seam (see `fixturePlural`) rather than the real ui-kit `i18n`
     // singleton's English text, since the component now goes through AppContext for this.
     expect(getByTestId("combat-tracker:add-selected").textContent?.trim()).toBe("combatTracker.addSelected=1");

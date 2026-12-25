@@ -223,8 +223,8 @@ export function fakeCombatApi(
       record("addEvent", [combatId, ev]);
       return "new-event";
     },
-    removeCombatant(combatId: string, combatantId: string) {
-      record("removeCombatant", [combatId, combatantId]);
+    removeCombatant(combatantId: string) {
+      record("removeCombatant", [combatantId]);
     },
     setHidden(combatantId: string, hidden: boolean) {
       record("setHidden", [combatantId, hidden]);
