@@ -631,6 +631,32 @@ A module adds a section to the settings windows by contributing to `SETTINGS_SEC
 
 To open a settings panel on one category from another module, call `ctx.settingsNav.open(panelId, categoryId)` and then `ctx.panels.open(panelId)`. `SettingsNav` records the request; the panel shows that category and clears the request. World settings is the panel `game-settings:panel`; its built-in categories are `movement`, `tokens`, `vision`, `lighting`, `combat`, `dice`, `chat`, `audio` and `scene`. An unknown id leaves the panel on "All settings".
 
+## Offering tools to an agent
+
+A game master can let a program work in their world with a key. Such a program can also use the
+game master's open browser tab: a module offers it tools with `ctx.tabTools.register`, and the
+handler runs in the tab, with the signed-in person's own session.
+
+```ts
+register(ctx: ModuleContext) {
+  ctx.tabTools.register({
+    name: "count_scenes",
+    description: "Counts the scenes of the world.",
+    input: { type: "object", properties: {}, additionalProperties: false },
+    changes: false,
+    handler: () => ctx.client.query("scene").length,
+  });
+}
+```
+
+The tool is called `<module id>__<name>`, here `my-module__count_scenes`. That whole name may hold
+`a-z`, `0-9`, `_` and `-` only, at most 64 characters; the server refuses any other name, so a
+module that offers tools needs an id of the same characters. `input` is a plain JSON Schema of an
+object; the handler checks what it is given. It returns a JSON value or nothing, directly or as a
+promise, within 10 seconds, and what it throws is reported to the caller. Set `changes` to `true`
+when the tool changes or shows something. A write the handler makes is the person's own change and
+goes on their undo history. The tool goes when the module is disabled.
+
 ## Placing effects on a player's behalf
 
 A module can let a player place an area that carries effects, for example a spell whose

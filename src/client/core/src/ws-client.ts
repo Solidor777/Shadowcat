@@ -14,6 +14,8 @@ import type {
 } from "@shadowcat/types";
 import {
   parseServerMsg,
+  type TabToolDecl,
+  type TabToolResult,
   type ClientMsg,
   type WireWelcome,
   type WireCommand,
@@ -258,6 +260,31 @@ export class UndoError extends Error {
   ) {
     super(detail ?? reason);
   }
+}
+
+/** A command called with `WsClient.callCommand` refused or failed. */
+export class CallCommandError extends Error {
+  /** Construct from the refusal in a `call_command_result`.
+   * @param reason The short fixed word, such as `not_found` or `failed`.
+   * @param detail The sentence that explains it, or `null`.
+   * @example new CallCommandError("not_found", null);
+   */
+  constructor(
+    public readonly reason: string,
+    public readonly detail: string | null,
+  ) {
+    super(detail ?? reason);
+  }
+}
+
+/** A call of one of this tab's tools (`WsClientHandlers.onTabCall`). */
+export interface TabCallNotice {
+  /** Echoed by `WsClient.answerTabCall`. */
+  callId: string;
+  /** The name the tool is called with. */
+  tool: string;
+  /** The tool's input. */
+  input: unknown;
 }
 
 /** Player-presentable text for a `WireMergeErrorKind`. Not exported (folded into
@@ -637,6 +664,10 @@ export interface WsClientHandlers {
   /** An out-of-band "the GM is presenting this note" signal (carries no seq).
    * @param msg The presented note id and the presenting GM. */
   onPresentNote?(msg: PresentNoteNotice): void;
+  /** A program or a browser of this user calls one of this tab's tools. Answered with
+   * `WsClient.answerTabCall`.
+   * @param call The call's id, the tool's name and its input. */
+  onTabCall?(call: TabCallNotice): void;
   /** A connection attempt failed (connect rejected, socket closed, or no `welcome` before the
    * watchdog) before this client has EVER been welcomed. `consecutive` counts the failures since
    * `start()` and is monotonically increasing; it never fires once a `welcome` has been received,
@@ -870,6 +901,20 @@ export class WsClient {
     }
   >();
 
+  /** `callCommand` requests awaiting their reply, by `request_id`. */
+  private commandPending = new Map<
+    string,
+    {
+      /** Resolves with the command's answer. */
+      resolve: (value: unknown) => void;
+      /** Rejects with a `CallCommandError` on a refusal, a plain `Error` on timeout or
+       * disconnect. */
+      reject: (e: Error) => void;
+      /** Timeout handle that rejects if no correlated reply arrives in time. */
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
   /** Resolved `WsClientOptions.now`. */
   private readonly now: () => number;
   /** Resolved `WsClientOptions.sleep`. */
@@ -1085,6 +1130,11 @@ export class WsClient {
       p.reject(new NotConnectedError(reason));
     }
     this.undoPending.clear();
+    for (const p of this.commandPending.values()) {
+      clearTimeout(p.timer);
+      p.reject(new NotConnectedError(reason));
+    }
+    this.commandPending.clear();
   }
 
   /** Run a consumer callback in isolation: a throw is routed to `onError` and
@@ -1668,6 +1718,21 @@ export class WsClient {
           clearTimeout(p.timer);
           this.undoPending.delete(msg.request_id);
           p.reject(new UndoError(msg.reason, msg.detail));
+        }
+        break;
+      }
+      case "tab_call":
+        this.safeEmit(() =>
+          this.opts.handlers.onTabCall?.({ callId: msg.call_id, tool: msg.tool, input: msg.input }),
+        );
+        break;
+      case "call_command_result": {
+        const p = this.commandPending.get(msg.request_id);
+        if (p) {
+          clearTimeout(p.timer);
+          this.commandPending.delete(msg.request_id);
+          if (msg.result.ok) p.resolve(msg.result.value);
+          else p.reject(new CallCommandError(msg.result.reason, msg.result.detail ?? null));
         }
         break;
       }
@@ -2688,6 +2753,101 @@ export class WsClient {
       }, timeoutMs);
       this.undoPending.set(requestId, { resolve, reject, timer });
       this.send({ type: "undo_change", request_id: requestId, seq: change.seq, change: change.change });
+    });
+  }
+
+  /**
+   * Tell the server which tools this tab offers. The list takes the place of the one sent
+   * before; an empty list still makes this connection a tab that can be called.
+   * @param tools Every tool of the tab.
+   * @example
+   * ```ts
+   * import { WsClient, webSocketConnect } from "@shadowcat/core";
+   *
+   * const client = new WsClient({
+   *   connect: webSocketConnect("wss://example.test/ws"),
+   *   world: "world-1",
+   *   handlers: { onCommand: () => {} },
+   * });
+   * client.registerTab([]);
+   * ```
+   */
+  registerTab(tools: TabToolDecl[]): void {
+    this.send({ type: "tab_register", tools });
+  }
+
+  /**
+   * Tell the server this tab came to the front: of a user's tabs, a call goes to the one that
+   * did so last.
+   * @example
+   * ```ts
+   * import { WsClient, webSocketConnect } from "@shadowcat/core";
+   *
+   * const client = new WsClient({
+   *   connect: webSocketConnect("wss://example.test/ws"),
+   *   world: "world-1",
+   *   handlers: { onCommand: () => {} },
+   * });
+   * client.focusTab();
+   * ```
+   */
+  focusTab(): void {
+    this.send({ type: "tab_focus" });
+  }
+
+  /**
+   * Answer a call received through `onTabCall`.
+   * @param callId The call's id.
+   * @param result How the tool ended.
+   * @example
+   * ```ts
+   * import { WsClient, webSocketConnect } from "@shadowcat/core";
+   *
+   * const client = new WsClient({
+   *   connect: webSocketConnect("wss://example.test/ws"),
+   *   world: "world-1",
+   *   handlers: { onCommand: () => {} },
+   * });
+   * client.answerTabCall("call-1", { ok: true, value: null });
+   * ```
+   */
+  answerTabCall(callId: string, result: TabToolResult): void {
+    this.send({ type: "tab_result", call_id: callId, result });
+  }
+
+  /**
+   * Call a command that was added while the server runs, such as a tool of this user's tabs.
+   * @param name The command's name.
+   * @param input Its input.
+   * @param opts Request options; `timeoutMs` defaults to 15000, longer than the server waits for
+   * a tab, so that the server's own refusal arrives first.
+   * @returns The command's answer. Rejects with a `CallCommandError` when it is refused.
+   * @example
+   * ```ts
+   * import { WsClient, webSocketConnect } from "@shadowcat/core";
+   *
+   * const client = new WsClient({
+   *   connect: webSocketConnect("wss://example.test/ws"),
+   *   world: "world-1",
+   *   handlers: { onCommand: () => {} },
+   * });
+   * const answer = await client.callCommand("my-module__shout", { text: "hi" });
+   * ```
+   */
+  callCommand(name: string, input: unknown, opts: WsTimeoutOptions = {}): Promise<unknown> {
+    const timeoutMs = opts.timeoutMs ?? 15_000;
+    const request_id = randomUuid();
+    return new Promise<unknown>((resolve, reject) => {
+      if (!this.transport) {
+        reject(new NotConnectedError());
+        return;
+      }
+      const timer = setTimeout(() => {
+        this.commandPending.delete(request_id);
+        reject(new RequestTimeoutError("call_command timeout"));
+      }, timeoutMs);
+      this.commandPending.set(request_id, { resolve, reject, timer });
+      this.send({ type: "call_command", request_id, name, input });
     });
   }
 

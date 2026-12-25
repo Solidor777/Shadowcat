@@ -29,18 +29,19 @@ use crate::http::world_backups::{BackupList, NewBackup};
 use crate::modules::WorldModuleEntry;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
-    AudioListenAsInput, AudioTransportInput, ChoosePortalInput, ClientMsg, CombatInput,
-    CombatResourceInput, CombatResultReply, CombatRollInput, DeleteMessageInput, DrawTableInput,
-    EditMessageInput, EmoteInput, HelloInput, IntentInput, MergePullInput, MergePushInput,
-    MergeResultReply, MergeRevertInput, MoveRequestInput, MoveStreamReply, OpenPortalInput,
-    PathResultReply, PathfindInput, PlaceEffectInput, PlayVfxInput, PresentNoteInput,
-    RecalcRollInput, ResetExploredFogInput, ResyncRequestInput, ReviseAudienceInput,
-    RulerUpdateInput, ScenePingInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput,
-    SearchResultReply, SendMessageInput, TimePingInput, ToggleDoorInput, UndoChangeInput,
-    UnsubscribeInput,
+    AudioListenAsInput, AudioTransportInput, CallCommandInput, ChoosePortalInput, ClientMsg,
+    CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput, DeleteMessageInput,
+    DrawTableInput, EditMessageInput, EmoteInput, HelloInput, IntentInput, MergePullInput,
+    MergePushInput, MergeResultReply, MergeRevertInput, MoveRequestInput, MoveStreamReply,
+    OpenPortalInput, PathResultReply, PathfindInput, PlaceEffectInput, PlayVfxInput,
+    PresentNoteInput, RecalcRollInput, ResetExploredFogInput, ResyncRequestInput,
+    ReviseAudienceInput, RulerUpdateInput, ScenePingInput, SceneSubscribeInput,
+    SceneUnsubscribeInput, SearchInput, SearchResultReply, SendMessageInput, TabRegisterInput,
+    TabResultInput, TimePingInput, ToggleDoorInput, UndoChangeInput, UnsubscribeInput,
 };
 use crate::ws::room::RestoreReport;
 use crate::ws::session_pause;
+use crate::ws::tabs::{TabListInput, TabView};
 
 /// Makes the function that generates a type's shape, or the shape of an empty object when the
 /// message has no fields.
@@ -500,6 +501,26 @@ command_list! {
         by: input(documents::undo_change),
         about: "Puts one of the sender's own changes back, or does it again."
     }
+    TabRegister(TabRegisterInput) = "tab_register" {
+        kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
+        about: "Offers the tools of one browser tab."
+    }
+    TabFocus = "tab_focus" {
+        kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
+        about: "Says that a browser tab gained focus."
+    }
+    TabResult(TabResultInput) = "tab_result" {
+        kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
+        about: "Answers the call of a tab's tool."
+    }
+    CallCommand(CallCommandInput) = "call_command" {
+        kind: Plumbing, changes: true, runs_on: Server, dry_run: NotApplicable,
+        by: connection,
+        about: "Calls a tool of the sender's own browser tabs."
+    }
 }
 
 /// The operations that only the agent door has. A browser has an open connection that does the same.
@@ -545,6 +566,20 @@ static AGENT_ENTRIES: &[CommandEntry] = &[
                 for the first time.",
         input: shape_of!(DescribeInput),
         result: None,
+        changes: false,
+        runs_on: RunsOn::Server,
+        dry_run: DryRun::NotApplicable,
+        kind: EntryKind::Agent,
+        routes: &[],
+    },
+    CommandEntry {
+        name: "tab_list",
+        about: "Lists the browser tabs you have open in this world, the one that had focus last \
+                first, each with its `tab_id` and the tools it offers. A call of a tab's tool goes \
+                to the first one; give `tab` to choose another. The list is empty when no tab is \
+                open.",
+        input: shape_of!(TabListInput),
+        result: result_of!(Vec<TabView>),
         changes: false,
         runs_on: RunsOn::Server,
         dry_run: DryRun::NotApplicable,

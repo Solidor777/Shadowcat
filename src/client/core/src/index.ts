@@ -88,7 +88,7 @@ export { NotificationCenter } from "./notifications";
 export type { NotificationLevel, Notification, NotificationListener, NotificationProgress } from "./notifications";
 export { OptimisticClient } from "./optimistic";
 export { noticeOncePerGesture } from "./gesture-notice";
-export { WsClient, MergeIntentError, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError, UndoError } from "./ws-client";
+export { WsClient, MergeIntentError, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError, UndoError, CallCommandError } from "./ws-client";
 export type {
   WsClientOptions,
   WsClientHandlers,
@@ -106,6 +106,7 @@ export type {
   ExploredFogResetNotice,
   MemberProfileNotice,
   RulerNotice,
+  TabCallNotice,
   SubscriptionHandle,
   SceneFrame,
   SceneSubscription,
@@ -124,6 +125,7 @@ export {
   type UndoReason,
   type UndoResult,
 } from "./undo-stack";
+export { TabToolRegistry, type JsonSchema, type TabTool } from "./tab-tools";
 export { RULER_LIMITS } from "./ruler";
 export { webSocketConnect } from "./transport";
 export type { Transport, TransportHandlers, Connect } from "./transport";
@@ -175,6 +177,8 @@ export type {
   WireMergeOutcome,
   WireMergeErrorKind,
   WireEvictionReason,
+  TabToolDecl,
+  TabToolResult,
 } from "./wire";
 export { AssetResolver } from "./assets";
 export type {

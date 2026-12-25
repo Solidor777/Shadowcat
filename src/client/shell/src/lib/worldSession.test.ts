@@ -3787,3 +3787,37 @@ describe("onExploredFogReset", () => {
     expect(h.onExploredFogReset).not.toHaveBeenCalled();
   });
 });
+
+test("the tab's tools are sent on every Welcome and change, its focus is reported, and calls are answered", async () => {
+  const h = await reconnectHarness();
+  const registered = () =>
+    h.sent.filter((f) => f.type === "tab_register").map((f) => (f.tools as { name: string }[]).map((t) => t.name));
+  const tool = (name: string) => ({ name, description: name, input: {}, changes: false, handler: () => name });
+
+  const withdraw = h.session.tabTools.register("core", tool("first"));
+  h.session.tabTools.register("core", tool("second"));
+  await vi.waitFor(() => expect(registered().at(-1)).toEqual(["first", "second"]));
+  // The Welcome's empty list, then the two tools joined into one send.
+  expect(registered()).toEqual([[], ["first", "second"]]);
+  withdraw();
+  await vi.waitFor(() => expect(registered().at(-1)).toEqual(["second"]));
+
+  window.dispatchEvent(new Event("focus"));
+  expect(h.sent.at(-1)).toEqual({ type: "tab_focus" });
+
+  h.handlers.onMessage(JSON.stringify({ type: "tab_call", call_id: "c1", tool: "second", input: {} }));
+  await vi.waitFor(() =>
+    expect(h.sent.at(-1)).toEqual({ type: "tab_result", call_id: "c1", result: { ok: true, value: "second" } }),
+  );
+
+  h.sent.length = 0;
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2));
+  h.handlers.onMessage(JSON.stringify(welcomeFrame));
+  expect(registered()).toEqual([["second"]]);
+
+  h.session.leave();
+  h.sent.length = 0;
+  window.dispatchEvent(new Event("focus"));
+  expect(h.sent).toEqual([]);
+});

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 use uuid::Uuid;
 
@@ -517,4 +518,126 @@ pub struct OpenPortalInput {
     pub request_id: Uuid,
     /// The token that stands in the portal region.
     pub token: Uuid,
+}
+
+/// One tool a browser tab offers, as `ClientMsg::TabRegister` declares it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct TabToolDecl {
+    /// The name a caller uses: lower-case letters, digits, `_` and `-`, at most 64. A module's
+    /// tool is named `<module id>__<name>`.
+    pub name: String,
+    /// What the tool does, for the program that reads the tool list.
+    pub description: String,
+    /// The JSON Schema of the tool's input, of an object.
+    #[ts(type = "unknown")]
+    pub input: Value,
+    /// Whether the tool changes or shows something.
+    pub changes: bool,
+}
+
+/// The fields of `ClientMsg::TabRegister`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct TabRegisterInput {
+    /// Every tool of the tab; the list takes the place of the one sent before.
+    pub tools: Vec<TabToolDecl>,
+}
+
+/// Declares a `bool` that is always `value`, so that the two forms of `TabToolResult` can be told
+/// apart by their `ok` field.
+macro_rules! constant_bool {
+    ($(#[$doc:meta])* $name:ident = $value:literal) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+        #[serde(try_from = "bool", into = "bool")]
+        pub struct $name;
+
+        impl TryFrom<bool> for $name {
+            type Error = &'static str;
+
+            fn try_from(value: bool) -> Result<Self, Self::Error> {
+                match value {
+                    $value => Ok(Self),
+                    _ => Err("the other value of ok"),
+                }
+            }
+        }
+
+        impl From<$name> for bool {
+            fn from(_: $name) -> bool {
+                $value
+            }
+        }
+    };
+}
+
+constant_bool!(
+    /// The `ok` of a tool that did its work: `true`.
+    Succeeded = true
+);
+constant_bool!(
+    /// The `ok` of a tool that refused or failed: `false`.
+    Failed = false
+);
+
+/// How a tab tool ended.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::TabToolResult;
+///
+/// let done: TabToolResult = serde_json::from_str(r#"{"ok":true,"value":3}"#).unwrap();
+/// assert!(matches!(done, TabToolResult::Done { .. }));
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+#[serde(untagged)]
+pub enum TabToolResult {
+    /// It did its work.
+    Done {
+        /// Always `true`.
+        #[ts(type = "true")]
+        ok: Succeeded,
+        /// What it answered; `null` when it answered nothing.
+        #[serde(default)]
+        #[ts(type = "unknown")]
+        value: Value,
+    },
+    /// It refused or failed.
+    Refused {
+        /// Always `false`.
+        #[ts(type = "false")]
+        ok: Failed,
+        /// A short fixed word, such as `invalid` or `failed`.
+        reason: String,
+        /// The sentence that explains it, when there is one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        detail: Option<String>,
+    },
+}
+
+/// The fields of `ClientMsg::TabResult`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct TabResultInput {
+    /// The `ServerMsg::TabCall::call_id` this answers.
+    pub call_id: Uuid,
+    /// How the tool ended.
+    pub result: TabToolResult,
+}
+
+/// The fields of `ClientMsg::CallCommand`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct CallCommandInput {
+    /// Correlation token for `CallCommandResult`.
+    pub request_id: Uuid,
+    /// The command that was added while the server runs.
+    pub name: String,
+    /// Its input: an object, which may name a tab of the sender in `tab`.
+    #[ts(type = "unknown")]
+    pub input: Value,
 }

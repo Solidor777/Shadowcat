@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::{LightSample, MergeOutcome, PosSample, RejectReason, VisionSample};
+use super::{LightSample, MergeOutcome, PosSample, RejectReason, TabToolResult, VisionSample};
 use crate::data::search::SearchHit;
 
 /// The fields of `ServerMsg::SearchResult`.
@@ -225,4 +225,14 @@ pub struct UndoWarning {
     /// The part of the document it is about; `null` for the whole document. Inside an embedded
     /// collection the path holds the child's id in place of its position.
     pub field: Option<String>,
+}
+
+/// The fields of `ServerMsg::CallCommandResult`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct CallCommandReply {
+    /// The originating request's correlation token.
+    pub request_id: Uuid,
+    /// How the command ended.
+    pub result: TabToolResult,
 }

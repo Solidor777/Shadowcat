@@ -11,6 +11,7 @@ import { silentLogger } from "./logger";
 import { I18n } from "./i18n";
 import { KeybindingsController } from "./keybindings";
 import { UserModuleSettings } from "./module-settings";
+import { TabToolRegistry } from "./tab-tools";
 import type { WireOperation } from "./wire";
 
 function deps() {
@@ -27,6 +28,7 @@ function deps() {
     i18n: new I18n("en", { en: {} }),
     dispatchIntent: (_ops: WireOperation[]) => true,
     userSettings: new UserModuleSettings({}, async () => {}),
+    tabTools: new TabToolRegistry(),
   };
 }
 
@@ -638,4 +640,19 @@ test("ModuleRegistry.activeManifests lists only active modules", async () => {
   await r.activate();
   r.add(mod("off", { missing: "*" }));
   expect(r.activeManifests().map((m) => m.id)).toEqual(["on"]);
+});
+
+test("a module's tab tool is called <id>__<name> and goes when the module is unloaded", async () => {
+  const d = deps();
+  const r = new ModuleRegistry(d);
+  r.add({
+    manifest: { id: "dice", version: "1.0.0", dependencies: {} },
+    register: (ctx) => {
+      ctx.tabTools.register({ name: "roll", description: "Rolls.", input: {}, changes: false, handler: () => 4 });
+    },
+  });
+  await r.activate();
+  expect(d.tabTools.list().map((t) => t.name)).toEqual(["dice__roll"]);
+  await r.unload("dice");
+  expect(d.tabTools.list()).toEqual([]);
 });

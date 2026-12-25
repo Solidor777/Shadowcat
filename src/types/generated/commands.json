@@ -3184,6 +3184,10 @@
         "BackupView": {
           "description": "One backup as a list shows it.",
           "properties": {
+            "alone": {
+              "description": "Whether it has files of its own, and so can be tagged and deleted. A version that lies\nonly in a checkpoint has none.",
+              "type": "boolean"
+            },
             "automatic": {
               "anyOf": [
                 {
@@ -3255,6 +3259,7 @@
             "tags",
             "made_at",
             "bytes",
+            "alone",
             "checkpoints"
           ],
           "type": "object"
@@ -4224,6 +4229,10 @@
         "BackupView": {
           "description": "One backup as a list shows it.",
           "properties": {
+            "alone": {
+              "description": "Whether it has files of its own, and so can be tagged and deleted. A version that lies\nonly in a checkpoint has none.",
+              "type": "boolean"
+            },
             "automatic": {
               "anyOf": [
                 {
@@ -4295,6 +4304,7 @@
             "tags",
             "made_at",
             "bytes",
+            "alone",
             "checkpoints"
           ],
           "type": "object"
@@ -4639,6 +4649,10 @@
         "BackupView": {
           "description": "One backup as a list shows it.",
           "properties": {
+            "alone": {
+              "description": "Whether it has files of its own, and so can be tagged and deleted. A version that lies\nonly in a checkpoint has none.",
+              "type": "boolean"
+            },
             "automatic": {
               "anyOf": [
                 {
@@ -4710,6 +4724,7 @@
             "tags",
             "made_at",
             "bytes",
+            "alone",
             "checkpoints"
           ],
           "type": "object"
@@ -5194,6 +5209,10 @@
         "BackupView": {
           "description": "One backup as a list shows it.",
           "properties": {
+            "alone": {
+              "description": "Whether it has files of its own, and so can be tagged and deleted. A version that lies\nonly in a checkpoint has none.",
+              "type": "boolean"
+            },
             "automatic": {
               "anyOf": [
                 {
@@ -5265,6 +5284,7 @@
             "tags",
             "made_at",
             "bytes",
+            "alone",
             "checkpoints"
           ],
           "type": "object"
@@ -5442,6 +5462,39 @@
       ],
       "title": "SavedRow"
     },
+    "runs_on": "server"
+  },
+  {
+    "about": "Calls a tool of the sender's own browser tabs.",
+    "changes": true,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::CallCommand`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "This command cannot be tried first. With true it does nothing and says so.",
+          "type": "boolean"
+        },
+        "input": {
+          "description": "Its input: an object, which may name a tab of the sender in `tab`."
+        },
+        "name": {
+          "description": "The command that was added while the server runs.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "input"
+      ],
+      "title": "CallCommandInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "call_command",
+    "result": null,
     "runs_on": "server"
   },
   {
@@ -12155,6 +12208,242 @@
     },
     "kind": "message",
     "name": "send_message",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Says that a browser tab gained focus.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "properties": {},
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "tab_focus",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Lists the browser tabs you have open in this world, the one that had focus last first, each with its `tab_id` and the tools it offers. A call of a tab's tool goes to the first one; give `tab` to choose another. The list is empty when no tab is open.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The input of `tab_list`.",
+      "title": "TabListInput",
+      "type": "object"
+    },
+    "kind": "agent",
+    "name": "tab_list",
+    "result": {
+      "$defs": {
+        "TabToolDecl": {
+          "description": "One tool a browser tab offers, as `ClientMsg::TabRegister` declares it.",
+          "properties": {
+            "changes": {
+              "description": "Whether the tool changes or shows something.",
+              "type": "boolean"
+            },
+            "description": {
+              "description": "What the tool does, for the program that reads the tool list.",
+              "type": "string"
+            },
+            "input": {
+              "description": "The JSON Schema of the tool's input, of an object."
+            },
+            "name": {
+              "description": "The name a caller uses: lower-case letters, digits, `_` and `-`, at most 64. A module's\ntool is named `<module id>__<name>`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "description",
+            "input",
+            "changes"
+          ],
+          "type": "object"
+        },
+        "TabView": {
+          "description": "One open tab, as `tab_list` tells it.",
+          "properties": {
+            "focused_at": {
+              "description": "When it last had focus, in ms; when it registered, if it never had it.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "tab_id": {
+              "description": "The id that the `tab` field of a tab's tool takes.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "tools": {
+              "description": "The tools it offers.",
+              "items": {
+                "$ref": "#/$defs/TabToolDecl"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "tab_id",
+            "focused_at",
+            "tools"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "items": {
+        "$ref": "#/$defs/TabView"
+      },
+      "title": "Array_of_TabView",
+      "type": "array"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Offers the tools of one browser tab.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "TabToolDecl": {
+          "description": "One tool a browser tab offers, as `ClientMsg::TabRegister` declares it.",
+          "properties": {
+            "changes": {
+              "description": "Whether the tool changes or shows something.",
+              "type": "boolean"
+            },
+            "description": {
+              "description": "What the tool does, for the program that reads the tool list.",
+              "type": "string"
+            },
+            "input": {
+              "description": "The JSON Schema of the tool's input, of an object."
+            },
+            "name": {
+              "description": "The name a caller uses: lower-case letters, digits, `_` and `-`, at most 64. A module's\ntool is named `<module id>__<name>`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "description",
+            "input",
+            "changes"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::TabRegister`.",
+      "properties": {
+        "tools": {
+          "description": "Every tool of the tab; the list takes the place of the one sent before.",
+          "items": {
+            "$ref": "#/$defs/TabToolDecl"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "title": "TabRegisterInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "tab_register",
+    "result": null,
+    "runs_on": "server"
+  },
+  {
+    "about": "Answers the call of a tab's tool.",
+    "changes": false,
+    "dry_run": "not_applicable",
+    "input": {
+      "$defs": {
+        "Failed": {
+          "description": "The `ok` of a tool that refused or failed: `false`.",
+          "type": "boolean"
+        },
+        "Succeeded": {
+          "description": "The `ok` of a tool that did its work: `true`.",
+          "type": "boolean"
+        },
+        "TabToolResult": {
+          "anyOf": [
+            {
+              "description": "It did its work.",
+              "properties": {
+                "ok": {
+                  "$ref": "#/$defs/Succeeded",
+                  "description": "Always `true`."
+                },
+                "value": {
+                  "default": null,
+                  "description": "What it answered; `null` when it answered nothing."
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "It refused or failed.",
+              "properties": {
+                "detail": {
+                  "description": "The sentence that explains it, when there is one.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ok": {
+                  "$ref": "#/$defs/Failed",
+                  "description": "Always `false`."
+                },
+                "reason": {
+                  "description": "A short fixed word, such as `invalid` or `failed`.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ok",
+                "reason"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "How a tab tool ended."
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::TabResult`.",
+      "properties": {
+        "call_id": {
+          "description": "The `ServerMsg::TabCall::call_id` this answers.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TabToolResult",
+          "description": "How the tool ended."
+        }
+      },
+      "required": [
+        "call_id",
+        "result"
+      ],
+      "title": "TabResultInput",
+      "type": "object"
+    },
+    "kind": "plumbing",
+    "name": "tab_result",
     "result": null,
     "runs_on": "server"
   },

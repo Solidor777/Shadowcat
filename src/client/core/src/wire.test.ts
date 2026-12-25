@@ -760,6 +760,9 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
       id: "i",
     },
     present_note: { type: "present_note", note_id: "n", presented_by: "u" },
+    tab_registered: { type: "tab_registered", tab_id: "t" },
+    tab_call: { type: "tab_call", call_id: "c", tool: "demo__roll", input: {} },
+    call_command_result: { type: "call_command_result", request_id: "r", result: { ok: true, value: null } },
   };
 
   for (const [type, frame] of Object.entries(minimalFrames)) {

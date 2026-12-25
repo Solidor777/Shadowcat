@@ -269,6 +269,16 @@ pub enum ClientMsg {
     /// what was written reaches everyone as an ordinary `Event`. A paused session refuses every
     /// one of a non-GM (`ws::session_pause::blocks_msg`).
     UndoChange(UndoChangeInput),
+    /// Offers the tools of this browser tab, and takes the place of the list sent before. The
+    /// server makes the connection's tab id and answers `TabRegistered`.
+    TabRegister(TabRegisterInput),
+    /// The tab gained focus. A call of a tool goes to the tab that had it last.
+    TabFocus,
+    /// The answer to a `ServerMsg::TabCall`. One that comes too late is dropped.
+    TabResult(TabResultInput),
+    /// Calls a command that was added while the server runs, for the sender's own tabs. Answered
+    /// by `CallCommandResult`.
+    CallCommand(CallCommandInput),
 }
 
 /// One option of a `ServerMsg::PortalOffer`: what the chooser shows for one destination. The
@@ -1474,6 +1484,24 @@ pub enum ServerMsg {
     /// A `ClientMsg::UndoChange` was refused and nothing was written. Addressed to the
     /// originating connection only; never broadcast.
     UndoError(UndoErrorReply),
+    /// The answer to `ClientMsg::TabRegister`, to that connection only.
+    TabRegistered {
+        /// The connection's tab.
+        tab_id: Uuid,
+    },
+    /// A tool of this tab is called for a program or a browser of its user. Answered by
+    /// `ClientMsg::TabResult`.
+    TabCall {
+        /// Correlation token for the answer.
+        call_id: Uuid,
+        /// The tool's name.
+        tool: String,
+        /// The tool's input.
+        #[ts(type = "unknown")]
+        input: serde_json::Value,
+    },
+    /// The answer to `ClientMsg::CallCommand`, to the sender only.
+    CallCommandResult(CallCommandReply),
     /// A relayed "the GM is presenting this note" focus signal. Out-of-band (no seq, never
     /// buffered, resynced or logged), mirroring `Vfx`; carries no note content, so a recipient
     /// who cannot read the note fails closed when its client tries to open the sheet.

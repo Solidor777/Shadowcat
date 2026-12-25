@@ -20,6 +20,7 @@ pub mod protocol;
 pub mod room;
 pub(crate) mod ruler;
 pub(crate) mod session_pause;
+pub(crate) mod tabs;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod time;
@@ -191,6 +192,8 @@ pub struct WsState {
     /// other relay and vice versa. Charged at `ruler::RULER_RATE_PER_MIN` by the
     /// `handlers::relay::ruler_update` handler.
     pub ruler_rate: Arc<PingRateLimiter>,
+    /// The commands added while the server runs, such as the tools of the open tabs.
+    pub runtime: Arc<crate::commands::runtime::RuntimeCommands>,
     /// The link-preview SSRF-guarded fetch client, built ONCE via
     /// `chat::build_link_preview_client()` (the no-flag production
     /// constructor — never the test-only loopback-permitting one) and
@@ -295,6 +298,7 @@ impl WsState {
             audio_rate: Arc::new(PingRateLimiter::new()),
             vfx_rate,
             ruler_rate: Arc::new(PingRateLimiter::new()),
+            runtime: Arc::default(),
             link_preview_client: Arc::new(crate::chat::build_link_preview_client()),
             link_preview_cache: Arc::new(crate::chat::LinkPreviewCache::new()),
             preview_rate: Arc::new(crate::chat::PreviewRateLimiter::new()),
@@ -331,6 +335,7 @@ impl WsState {
             audio_rate: Arc::new(PingRateLimiter::new()),
             vfx_rate,
             ruler_rate: Arc::new(PingRateLimiter::new()),
+            runtime: Arc::default(),
             link_preview_client: Arc::new(crate::chat::build_link_preview_client()),
             link_preview_cache: Arc::new(crate::chat::LinkPreviewCache::new()),
             preview_rate: Arc::new(crate::chat::PreviewRateLimiter::new()),

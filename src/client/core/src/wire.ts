@@ -863,6 +863,41 @@ export const mergeErrorKindSchemaImpl = z.union([
 /** Validator for a `WireMergeErrorKind`. */
 export const MergeErrorKindSchema: z.ZodType<WireMergeErrorKind> = mergeErrorKindSchemaImpl;
 
+/** How a tab tool ended. Mirrors `ws::protocol::TabToolResult`. */
+export type TabToolResult =
+  | {
+      /** It did its work. */
+      ok: true;
+      /** What it answered. Optional only because `z.unknown()` infers it so. */
+      value?: unknown;
+    }
+  | {
+      /** It refused or failed. */
+      ok: false;
+      /** A short fixed word, such as `invalid` or `failed`. */
+      reason: string;
+      /** The sentence that explains it, when there is one. */
+      detail?: string;
+    };
+
+/** Validator for `TabToolResult`; kept unannotated for the drift-guard test. */
+export const tabToolResultSchemaImpl = z.union([
+  z.object({ ok: z.literal(true), value: z.unknown() }),
+  z.object({ ok: z.literal(false), reason: z.string(), detail: z.string().optional() }),
+]);
+
+/** One tool a browser tab offers. Mirrors `ws::protocol::TabToolDecl`. */
+export interface TabToolDecl {
+  /** `[a-z0-9_-]`, at most 64; a module's tool is named `<module id>__<name>`. */
+  name: string;
+  /** What the tool does, for the program that reads the tool list. */
+  description: string;
+  /** The JSON Schema of the tool's input, of an object. */
+  input: unknown;
+  /** Whether the tool changes or shows something. */
+  changes: boolean;
+}
+
 /** The `welcome` server frame, sent right after a successful join. Carries the world's default
  * capability grants, the connecting user's world role, and the declarative capability
  * requirements so the client can replicate access resolution for advisory UI gating (the server
@@ -1446,6 +1481,31 @@ export type ServerMsg =
       note_id: string;
       /** The GM who presented it (server-stamped). */
       presented_by: string;
+    }
+  | {
+      /** The answer to `tab_register`, to this connection only. */
+      type: "tab_registered";
+      /** This connection's tab. */
+      tab_id: string;
+    }
+  | {
+      /** A tool of this tab is called for a program or a browser of its user; answer with
+       * `tab_result`. */
+      type: "tab_call";
+      /** Correlation token for the answer. */
+      call_id: string;
+      /** The tool's name. */
+      tool: string;
+      /** The tool's input. Optional only because `z.unknown()` infers it so. */
+      input?: unknown;
+    }
+  | {
+      /** The answer to `call_command`, to the sender only. */
+      type: "call_command_result";
+      /** The originating request's correlation token. */
+      request_id: string;
+      /** How the command ended. */
+      result: TabToolResult;
     };
 
 // Unannotated impl const — see the module-level note above the `z` import. This is the
@@ -1737,6 +1797,18 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     id: z.string(),
   }),
   z.object({ type: z.literal("present_note"), note_id: z.string(), presented_by: z.string() }),
+  z.object({ type: z.literal("tab_registered"), tab_id: z.string() }),
+  z.object({
+    type: z.literal("tab_call"),
+    call_id: z.string(),
+    tool: z.string(),
+    input: z.unknown(),
+  }),
+  z.object({
+    type: z.literal("call_command_result"),
+    request_id: z.string(),
+    result: tabToolResultSchemaImpl,
+  }),
 ]);
 /** Validator for every frame the server sends, discriminated by `type`. */
 export const ServerMsgSchema: z.ZodType<ServerMsg, z.ZodTypeDef, unknown> = serverMsgSchemaImpl;
@@ -2415,6 +2487,36 @@ export type ClientMsg =
       seq: number;
       /** The id of the request that caused it. */
       change: string;
+    }
+  | {
+      /** Offers the tools of this tab; the list takes the place of the one sent before. Answered
+       * by `tab_registered`, and by an `error` frame for the tools that were refused. */
+      type: "tab_register";
+      /** Every tool of the tab. */
+      tools: TabToolDecl[];
+    }
+  | {
+      /** The tab gained focus. A call of a tool goes to the tab that had it last. */
+      type: "tab_focus";
+    }
+  | {
+      /** The answer to a `tab_call`. */
+      type: "tab_result";
+      /** The `tab_call.call_id` answered. */
+      call_id: string;
+      /** How the tool ended. */
+      result: TabToolResult;
+    }
+  | {
+      /** Calls a command added while the server runs, for the sender's own tabs. Replies
+       * `call_command_result`. */
+      type: "call_command";
+      /** Correlation token for the reply. */
+      request_id: string;
+      /** The command's name. */
+      name: string;
+      /** An object, which may name a tab of the sender in `tab`. */
+      input: unknown;
     };
 
 /**

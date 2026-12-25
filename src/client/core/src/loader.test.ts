@@ -12,6 +12,7 @@ import { silentLogger } from "./logger";
 import { I18n } from "./i18n";
 import { KeybindingsController } from "./keybindings";
 import { UserModuleSettings } from "./module-settings";
+import { TabToolRegistry } from "./tab-tools";
 
 function registry() {
   const hooks = new HookBus(silentLogger);
@@ -27,6 +28,7 @@ function registry() {
     i18n: new I18n("en", { en: {} }),
     dispatchIntent: () => true,
     userSettings: new UserModuleSettings({}, async () => {}),
+    tabTools: new TabToolRegistry(),
   });
 }
 

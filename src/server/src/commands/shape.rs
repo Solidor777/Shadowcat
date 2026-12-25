@@ -34,6 +34,21 @@ fn cut_examples(shape: &mut Value) {
     }
 }
 
+/// Gives the input of a command that changes something its optional `dry_run`.
+pub(crate) fn add_dry_run(shape: &mut Value, dry_run: DryRun) {
+    let about = match dry_run {
+        DryRun::Supported => "Run every check and answer what would happen, and save nothing.",
+        DryRun::NotApplicable => {
+            "This command cannot be tried first. With true it does nothing and says so."
+        }
+    };
+    shape["properties"]["dry_run"] = json!({
+        "type": "boolean",
+        "default": false,
+        "description": about
+    });
+}
+
 /// A generated shape as JSON, with the Rust examples cut out of its descriptions.
 ///
 /// # Examples
@@ -69,24 +84,9 @@ pub fn tool_input_schema(entry: &CommandEntry) -> Value {
         for id in CORRELATION_IDS {
             properties.remove(id);
         }
-        if entry.changes {
-            let about = match entry.dry_run {
-                DryRun::Supported => {
-                    "Run every check and answer what would happen, and save nothing."
-                }
-                DryRun::NotApplicable => {
-                    "This command cannot be tried first. With true it does nothing and says so."
-                }
-            };
-            properties.insert(
-                "dry_run".into(),
-                json!({
-                    "type": "boolean",
-                    "default": false,
-                    "description": about
-                }),
-            );
-        }
+    }
+    if entry.changes {
+        add_dry_run(&mut shape, entry.dry_run);
     }
     if let Some(required) = shape.get_mut("required").and_then(Value::as_array_mut) {
         required.retain(|name| !CORRELATION_IDS.iter().any(|id| name == id));

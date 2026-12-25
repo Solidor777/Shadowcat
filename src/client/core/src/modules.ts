@@ -20,6 +20,7 @@ import {
 } from "./manifest";
 import { ContributionRegistry, type Contribution } from "./contributions";
 import { satisfies } from "./semver";
+import type { TabTool, TabToolRegistry } from "./tab-tools";
 import type { WireOperation } from "./wire";
 import {
   buildWorldModuleSettingsUpdate,
@@ -144,6 +145,14 @@ export interface ModuleContext {
      * @param c The contribution to register.
      * @returns A dispose function that removes it. */
     contribute(c: Contribution): () => void;
+  };
+  /** Tools a program at work in the world can call in this tab, scoped to this module for
+   * teardown. */
+  tabTools: {
+    /** Offers a tool, called `<module id>__<name>`.
+     * @param tool The tool.
+     * @returns A dispose function that withdraws it. */
+    register(tool: TabTool): () => void;
   };
   /** Module-supplied i18n catalog registration, scoped to this module for teardown. */
   i18n: {
@@ -374,6 +383,8 @@ interface Deps {
   i18n: I18n;
   /** The shared keybindings controller every module's `keybindings` wrapper delegates to. */
   keybindings: KeybindingsController;
+  /** The tab's tool registry every module's `tabTools` wrapper delegates to. */
+  tabTools: TabToolRegistry;
   /** Predicts and transmits `ops` as one intent (`WorldSession.dispatchIntent`); `false` when the
    * host dropped them. `settings.setWorld` sends its Update through this. */
   dispatchIntent: (ops: WireOperation[]) => boolean;
@@ -419,6 +430,7 @@ export class ModuleRegistry {
    *   I18n,
    *   KeybindingsController,
    *   UserModuleSettings,
+   *   TabToolRegistry,
    *   silentLogger,
    * } from "@shadowcat/core";
    *
@@ -435,6 +447,7 @@ export class ModuleRegistry {
    *   contributions: new ContributionRegistry(),
    *   dispatchIntent: () => true,
    *   userSettings: new UserModuleSettings({}),
+   *   tabTools: new TabToolRegistry(),
    * });
    * ```
    */
@@ -641,6 +654,7 @@ export class ModuleRegistry {
     this.deps.contributions.removeModule(id);
     this.deps.i18n.removeModule(id);
     this.deps.keybindings.removeModule(id);
+    this.deps.tabTools.removeModule(id);
     r.active = false;
     if (opts.drop) this.records.delete(id);
   }
@@ -781,6 +795,7 @@ export class ModuleRegistry {
       keybindings,
       dispatchIntent,
       userSettings,
+      tabTools,
     } = this.deps;
     return {
       moduleId,
@@ -813,6 +828,9 @@ export class ModuleRegistry {
       use: (pipeline, mw) => middleware.use(pipeline, mw, { module: moduleId }),
       contributions: {
         contribute: (c) => contributions.contribute(c, { module: moduleId }),
+      },
+      tabTools: {
+        register: (tool) => tabTools.register(moduleId, tool),
       },
       i18n: {
         addMessages: (locale, messages) => i18n.addMessages(locale, messages, { module: moduleId }),

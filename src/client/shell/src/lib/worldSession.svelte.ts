@@ -18,6 +18,7 @@ import {
   type AssetChangedNotice,
   type WireEvictionReason,
   ModuleRegistry,
+  TabToolRegistry,
   HookBus,
   KeybindingsController,
   ServiceRegistry,
@@ -942,6 +943,13 @@ export class WorldSession {
     if (!role) return false;
     return canCreateDoc(docType, role, this.#roleCaps);
   }
+  /** The tools this tab offers to a program at work in the world: modules add theirs through
+   * `ModuleContext.tabTools`. */
+  readonly tabTools = new TabToolRegistry();
+  /** The send of the changed tool list that is waiting for the end of this turn, if one is. */
+  #tabToolsSend: ReturnType<typeof setTimeout> | null = null;
+  /** Removes the listeners that report this tab coming to the front; called in `leave()`. */
+  #tabFocusUnsub: (() => void) | null = null;
   /** Registry of first-party + external modules; `activate()` is called from
    * `#onWelcome`. */
   #modules: ModuleRegistry;
@@ -1134,6 +1142,15 @@ export class WorldSession {
       i18n,
       dispatchIntent: (ops) => this.dispatchIntent(ops),
       userSettings: new UserModuleSettings(getSessionState().modules),
+      tabTools: this.tabTools,
+    });
+    // Changes made in one turn (a module offering several tools) go out as one list.
+    this.tabTools.subscribe(() => {
+      if (this.#tabToolsSend !== null) return;
+      this.#tabToolsSend = setTimeout(() => {
+        this.#tabToolsSend = null;
+        this.#ws?.registerTab(this.tabTools.list());
+      }, 0);
     });
   }
 
@@ -2397,6 +2414,9 @@ export class WorldSession {
           this.opts.onReject?.(reason, detail);
         },
         onWelcome: (w) => {
+          // The server keeps a tab's list only as long as its connection, so every Welcome
+          // sends it.
+          this.#ws?.registerTab(this.tabTools.list());
           this.opts.onWelcome?.();
           void this.#onWelcome(w);
         },
@@ -2530,6 +2550,12 @@ export class WorldSession {
         onPresentNote: (msg) => {
           for (const cb of this.#presentNoteListeners) cb(msg);
         },
+        onTabCall: ({ callId, tool, input }) => {
+          // Answered on the connection that asked: the server has given up on a call once its
+          // connection closed.
+          const asked = this.#ws;
+          void this.tabTools.call(tool, input).then((result) => asked?.answerTabCall(callId, result));
+        },
       },
     });
     // Pre-seed the watermark BEFORE start()/open() sends the first Hello — a call after open()
@@ -2598,6 +2624,16 @@ export class WorldSession {
         this.#preloadNextTracks(doc.engine as AudioStateEngine);
       }
     }
+    const front = (): void => this.#ws?.focusTab();
+    const shown = (): void => {
+      if (document.visibilityState === "visible") front();
+    };
+    window.addEventListener("focus", front);
+    document.addEventListener("visibilitychange", shown);
+    this.#tabFocusUnsub = () => {
+      window.removeEventListener("focus", front);
+      document.removeEventListener("visibilitychange", shown);
+    };
     await this.#ws.start();
     // `leave()` ran during `start()` and already stopped the client; it owns the final state.
     if (this.#left) return;
@@ -3103,6 +3139,8 @@ export class WorldSession {
     this.#audioUnsub?.();
     this.#audioUnsub = null;
     this.#audioEngine.dispose();
+    this.#tabFocusUnsub?.();
+    this.#tabFocusUnsub = null;
     this.#keybindingsUnsub();
     this.#keybindings.dispose();
     for (const manifestId of [...this.#moduleStyleLinks.keys()]) {

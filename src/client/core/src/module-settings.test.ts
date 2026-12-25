@@ -10,6 +10,7 @@ import { silentLogger } from "./logger";
 import { I18n } from "./i18n";
 import { KeybindingsController } from "./keybindings";
 import { UserModuleSettings, pointerToken } from "./module-settings";
+import { TabToolRegistry } from "./tab-tools";
 import type { WireDocument, WireOperation } from "./wire";
 
 const DOC_ID = "ms-1";
@@ -50,6 +51,7 @@ async function setup(opts: {
     i18n: new I18n("en", { en: {} }),
     dispatchIntent,
     userSettings: new UserModuleSettings(opts.user ?? {}, opts.put ?? (async () => {})),
+    tabTools: new TabToolRegistry(),
   });
   let ctx: ModuleContext | undefined;
   const m: Module = {

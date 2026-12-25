@@ -74,6 +74,15 @@ pub(crate) async fn programs_only(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
+/// The session of the program behind a request.
+fn session_of(context: &RequestContext<RoleServer>) -> Result<&Arc<AgentSession>, ErrorData> {
+    context
+        .extensions
+        .get::<Parts>()
+        .and_then(|parts| parts.extensions.get::<Arc<AgentSession>>())
+        .ok_or_else(|| ErrorData::internal_error("no session", None))
+}
+
 impl ServerHandler for Door {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -84,9 +93,13 @@ impl ServerHandler for Door {
     async fn list_tools(
         &self,
         _: Option<PaginatedRequestParams>,
-        _: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(tools::list()))
+        let session = session_of(&context)?;
+        Ok(ListToolsResult::with_all_items(tools::list(
+            &self.state,
+            session,
+        )))
     }
 
     async fn call_tool(
@@ -94,11 +107,7 @@ impl ServerHandler for Door {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let session = context
-            .extensions
-            .get::<Parts>()
-            .and_then(|parts| parts.extensions.get::<Arc<AgentSession>>())
-            .ok_or_else(|| ErrorData::internal_error("no session", None))?;
+        let session = session_of(&context)?;
         let input = Value::Object(request.arguments.unwrap_or_default());
         let answer = match tools::answer(&self.state, session, &request.name, input).await {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),

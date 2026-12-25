@@ -1,0 +1,22 @@
+import { expect, test } from "vitest";
+import { TabToolRegistry, type TabTool } from "./tab-tools";
+
+const tool = (name: string, handler: TabTool["handler"]): TabTool => ({
+  name,
+  description: name,
+  input: { type: "object" },
+  changes: false,
+  handler,
+});
+
+test("call answers with the handler's value, its throw, or not_found", async () => {
+  const tools = new TabToolRegistry();
+  tools.register("core", tool("double", (input) => Promise.resolve((input as { n: number }).n * 2)));
+  tools.register("core", tool("boom", () => {
+    throw new Error("no stage yet");
+  }));
+
+  expect(await tools.call("double", { n: 4 })).toEqual({ ok: true, value: 8 });
+  expect(await tools.call("boom", {})).toEqual({ ok: false, reason: "failed", detail: "no stage yet" });
+  expect(await tools.call("absent", {})).toMatchObject({ ok: false, reason: "not_found" });
+});

@@ -116,6 +116,7 @@ function checkEngineCompat(manifest: ModuleManifest, shadowcatVersion: string): 
  *   I18n,
  *   KeybindingsController,
  *   UserModuleSettings,
+ *   TabToolRegistry,
  *   silentLogger,
  * } from "@shadowcat/core";
  *
@@ -132,6 +133,7 @@ function checkEngineCompat(manifest: ModuleManifest, shadowcatVersion: string): 
  *   contributions: new ContributionRegistry(),
  *   dispatchIntent: () => true,
  *   userSettings: new UserModuleSettings({}),
+ *   tabTools: new TabToolRegistry(),
  * });
  * await loadModules({
  *   entries: [],

@@ -3,10 +3,12 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
 
 use rmcp::model::{Tool, ToolAnnotations};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
 use crate::agent::auth::{gm_of, Caller};
@@ -15,12 +17,15 @@ use crate::agent::events;
 use crate::agent::result::{answer_text, parse, read_rest, refusal, CallResult, DryRunReport};
 use crate::agent::route_tools::call_route_tool;
 use crate::agent::session::AgentSession;
+use crate::auth::session::AuthUser;
 use crate::commands::call::{in_call, CallMode, CallReport, CallScope};
+use crate::commands::runtime::RuntimeCall;
 use crate::commands::{
-    dispatch, entries, tool_input_schema, CallCtx, CommandEntry, DryRun, EntryKind, Outcome,
-    Refusal, RunsOn, CORRELATION_IDS,
+    add_dry_run, dispatch, entries, entry, tool_input_schema, CallCtx, CommandEntry, DryRun,
+    EntryKind, Outcome, Refusal, RunsOn, CORRELATION_IDS,
 };
 use crate::data::command::Command;
+use crate::data::membership::PermissionContext;
 use crate::data::permission::filter_for_caller;
 use crate::data::DataError;
 use crate::http::error::AppError;
@@ -28,6 +33,7 @@ use crate::http::AppState;
 use crate::ws::conn::client_frame::parse_client_msg;
 use crate::ws::handlers::{data_detail, data_reason};
 use crate::ws::protocol::ServerMsg;
+use crate::ws::tabs::{self, TabListInput};
 use crate::ws::time::now_millis;
 
 /// A command the door offers.
@@ -68,9 +74,50 @@ fn offer(entry: &'static CommandEntry) -> Offered {
     }
 }
 
-/// The tools a program is told about.
-pub(crate) fn list() -> Vec<Tool> {
-    OFFERED.iter().map(|o| o.tool.clone()).collect()
+/// The tools a program is told about: the server's, and those of the tabs its GM has open in its
+/// world. Of two tabs with a tool of one name, the one that had focus last describes it.
+pub(crate) fn list(state: &AppState, session: &AgentSession) -> Vec<Tool> {
+    let mut tools: Vec<Tool> = OFFERED.iter().map(|o| o.tool.clone()).collect();
+    let serving = state.ws.runtime.serving(session.user, session.world);
+    if serving.iter().any(|p| p.by.focused_at().is_some()) {
+        for entry in entries().filter(|e| e.runs_on == RunsOn::Tab) {
+            let shape = tool_input_schema(entry);
+            tools.push(tab_tool(entry.name, entry.about, shape, entry.changes));
+        }
+    }
+    let mut named = HashSet::new();
+    for declared in serving.iter().flat_map(|p| p.entries.iter()) {
+        if !named.insert(&declared.name) {
+            continue;
+        }
+        let mut shape = declared.input.clone();
+        if declared.changes {
+            add_dry_run(&mut shape, declared.dry_run);
+        }
+        let (name, about) = (declared.name.clone(), declared.about.clone());
+        tools.push(tab_tool(name, about, shape, declared.changes));
+    }
+    tools
+}
+
+/// The tool of a command that a browser tab carries out: `shape` with a `tab` field to choose one.
+fn tab_tool(
+    name: impl Into<Cow<'static, str>>,
+    about: impl Into<Cow<'static, str>>,
+    mut shape: Value,
+    changes: bool,
+) -> Tool {
+    shape["properties"]["tab"] = json!({
+        "type": "string",
+        "description": "The tab_id of the tab to use, from tab_list. Without it, the tab that had \
+                        focus last."
+    });
+    let shape = match shape {
+        Value::Object(shape) => shape,
+        _ => Map::new(),
+    };
+    let hints = ToolAnnotations::new().read_only(!changes).open_world(false);
+    Tool::new(name, about, Arc::new(shape)).with_annotations(hints)
 }
 
 /// Calls the tool `name` and writes its answer as the text the program is sent.
@@ -120,8 +167,7 @@ pub async fn call_tool(
     input: Value,
 ) -> Result<CallResult, Refusal> {
     let Some(offered) = OFFERED.iter().find(|o| o.entry.name == name) else {
-        let why = format!("There is no tool called {name}.");
-        return Err(refusal("unknown_tool", Some(why)));
+        return call_in_tab(state, session, name, input).await;
     };
     let (input, mode) = fields_of(offered, input)?;
     let scope = Arc::new(CallScope::new(session.clone(), mode));
@@ -134,6 +180,68 @@ pub async fn call_tool(
         tracing::error!(%error, tool = name, "a tool call failed");
         Err(refusal("internal", None))
     })
+}
+
+/// Calls the tool `name`, which is none of the server's, in a tab that the program's GM has open.
+async fn call_in_tab(
+    state: &AppState,
+    session: &Arc<AgentSession>,
+    name: &str,
+    input: Value,
+) -> Result<CallResult, Refusal> {
+    let built_in = entry(name);
+    if built_in.is_some_and(|e| e.runs_on != RunsOn::Tab) {
+        let why = format!("There is no tool called {name}.");
+        return Err(refusal("unknown_tool", Some(why)));
+    }
+    let _turn = session.turn().await;
+    rights_now(state, session).await?;
+    let (mut input, mode) = mode_of(input)?;
+    if built_in.is_some() {
+        // The same limits and field types as the frame of a browser.
+        let mut frame = input.clone();
+        frame.remove("tab");
+        frame.insert("type".into(), name.into());
+        parse_client_msg(&Value::Object(frame).to_string())
+            .map_err(|e| refusal("invalid", Some(e.to_string())))?;
+    }
+    let mut call = RuntimeCall {
+        call_id: Uuid::new_v4(),
+        user: session.user,
+        world: session.world,
+        name: name.into(),
+        input: Value::Object(std::mem::take(&mut input)),
+    };
+    let mut answer = CallResult {
+        call_id: call.call_id,
+        commands: Vec::new(),
+        reply: None,
+        data: None,
+        dry_run: None,
+    };
+    if mode == CallMode::DryRun {
+        state.ws.runtime.find(&mut call)?;
+        answer.dry_run = Some(DryRunReport::default());
+        return Ok(answer);
+    }
+    answer.data = Some(state.ws.runtime.call(call).await?);
+    still_open(session)?;
+    Ok(answer)
+}
+
+/// The rights the GM of `session` has now, refused when the session has ended.
+async fn rights_now(
+    state: &AppState,
+    session: &AgentSession,
+) -> Result<(AuthUser, PermissionContext), Refusal> {
+    let rights = gm_of(state, session.user, Some(session.world)).await;
+    let rights = rights.map_err(|e| match e {
+        AppError::Unauthorized | AppError::Forbidden => refusal("forbidden", None),
+        _ => refusal("internal", None),
+    })?;
+    // The key was checked when the request began. Its body can come much later, and so can its turn.
+    still_open(session)?;
+    Ok(rights)
 }
 
 /// Refuses when the session has ended: the key was revoked, or its owner is no longer a GM here.
@@ -184,13 +292,7 @@ async fn run(
     let room = rooms.get_or_create(state.repo.as_ref(), session.world);
     let room = room.await.map_err(of_the_store)?;
     let room = room.ok_or_else(|| refusal("forbidden", None))?;
-    let rights = gm_of(&state, session.user, Some(session.world)).await;
-    let (user, ctx) = rights.map_err(|e| match e {
-        AppError::Unauthorized | AppError::Forbidden => refusal("forbidden", None),
-        _ => refusal("internal", None),
-    })?;
-    // The key was checked when the request began. Its body can come much later, and so can its turn.
-    still_open(session)?;
+    let (user, ctx) = rights_now(&state, session).await?;
     let dry_run = scope.mode == CallMode::DryRun;
     let call = CallCtx {
         state: &state,
@@ -225,6 +327,12 @@ async fn run(
             refusal("internal", None)
         })?;
         answer.data = Some(page);
+        return Ok(answer);
+    }
+    if offered.entry.name == "tab_list" {
+        parse::<TabListInput>(input.into())?;
+        let open = tabs::list(&state.ws.runtime, session.user, session.world);
+        answer.data = Some(json!(open));
         return Ok(answer);
     }
     if offered.entry.name == "describe_shapes" {
@@ -281,9 +389,8 @@ async fn run(
     Ok(answer)
 }
 
-/// The fields of a tool's input without `dry_run`, and what that one asks for. The tools that are web
-/// requests refuse a field they do not have, since their input types would pass over a misspelt one.
-fn fields_of(offered: &Offered, input: Value) -> Result<(Map<String, Value>, CallMode), Refusal> {
+/// The fields of a tool's input without `dry_run`, and what that one asks for.
+fn mode_of(input: Value) -> Result<(Map<String, Value>, CallMode), Refusal> {
     let Value::Object(mut fields) = input else {
         let why = "The input must be an object.";
         return Err(refusal("invalid", Some(why.into())));
@@ -296,6 +403,13 @@ fn fields_of(offered: &Offered, input: Value) -> Result<(Map<String, Value>, Cal
             return Err(refusal("invalid", Some(why.into())));
         }
     };
+    Ok((fields, mode))
+}
+
+/// What `mode_of` reads of the input of a server's tool. The tools that are web
+/// requests refuse a field they do not have, since their input types would pass over a misspelt one.
+fn fields_of(offered: &Offered, input: Value) -> Result<(Map<String, Value>, CallMode), Refusal> {
+    let (fields, mode) = mode_of(input)?;
     if offered.entry.kind == EntryKind::Route {
         let known = offered.tool.input_schema.get("properties");
         let known = known.and_then(Value::as_object);

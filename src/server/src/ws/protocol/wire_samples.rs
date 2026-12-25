@@ -46,6 +46,10 @@ pub(crate) const CLIENT_FRAMES: &[&str] = &[
     r#"{"type":"choose_portal","request_id":"00000000-0000-0000-0000-000000000001","offer_id":"00000000-0000-0000-0000-000000000002","choice":1}"#,
     r#"{"type":"open_portal","request_id":"00000000-0000-0000-0000-000000000001","token":"00000000-0000-0000-0000-000000000002"}"#,
     r#"{"type":"undo_change","request_id":"00000000-0000-0000-0000-000000000001","seq":1,"change":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"tab_register","tools":[{"name":"demo__roll","description":"Rolls.","input":{"type":"object"},"changes":true}]}"#,
+    r#"{"type":"tab_focus"}"#,
+    r#"{"type":"tab_result","call_id":"00000000-0000-0000-0000-000000000001","result":{"ok":false,"reason":"failed","detail":"broke"}}"#,
+    r#"{"type":"call_command","request_id":"00000000-0000-0000-0000-000000000001","name":"demo__roll","input":{"sides":6}}"#,
 ];
 
 /// One frame per `ServerMsg` reply whose fields are a named type.
@@ -55,4 +59,5 @@ pub(crate) const REPLY_FRAMES: &[&str] = &[
     r#"{"type":"search_result","request_id":"00000000-0000-0000-0000-000000000001","hits":[]}"#,
     r#"{"type":"merge_result","request_id":"00000000-0000-0000-0000-000000000001","outcome":{"kind":"revert","child_id":"00000000-0000-0000-0000-000000000002","status":"applied"}}"#,
     r#"{"type":"move_stream","request_id":"00000000-0000-0000-0000-000000000001","token_id":"00000000-0000-0000-0000-000000000002","mover":"00000000-0000-0000-0000-000000000003","scene":"00000000-0000-0000-0000-000000000004","start_server_ms":10.5,"duration_ms":20.5,"stop":[1.5,2.5],"samples":[{"t_ms":0.5,"pos":[0.5,0.5]}],"mover_vision":[{"t_ms":0.5,"polygons":[[[0.5,0.5]]]}],"mover_light":[{"t_ms":0.5,"pos":[0.5,0.5],"bright":5.5,"dim":10.5,"intensity":0.5,"falloff":"linear","color":255,"polygons":[]}],"cost":1.5,"truncated":true}"#,
+    r#"{"type":"call_command_result","request_id":"00000000-0000-0000-0000-000000000001","result":{"ok":true,"value":3}}"#,
 ];
