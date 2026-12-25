@@ -12270,7 +12270,7 @@
           "description": "One open tab, as `tab_list` tells it.",
           "properties": {
             "focused_at": {
-              "description": "When it last had focus, in ms; when it registered, if it never had it.",
+              "description": "When it last had focus, in ms; 0 if it never had it.",
               "format": "int64",
               "type": "integer"
             },
@@ -12341,6 +12341,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "The fields of `ClientMsg::TabRegister`.",
       "properties": {
+        "focused_ms_ago": {
+          "description": "How long ago the tab last had focus, in ms: 0 while it has it. Absent when it never had\nit, which leaves what the server already knows. It keeps the tab a person looks at first\nin line when every tab registers anew after the connection comes back.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "tools": {
           "description": "Every tool of the tab; the list takes the place of the one sent before.",
           "items": {

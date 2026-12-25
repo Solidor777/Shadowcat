@@ -359,10 +359,10 @@ export class TokenView {
    *
    * declare const store: ReadableDocuments;
    * const view = new TokenView(store, new AssetResolver(), new MockBackend());
-   * view.badgesForTest("token-1"); // null until reconcile() projects the token
+   * view.tokenBadges("token-1"); // null until reconcile() projects the token
    * ```
    */
-  badgesForTest(id: string): string[] | null {
+  tokenBadges(id: string): string[] | null {
     const badges = this.specs.get(id)?.badges;
     return badges ? [...badges] : null;
   }

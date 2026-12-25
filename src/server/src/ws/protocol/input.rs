@@ -542,6 +542,12 @@ pub struct TabToolDecl {
 pub struct TabRegisterInput {
     /// Every tool of the tab; the list takes the place of the one sent before.
     pub tools: Vec<TabToolDecl>,
+    /// How long ago the tab last had focus, in ms: 0 while it has it. Absent when it never had
+    /// it, which leaves what the server already knows. It keeps the tab a person looks at first
+    /// in line when every tab registers anew after the connection comes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub focused_ms_ago: Option<u64>,
 }
 
 /// Declares a `bool` that is always `value`, so that the two forms of `TabToolResult` can be told

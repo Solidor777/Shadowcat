@@ -1696,6 +1696,7 @@ function fakeMoveHost(): import("@shadowcat/render").SceneToolHost & {
     panToToken: () => {},
     fitToVisible: () => {},
     previewGrid: () => {},
+    tokenBadges: () => null,
     setDraggingToken: () => {},
     previewOverlay: () => {},
     clearOverlay: () => {},
@@ -3786,6 +3787,26 @@ describe("onExploredFogReset", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(h.onExploredFogReset).not.toHaveBeenCalled();
   });
+});
+
+test("a tab says on every registration how long ago it was in front", async () => {
+  const has = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1_000);
+  const h = await reconnectHarness();
+  const ago = () => h.sent.filter((f) => f.type === "tab_register").map((f) => f.focused_ms_ago);
+  const register = () => h.session.tabTools.register("core", { name: "one", description: "one", input: {}, changes: false, handler: () => 1 });
+  // Never in front: the server keeps what it knows.
+  expect(ago()).toEqual([undefined]);
+
+  window.dispatchEvent(new Event("blur"));
+  clock.mockReturnValue(5_000);
+  const withdraw = register();
+  await vi.waitFor(() => expect(ago().at(-1)).toBe(4_000));
+  has.mockReturnValue(true);
+  withdraw();
+  await vi.waitFor(() => expect(ago().at(-1)).toBe(0));
+  has.mockRestore();
+  clock.mockRestore();
 });
 
 test("the tab's tools are sent on every Welcome and change, its focus is reported, and calls are answered", async () => {

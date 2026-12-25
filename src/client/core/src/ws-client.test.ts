@@ -2413,6 +2413,24 @@ describe("WsClient clock alignment", () => {
     };
   }
 
+  it("tells the host what the server says was wrong with a frame it sent", async () => {
+    let onMessage: (d: string) => void = () => {};
+    const errors: string[] = [];
+    const client = new WsClient({
+      world: "w1",
+      connect: (h) => {
+        onMessage = h.onMessage;
+        return Promise.resolve({ send: () => {}, close: () => {} });
+      },
+      handlers: { onCommand: () => {}, onError: (e) => errors.push((e as Error).message) },
+    });
+    await client.start();
+    const message = "Tools refused: `demo__Roll` is not a name.";
+    onMessage(JSON.stringify({ type: "error", code: "bad_message", message } satisfies ServerMsg));
+    expect(errors).toEqual([message]);
+    client.stop();
+  });
+
   it("asks for the time when the resync completes and on each server ping", async () => {
     const clock = { t: 1000 };
     const { pump, pings } = await clockClient(clock);

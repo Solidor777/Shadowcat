@@ -7,6 +7,7 @@ import { DocumentStore, AssetResolver, buildSceneDoc, buildTokenDoc, buildRegion
 import type { ReadableDocuments, FootprintLookup, BarsLookup, Logger, RulerNotice } from "@shadowcat/core";
 import { setAppContextForTest, Probe, selectedLabel } from "@shadowcat/ui-kit/test";
 import { __APP_CONTEXT_KEY__, theme, TokenSelection, PerformanceController, SnapModePreference, StageView } from "@shadowcat/ui-kit";
+import type { AppContext } from "@shadowcat/ui-kit";
 
 const OWNER = "11111111-2222-3333-4444-555555555555";
 
@@ -773,7 +774,7 @@ test("rejections sharing one gesture raise one notice; a new gesture or a gestur
   expect(notices).toHaveLength(4);
 });
 
-test("exposes each viewed-scene token's projected badge chips as data-token-badges", async () => {
+test("answers each viewed-scene token's projected badge chips on the scene seam", async () => {
   const store = new DocumentStore();
   store.applyCommand({
     seq: 1,
@@ -801,27 +802,26 @@ test("exposes each viewed-scene token's projected badge chips as data-token-badg
     ],
   } as never);
   const createBackend = vi.fn(async () => fakeBackend());
-  const { container } = render(Stage, {
-    props: { createBackend },
-    context: setAppContextForTest({
-      documents: store,
-      store,
-      assets: new AssetResolver(),
-      viewedSceneId: "sA",
-      subscribeScene: () => ({ unsubscribe() {} }),
-    }),
+  const context = setAppContextForTest({
+    documents: store,
+    store,
+    assets: new AssetResolver(),
+    viewedSceneId: "sA",
+    subscribeScene: () => ({ unsubscribe() {} }),
   });
+  const { scene } = context.get(__APP_CONTEXT_KEY__) as AppContext;
+  const { container } = render(Stage, { props: { createBackend }, context });
   const host = container.querySelector(".stage-host") as HTMLElement;
   await vi.waitFor(() => expect(host.dataset.renderReady).toBe("true"));
-  // Id-sorted; the elevated token shows its chip, the grounded one an empty list.
-  expect(host.dataset.tokenBadges).toBe("t-a:↑3;t-b:");
+  // The elevated token shows its chip, the grounded one none, and an id not drawn is null.
+  expect([scene.tokenBadges("t-a"), scene.tokenBadges("t-b"), scene.tokenBadges("t-c")]).toEqual([["↑3"], [], null]);
 
   // A committed elevation change re-projects on the next store pass.
   store.applyCommand({
     seq: 2, world_id: "w1", author: "u", ts: 0,
     ops: [{ op: "update", doc_id: "t-a", changes: [{ path: "/engine/elevation", old: 3, new: 0 }] }],
   } as never);
-  await vi.waitFor(() => expect(host.dataset.tokenBadges).toBe("t-a:;t-b:"));
+  await vi.waitFor(() => expect(scene.tokenBadges("t-a")).toEqual([]));
 });
 
 test("exposes the applied vision frame's creature-sense ids as data-perceived-tokens", async () => {

@@ -10,6 +10,8 @@ import { GRID_KEY_BINDINGS, handlesEnterItself } from "./gridEdit";
 import { toolControllerHost } from "./toolControllerHost.svelte";
 import { TOOL_LABELS, toolLabelsPreference, type ToolLabels } from "./toolLabels.svelte";
 
+export { TOOL_IDS } from "./controller.svelte";
+
 /** One scene entity type `SelectionInspector` edits. */
 interface EntitySection {
   /** The entity type the section applies to. */

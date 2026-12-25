@@ -38,8 +38,10 @@ export interface ViewedLevelBand {
   top: number;
 }
 
+/** Every canvas tool, as `ToolController.requestTool` takes its name. */
+export const TOOL_IDS = ["select", "place", "draw", "template", "measure", "ping", "wall", "region", "light", "levels", "grid"] as const;
 /** A tool id, keying `ToolController.#tools` and gating `ToolRail`'s per-role visibility. */
-export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light" | "levels" | "grid";
+export type ToolId = (typeof TOOL_IDS)[number];
 /** The tools that AUTHOR scene content (create or edit a document other
  * than a token's own position); a player neither sees nor may turn them on (`toolAllowed`).
  *

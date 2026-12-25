@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, agentFor } from "./fixtures";
 import { pickDropdown, pickInviteRole } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, frameStage } from "./stage-gestures";
@@ -22,7 +22,7 @@ async function closeActorSheet(sheet: Locator): Promise<void> {
 // token is not felt through the ground), and an off-ground token renders its elevation
 // badge chip. All authoring goes through the real UI (the vision-assignment list editor and
 // the token elevation control); observation goes through the stage's read-only debug
-// attributes (data-perceived-tokens / data-token-badges), never WebGL pixels.
+// attributes (data-perceived-tokens) and the agent door's token_badges tool, never WebGL pixels.
 
 // A 1×1 PNG used as token art (same fixture the stage/hex suites use).
 const PNG_1X1 = Buffer.from(
@@ -68,6 +68,12 @@ function tokenIdNear(positions: Map<string, Point>, p: Point): string | null {
 async function perceivedIds(page: Page): Promise<string[]> {
   const raw = (await stageHost(page).getAttribute("data-perceived-tokens")) ?? "";
   return raw.split(";").filter((s) => s.length > 0);
+}
+
+/** The badges the GM's tab draws on a token, asked through the agent door. */
+async function tokenBadges(gm: Page, worldName: string, token: string | null): Promise<string[]> {
+  const agent = await agentFor(gm, worldName);
+  return ((await agent.call("token_badges", { token })).data as unknown as { badges: string[] }).badges;
 }
 
 /** Turn grid snapping off so every authored point is exactly the clicked scene coordinate. */
@@ -248,11 +254,8 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
 
     // The same write renders the target's elevation badge on the GM's stage.
     await expect
-      .poll(
-        async () => (await stageHost(gm).getAttribute("data-token-badges")) ?? "",
-        { message: "the elevated token must carry its badge chip", timeout: 15_000 },
-      )
-      .toContain(`${targetId}:↑10`);
+      .poll(async () => tokenBadges(gm, worldName, targetId), { message: "the elevated token must carry its badge chip", timeout: 15_000 })
+      .toContain("↑10");
   } finally {
     await playerCtx.close();
   }
@@ -282,8 +285,9 @@ test("a token off the ground renders its elevation badge, and returning to groun
   await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
   // Grounded: no badge chip.
-  const badges = async () => (await stageHost(gm).getAttribute("data-token-badges")) ?? "";
-  await expect.poll(badges, { timeout: 15_000 }).not.toContain("↑");
+  const [token] = parsePositions((await stageHost(gm).getAttribute("data-token-positions")) ?? "").keys();
+  const badges = async () => tokenBadges(gm, worldName, token);
+  await expect.poll(badges, { timeout: 15_000 }).toEqual([]);
 
   // Select the token and raise it through the token elevation control.
   await activateTool(gm, "select");

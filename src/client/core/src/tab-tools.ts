@@ -10,6 +10,28 @@ const CORE_OWNER = "core";
 /** A plain JSON Schema object. */
 export type JsonSchema = Record<string, unknown>;
 
+/** What a handler throws to refuse a call with a reason a program can test for. */
+export class TabToolRefusal extends Error {
+  /**
+   * A refusal to answer a call with.
+   * @param reason A word a program can test for, such as `not_found`.
+   * @param detail A sentence for a person, or `null`.
+   * @example
+   * ```ts
+   * import { TabToolRefusal } from "@shadowcat/core";
+   *
+   * const refusal = new TabToolRefusal("not_found", "There is no such panel.");
+   * ```
+   */
+  constructor(
+    readonly reason: string,
+    readonly detail: string | null = null,
+  ) {
+    super(detail ?? reason);
+    this.name = "TabToolRefusal";
+  }
+}
+
 /** One tool a tab offers. */
 export interface TabTool<I = unknown> {
   /** The tool's name, of the characters `a-z`, `0-9`, `_` and `-`. */
@@ -116,7 +138,8 @@ export class TabToolRegistry {
    * @param name The name the tool is called with.
    * @param input The call's input.
    * @returns The handler's value (`null` when it returns nothing), or a refusal: `not_found` for
-   * a name no tool has, `failed` with the message when the handler throws.
+   * a name no tool has, the reason of a `TabToolRefusal` the handler throws, `failed` with the
+   * message for anything else it throws.
    * @example
    * ```ts
    * import { TabToolRegistry } from "@shadowcat/core";
@@ -130,6 +153,7 @@ export class TabToolRegistry {
     try {
       return { ok: true, value: (await entry.tool.handler(input)) ?? null };
     } catch (e) {
+      if (e instanceof TabToolRefusal) return { ok: false, reason: e.reason, detail: e.detail ?? undefined };
       return { ok: false, reason: "failed", detail: e instanceof Error ? e.message : String(e) };
     }
   }

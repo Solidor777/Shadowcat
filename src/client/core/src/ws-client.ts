@@ -605,9 +605,10 @@ export interface WsClientHandlers {
    * immediately when no replay is needed). The seam for replaying actions queued
    * while offline, after the optimistic view has rebased onto authoritative state. */
   onResyncComplete?(): void;
-  /** A command that failed to apply (e.g. schema drift). Surfaced, never thrown
-   * into the socket loop.
-   * @param error The thrown value from the failed `onCommand` apply. */
+  /** A command that failed to apply (e.g. schema drift), or a frame of this client that the
+   * server refused as `bad_message`. Surfaced, never thrown into the socket loop.
+   * @param error The thrown value from the failed `onCommand` apply, or an `Error` with the
+   * server's sentence. */
   onError?(error: unknown): void;
   /** An out-of-band asset mutation notice (replace/delete); carries no seq.
    * @param msg The changed asset's id and whether it was replaced or deleted. */
@@ -1512,6 +1513,9 @@ export class WsClient {
           this.stop();
           this.safeEmit(() => this.opts.handlers.onJoinRefused?.(refused));
         }
+        // What this client sent was refused, such as a tool with a name the server does not take.
+        // Nothing waits for the frame, so the host hears it here.
+        if (msg.code === "bad_message") this.safeEmit(() => this.opts.handlers.onError?.(new Error(msg.message)));
         break;
       case "evicted":
         // The server ended this connection on purpose (a deleted world or account, a sign-out
@@ -2760,6 +2764,9 @@ export class WsClient {
    * Tell the server which tools this tab offers. The list takes the place of the one sent
    * before; an empty list still makes this connection a tab that can be called.
    * @param tools Every tool of the tab.
+   * @param focusedMsAgo How long ago the tab last had focus, in whole ms: 0 while it has it,
+   * left out when it never had it. It keeps this tab's place when it registers on a new
+   * connection.
    * @example
    * ```ts
    * import { WsClient, webSocketConnect } from "@shadowcat/core";
@@ -2772,8 +2779,8 @@ export class WsClient {
    * client.registerTab([]);
    * ```
    */
-  registerTab(tools: TabToolDecl[]): void {
-    this.send({ type: "tab_register", tools });
+  registerTab(tools: TabToolDecl[], focusedMsAgo?: number): void {
+    this.send({ type: "tab_register", tools, focused_ms_ago: focusedMsAgo });
   }
 
   /**

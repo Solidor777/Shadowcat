@@ -650,8 +650,9 @@ register(ctx: ModuleContext) {
 ```
 
 The tool is called `<module id>__<name>`, here `my-module__count_scenes`. That whole name may hold
-`a-z`, `0-9`, `_` and `-` only, at most 64 characters; the server refuses any other name, so a
-module that offers tools needs an id of the same characters. `input` is a plain JSON Schema of an
+`a-z`, `0-9`, `_` and `-` only, at most 64 characters; the server refuses any other name and the
+tab's browser console says which and why. A module that offers tools needs an id of the same
+characters. `input` is a plain JSON Schema of an
 object; the handler checks what it is given. It returns a JSON value or nothing, directly or as a
 promise, within 10 seconds, and what it throws is reported to the caller. Set `changes` to `true`
 when the tool changes or shows something. A write the handler makes is the person's own change and

@@ -1294,7 +1294,7 @@ export class RenderEngine implements SceneToolHost {
   }
 
   /** The badge chips the token view last projected for `id` (delegates to
-   * `TokenView.badgesForTest`), or `null` when the token is untracked. Read-only observability
+   * `TokenView.tokenBadges`), or `null` when the token is untracked. Read-only observability
    * seam for the host stage's debug surface and tests.
    * @param id The token document id to read badges for.
    * @returns The current badge chip texts, or `null` when the token is untracked.
@@ -1303,10 +1303,10 @@ export class RenderEngine implements SceneToolHost {
    * import type { RenderEngine } from "@shadowcat/render";
    *
    * declare const engine: RenderEngine;
-   * engine.badgesForTest("token-1");
+   * engine.tokenBadges("token-1");
    * ```
    */
-  badgesForTest(id: string): string[] | null { return this.tokens.badgesForTest(id); }
+  tokenBadges(id: string): string[] | null { return this.tokens.tokenBadges(id); }
 
   /** Module-facing shader-filter seam. Forwards to the backend; no engine consumer
    * currently calls it.

@@ -661,7 +661,6 @@ async fn handle_socket(
     let mut egress_ended = false;
     // The connection's tab, once it has offered tools; dropping it ends the calls that wait.
     let mut tab: Option<tabs::Connected> = None;
-    let tab_calls = Arc::new(tokio::sync::Semaphore::new(MAX_TAB_CALLS));
     // `read_ahead` takes frames off the socket in its own task, so what the client already
     // delivered leaves the operating system's receive buffer while a handler is still working.
     // Bytes the operating system still holds unread when the connection resets can be lost: no
@@ -785,12 +784,16 @@ async fn handle_socket(
                                 let _ = etx.send(Egress::AudioListenAs { token }).await;
                             }
                         }
-                        Ok(ClientMsg::TabRegister(TabRegisterInput { tools })) => {
+                        Ok(ClientMsg::TabRegister(TabRegisterInput { tools, focused_ms_ago })) => {
                             let own = tab.get_or_insert_with(|| {
                                 let commands = state.ws.runtime.clone();
                                 let outbox = tab_outbox(etx.clone());
                                 tabs::Connected::new(commands, user_id, world_id, outbox)
                             });
+                            // Before the tools are listed, so that no call sees them unplaced.
+                            if let Some(ago) = focused_ms_ago {
+                                own.tab().focus_was(ago);
+                            }
                             let refused = own.register(tools).err();
                             let registered = ServerMsg::TabRegistered { tab_id: own.tab().id };
                             let _ = etx.send(Egress::Frame(Arc::new(registered))).await;
@@ -816,16 +819,11 @@ async fn handle_socket(
                         // answer this loop has to read.
                         Ok(ClientMsg::CallCommand(input)) => {
                             let commands = state.ws.runtime.clone();
-                            let turn = tab_calls.clone().try_acquire_owned();
                             let etx = etx.clone();
                             tokio::spawn(async move {
                                 let request_id = input.request_id;
-                                let result = match &turn {
-                                    Ok(_) => {
-                                        tabs::call_command(&commands, user_id, world_id, input).await
-                                    }
-                                    Err(_) => tabs::too_many_calls(),
-                                };
+                                let result =
+                                    tabs::call_command(&commands, user_id, world_id, input).await;
                                 let reply = CallCommandReply { request_id, result };
                                 let frame = ServerMsg::CallCommandResult(reply);
                                 let _ = etx.send(Egress::Frame(Arc::new(frame))).await;
@@ -874,9 +872,6 @@ async fn handle_socket(
     state.ws.rooms.reap_if_empty(world_id);
     tracing::info!(world = %world_id, user = %user_id, "ws disconnected");
 }
-
-/// The most `call_command`s of one connection that may wait for a tab at once.
-const MAX_TAB_CALLS: usize = 16;
 
 /// The channel a tab's calls go through to reach the send loop behind `etx`. It closes when the
 /// send loop has ended or the tab is dropped.

@@ -5,12 +5,14 @@
   import { consoleLogger } from "@shadowcat/core";
   import { notifyWith } from "./notify";
   import { createSubscriber } from "svelte/reactivity";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { logout } from "./api";
   import { navigate } from "./route.svelte";
   import { getPanelLayout, setPanelLayout, getNamedLayouts, setNamedLayouts, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, getDefaultActor, setDefaultActor, resetSessionState } from "./sessionState.svelte";
   import type { WorldSession } from "./worldSession.svelte";
   import { createPresentedNoteHandler } from "./presentedNote";
+  import { registerCoreTabTools } from "./coreTabTools";
+  import { TOOL_IDS } from "@shadowcat/module-scene-tools";
 
   /** The notice function every context built here shares; no level means info. */
   const notify = notifyWith((...a) => notifications.push(...a), (id) => notifications.dismiss(id));
@@ -131,7 +133,7 @@
   // App renders <Table> only once role+world are set (Welcome received), so these
   // are non-null at init. setContext must run during init, not in markup; the
   // session is fixed per Table, so capturing it once is intended.
-  setAppContext({
+  const context: AppContext = {
     contributions: session.contributions,
     store: session.store,
     documents: session.documents,
@@ -277,7 +279,9 @@
       canPull: (id) => templates.canPull(id),
       canPush: (id) => templates.canPush(id),
     },
-  });
+  };
+  setAppContext(context);
+  onDestroy(registerCoreTabTools(context, session.tabTools, () => [...TOOL_IDS]));
 </script>
 
 <Surface contract="shadowcat.surface:root" />

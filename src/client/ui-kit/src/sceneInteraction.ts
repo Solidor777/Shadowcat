@@ -151,6 +151,15 @@ export class SceneInteractionBridge implements SceneInteraction {
     this.#host?.previewGrid(draft);
   }
 
+  /** Forward to the attached host; `null` when detached.
+   * @param id - The token document id.
+   * @returns The badge chips drawn on the token, or `null` when the host does not show it.
+   * @example sceneInteraction.tokenBadges("tok1");
+   */
+  tokenBadges(id: string): string[] | null {
+    return this.#host?.tokenBadges(id) ?? null;
+  }
+
   /** Forward to the attached host; a no-op when detached.
    * @param id - The dragging token's id, or `null` to clear.
    * @example sceneInteraction.setDraggingToken("tok1");

@@ -1,6 +1,8 @@
 import { PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, type Module } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 
+export { PAGE_KEYS } from "./worldSettingsTransfer";
+
 /** GM game configuration: scene vision/lighting defaults + per-scene overrides,
  * light gradation, vision modes, pathfinding + movement + animation settings.
  * Requires the panel-manager's contract; contributes a GM-only configuration

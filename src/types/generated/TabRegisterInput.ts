@@ -8,4 +8,10 @@ export type TabRegisterInput = {
 /**
  * Every tool of the tab; the list takes the place of the one sent before.
  */
-tools: Array<TabToolDecl>, };
+tools: Array<TabToolDecl>, 
+/**
+ * How long ago the tab last had focus, in ms: 0 while it has it. Absent when it never had
+ * it, which leaves what the server already knows. It keeps the tab a person looks at first
+ * in line when every tab registers anew after the connection comes back.
+ */
+focused_ms_ago?: number, };

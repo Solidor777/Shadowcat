@@ -24,6 +24,7 @@ export function fakeSceneHost(over: Partial<SceneToolHost> = {}): SceneToolHost 
     panToToken: () => {},
     fitToVisible: () => {},
     previewGrid: () => {},
+    tokenBadges: () => null,
     setDraggingToken: () => {},
     previewOverlay: () => {},
     clearOverlay: () => {},

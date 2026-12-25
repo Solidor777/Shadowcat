@@ -125,7 +125,7 @@ export {
   type UndoReason,
   type UndoResult,
 } from "./undo-stack";
-export { TabToolRegistry, type JsonSchema, type TabTool } from "./tab-tools";
+export { TabToolRegistry, TabToolRefusal, type JsonSchema, type TabTool } from "./tab-tools";
 export { RULER_LIMITS } from "./ruler";
 export { webSocketConnect } from "./transport";
 export type { Transport, TransportHandlers, Connect } from "./transport";

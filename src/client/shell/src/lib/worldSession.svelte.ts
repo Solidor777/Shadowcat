@@ -950,6 +950,8 @@ export class WorldSession {
   #tabToolsSend: ReturnType<typeof setTimeout> | null = null;
   /** Removes the listeners that report this tab coming to the front; called in `leave()`. */
   #tabFocusUnsub: (() => void) | null = null;
+  /** When this tab was last seen in front, by `performance.now`; `null` if it never was. */
+  #frontAt: number | null = null;
   /** Registry of first-party + external modules; `activate()` is called from
    * `#onWelcome`. */
   #modules: ModuleRegistry;
@@ -1149,9 +1151,21 @@ export class WorldSession {
       if (this.#tabToolsSend !== null) return;
       this.#tabToolsSend = setTimeout(() => {
         this.#tabToolsSend = null;
-        this.#ws?.registerTab(this.tabTools.list());
+        this.#registerTab();
       }, 0);
     });
+  }
+
+  /** Offers this tab's tools on the current connection, with how long ago the tab was in front,
+   * so that of several tabs that register anew the one last looked at stays first.
+   * @example
+   * this.#registerTab();
+   */
+  #registerTab(): void {
+    let ago: number | undefined;
+    if (document.hasFocus()) ago = 0;
+    else if (this.#frontAt !== null) ago = Math.round(performance.now() - this.#frontAt);
+    this.#ws?.registerTab(this.tabTools.list(), ago);
   }
 
   /** The combat seam: reads over the optimistic view, server-resolved resource numbers, the
@@ -2416,7 +2430,7 @@ export class WorldSession {
         onWelcome: (w) => {
           // The server keeps a tab's list only as long as its connection, so every Welcome
           // sends it.
-          this.#ws?.registerTab(this.tabTools.list());
+          this.#registerTab();
           this.opts.onWelcome?.();
           void this.#onWelcome(w);
         },
@@ -2624,14 +2638,24 @@ export class WorldSession {
         this.#preloadNextTracks(doc.engine as AudioStateEngine);
       }
     }
-    const front = (): void => this.#ws?.focusTab();
+    if (document.hasFocus()) this.#frontAt = performance.now();
+    const front = (): void => {
+      this.#frontAt = performance.now();
+      this.#ws?.focusTab();
+    };
+    // The tab was in front until this moment.
+    const left = (): void => {
+      this.#frontAt = performance.now();
+    };
     const shown = (): void => {
       if (document.visibilityState === "visible") front();
     };
     window.addEventListener("focus", front);
+    window.addEventListener("blur", left);
     document.addEventListener("visibilitychange", shown);
     this.#tabFocusUnsub = () => {
       window.removeEventListener("focus", front);
+      window.removeEventListener("blur", left);
       document.removeEventListener("visibilitychange", shown);
     };
     await this.#ws.start();

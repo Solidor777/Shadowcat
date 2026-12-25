@@ -61,7 +61,7 @@ pub(crate) struct Tab {
     user: Uuid,
     /// The world of its socket.
     world: Uuid,
-    /// When it last had focus; its registration until it had one.
+    /// When it last had focus; 0 until it had one.
     focused: AtomicI64,
     /// Where its frames go.
     outbox: Outbox,
@@ -76,7 +76,7 @@ impl Tab {
             id: Uuid::new_v4(),
             user,
             world,
-            focused: AtomicI64::new(focus_time()),
+            focused: AtomicI64::new(0),
             outbox,
             waiting: Mutex::new(Some(HashMap::new())),
         })
@@ -85,6 +85,16 @@ impl Tab {
     /// Notes that the tab gained focus.
     pub(crate) fn focus(&self) {
         self.focused.store(focus_time(), Ordering::Release);
+    }
+
+    /// Notes that the tab last had focus `ago_ms` ms ago, 0 for a tab that has it.
+    pub(crate) fn focus_was(&self, ago_ms: u64) {
+        if ago_ms == 0 {
+            return self.focus();
+        }
+        let ago = i64::try_from(ago_ms).unwrap_or(i64::MAX);
+        let at = now_millis().saturating_sub(ago).max(1);
+        self.focused.store(at, Ordering::Release);
     }
 
     /// Gives the answer of the call `call_id` to who waits for it. An answer nobody waits for,
@@ -224,15 +234,6 @@ pub(crate) async fn call_command(
     }
 }
 
-/// The answer to a `call_command` of a connection that has too many waiting already.
-pub(crate) fn too_many_calls() -> TabToolResult {
-    TabToolResult::Refused {
-        ok: Failed,
-        reason: "rate_limited".into(),
-        detail: Some("Too many calls wait for a tab; try again.".into()),
-    }
-}
-
 /// The input of `tab_list`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -243,7 +244,7 @@ pub(crate) struct TabListInput {}
 pub(crate) struct TabView {
     /// The id that the `tab` field of a tab's tool takes.
     tab_id: Uuid,
-    /// When it last had focus, in ms; when it registered, if it never had it.
+    /// When it last had focus, in ms; 0 if it never had it.
     focused_at: i64,
     /// The tools it offers.
     tools: Vec<TabToolDecl>,

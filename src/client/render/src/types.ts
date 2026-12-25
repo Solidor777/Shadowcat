@@ -618,6 +618,10 @@ export interface SceneToolHost {
    * preview and returns to the stored scene values.
    * @param draft The draft to draw, or `null` to restore the stored values. */
   previewGrid(draft: GridPreview | null): void;
+  /** The badge chips drawn on a token: its condition glyphs, then its elevation.
+   * @param id The token document id.
+   * @returns The chip texts, or `null` when the view does not show the token. */
+  tokenBadges(id: string): string[] | null;
   /** Mark a token as locally dragging so its sprite snaps to the authoritative
    * transform (no tween lag) while a remote move still tweens; null clears it.
    * @param id The token document id to mark as dragging, or `null` to clear it. */

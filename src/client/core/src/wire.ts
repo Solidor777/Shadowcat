@@ -2494,6 +2494,8 @@ export type ClientMsg =
       type: "tab_register";
       /** Every tool of the tab. */
       tools: TabToolDecl[];
+      /** How long ago the tab last had focus, in whole ms: 0 while it has it. */
+      focused_ms_ago?: number;
     }
   | {
       /** The tab gained focus. A call of a tool goes to the tab that had it last. */

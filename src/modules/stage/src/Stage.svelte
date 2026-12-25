@@ -546,16 +546,6 @@
           })
           .sort()
           .join(";"));
-        // Read-only observability signal: each viewed-scene token's last-projected badge chips
-        // (condition glyphs, then the elevation chip) as `id:chip,chip`, id-sorted — the same
-        // string list `PixiBackend` turns into the canvas's upright Text nodes, so an e2e can
-        // confirm a badge reached the render layer without inspecting WebGL pixels. Reads AFTER
-        // the engine's own store subscription (registered in `start`, before this one) has
-        // reconciled the specs this commit.
-        host.dataset.tokenBadges = sceneTokens
-          .map((t) => `${t.id}:${(e.badgesForTest(t.id) ?? []).join(",")}`)
-          .sort()
-          .join(";");
         // Warm the metadata cache for every emitter's asset proactively, then re-run the VFX
         // reconcile once each warm settles: the store-commit reconcile that would resolve the
         // emission ran against a COLD cache (the warm is an out-of-band fetch), so without

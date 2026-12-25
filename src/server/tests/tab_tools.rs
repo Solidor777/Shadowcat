@@ -105,6 +105,28 @@ async fn the_newest_focus_wins() {
     assert_eq!(answer["data"], "a");
 }
 
+/// After the connection comes back every tab registers anew, in any order: what each says of its
+/// focus decides, not who registered last.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tab_that_registers_anew_keeps_its_focus() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let mut tabs = Vec::new();
+    for ago in [Some(1_000), Some(60_000), None] {
+        let mut tab = h.connect_as(&h.cookie).await;
+        let tools = json!([declared(ECHO)]);
+        let frame = json!({ "type": "tab_register", "tools": tools, "focused_ms_ago": ago });
+        send(&mut tab, frame).await;
+        until(&mut tab, "tab_registered").await;
+        tabs.push(tab);
+    }
+    let (answer, _) = tokio::join!(
+        call(&h, &key, ECHO, json!({})),
+        serve(&mut tabs[0], "seen last")
+    );
+    assert_eq!(answer["data"], "seen last");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_named_tab_gets_the_call() {
     let h = common::spawn().await;
