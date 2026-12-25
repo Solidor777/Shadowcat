@@ -95,7 +95,7 @@ pub(crate) fn blocks_intent_op(doc_type: &str, position_write: bool) -> bool {
 }
 
 /// Whether a paused session refuses a typed client request: a `MoveRequest`, an `UndoChange` (it
-/// may move a token or set combat state back), one of the ten combat intents, or a `ChoosePortal` that picks a destination (it teleports the token, a
+/// may move a token or set combat state back), one of the combat intents, or a `ChoosePortal` that picks a destination (it teleports the token, a
 /// position write like a move). Declining an offer moves nothing and stays allowed.
 pub(crate) fn blocks_msg(msg: &ClientMsg) -> bool {
     matches!(

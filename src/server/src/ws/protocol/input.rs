@@ -355,6 +355,30 @@ pub struct CombatResourceInput {
     pub op: ResourceOp,
 }
 
+/// The fields of `ClientMsg::CombatSetTurn`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct CombatSetTurnInput {
+    /// Correlation token for `CombatError`.
+    pub request_id: Uuid,
+    /// The combat.
+    pub combat_id: Uuid,
+    /// The combatant who takes the turn.
+    pub combatant_id: Uuid,
+}
+
+/// The fields of `ClientMsg::CombatSetOrder`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct CombatSetOrderInput {
+    /// Correlation token for `CombatError`.
+    pub request_id: Uuid,
+    /// The combat.
+    pub combat_id: Uuid,
+    /// Every combatant id of the present order, each once, in the new order.
+    pub order: Vec<Uuid>,
+}
+
 /// The fields of `ClientMsg::MergePull`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]

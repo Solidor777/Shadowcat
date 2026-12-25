@@ -17,7 +17,7 @@ use crate::data::engine::combat::{
 use crate::data::membership::PermissionContext;
 use crate::ws::protocol::{
     CombatInput, CombatResourceInput, CombatResultReply, CombatRollEntry, CombatRollInput,
-    ResourceOp,
+    CombatSetOrderInput, CombatSetTurnInput, ResourceOp,
 };
 use crate::ws::room::{Room, RoomRegistry};
 
@@ -1058,13 +1058,13 @@ async fn combat_dispatch_is_rate_limited() {
     );
 }
 
-/// Every one of the ten `Combat*` `ClientMsg` variants parses from its wire tag, round-tripping
+/// Every `Combat*` `ClientMsg` variant parses from its wire tag, round-tripping
 /// through `serde_json`. This proves the WIRE TAG round-trip only — it says nothing about
 /// which handler runs. The compiler guarantees that a kind has a row: `commands::dispatch` matches
 /// every `ClientMsg` variant with no catch-all, so a `Combat*` variant without one fails the build
 /// rather than silently dropping the frame.
 #[test]
-fn all_ten_combat_frames_round_trip_their_wire_tag() {
+fn all_combat_frames_round_trip_their_wire_tag() {
     for v in [
         json!({ "type": "combat_start", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_pause", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
@@ -1074,6 +1074,18 @@ fn all_ten_combat_frames_round_trip_their_wire_tag() {
         json!({ "type": "combat_advance_round", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_rewind_round", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_sort", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
+        json!({
+            "type": "combat_set_turn",
+            "request_id": Uuid::nil(),
+            "combat_id": Uuid::nil(),
+            "combatant_id": Uuid::nil(),
+        }),
+        json!({
+            "type": "combat_set_order",
+            "request_id": Uuid::nil(),
+            "combat_id": Uuid::nil(),
+            "order": [Uuid::nil()],
+        }),
         json!({
             "type": "combat_roll",
             "request_id": Uuid::nil(),
@@ -2629,4 +2641,87 @@ async fn rewind_round_skips_a_defeated_first_combatant_as_advance_round_does() {
         (1, Some(order[1])),
         "Previous round lands on round 1's first real turn, not on the defeated entry"
     );
+}
+
+/// Sends the combat intent `msg` as the GM and checks that it was taken.
+async fn gm_sends(h: &Harness, msg: ClientMsg) {
+    let reply = handle_combat_intent(&h.room, h.repo.as_ref(), &h.gm, msg, 0, &h.rate).await;
+    assert!(reply.succeeded());
+}
+
+/// Gives `combatant_id` the turn, as the GM.
+async fn gm_sets_turn(h: &Harness, n: u128, combatant_id: Uuid) {
+    let msg = ClientMsg::CombatSetTurn(CombatSetTurnInput {
+        request_id: crate::test_ids::test_uuid(0x6000 + n),
+        combat_id: h.combat,
+        combatant_id,
+    });
+    gm_sends(h, msg).await;
+}
+
+/// How often the region's turn-start, turn-end and round-start notices have been posted.
+async fn turn_notices(h: &Harness) -> (usize, usize, usize) {
+    let notices = region_notice_counts(h).await;
+    let count = |text: &str| notices.get(text).copied().unwrap_or(0);
+    (count("turn-start"), count("turn-end"), count("round-start"))
+}
+
+#[tokio::test]
+async fn a_player_cannot_set_the_turn_or_the_order() {
+    let h = combat_harness().await;
+    let before = h.combat_engine().await;
+    let request_id = crate::test_ids::test_uuid(1);
+    let turn = ClientMsg::CombatSetTurn(CombatSetTurnInput {
+        request_id,
+        combat_id: h.combat,
+        combatant_id: h.player_combatant,
+    });
+    let order = ClientMsg::CombatSetOrder(CombatSetOrderInput {
+        request_id,
+        combat_id: h.combat,
+        order: vec![h.hidden_npc, h.player_combatant],
+    });
+    for msg in [turn, order] {
+        let reply =
+            handle_combat_intent(&h.room, h.repo.as_ref(), &h.player, msg, 0, &h.rate).await;
+        assert!(matches!(reply, Some(ServerMsg::CombatError { .. })));
+    }
+    assert_eq!(h.combat_engine().await.order, before.order);
+}
+
+#[tokio::test]
+async fn a_second_turn_in_one_round_fires_its_triggers_again() {
+    let h = three_turn_harness().await;
+    place_boundary_trigger_region(&h, 0xCA0C).await;
+    let other = crate::test_ids::test_uuid(0xCB01);
+    gm_sends(&h, start_msg(crate::test_ids::test_uuid(1), h.combat)).await;
+    assert_eq!(turn_notices(&h).await, (1, 0, 1));
+
+    gm_sets_turn(&h, 1, other).await;
+    assert_eq!(turn_notices(&h).await, (1, 1, 1));
+    gm_sets_turn(&h, 2, h.player_combatant).await;
+    assert_eq!(turn_notices(&h).await, (2, 1, 1));
+    gm_sends(&h, advance_msg(crate::test_ids::test_uuid(2), h.combat)).await;
+    assert_eq!(turn_notices(&h).await, (2, 2, 1));
+}
+
+#[tokio::test]
+async fn a_second_turn_by_an_advance_fires_its_end_again() {
+    let h = three_turn_harness().await;
+    place_boundary_trigger_region(&h, 0xCA0D).await;
+    let (first, last) = (
+        crate::test_ids::test_uuid(0xCB01),
+        crate::test_ids::test_uuid(0xCB02),
+    );
+    let mut engine = h.combat_engine().await;
+    engine.order = vec![first, h.player_combatant, last];
+    h.set_combat_engine(engine).await;
+    gm_sends(&h, start_msg(crate::test_ids::test_uuid(1), h.combat)).await;
+    let advance = |n: u128| advance_msg(crate::test_ids::test_uuid(n), h.combat);
+
+    gm_sends(&h, advance(2)).await;
+    gm_sets_turn(&h, 1, first).await;
+    gm_sends(&h, advance(3)).await;
+    gm_sends(&h, advance(4)).await;
+    assert_eq!(turn_notices(&h).await, (2, 2, 1));
 }

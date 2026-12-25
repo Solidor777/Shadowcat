@@ -31,7 +31,7 @@ use crate::data::permission::{
 use crate::data::repository::Repository;
 use crate::ws::protocol::{
     ClientMsg, CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput,
-    ResourceOp as WireResourceOp, ServerMsg,
+    CombatSetOrderInput, CombatSetTurnInput, ResourceOp as WireResourceOp, ServerMsg,
 };
 use crate::ws::room::Room;
 
@@ -58,8 +58,8 @@ pub use transition::{
     ResourceOp, RollPost,
 };
 pub(crate) use transition::{
-    advance_round_with_trigger_plan, advance_with_trigger_plan, rewind_round,
-    start_with_trigger_plan, TurnRoundBoundary,
+    advance_round_with_trigger_plan, advance_with_trigger_plan, rewind_round, set_order,
+    set_turn_with_trigger_plan, start_with_trigger_plan, TurnRoundBoundary,
 };
 
 /// Why a combat intent was refused. `Display` yields ONE wording for every
@@ -122,6 +122,16 @@ pub enum CombatError {
     /// caller supplied the channel and the registry's keys are member-visible.
     #[error("unknown channel")]
     UnknownChannel,
+    /// `CombatSetTurn` named a combatant that is not in the order of the combat. These three
+    /// wordings are safe: only a GM reaches them.
+    #[error("that combatant is not in this combat")]
+    NotInCombat,
+    /// `CombatSetTurn` named an event entry, which resolves by itself and never holds a set turn.
+    #[error("an event cannot take a turn")]
+    EventTurn,
+    /// `CombatSetOrder` did not list the ids of the present order, each once.
+    #[error("the order must list each combatant of this combat once")]
+    BadOrder,
     /// The caller's per-minute combat-intent flood budget is exhausted.
     /// Distinct wording (never leaks combat/hidden state, same class as
     /// `SendMessageError::RateLimited`).
@@ -317,6 +327,16 @@ pub async fn handle_combat_intent(
             request_id,
             combat_id,
         })
+        | ClientMsg::CombatSetTurn(CombatSetTurnInput {
+            request_id,
+            combat_id,
+            ..
+        })
+        | ClientMsg::CombatSetOrder(CombatSetOrderInput {
+            request_id,
+            combat_id,
+            ..
+        })
         | ClientMsg::CombatRoll(CombatRollInput {
             request_id,
             combat_id,
@@ -327,7 +347,7 @@ pub async fn handle_combat_intent(
             combat_id,
             ..
         }) => (*request_id, *combat_id),
-        // Unreachable: the command list routes only the ten combat kinds here.
+        // Unreachable: the command list routes only the combat kinds here.
         _ => return Outcome::dropped("invalid"),
     };
 
@@ -391,6 +411,7 @@ async fn run_intent(
         msg,
         ClientMsg::CombatRewind(_) | ClientMsg::CombatRewindRound(_)
     );
+    let set_turn = matches!(msg, ClientMsg::CombatSetTurn(_));
     let (ops, boundaries) = build_ops(room, repo, ctx, &snap, msg, now).await?;
     let cmd = room
         .commit_combat_and_fire(
@@ -402,6 +423,7 @@ async fn run_intent(
                 snap: &snap,
                 plan: boundaries,
                 rewind,
+                set_turn,
             },
         )
         .await?;
@@ -538,7 +560,7 @@ fn roll_target_combatants(snap: &CombatSnapshot, id: Uuid) -> Option<Vec<&Combat
 /// `turn_control == TurnControl::OwnerMayEnd`. `CombatRoll`/`CombatResource`
 /// admit the owner of every NAMED combatant. Every other variant
 /// (`CombatStart`/`CombatPause`/`CombatEnd`/`CombatRewind`/`CombatAdvanceRound`/
-/// `CombatRewindRound`/`CombatSort`) is GM-only and consults no combatant at all:
+/// `CombatRewindRound`/`CombatSort`/`CombatSetTurn`/`CombatSetOrder`) is GM-only and consults no combatant at all:
 /// a turn's owner may end their own turn but never skip or rewind a round.
 ///
 /// "Owner" here is `owns_combatant`: effective ownership AND whole-document
@@ -617,7 +639,7 @@ fn authorize(
             }
         }
         // CombatStart/CombatPause/CombatEnd/CombatRewind/CombatAdvanceRound/CombatRewindRound/
-        // CombatSort: GM-only.
+        // CombatSort/CombatSetTurn/CombatSetOrder: GM-only.
         _ => Err(CombatError::Forbidden),
     }
 }
@@ -653,6 +675,12 @@ async fn build_ops(
         ClientMsg::CombatRewind(_) => rewind(snap, now).map(|ops| (ops, Vec::new())),
         ClientMsg::CombatRewindRound(_) => rewind_round(snap, now).map(|ops| (ops, Vec::new())),
         ClientMsg::CombatSort(_) => sort(snap).map(|ops| (ops, Vec::new())),
+        ClientMsg::CombatSetTurn(CombatSetTurnInput { combatant_id, .. }) => {
+            set_turn_with_trigger_plan(snap, combatant_id, room.world_id, ctx.user_id, now)
+        }
+        ClientMsg::CombatSetOrder(CombatSetOrderInput { order, .. }) => {
+            set_order(snap, order).map(|ops| (ops, Vec::new()))
+        }
         ClientMsg::CombatRoll(CombatRollInput { channel, rolls, .. }) => {
             // INVARIANT: `transition::roll` requires at most one entry per
             // combatant id (its own doc comment names the wire-dispatch
@@ -731,7 +759,7 @@ async fn build_ops(
             };
             resource(snap, combatant_id, &key, op).map(|ops| (ops, Vec::new()))
         }
-        // Unreachable: `run_intent` is called only for the ten combat
+        // Unreachable: `run_intent` is called only for the combat
         // variants extracted by `handle_combat_intent`.
         _ => Err(CombatError::Forbidden),
     }
@@ -741,7 +769,9 @@ async fn build_ops(
 /// browser and for a program alike.
 fn refused(request_id: Uuid, e: CombatError) -> Outcome {
     let reason = match &e {
-        CombatError::NotFound | CombatError::UnknownChannel => "not_found",
+        CombatError::NotFound | CombatError::UnknownChannel | CombatError::NotInCombat => {
+            "not_found"
+        }
         CombatError::Forbidden => "forbidden",
         CombatError::NotRunning => "not_running",
         CombatError::RateLimited => "rate_limited",
@@ -749,6 +779,8 @@ fn refused(request_id: Uuid, e: CombatError) -> Outcome {
         | CombatError::Unrewindable
         | CombatError::RewindUnreachable
         | CombatError::DuplicateRoll
+        | CombatError::EventTurn
+        | CombatError::BadOrder
         | CombatError::Roll(_) => "invalid",
         CombatError::Data(e) => crate::ws::handlers::data_reason(e),
     };

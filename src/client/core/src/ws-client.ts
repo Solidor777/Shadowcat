@@ -2623,9 +2623,9 @@ export class WsClient {
   }
 
   /**
-   * Send any one of the ten combat intent frames (`combat_start`/`combat_pause`/
+   * Send any one of the combat intent frames (`combat_start`/`combat_pause`/
    * `combat_end`/`combat_advance`/`combat_rewind`/`combat_advance_round`/`combat_rewind_round`/
-   * `combat_roll`/`combat_resource`/`combat_sort`). Resolves once the correlated `combat_result` has arrived AND the broadcast
+   * `combat_roll`/`combat_resource`/`combat_sort`/`combat_set_turn`/`combat_set_order`). Resolves once the correlated `combat_result` has arrived AND the broadcast
    * `event` it names has been applied (see `combatPending`'s field doc for the exact rule);
    * the resolved value is `void` because the document store already reflects the event by the
    * time the promise settles. Rejects on a matching `combat_error` or after `timeoutMs`.

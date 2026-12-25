@@ -3010,6 +3010,79 @@ pub fn sort(snap: &CombatSnapshot) -> Result<Vec<Operation>, CombatError> {
     }])
 }
 
+/// Gives `target` the turn of a running encounter. The one who has the turn ends it and `target`
+/// begins its own, with the same boundaries `advance` runs for those two; nobody between them is
+/// touched, and the order and the round stay. The skip rule of `settle_turn` does not apply, so a
+/// hidden or a defeated combatant can be chosen. An event entry cannot: it resolves when an
+/// advance passes it, and nothing would resolve it here.
+///
+/// # Examples
+///
+/// ```text
+/// let (ops, boundaries) = set_turn_with_trigger_plan(&snap, target, world, author, now)?;
+/// ```
+pub(crate) fn set_turn_with_trigger_plan(
+    snap: &CombatSnapshot,
+    target: Uuid,
+    world: Uuid,
+    author: Uuid,
+    now: i64,
+) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>), CombatError> {
+    if !snap.engine.active {
+        return Err(CombatError::NotRunning);
+    }
+    let mut w = Working::from_snapshot(snap)?;
+    let current = w.engine.turn.ok_or(CombatError::Empty)?;
+    let chosen = w
+        .combatants
+        .iter()
+        .find(|c| c.doc.id == target && w.engine.order.contains(&target))
+        .ok_or(CombatError::NotInCombat)?;
+    if matches!(chosen.engine.kind, CombatantKind::Event { .. }) {
+        return Err(CombatError::EventTurn);
+    }
+    if target == current {
+        return Err(CombatError::Empty);
+    }
+    run_turn_end(&mut w, current)?;
+    enter_turn(&mut w, snap, target, now)?;
+    w.flush_eval_notices(world, author, now);
+    w.flush_expiry_notices(expiry_mode(snap), world, author, now);
+    w.coalesce_updates(0);
+    Ok((w.ops, w.trigger_plan))
+}
+
+/// Writes `order` as the turn order, in any state of the encounter. It must hold each id of the
+/// present order once. The turn stays with the same combatant.
+///
+/// # Examples
+///
+/// ```text
+/// let ops = set_order(&snap, vec![second, first])?;
+/// ```
+pub(crate) fn set_order(
+    snap: &CombatSnapshot,
+    order: Vec<Uuid>,
+) -> Result<Vec<Operation>, CombatError> {
+    let present = drop_departed(&snap.combatants, &snap.engine.order);
+    let sorted = |ids: &[Uuid]| {
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids
+    };
+    if sorted(&order) != sorted(&present) {
+        return Err(CombatError::BadOrder);
+    }
+    if order == snap.engine.order {
+        return Err(CombatError::Empty);
+    }
+    let change = set_engine(&snap.combat, "/engine/order", json!(order))?;
+    Ok(vec![Operation::Update {
+        doc_id: snap.combat.id,
+        changes: vec![change],
+    }])
+}
+
 /// Ids from `existing` that still name a member of `combatants`, in
 /// `existing`'s own relative order — the "still a member" test both
 /// `reconcile_membership` (below) and `heal_order` share rather than each

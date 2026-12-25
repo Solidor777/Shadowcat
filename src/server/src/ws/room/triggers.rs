@@ -102,6 +102,7 @@ pub(super) struct TurnRoundDedup {
     /// must catch is a CROSS-command shape: an auto-resolved entry the
     /// `settle_turn` budget parks on has already run its `turn_end`, and the
     /// next `CombatAdvance` ends that SAME (round, combatant) turn again.
+    /// A turn that begins again fires again: `fire_turn_round_triggers` takes its keys out.
     /// A committed `CombatRewind` CLEARS the whole entry
     /// (`Room::commit_combat_and_fire`'s `rewind` arm): the rewind re-runs
     /// recovery when the clock re-crosses those boundaries, so the triggers
@@ -199,6 +200,9 @@ pub(crate) struct CombatTriggerTail<'a> {
     /// the combat's `turn_round_dedup` entry (recovery re-runs on the
     /// re-crossed boundaries, so the triggers riding them re-fire too).
     pub rewind: bool,
+    /// Whether the committed intent was a `CombatSetTurn`: the turns of the present round may
+    /// then be second turns, whose triggers fire again.
+    pub set_turn: bool,
 }
 
 impl Room {
@@ -1215,7 +1219,7 @@ impl Room {
     ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
             for turns in passed {
-                self.fire_turn_round_triggers(repo, ctx, &turns.snap, turns.plan, ts)
+                self.fire_turn_round_triggers(repo, ctx, &turns.snap, turns.plan, None, ts)
                     .await;
             }
         })
@@ -1259,7 +1263,14 @@ impl Room {
     /// the application funnel) is lost exactly as the movement sites'
     /// swallowed failures are — one failure philosophy.
     ///
-    /// A dry run fires nothing and marks nothing as fired: it names what would fire.
+    /// A turn that begins again fires again. Where `plan` starts a combatant's turn, that
+    /// combatant's turn-end keys of the round are taken out, so that second turn ends with its
+    /// triggers; its turn-start key stays, so a parked turn taken up again starts once.
+    /// `set_turn_round` is the round of a turn set by hand: every turn-start and turn-end key of
+    /// that round is taken out, since the turn can be anyone's second. Round keys stay.
+    ///
+    /// A dry run fires nothing, marks nothing as fired and takes nothing out: it names what would
+    /// fire.
     ///
     /// PRECONDITION: caller holds `publish_guard` (`commit_ops_locked`
     /// requires it, and the ONE acquisition must span the write that moved the
@@ -1271,12 +1282,31 @@ impl Room {
         ctx: &PermissionContext,
         snap: &crate::combat::CombatSnapshot,
         plan: Vec<crate::combat::transition::TurnRoundBoundary>,
+        set_turn_round: Option<u32>,
         ts: i64,
     ) {
         use crate::scene::regions;
 
         if plan.is_empty() {
             return;
+        }
+        let taken_out = |key: &TurnRoundFireKey| {
+            let of_a_turn = matches!(
+                key.event,
+                eng::TriggerEvent::TurnStart | eng::TriggerEvent::TurnEnd
+            );
+            (of_a_turn && set_turn_round == Some(key.round))
+                || (key.event == eng::TriggerEvent::TurnEnd
+                    && plan.iter().any(|b| {
+                        b.event == eng::TriggerEvent::TurnStart
+                            && b.combatant == Some(key.combatant)
+                            && b.round == key.round
+                    }))
+        };
+        if !dry_run() {
+            if let Some(entry) = self.turn_round_dedup.lock().await.get_mut(&snap.combat.id) {
+                entry.keys.retain(|key| !taken_out(key));
+            }
         }
 
         // Resolve each boundary to the tokens it fires for, preserving plan
@@ -1373,7 +1403,7 @@ impl Room {
                 if dry_run() {
                     let seen = dedup.get(&snap.combat.id);
                     for (key, (region, trigger)) in candidates {
-                        if seen.is_none_or(|seen| !seen.keys.contains(&key)) {
+                        if seen.is_none_or(|seen| !seen.keys.contains(&key)) || taken_out(&key) {
                             name_effect(region, &trigger, token);
                         }
                     }

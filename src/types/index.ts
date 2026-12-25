@@ -33,6 +33,8 @@ export type { AudioTransportInput } from "./generated/AudioTransportInput";
 export type { ChoosePortalInput } from "./generated/ChoosePortalInput";
 export type { CombatInput } from "./generated/CombatInput";
 export type { CombatResourceInput } from "./generated/CombatResourceInput";
+export type { CombatSetOrderInput } from "./generated/CombatSetOrderInput";
+export type { CombatSetTurnInput } from "./generated/CombatSetTurnInput";
 export type { CombatResultReply } from "./generated/CombatResultReply";
 export type { CombatRollInput } from "./generated/CombatRollInput";
 export type { DeleteMessageInput } from "./generated/DeleteMessageInput";

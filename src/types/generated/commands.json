@@ -6364,6 +6364,123 @@
     "runs_on": "server"
   },
   {
+    "about": "Sets the turn order by hand, running or not. `order` lists every combatant id of the present order, each once. The turn stays with the same combatant. Only a GM may do this. Refused when an id is missing, repeated or new, or the order is already that.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::CombatSetOrder`.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        },
+        "order": {
+          "description": "Every combatant id of the present order, each once, in the new order.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "combat_id",
+        "order"
+      ],
+      "title": "CombatSetOrderInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_set_order",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Gives the turn to a named combatant at once: the turn of the one who has it ends and that of the named one begins, with nobody between them touched. The order and the round stay. A hidden or defeated combatant can be named. Only a GM may do this. Refused when the combat is not running, or the combatant is not in it, is an event, or already has the turn.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::CombatSetTurn`.",
+      "properties": {
+        "combat_id": {
+          "description": "The combat.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "combatant_id": {
+          "description": "The combatant who takes the turn.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "combat_id",
+        "combatant_id"
+      ],
+      "title": "CombatSetTurnInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "combat_set_turn",
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::CombatResult`.",
+      "properties": {
+        "request_id": {
+          "description": "The confirmed combat intent's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "seq": {
+          "description": "The committed command's sequence number — matches the broadcast `Event`'s `seq`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "seq"
+      ],
+      "title": "CombatResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Puts the combatants in order of their initiative without rolling, and drops an order set by hand. Only a GM may do this. Refused when the combat does not exist.",
     "changes": true,
     "dry_run": "supported",

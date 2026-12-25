@@ -1312,7 +1312,8 @@ impl Room {
                 .await
                 .remove(&tail.snap.combat.id);
         }
-        self.fire_turn_round_triggers(repo, ctx, tail.snap, tail.plan, ts)
+        let set_turn_round = tail.set_turn.then_some(tail.snap.engine.round);
+        self.fire_turn_round_triggers(repo, ctx, tail.snap, tail.plan, set_turn_round, ts)
             .await;
         Ok(cmd)
     }

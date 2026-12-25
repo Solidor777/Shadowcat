@@ -1,4 +1,4 @@
-//! The ten combat controls, which share one path from the check of the budget to the saved change.
+//! The combat controls, which share one path from the check of the budget to the saved change.
 
 use crate::combat::handle_combat_intent;
 use crate::commands::{CallCtx, Outcome};

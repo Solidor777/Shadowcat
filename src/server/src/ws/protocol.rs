@@ -185,6 +185,11 @@ pub enum ClientMsg {
     /// Rebuild `order` from initiative without rolling (GM). Same reply protocol as
     /// `CombatStart`.
     CombatSort(CombatInput),
+    /// Give the turn to a named combatant of a running combat (GM). Same reply protocol as
+    /// `CombatStart`.
+    CombatSetTurn(CombatSetTurnInput),
+    /// Write the turn order as given (GM). Same reply protocol as `CombatStart`.
+    CombatSetOrder(CombatSetOrderInput),
     /// Pull the named instance's template into it: the server computes the 3-way
     /// merge from LIVE documents and, when conflict-free, commits it under
     /// `WriteOrigin::TemplateMerge`. Replies `MergeResult`/`MergeError` correlated by
@@ -556,7 +561,7 @@ pub enum PathErrorReason {
 impl ClientMsg {
     /// The correlation id of a combat intent (`CombatStart`, `CombatPause`, `CombatEnd`,
     /// `CombatAdvance`, `CombatRewind`, `CombatAdvanceRound`, `CombatRewindRound`, `CombatRoll`,
-    /// `CombatResource`, `CombatSort`), or `None`
+    /// `CombatResource`, `CombatSort`, `CombatSetTurn`, `CombatSetOrder`), or `None`
     /// for any other message. The list `ws::session_pause`'s refusal reads. A test in
     /// `ws::session_pause` pins this list to every `Combat*` variant declared here.
     ///
@@ -583,6 +588,8 @@ impl ClientMsg {
             | ClientMsg::CombatAdvanceRound(CombatInput { request_id, .. })
             | ClientMsg::CombatRewindRound(CombatInput { request_id, .. })
             | ClientMsg::CombatSort(CombatInput { request_id, .. })
+            | ClientMsg::CombatSetTurn(CombatSetTurnInput { request_id, .. })
+            | ClientMsg::CombatSetOrder(CombatSetOrderInput { request_id, .. })
             | ClientMsg::CombatRoll(CombatRollInput { request_id, .. })
             | ClientMsg::CombatResource(CombatResourceInput { request_id, .. }) => {
                 Some(*request_id)
@@ -1338,7 +1345,8 @@ pub enum ServerMsg {
         message: String,
     },
     /// A combat intent (`CombatStart`/`CombatPause`/`CombatEnd`/`CombatAdvance`/`CombatRewind`/
-    /// `CombatAdvanceRound`/`CombatRewindRound`/`CombatRoll`/`CombatResource`/`CombatSort`) was
+    /// `CombatAdvanceRound`/`CombatRewindRound`/`CombatRoll`/`CombatResource`/`CombatSort`/
+    /// `CombatSetTurn`/`CombatSetOrder`) was
     /// rejected. One wording for every refusal —
     /// never distinguishes hidden from absent from not-yours. Addressed to the originating
     /// connection only; never broadcast. Success is confirmed by a correlated `CombatResult`.

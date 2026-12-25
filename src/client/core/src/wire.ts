@@ -1247,7 +1247,7 @@ export type ServerMsg =
   | {
       /** A combat intent (`combat_start`/`combat_pause`/`combat_end`/`combat_advance`/
        * `combat_rewind`/`combat_advance_round`/`combat_rewind_round`/`combat_roll`/`combat_resource`/
-       * `combat_sort`) was rejected. One
+       * `combat_sort`/`combat_set_turn`/`combat_set_order`) was rejected. One
        * wording for every refusal — never distinguishes hidden from absent from not-yours.
        * Addressed to the originating connection only; never broadcast. Success is confirmed
        * by a correlated `combat_result`. */
@@ -2339,6 +2339,27 @@ export type ClientMsg =
       request_id: string;
       /** The combat. */
       combat_id: string;
+    }
+  | {
+      /** Give the turn to a named combatant of a running combat (GM). Same reply protocol as
+       * `combat_start`. */
+      type: "combat_set_turn";
+      /** Correlation token for `combat_error`. */
+      request_id: string;
+      /** The combat. */
+      combat_id: string;
+      /** The combatant who takes the turn. */
+      combatant_id: string;
+    }
+  | {
+      /** Write the turn order as given (GM). Same reply protocol as `combat_start`. */
+      type: "combat_set_order";
+      /** Correlation token for `combat_error`. */
+      request_id: string;
+      /** The combat. */
+      combat_id: string;
+      /** Every combatant id of the present order, each once, in the new order. */
+      order: string[];
     }
   | {
       /** Pull the named instance's template into it: the server computes the 3-way merge
