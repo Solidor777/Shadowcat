@@ -86,8 +86,12 @@ export async function makeKey(server: TestServer, user: string, password: string
   return made.key;
 }
 
+/** How long one tool call may take: storing a long sound converts it before the server answers.
+ * The test that makes the call has its own, usually shorter, budget. */
+const CALL_TIMEOUT_MS = 600_000;
+
 /** Connects a program to the door of the fixture world.
- * @param server The test server.
+ * @param server The server's address, and the world whose door it is.
  * @param key A key of the GM.
  * @returns The connected program.
  * @example
@@ -97,14 +101,20 @@ export async function makeKey(server: TestServer, user: string, password: string
  * await agent.call("search", { query: "dragon", limit: 5 });
  * ```
  */
-export async function connectAgent(server: TestServer, key: string): Promise<Agent> {
+export async function connectAgent(
+  server: Pick<TestServer, "baseUrl"> & {
+    /** What the server holds. */
+    fixture: Pick<TestServer["fixture"], "world">;
+  },
+  key: string,
+): Promise<Agent> {
   const door = new URL(`${server.baseUrl}/api/worlds/${server.fixture.world}/mcp`);
   const client = new Client({ name: "tool-tests", version: "0.0.0" });
   const headers = { authorization: `Bearer ${key}` };
   await client.connect(new StreamableHTTPClientTransport(door, { requestInit: { headers } }));
 
   const ask = async (name: string, input: object, refused: boolean): Promise<string> => {
-    const answer = await client.callTool({ name, arguments: { ...input } });
+    const answer = await client.callTool({ name, arguments: { ...input } }, { timeout: CALL_TIMEOUT_MS });
     const [first] = answer.content as {
       /** The text of this part. */
       text: string;

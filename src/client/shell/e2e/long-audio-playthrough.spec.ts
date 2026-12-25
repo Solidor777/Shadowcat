@@ -102,7 +102,7 @@ test("a 20-minute track plays from its start to its natural end in real time wit
     started.at = Date.now();
   });
   expect(await contextStates(page), "the unlock click leaves every context running").not.toContain("suspended");
-  const entries = await playingEntries(page.request, world.id);
+  const entries = await playingEntries(page, world.name);
   expect(entries, "exactly one entry plays").toHaveLength(1);
   const entry = entries[0];
   const hasWebAudio = (await contextStates(page)).length > 0;
@@ -147,7 +147,7 @@ test("a 20-minute track plays from its start to its natural end in real time wit
     // The end: the server starts the sequential playlist over by its own clock, a new playing entry
     // for the same track, without waiting for the browser's report of the end.
     await expect
-      .poll(async () => (await playingEntries(page.request, world.id)).find((e) => e.id !== entry.id)?.trackIndex ?? -1, {
+      .poll(async () => (await playingEntries(page, world.name)).find((e) => e.id !== entry.id)?.trackIndex ?? -1, {
         intervals: [500],
         timeout: 60_000,
         message: "the server starts the playlist over after the track's end",

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
-import { expect, login, openPanel } from "./fixtures";
+import type { BrowserContext, Page } from "@playwright/test";
+import { agentFor, expect, login, openPanel, uploadFile } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 
 /** Directory of the committed long-audio fixtures (`manifest.json` and the three Ogg tracks). */
@@ -385,21 +385,20 @@ interface AudioStateBody {
   playing: PlayingEntry[];
 }
 
-/** The live entries of the world's `audio-state` document, read through the snapshot route so the
- * answer is the server's, not the page's.
- * @param request - An authenticated request context.
- * @param worldId - The world id.
+/** The live entries of the world's `audio-state` document, read from the world snapshot at the
+ * agent door, so the answer is the server's, not the page's.
+ * @param page - A page signed in as the GM.
+ * @param worldName - The world's name.
  * @returns The playing entries.
  * @example
  * ```
- * declare const request: import("@playwright/test").APIRequestContext;
- * const playing = await playingEntries(request, "w");
+ * declare const page: import("@playwright/test").Page;
+ * const playing = await playingEntries(page, "World");
  * ```
  */
-export async function playingEntries(request: APIRequestContext, worldId: string): Promise<PlayingEntry[]> {
-  const response = await request.get(`/api/worlds/${worldId}/snapshot`);
-  expect(response.status()).toBe(200);
-  const snapshot = (await response.json()) as WorldSnapshot;
+export async function playingEntries(page: Page, worldName: string): Promise<PlayingEntry[]> {
+  const agent = await agentFor(page, worldName);
+  const snapshot = (await agent.whole("world_snapshot", {})).data as unknown as WorldSnapshot;
   return snapshot.documents.find((d) => d.doc_type === "audio-state")?.engine.playing ?? [];
 }
 
@@ -740,14 +739,6 @@ interface WorldListing {
   name: string;
 }
 
-/** The asset an upload returns, narrowed to the fields the legs read. */
-interface UploadResponse {
-  /** The asset id. */
-  id: string;
-  /** The probed duration in milliseconds, or `null`. */
-  duration_ms: number | null;
-}
-
 /** Logs in, creates a world and waits for its stage.
  * @param page - The page to drive.
  * @param account - The worker account.
@@ -785,7 +776,7 @@ export interface UploadedTrack {
   durationMs: number;
 }
 
-/** Uploads a fixture track through the asset route (the import transcodes it before answering).
+/** Uploads a fixture track through the tools (the import transcodes it before answering).
  * @param page - A page with an authenticated session.
  * @param world - The world.
  * @param track - The track name.
@@ -798,12 +789,7 @@ export interface UploadedTrack {
  */
 export async function uploadTrack(page: Page, world: LegWorld, track: TrackName): Promise<UploadedTrack> {
   const fileName = `${track}.ogg`;
-  const uploaded = await page.request.post(`/api/worlds/${world.id}/assets`, {
-    multipart: { file: { name: fileName, mimeType: "audio/ogg", buffer: trackBytes(track) } },
-    timeout: 600_000,
-  });
-  expect(uploaded.status(), await uploaded.text()).toBe(200);
-  const asset = (await uploaded.json()) as UploadResponse;
+  const asset = await uploadFile(page, world.name, { name: fileName, mimeType: "audio/ogg", buffer: trackBytes(track) });
   expect(asset.duration_ms, "the pipeline probed a duration").not.toBeNull();
   return { assetId: asset.id, fileName, durationMs: Number(asset.duration_ms) };
 }

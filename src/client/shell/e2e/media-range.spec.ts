@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, uploadFile } from "./fixtures";
 import { latchAttributeMax } from "./attribute-latch";
 import { buildSilentWav, wavSecondsForBytes } from "../e2e-support/wav";
 
@@ -45,17 +45,9 @@ test("a long WAV seeks through Range and plays to the end with no failing asset 
 
   // The upload runs the server's audio pipeline (transcode to the Opus derivatives) before it
   // answers, so its budget is the transcode's, not an HTTP round trip's.
-  const worlds = (await (await page.request.get("/api/worlds")).json()) as { id: string; name: string }[];
-  const world = worlds.find((w) => w.name === worldName);
-  expect(world, "the world just created is listed").toBeDefined();
   const seconds = wavSecondsForBytes(WAV_BYTES_CEILING, SAMPLE_RATE, CHANNELS);
   const wav = buildSilentWav({ seconds, sampleRate: SAMPLE_RATE, channels: CHANNELS });
-  const uploaded = await page.request.post(`/api/worlds/${world!.id}/assets`, {
-    multipart: { file: { name: "long.wav", mimeType: "audio/wav", buffer: wav } },
-    timeout: 180_000,
-  });
-  expect(uploaded.status()).toBe(200);
-  const assetId = ((await uploaded.json()) as { id: string }).id;
+  const { id: assetId } = await uploadFile(page, worldName, { name: "long.wav", mimeType: "audio/wav", buffer: wav });
   const assetPath = `/api/assets/${assetId}`;
 
   const responses: Seen[] = [];

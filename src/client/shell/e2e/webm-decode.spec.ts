@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, uploadFile } from "./fixtures";
 import { buildSilentWav } from "../e2e-support/wav";
 import { firefoxWebmDecodeDelta } from "../e2e-support/firefox-webm-trim";
 
@@ -37,20 +37,11 @@ test("each Opus derivative decodes to the uploaded sample count", async ({ page,
   await page.getByLabel("New world name").fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
-  const worlds = (await (await page.request.get("/api/worlds")).json()) as { id: string; name: string }[];
-  const world = worlds.find((w) => w.name === worldName);
-  expect(world, "the world just created is listed").toBeDefined();
-
   const observed: Record<string, number> = {};
   for (const residue of RESIDUES) {
     const valid = WHOLE_FRAMES * FRAME_SAMPLES + residue;
     const wav = buildSilentWav({ seconds: valid / SAMPLE_RATE, sampleRate: SAMPLE_RATE, channels: 1 });
-    const uploaded = await page.request.post(`/api/worlds/${world!.id}/assets`, {
-      multipart: { file: { name: `residue-${residue}.wav`, mimeType: "audio/wav", buffer: wav } },
-      timeout: 60_000,
-    });
-    expect(uploaded.status()).toBe(200);
-    const assetId = ((await uploaded.json()) as { id: string }).id;
+    const { id: assetId } = await uploadFile(page, worldName, { name: `residue-${residue}.wav`, mimeType: "audio/wav", buffer: wav });
     for (const variant of VARIANTS) {
       const length = await page.evaluate(
         async ({ url, sampleRate }) => {

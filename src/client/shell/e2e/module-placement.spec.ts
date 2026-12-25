@@ -1,5 +1,5 @@
 import { randomUuid } from "@shadowcat/core";
-import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, agentFor } from "./fixtures";
 import { pickDropdown, pickInviteRole } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
@@ -10,7 +10,7 @@ import { activateTool, clickScene } from "./stage-gestures";
 // The client sends only the area (`place_effect`); the server authorises it from the manifest. A GM
 // places the GM-only area; a player is refused it with the one uniform wording that discloses
 // nothing; and the owner of a caster token places the caster-gated area while a request that
-// names no caster is refused. The placed region is read back from the documents API (its
+// names no caster is refused. The placed region is read back through the tools (its
 // `system.placement` band) and from the stage's region attribute on both sessions.
 
 // A 1x1 PNG used as token art.
@@ -41,6 +41,7 @@ type PlaceOutcome = string;
  * what the server answered: the correlated refusal message, or `"placed"` once the committed
  * placement arrives as an event.
  * @param page A page signed in as the sender.
+ * @param gm The GM's page, whose program reads the ids the request names.
  * @param worldName The world the sender is in.
  * @param placement The declaration id to place.
  * @param withCaster Whether the request names the world's first token as caster.
@@ -48,22 +49,23 @@ type PlaceOutcome = string;
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * const outcome = await requestPlacement(page, "World", "gm-zone", false);
+ * const outcome = await requestPlacement(page, page, "World", "gm-zone", false);
  * ```
  */
 async function requestPlacement(
   page: Page,
+  gm: Page,
   worldName: string,
   placement: string,
   withCaster: boolean,
 ): Promise<PlaceOutcome> {
+  const [scene] = await documentsOfType<{ /** The scene's id. */ id: string }>(gm, worldName, "scene");
+  const tokens = await documentsOfType<{ /** The token's id. */ id: string }>(gm, worldName, "token");
   return page.evaluate(
-    async ({ worldName: name, placement: decl, withCaster: useCaster, module, requestId }) => {
+    async ({ worldName: name, placement: decl, module, requestId, sceneId, caster }) => {
       const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
       const world = worlds.find((w) => w.name === name);
       if (!world) throw new Error(`world ${name} not listed`);
-      const scenes = (await (await fetch(`/api/worlds/${world.id}/documents?type=scene`)).json()) as { id: string }[];
-      const tokens = (await (await fetch(`/api/worlds/${world.id}/documents?type=token`)).json()) as { id: string }[];
       return new Promise<string>((resolve, reject) => {
         const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?world=${world.id}`);
         const timer = setTimeout(() => {
@@ -86,9 +88,9 @@ async function requestPlacement(
                 request_id: requestId,
                 module,
                 placement: decl,
-                scene_id: scenes[0].id,
+                scene_id: sceneId,
                 shape: { kind: "circle", points: [400, 400, 50] },
-                ...(useCaster ? { caster: tokens[0].id } : {}),
+                ...(caster === null ? {} : { caster }),
               }),
             );
           } else if (frame.type === "place_effect_error" && frame.request_id === requestId) {
@@ -103,12 +105,36 @@ async function requestPlacement(
         };
       });
     },
-    { worldName, placement, withCaster, module: FIXTURE_MODULE, requestId: randomUuid() },
+    {
+      worldName,
+      placement,
+      module: FIXTURE_MODULE,
+      requestId: randomUuid(),
+      sceneId: scene.id,
+      caster: withCaster ? tokens[0].id : null,
+    },
   );
 }
 
-/** The `system.placement` bands of every region document the page's session can read.
- * @param page A page signed in as a member of the world.
+/** The documents of one type in the named world, read through the tools.
+ * @param gm The GM's page.
+ * @param worldName The world's name.
+ * @param type The document type to list.
+ * @returns The documents.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const scenes = await documentsOfType(page, "World", "scene");
+ * ```
+ */
+async function documentsOfType<T>(gm: Page, worldName: string, type: string): Promise<T[]> {
+  const agent = await agentFor(gm, worldName);
+  const answer = await agent.whole("document_list", { type });
+  return (answer.data as unknown as { /** The documents of the type. */ documents: T[] }).documents;
+}
+
+/** The `system.placement` bands of every region document of the world.
+ * @param gm The GM's page.
  * @param worldName The world's name.
  * @returns The placement bands, in listing order.
  * @example
@@ -117,16 +143,9 @@ async function requestPlacement(
  * const bands = await placedRegions(page, "World");
  * ```
  */
-async function placedRegions(page: Page, worldName: string): Promise<{ module: string; id: string }[]> {
-  return page.evaluate(async (name) => {
-    const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-    const world = worlds.find((w) => w.name === name);
-    if (!world) throw new Error(`world ${name} not listed`);
-    const regions = (await (await fetch(`/api/worlds/${world.id}/documents?type=region`)).json()) as {
-      system?: { placement?: { module: string; id: string } };
-    }[];
-    return regions.flatMap((r) => (r.system?.placement ? [r.system.placement] : []));
-  }, worldName);
+async function placedRegions(gm: Page, worldName: string): Promise<{ module: string; id: string }[]> {
+  const regions = await documentsOfType<{ system?: { placement?: { module: string; id: string } } }>(gm, worldName, "region");
+  return regions.flatMap((r) => (r.system?.placement ? [r.system.placement] : []));
 }
 
 test("module placement: the GM places a declared area, a player is refused it uniformly, and a caster's owner places the caster-gated one", async ({
@@ -190,7 +209,7 @@ test("module placement: the GM places a declared area, a player is refused it un
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // Control: before the module is enabled for the world, the declaration does not exist.
-    expect(await requestPlacement(gm, worldName, "gm-zone", false)).toBe("no such enabled placement");
+    expect(await requestPlacement(gm, gm, worldName, "gm-zone", false)).toBe("no such enabled placement");
 
     // Enable the installed fixture module for the world through the module manager.
     await openPanel(gm, "settings:modules");
@@ -202,20 +221,20 @@ test("module placement: the GM places a declared area, a player is refused it un
     // The GM places the GM-only area: it is refused until the save lands, then committed with its
     // manifest-derived placement band.
     await expect
-      .poll(() => requestPlacement(gm, worldName, "gm-zone", false), { timeout: 30_000 })
+      .poll(() => requestPlacement(gm, gm, worldName, "gm-zone", false), { timeout: 30_000 })
       .toBe("placed");
     await expect.poll(() => placedRegions(gm, worldName)).toEqual([{ module: FIXTURE_MODULE, id: "gm-zone", by: expect.any(String) }]);
     await expect(stageHost(gm)).toHaveAttribute("data-region-shapes", /:circle/);
     await expect(stageHost(player)).toHaveAttribute("data-region-shapes", /:circle/, { timeout: 15_000 });
 
     // A player is refused the GM-only area with the uniform wording, and no region is added.
-    expect(await requestPlacement(player, worldName, "gm-zone", false)).toBe(UNIFORM_REJECTION);
+    expect(await requestPlacement(player, gm, worldName, "gm-zone", false)).toBe(UNIFORM_REJECTION);
     // The caster-gated area without a caster is refused with the same wording.
-    expect(await requestPlacement(player, worldName, "cast-zone", false)).toBe(UNIFORM_REJECTION);
+    expect(await requestPlacement(player, gm, worldName, "cast-zone", false)).toBe(UNIFORM_REJECTION);
     expect(await placedRegions(gm, worldName)).toHaveLength(1);
 
     // The owner of the caster token places the caster-gated area.
-    expect(await requestPlacement(player, worldName, "cast-zone", true)).toBe("placed");
+    expect(await requestPlacement(player, gm, worldName, "cast-zone", true)).toBe("placed");
     await expect.poll(async () => (await placedRegions(gm, worldName)).map((p) => p.id).sort()).toEqual(["cast-zone", "gm-zone"]);
   } finally {
     await playerCtx.close();

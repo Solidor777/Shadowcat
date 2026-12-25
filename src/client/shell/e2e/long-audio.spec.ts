@@ -245,7 +245,7 @@ for (const leg of [...CHROMIUM_LEGS]) {
       });
       expect(await contextStates(page), "the unlock click leaves every context running").not.toContain("suspended");
 
-      const firstEntry = await currentEntry(page, world.id);
+      const firstEntry = await currentEntry(page, world.name);
       const hasWebAudio = (await contextStates(page)).length > 0;
 
       /** Appends one `ReadTrace` for a marker read: the element's state, the entry as the server
@@ -259,7 +259,7 @@ for (const leg of [...CHROMIUM_LEGS]) {
         reading: { code: number | null; db: number | null },
       ): Promise<void> => {
         const element = await elementState(page, track.assetId);
-        const live = (await playingEntries(page.request, world.id)).find((e) => e.id === entry.id);
+        const live = (await playingEntries(page, world.name)).find((e) => e.id === entry.id);
         reads.push({
           phase,
           slot,
@@ -334,7 +334,7 @@ for (const leg of [...CHROMIUM_LEGS]) {
       await expect
         .poll(
           async () => {
-            seeked = (await playingEntries(page.request, world.id)).find((e) => e.id === firstEntry.id);
+            seeked = (await playingEntries(page, world.name)).find((e) => e.id === firstEntry.id);
             return seeked === undefined ? 0 : serverPositionSecs(seeked);
           },
           { intervals: [250], timeout: 30_000 },
@@ -377,7 +377,7 @@ for (const leg of [...CHROMIUM_LEGS]) {
       await expect
         .poll(
           async () => {
-            wrapped = (await playingEntries(page.request, world.id)).find((e) => e.id !== firstEntry.id);
+            wrapped = (await playingEntries(page, world.name)).find((e) => e.id !== firstEntry.id);
             return wrapped?.trackIndex ?? -1;
           },
           { intervals: [250], timeout: 60_000, message: "the server advances after the track's end" },
@@ -420,16 +420,16 @@ function isUnrangedRestart(event: TrafficEvent): boolean {
 
 /** The single live entry of the world's audio state.
  * @param page - The GM page.
- * @param worldId - The world id.
+ * @param worldName - The world's name.
  * @returns The entry.
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * const entry = await currentEntry(page, "w");
+ * const entry = await currentEntry(page, "World");
  * ```
  */
-async function currentEntry(page: Page, worldId: string): Promise<PlayingEntry> {
-  const entries = await playingEntries(page.request, worldId);
+async function currentEntry(page: Page, worldName: string): Promise<PlayingEntry> {
+  const entries = await playingEntries(page, worldName);
   expect(entries, "exactly one entry plays").toHaveLength(1);
   return entries[0];
 }

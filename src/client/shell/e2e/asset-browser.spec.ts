@@ -1,4 +1,4 @@
-import { test, expect, login, openPanel } from "./fixtures";
+import { test, expect, login, openPanel, agentFor } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 
 // A 1×1 PNG, uploaded as an in-memory buffer.
@@ -193,30 +193,19 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
   await openPanel(page, "asset-browser:panel");
   await expect(page.getByTestId("asset-browser")).toBeVisible();
 
-  // Seed through the upload route, one request per asset.
-  const seeded = await page.evaluate(
-    async ([worldName, count, png]) => {
-      const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-      const world = worlds.find((w) => w.name === worldName);
-      if (!world) throw new Error("world not listed");
-      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
-      let ok = 0;
-      for (let i = 0; i < count; i++) {
-        const form = new FormData();
-        form.append("file", new File([bytes], `seed-${i}.png`, { type: "image/png" }));
-        const res = await fetch(`/api/worlds/${world.id}/assets`, { method: "POST", body: form });
-        if (res.ok) ok++;
-      }
-      return ok;
-    },
-    [listingWorld, SEEDED_ASSETS, PNG_1X1.toString("base64")] as const,
-  );
-  expect(seeded).toBe(SEEDED_ASSETS);
+  // Seed through the tools, one upload per asset.
+  const agent = await agentFor(page, listingWorld);
+  const seeded = new Set<unknown>();
+  for (let i = 0; i < SEEDED_ASSETS; i++) {
+    const input = { name: `seed-${i}.png`, content_type: "image/png", base64: PNG_1X1.toString("base64") };
+    seeded.add((await agent.call("asset_upload", input)).data?.id);
+  }
+  expect(seeded.size).toBe(SEEDED_ASSETS);
   // The browser reloads on an upload broadcast, but the seeding bypassed its own queue: reopen to list.
   await page.reload();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await openPanel(page, "asset-browser:panel");
-  // One seeding serves both views: the upload route is rate limited per minute. The view is stored
+  // One seeding serves both views: uploads are rate limited per minute. The view is stored
   // on the account the whole worker shares, so the loop ends on the default grid.
   for (const mode of ["list", "grid"] as const) {
     const itemId = mode === "grid" ? "asset-tile" : "asset-row";

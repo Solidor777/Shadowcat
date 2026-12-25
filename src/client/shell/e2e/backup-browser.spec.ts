@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, mainButton, newE2EContext, openPanel, closeSheet, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { test, expect, login, createAccount, mainButton, newE2EContext, openPanel, closeSheet, DUAL_SESSION_TIMEOUT_MS, agentFor } from "./fixtures";
 
 /** A 1x1 transparent PNG, the smallest asset the upload route takes as actor art. */
 const PNG_1X1 = Buffer.from(
@@ -33,14 +33,10 @@ test("a GM finds a saved actor in the backup browser and restores it; a player h
   await actors.getByRole("button", { name: "Create actor" }).click();
   await expect(actors.getByRole("button", { name: "Select Ayla" })).toBeVisible();
 
-  // The actor is backed up through the server's route, as a program would.
-  const worlds = (await (await page.request.get("/api/worlds")).json()) as { id: string; name: string }[];
-  const world = worlds.find((w) => w.name === worldName)!.id;
-  const documents = (await (await page.request.get(`/api/worlds/${world}/documents?type=actor`)).json()) as { id: string }[];
-  const made = await page.request.post(`/api/worlds/${world}/backups`, {
-    data: { scope: { kind: "documents", ids: [documents[0].id] }, name: backupName },
-  });
-  expect(made.ok()).toBe(true);
+  // The actor is backed up through the tools, as a program would.
+  const agent = await agentFor(page, worldName);
+  const listed = (await agent.whole("document_list", { type: "actor" })).data as unknown as { documents: { id: string }[] };
+  await agent.call("backup_create", { scope: { kind: "documents", ids: [listed.documents[0].id] }, name: backupName });
 
   await actors.getByTestId("actor-open").click();
   const sheet = page.getByRole("dialog", { name: "Sheet", exact: true });

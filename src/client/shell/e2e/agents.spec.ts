@@ -1,4 +1,5 @@
 import { test, expect, login, openPanel, openSettingsCategory } from "./fixtures";
+import { connectAgent } from "../../core/src/e2e/tools/support";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -40,10 +41,12 @@ test("a GM's key lets a program work in the world until it is revoked", async ({
   const me = (await (await page.request.get("/api/me")).json()) as { id: string };
   const worlds = (await (await page.request.get("/api/worlds")).json()) as { id: string; name: string }[];
   const world = worlds.find((w) => w.name === worldName)!.id;
-  const snapshot = (await (await page.request.get(`/api/worlds/${world}/snapshot`)).json()) as {
-    documents: { id: string; doc_type: string }[];
-  };
-  const actor = snapshot.documents.find((d) => d.doc_type === "actor")!.id;
+  // Read with the key made on the screen: a second key would be a second program on the roster, which
+  // would keep the agent's mark there after this one is revoked.
+  const program = await connectAgent({ baseUrl: new URL(page.url()).origin, fixture: { world } }, key);
+  const listed = (await program.whole("document_list", { type: "actor" })).data as unknown as { documents: { id: string }[] };
+  const actor = listed.documents[0].id;
+  await program.close();
 
   // The call a program makes: one tool call to the world's door with the key.
   const call = (name: string, input: object) =>

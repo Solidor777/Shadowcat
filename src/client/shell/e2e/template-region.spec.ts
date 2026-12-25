@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openPanel, login } from "./fixtures";
+import { test, expect, openPanel, login, agentFor } from "./fixtures";
 import { activateTool, clickScene, dragScene, sceneCenter } from "./stage-gestures";
 
 // A GM draws a circle template, selects it with the select tool and presses "Make this a
@@ -31,8 +31,8 @@ test("a GM turns a drawn template into a region", async ({ page, account }) => {
   await expect(host).toHaveAttribute("data-shape-count", "0", { timeout: 15_000 });
 });
 
-/** The documents of one type in the named world, read through the documents API of the page's session.
- * @param page A page signed in as a member of the world.
+/** The documents of one type in the named world, read through the tools.
+ * @param page A page signed in as the GM.
  * @param worldName The world's name.
  * @param type The document type to list.
  * @returns The documents.
@@ -43,19 +43,13 @@ test("a GM turns a drawn template into a region", async ({ page, account }) => {
  * ```
  */
 async function worldDocs(page: Page, worldName: string, type: string): Promise<WireDoc[]> {
-  return page.evaluate(
-    async ({ name, kind }) => {
-      const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-      const world = worlds.find((w) => w.name === name);
-      if (!world) throw new Error(`world ${name} not listed`);
-      return (await (await fetch(`/api/worlds/${world.id}/documents?type=${kind}`)).json()) as WireDoc[];
-    },
-    { name: worldName, kind: type },
-  );
+  const agent = await agentFor(page, worldName);
+  const answer = await agent.whole("document_list", { type });
+  return (answer.data as unknown as { /** The documents of the type. */ documents: WireDoc[] }).documents;
 }
 
 /** The world's latest committed sequence number, read from its snapshot.
- * @param page A page signed in as a member of the world.
+ * @param page A page signed in as the GM.
  * @param worldName The world's name.
  * @returns The sequence number.
  * @example
@@ -65,12 +59,8 @@ async function worldDocs(page: Page, worldName: string, type: string): Promise<W
  * ```
  */
 async function worldSeq(page: Page, worldName: string): Promise<number> {
-  return page.evaluate(async (name) => {
-    const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-    const world = worlds.find((w) => w.name === name);
-    if (!world) throw new Error(`world ${name} not listed`);
-    return ((await (await fetch(`/api/worlds/${world.id}/snapshot`)).json()) as { seq: number }).seq;
-  }, worldName);
+  const agent = await agentFor(page, worldName);
+  return ((await agent.whole("world_snapshot", {})).data as unknown as { /** The newest change. */ seq: number }).seq;
 }
 
 /** The slice of a document these tests read. */

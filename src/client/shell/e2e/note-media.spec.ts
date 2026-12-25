@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { randomUuid } from "@shadowcat/core";
 import { fileURLToPath } from "node:url";
-import { test, expect, closeSheet, login, openPanel } from "./fixtures";
+import { test, expect, closeSheet, login, openPanel, agentFor } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 
@@ -10,7 +10,7 @@ import type { Page } from "@playwright/test";
 // `<video>`. When the asset is deleted the sheet shows the missing-media placeholder instead, and
 // "Change media" swaps an image page to another asset of the same kind. The notes panel's create form makes
 // a media page by asking for its asset through the picker; the fixture notes are instead created
-// through the documents API by cloning a note the form made (the same document shape the server
+// through the tools by cloning a note the form made (the same document shape the server
 // validates on ingress).
 
 const PNG_A = Buffer.from(
@@ -47,6 +47,17 @@ interface AssetRow {
   original_name: string;
 }
 
+/** The slice of a note document these tests read. */
+interface NoteRow {
+  /** The note's name. */
+  name: string | null;
+  /** The typed engine band. */
+  engine: {
+    /** The page kind. */
+    kind: MediaKind;
+  };
+}
+
 /** Uploads `file` through the asset browser's file input and waits for it to land.
  * @param page The GM's page with the asset browser open.
  * @param file The upload's name, MIME type and bytes.
@@ -66,8 +77,8 @@ async function upload(
   await expect(page.getByTestId("asset-tile")).toHaveCount(expectedCount, { timeout: 30_000 });
 }
 
-/** Lists the world's assets through the REST list.
- * @param page A page signed in as a member of the world.
+/** Lists the world's assets through the tools.
+ * @param page A page signed in as the GM.
  * @param worldName The world's name.
  * @returns The assets.
  * @example
@@ -77,12 +88,24 @@ async function upload(
  * ```
  */
 async function listAssets(page: Page, worldName: string): Promise<AssetRow[]> {
-  return page.evaluate(async (name) => {
-    const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-    const world = worlds.find((w) => w.name === name);
-    if (!world) throw new Error(`world ${name} not listed`);
-    return (await (await fetch(`/api/worlds/${world.id}/assets`)).json()) as AssetRow[];
-  }, worldName);
+  const agent = await agentFor(page, worldName);
+  return ((await agent.whole("asset_list", {})).data as unknown as { /** The stored files. */ items: AssetRow[] }).items;
+}
+
+/** The world's notes, read through the tools.
+ * @param page A page signed in as the GM.
+ * @param worldName The world's name.
+ * @returns The note documents.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const notes = await listNotes(page, "World");
+ * ```
+ */
+async function listNotes(page: Page, worldName: string): Promise<NoteRow[]> {
+  const agent = await agentFor(page, worldName);
+  const answer = await agent.whole("document_list", { type: "note" });
+  return (answer.data as unknown as { /** The notes. */ documents: NoteRow[] }).documents;
 }
 
 /** Creates a media note by cloning the world's first note and replacing its name and page kind.
@@ -97,30 +120,13 @@ async function listAssets(page: Page, worldName: string): Promise<AssetRow[]> {
  * ```
  */
 async function createMediaNote(page: Page, worldName: string, name: string, kind: MediaKind): Promise<void> {
-  const status = await page.evaluate(
-    async ({ worldName: world, name: title, kind: pageKind, id }) => {
-      const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-      const found = worlds.find((w) => w.name === world);
-      if (!found) throw new Error(`world ${world} not listed`);
-      const notes = (await (await fetch(`/api/worlds/${found.id}/documents?type=note`)).json()) as {
-        id: string;
-        name: string | null;
-        engine: Record<string, unknown>;
-      }[];
-      const clone = { ...notes[0], id, name: title, engine: { ...notes[0].engine, kind: pageKind } };
-      const response = await fetch(`/api/worlds/${found.id}/documents`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(clone),
-      });
-      return response.status;
-    },
-    { worldName, name, kind, id: randomUuid() },
-  );
-  expect(status).toBeLessThan(300);
+  const [first] = await listNotes(page, worldName);
+  const clone = { ...first, id: randomUuid(), name, engine: { ...first.engine, kind } };
+  const agent = await agentFor(page, worldName);
+  await agent.call("intent", { ops: [{ op: "create", doc: clone }] });
 }
 
-/** Reads the page kind of the named note from the documents API.
+/** Reads the page kind of the named note through the tools.
  * @param page The GM's page.
  * @param worldName The world's name.
  * @param name The note's name.
@@ -132,21 +138,9 @@ async function createMediaNote(page: Page, worldName: string, name: string, kind
  * ```
  */
 async function storedKind(page: Page, worldName: string, name: string): Promise<MediaKind> {
-  return page.evaluate(
-    async ({ worldName: world, name: title }) => {
-      const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
-      const found = worlds.find((w) => w.name === world);
-      if (!found) throw new Error(`world ${world} not listed`);
-      const notes = (await (await fetch(`/api/worlds/${found.id}/documents?type=note`)).json()) as {
-        name: string | null;
-        engine: { kind: MediaKind };
-      }[];
-      const note = notes.find((n) => n.name === title);
-      if (!note) throw new Error(`note ${title} not listed`);
-      return note.engine.kind;
-    },
-    { worldName, name },
-  );
+  const note = (await listNotes(page, worldName)).find((n) => n.name === name);
+  if (!note) throw new Error(`note ${name} not listed`);
+  return note.engine.kind;
 }
 
 test("note media: image, PDF and video pages render, a deleted asset shows the placeholder, and Change media swaps the image", async ({

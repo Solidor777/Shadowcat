@@ -2,6 +2,9 @@ import { test as base, expect } from "@playwright/test";
 import type { APIRequestContext, Page, Browser, BrowserContext, Request, Locator } from "@playwright/test";
 import { PERFORMANCE_STORAGE_KEY } from "@shadowcat/core";
 import { resolveAliasedUrl } from "../e2e-support/host-alias";
+import { connectAgent } from "../../core/src/e2e/tools/support";
+import type { Agent } from "../../core/src/e2e/tools/support";
+import type { Asset } from "@shadowcat/types";
 
 /** The full-fidelity mirror seed every e2e session boots with. The shell's boot-time auto
  * resolution reads the runner's hardware (a 4-vCPU CI runner resolves the mobile budget,
@@ -90,6 +93,101 @@ export async function login(
   }
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+/** This worker's programs at the agent door, one per server and world name. */
+const agents = new Map<string, Promise<Agent>>();
+
+/** The program at the agent door of a world, for setting it up and reading it back through the
+ * tools. The first call of a worker for a world makes an agent key with the page's login, finds the
+ * world by name and connects; later calls answer with the same program.
+ *
+ * INVARIANT: the page is signed in as a GM of the world.
+ * @param page - A page of the server, signed in as the GM.
+ * @param worldName - The world's name.
+ * @returns The connected program.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const agent = await agentFor(page, "World");
+ * await agent.call("search", { query: "dragon", limit: 5 });
+ * ```
+ */
+export function agentFor(page: Page, worldName: string): Promise<Agent> {
+  // The program runs in Node, which does not accept the self-signed certificate; the HTTPS test
+  // servers answer plain HTTP on the same port.
+  const baseUrl = new URL(page.url()).origin.replace(/^https:/, "http:");
+  const id = `${baseUrl} ${worldName}`;
+  let agent = agents.get(id);
+  if (!agent) {
+    agent = (async () => {
+      const made = await page.request.post("/api/me/agent-keys", { data: { label: "browser tests" } });
+      expect(made.ok(), await made.text()).toBe(true);
+      const { key } = (await made.json()) as { /** The key. */ key: string };
+      const listed = await page.request.get("/api/worlds");
+      const worlds = (await listed.json()) as { /** The world's id. */ id: string; /** The world's name. */ name: string }[];
+      const world = worlds.find((w) => w.name === worldName);
+      if (!world) throw new Error(`world ${worldName} not listed`);
+      return connectAgent({ baseUrl, fixture: { world: world.id } }, key);
+    })();
+    agents.set(id, agent);
+  }
+  return agent;
+}
+
+/** The largest file `asset_upload` takes; a larger one is sent in parts. */
+const WHOLE_UPLOAD_LIMIT = 2 * 1024 * 1024;
+
+/** Stores a file in a world through the tools: at once when `asset_upload` takes its size, and
+ * through an upload session when it does not.
+ * @param page - A page of the server, signed in as the GM.
+ * @param worldName - The world's name.
+ * @param file - The file.
+ * @param file.name - The file's name.
+ * @param file.mimeType - What kind of file it is.
+ * @param file.buffer - Its bytes.
+ * @returns What the server knows of the stored file.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const asset = await uploadFile(page, "World", { name: "a.wav", mimeType: "audio/wav", buffer: Buffer.alloc(44) });
+ * ```
+ */
+export async function uploadFile(
+  page: Page,
+  worldName: string,
+  file: {
+    /** The file's name. */
+    name: string;
+    /** What kind of file it is. */
+    mimeType: string;
+    /** Its bytes. */
+    buffer: Buffer;
+  },
+): Promise<Asset> {
+  const agent = await agentFor(page, worldName);
+  const { name, mimeType, buffer } = file;
+  if (buffer.length <= WHOLE_UPLOAD_LIMIT) {
+    const input = { name, content_type: mimeType, base64: buffer.toString("base64") };
+    return (await agent.call("asset_upload", input)).data as unknown as Asset;
+  }
+  const started = await agent.call("asset_upload_start", { name, content_type: mimeType, byte_size: buffer.length });
+  const session = started.data as unknown as {
+    /** The id to finish the upload with. */
+    upload_id: string;
+    /** The most bytes a part may have. */
+    chunk_size: number;
+    /** Where the parts go, with `{offset}` for the position of a part's first byte. */
+    chunk_address: string;
+  };
+  for (let offset = 0; offset < buffer.length; offset += session.chunk_size) {
+    const sent = await page.request.put(session.chunk_address.replace("{offset}", String(offset)), {
+      headers: { "content-type": "application/octet-stream" },
+      data: buffer.subarray(offset, offset + session.chunk_size),
+    });
+    expect(sent.ok(), await sent.text()).toBe(true);
+  }
+  return (await agent.call("asset_upload_finish", { id: session.upload_id })).data as unknown as Asset;
 }
 
 /** How long `openPanel` waits for an open panel's slot to appear before treating the panel as a
