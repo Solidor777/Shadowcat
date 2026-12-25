@@ -2780,14 +2780,20 @@ impl Repository for SqliteRepository {
                 pre_permissions: &mut pre_permissions,
                 pre_owners: &mut pre_owners,
             };
-            Self::leave_fights(
+            let passed = Self::leave_fights(
                 &mut docs,
                 world_id,
                 ctx.user_id,
                 &mut normalized_ops,
                 &mut writes,
             )
-            .await?
+            .await?;
+            // An undo, a redo and a restore move the clock on and set no trigger off.
+            if origin.keeps_saved_state() {
+                Vec::new()
+            } else {
+                passed
+            }
         };
         sequenced.ops = normalized_ops;
 

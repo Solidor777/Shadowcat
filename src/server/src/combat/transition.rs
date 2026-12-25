@@ -398,9 +398,9 @@ impl Working {
     /// `order` until a turn walk reaches its slot and `settle_turn`'s
     /// combatant lookup refuses with `NotFound` — permanently, since the
     /// walk never advances past the stale entry to self-correct. Routing
-    /// through `drop_departed` here means EVERY transition (`start`/
-    /// `advance` are the only two callers of `from_snapshot`) heals on its
-    /// own next commit, rather than only the transitions that already
+    /// through `drop_departed` here means every transition that
+    /// works through `Working` (`start`, `advance`, `leave`) heals on its
+    /// own next commit, not only the transitions that already
     /// resort `order` for their own reasons (`sort`/`roll`/a restoring
     /// `rewind`).
     ///
@@ -1504,7 +1504,8 @@ pub(crate) fn leave(
         let change = set_engine(&w.combat, "/engine/order", json!(remaining))?;
         w.commit_combat(vec![change])?;
     }
-    let leavers: Vec<Combatant> = w
+    // As stored, not as the end of the turn left them: an undo makes each again from its delete.
+    let leavers: Vec<Combatant> = snap
         .combatants
         .iter()
         .filter(|c| gone.contains(&c.doc.id))

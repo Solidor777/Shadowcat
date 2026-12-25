@@ -1262,9 +1262,9 @@ impl Room {
     /// A dry run fires nothing and marks nothing as fired: it names what would fire.
     ///
     /// PRECONDITION: caller holds `publish_guard` (`commit_ops_locked`
-    /// requires it, and the ONE acquisition must span the transition commit
-    /// and this fire — see `commit_combat_and_fire`, this function's only
-    /// caller, for the interleave that rule closes).
+    /// requires it, and the ONE acquisition must span the write that moved the
+    /// clock and this fire — see `commit_combat_and_fire` for the interleave
+    /// that rule closes; `fire_passed_turns` runs under the same guard).
     pub(crate) async fn fire_turn_round_triggers(
         &self,
         repo: &dyn Repository,

@@ -11,8 +11,7 @@ use super::left_fight::LeftFights;
 use crate::data::command::{Command, Operation};
 use crate::data::document::Document;
 use crate::data::engine::{
-    COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, EFFECT_DOC_TYPE,
-    TABLE_DOC_TYPE,
+    COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, TABLE_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, token_actor_link, TOKEN_DOC_TYPE};
@@ -293,13 +292,6 @@ impl Builder<'_> {
         let ids: HashSet<Uuid> = deleted.iter().map(|doc| doc.id).collect();
         for logged in parents_first(&deleted) {
             let (id, doc_type) = (logged.id, logged.doc_type.as_str());
-            // An effect that ran out at a turn stays gone when turns have passed since.
-            if self.left.any() && self.left.moved_on && doc_type == EFFECT_DOC_TYPE {
-                let along = logged.parent_id.is_some_and(|parent| ids.contains(&parent));
-                if !along {
-                    continue;
-                }
-            }
             if self.repo.get_document(id).await?.is_some() {
                 self.note(UndoWarningKind::AlreadyThere, id, doc_type, None);
                 continue;

@@ -5,6 +5,7 @@ use crate::agent::session::AgentSession;
 use crate::combat::handle_combat_intent;
 use crate::commands::call::{in_call, CallMode, CallReport, CallScope};
 use crate::ws::protocol::{ClientMsg, CombatInput};
+use crate::ws::room::tests::region_triggers::trigger_region_engine;
 use crate::ws::test_support::token_engine;
 
 /// The scene.
@@ -98,6 +99,22 @@ fn three(p: &Play) -> Vec<Document> {
             ]
         })
         .collect()
+}
+
+/// Three fighters and a resource that recovers when a turn ends; the second has spent some.
+fn spending(p: &Play) -> Vec<Document> {
+    let mut registry = p.doc(0x50, "resource-registry");
+    registry.engine = Some(json!({ "resources": { "moves": {
+        "name": "Moves", "order": 0,
+        "binding": { "kind": "tracked", "max": 30.0, "recover": {
+            "turn_start": 0, "turn_end": 30, "round_start": 0, "round_end": 0 } }
+    } } }));
+    let mut docs = three(p);
+    for doc in docs.iter_mut().filter(|doc| doc.id == test_uuid(B)) {
+        doc.engine.as_mut().unwrap()["resources"] = json!({ "moves": { "current": 3.0 } });
+    }
+    docs.push(registry);
+    docs
 }
 
 /// The order, the turn, the round and whether the encounter runs.
@@ -231,4 +248,49 @@ async fn a_dry_run_lists_the_row_that_would_go() {
     let goes = |op: &Operation| matches!(op, Operation::Delete { doc } if doc.id == test_uuid(B));
     assert!(report.commands.iter().flat_map(|c| &c.ops).any(goes));
     assert!(p.find(B).await.is_some());
+}
+
+#[tokio::test]
+async fn an_undo_gives_the_deleted_one_back_with_its_points_still_spent() {
+    let p = fight(spending, &[A, B, C], B).await;
+    let stored = p.value(B, "/engine/resources").await;
+    let deleted = p.delete(&p.gm, TOKEN_B).await;
+    p.back(&p.gm, deleted).await;
+    assert_eq!(p.value(B, "/engine/resources").await, stored);
+}
+
+#[tokio::test]
+async fn undoing_two_deletes_of_the_one_on_turn_gives_the_turn_back_to_the_first() {
+    let p = fight(three, &[A, B, C], B).await;
+    let first = p.delete(&p.gm, TOKEN_B).await;
+    let second = p.delete(&p.gm, TOKEN_C).await;
+    p.back(&p.gm, second).await;
+    p.back(&p.gm, first).await;
+    assert_eq!(clock(&p).await, at(&[A, B, C], Some(B), 1, true));
+}
+
+/// How many messages the world holds.
+async fn messages(p: &Play) -> usize {
+    let found = p.repo.query_documents(p.world, "message").await;
+    found.unwrap().len()
+}
+
+#[tokio::test]
+async fn putting_a_change_back_springs_no_trap_but_a_delete_does() {
+    let p = fight(three, &[A, B, C], B).await;
+    let deleted = p.delete(&p.gm, TOKEN_B).await;
+    let (undone, _) = p.back(&p.gm, deleted).await;
+    let notice = json!([{ "on": "turn_start",
+        "effect": { "type": "chat_notice", "text": "It snaps", "audience": "public" } }]);
+    let mut region = p.doc_in(0x60, "region", SCENE);
+    region.engine = Some(trigger_region_engine((0, 0), "terrain", notice));
+    p.make(&p.gm, vec![region]).await;
+    // Whoever is placed in the region after it is made stands in it.
+    p.set(&p.gm, TOKEN_C, "/engine/x", json!(60.0)).await;
+    let (redone, _) = p.back(&p.gm, undone).await;
+    assert_eq!(clock(&p).await, at(&[A, C], Some(C), 1, true));
+    assert_eq!(messages(&p).await, 0);
+    p.back(&p.gm, redone).await;
+    p.delete(&p.gm, TOKEN_B).await;
+    assert_eq!(messages(&p).await, 1);
 }

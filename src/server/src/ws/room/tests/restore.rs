@@ -19,6 +19,7 @@ use crate::data::world_seed::{is_document_to_back_up, missing_config_ops};
 use crate::test_ids::test_uuid;
 use crate::trash::{Trash, TrashRetention};
 use crate::ws::room::{RestoreOf, RestoreReport};
+use crate::ws::test_support::token_engine;
 
 /// A world with a GM and a player, whose room keeps checkpoints.
 struct Table {
@@ -683,6 +684,49 @@ async fn a_large_restore_is_sent_in_parts() {
     }
     assert_eq!(parts.len(), 2);
     assert_eq!(parts[0][0], test_uuid(100));
+    assert_eq!(t.all().await, before);
+}
+
+#[tokio::test]
+async fn a_large_restore_removes_creatures_together_with_their_places_in_a_fight() {
+    let t = table().await;
+    let mut scene = t.doc(1, "scene");
+    scene.engine = Some(json!({
+        "grid": { "kind": "square", "size": 100 }, "levels": [], "backgroundAudio": [],
+        "background": null
+    }));
+    let mut combat = t.doc(2, "combat");
+    combat.engine = Some(json!({
+        "scene_id": test_uuid(1), "active": false, "round": 0, "turn": null,
+        "turn_control": "owner_may_end", "order": [],
+        "movement": { "resource": null, "interpretation": "per_cell", "enforcement": "none" },
+        "effect_cleanup": true, "rewind_restore": true, "forward_restore": false,
+        "effect_lifecycle": {}
+    }));
+    t.make(vec![scene, combat]).await;
+    let saved = t.checkpoint().await;
+    let before = t.all().await;
+    // The tokens come before their combatants by id, and fill more than one command.
+    let blob = "x".repeat(180 * 1024);
+    let tokens = (100..130).map(|id| {
+        let mut token = t.doc_in(id, "token", 1);
+        token.engine = Some(token_engine(50.0, 50.0));
+        token.system = json!({ "blob": blob });
+        token
+    });
+    let fighters = (100..130).map(|id| {
+        let mut fighter = t.doc_in(id + 100, "combatant", 2);
+        fighter.engine = Some(json!({
+            "kind": { "type": "actor", "token_id": test_uuid(id), "actor_id": null },
+            "initiative": null, "tiebreak": 0.0, "resources": {}
+        }));
+        fighter
+    });
+    t.make(tokens.chain(fighters).collect()).await;
+
+    let report = t.restore(RestoreOf::World(saved)).await.unwrap();
+
+    assert_eq!(report.removed, 60);
     assert_eq!(t.all().await, before);
 }
 

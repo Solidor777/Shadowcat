@@ -47,6 +47,16 @@ describe("deleteMenuItems", () => {
     expect(ctx.dispatchIntent).toHaveBeenCalledWith([{ op: "delete", doc: scene }]);
   });
 
+  it("names the encounters that go with a scene that has some", async () => {
+    const ctx = context();
+    const combat: WireDocument = { ...buildSceneDoc("w1", {}, "f1"), doc_type: "combat", engine: { scene_id: "s1" } };
+    ctx.documents.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: combat }] });
+    render(DialogHost);
+    deleteMenuItems(ctx, scene)[0].action();
+    expect((await screen.findByTestId("confirm-dialog")).textContent).toContain('delete.sceneFighting {"name":"Crypt"}');
+    await fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  });
+
   it("says how many linked tokens go with an actor", async () => {
     const ctx = context();
     const token = (id: string, actorId: string | null): WireDocument => ({ ...buildSceneDoc("w1", {}, id), doc_type: "token", parent_id: "s1", engine: { actor_id: actorId } });
