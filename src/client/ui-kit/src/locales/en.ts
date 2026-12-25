@@ -8,6 +8,8 @@ export const en: Messages = {
   "common.cancel": "Cancel",
   "delete.named": "Delete \"{name}\"?",
   "delete.scene": "Delete \"{name}\"? Its tokens, walls and everything else on it are deleted too.",
+  "delete.actorToken": "Delete \"{name}\"? Its token is deleted too.",
+  "delete.actorTokens": "Delete \"{name}\"? Its {count} tokens are deleted too.",
   "delete.noteTree": "Delete \"{name}\"? The notes inside it are deleted too.",
   "delete.unnamed": "Delete this {type}?",
   "delete.several": "Delete {count} {type}?",

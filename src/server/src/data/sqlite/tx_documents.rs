@@ -270,6 +270,9 @@ pub(super) struct StoredTree {
 impl StoredTree {
     /// Reads everything under `roots` with one statement. `UNION` drops a row already seen, so a
     /// document that is its own ancestor ends the walk.
+    ///
+    /// A token linked to an actor (`token_actor_link`) is under that actor too, so it goes when
+    /// the actor goes. The link counts within one world only, as it does in `effective_owner`.
     pub(super) async fn under(
         conn: &mut SqliteConnection,
         roots: &HashSet<Uuid>,
@@ -281,7 +284,11 @@ impl StoredTree {
         let rows = sqlx::query(
             "WITH RECURSIVE tree(id, parent_id) AS (\
              SELECT value, NULL FROM json_each(?) \
-             UNION SELECT d.id, d.parent_id FROM documents d JOIN tree t ON d.parent_id = t.id) \
+             UNION SELECT d.id, d.parent_id FROM documents d JOIN tree t ON d.parent_id = t.id \
+             UNION SELECT d.id, a.id FROM tree t \
+             CROSS JOIN documents a ON a.id = t.id AND a.doc_type = 'actor' \
+             CROSS JOIN documents d ON d.world_id = a.world_id AND d.doc_type = 'token' \
+             AND json_extract(d.json, '$.engine.actor_id') = a.id) \
              SELECT id, parent_id FROM tree WHERE parent_id IS NOT NULL ORDER BY id",
         )
         .bind(serde_json::to_string(roots)?)

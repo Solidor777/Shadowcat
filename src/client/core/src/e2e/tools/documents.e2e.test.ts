@@ -1,7 +1,7 @@
 // The document commands at the agent door: changes, templates and the search.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUuid } from "../../uuid";
-import { buildItemDoc } from "../../scene-docs";
+import { buildActorDoc, buildItemDoc, buildSceneDoc, buildTokenFromActor, type ActorEngine } from "../../scene-docs";
 import type { WireDocument } from "../../wire";
 import { startToolWorld, type ToolWorld } from "./support";
 
@@ -40,6 +40,17 @@ describe("tool intent", () => {
     expect(await weight(doc.id)).toBe(5);
     await w.agent.call("intent", { ops: [{ op: "delete", doc: (await w.read(doc.id))! }] });
     expect(await w.read(doc.id)).toBeUndefined();
+  });
+
+  it("does: a dry run of deleting an actor names its linked tokens", async () => {
+    const engine: ActorEngine = { displayName: "Unknown", visual: { kind: "image", asset: randomUuid() }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: true, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null };
+    const actor = buildActorDoc(w.world, "Goblin", engine);
+    const scene = buildSceneDoc(w.world);
+    const token = buildTokenFromActor(w.world, scene.id, actor, "link", { x: 0, y: 0 }, null);
+    await w.create(actor, scene, token);
+    const answer = await w.agent.call("intent", { ops: [{ op: "delete", doc: (await w.read(actor.id))! }], dry_run: true });
+    expect(JSON.stringify(answer)).toContain(token.id);
+    expect(await w.read(token.id)).toBeDefined();
   });
 
   it("does: 50 documents in one intent", async () => {

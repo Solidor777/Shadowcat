@@ -542,6 +542,52 @@ async fn a_deleted_scene_returns_whole() {
 }
 
 #[tokio::test]
+async fn an_actor_is_deleted_and_returned_with_its_linked_tokens() {
+    let p = play().await;
+    let mut allowed = WorldCapDefaults::default();
+    let delete = std::iter::once("core:delete".to_string()).collect();
+    let actors = allowed.by_type.entry("actor".into()).or_default();
+    actors.by_role.insert(DocRole::Owner, delete);
+    p.repo
+        .set_world_cap_defaults(p.world, &allowed)
+        .await
+        .unwrap();
+    let mut actor = p.doc(1, "actor");
+    actor.owner = Some(p.player.user_id);
+    actor
+        .permissions
+        .users
+        .insert(p.player.user_id, DocRole::Owner);
+    let art = p.picture(None).await;
+    actor.engine = Some(json!({
+        "displayName": "Goblin",
+        "visual": { "kind": "image", "asset": art },
+        "size": { "w": 1.0, "h": 1.0 }, "shape": "square",
+        "faction": null, "conditions": [], "prototype": false
+    }));
+    let mut docs = vec![actor, p.doc(2, "scene"), p.doc(3, "scene")];
+    for (id, scene, linked) in [(10, 2, true), (11, 3, true), (12, 3, false)] {
+        let mut token = p.doc_in(id, "token", scene);
+        let actor_id = linked.then(|| test_uuid(1));
+        token.engine = Some(json!({
+            "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0, "rotation": 0.0, "actor_id": actor_id
+        }));
+        docs.push(token);
+    }
+    p.make(&p.gm, docs).await;
+    let before = p.all().await;
+
+    let change = p.delete(&p.player, 1).await;
+    for gone in [1, 10, 11] {
+        assert!(p.find(gone).await.is_none(), "{gone} stayed");
+    }
+    assert!(p.find(12).await.is_some());
+    let (_, notes) = p.back(&p.player, change).await;
+    assert_eq!(notes, []);
+    assert_eq!(p.all().await, before);
+}
+
+#[tokio::test]
 async fn one_bad_token_does_not_hold_back_a_scene() {
     let p = play().await;
     let mut docs = vec![p.doc(2, "scene")];

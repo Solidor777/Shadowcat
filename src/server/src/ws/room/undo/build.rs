@@ -13,7 +13,7 @@ use crate::data::engine::{
     COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, TABLE_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
-use crate::data::permission::TOKEN_DOC_TYPE;
+use crate::data::permission::{token_actor_link, TOKEN_DOC_TYPE};
 use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::StoredCommand;
 use crate::data::undo_record::{changes_between, DocTrace, MovedFiles, UndoKind, UndoRecord};
@@ -273,7 +273,8 @@ impl Builder<'_> {
             self.returning.insert(id);
             self.add(id, doc_type, Operation::Create { doc });
             // What went along with a deleted document comes back along with it.
-            let went_along = logged.parent_id.is_some_and(|parent| ids.contains(&parent));
+            let holders = [logged.parent_id, token_actor_link(logged)];
+            let went_along = holders.into_iter().flatten().any(|id| ids.contains(&id));
             if !went_along && !change.by_server.contains(&id) {
                 self.plan.needs.push(Need {
                     right: RightToCheck::Delete(logged.clone()),
@@ -393,6 +394,25 @@ impl Builder<'_> {
         Ok(())
     }
 
+    /// What lies in `doc` and goes when it is deleted: its children, and the tokens linked to it
+    /// when it is an actor.
+    async fn held_by(&self, doc: &Document) -> Result<Vec<Document>, DataError> {
+        let mut held = self.repo.query_children(doc.id).await?;
+        if doc.doc_type == "actor" {
+            let world = self.change.stored.command.world_id;
+            let tokens = self
+                .repo
+                .query_documents_by_types(world, &[TOKEN_DOC_TYPE])
+                .await?;
+            held.extend(
+                tokens
+                    .into_iter()
+                    .filter(|token| token_actor_link(token) == Some(doc.id)),
+            );
+        }
+        Ok(held)
+    }
+
     /// The document and everything that goes when it is deleted, each after the document it lies
     /// in. A table outlives its folder, and a document that goes back to its old parent is left out.
     async fn with_contents(
@@ -403,7 +423,7 @@ impl Builder<'_> {
         let mut out = vec![doc.clone()];
         let mut next = 0;
         while next < out.len() {
-            let children = self.repo.query_children(out[next].id).await?;
+            let children = self.held_by(&out[next]).await?;
             out.extend(children.into_iter().filter(|child| {
                 let lifted = child.doc_type == TABLE_DOC_TYPE && !created.contains(&child.id);
                 !lifted && !self.leaving.contains(&child.id)
@@ -422,7 +442,9 @@ impl Builder<'_> {
         };
         let ops = || others.iter().flat_map(|command| &command.ops);
         let theirs = ops().any(|op| match op {
-            Operation::Create { doc } => put_in(&doc.id, &doc.parent_id),
+            Operation::Create { doc } => {
+                put_in(&doc.id, &doc.parent_id) || put_in(&doc.id, &token_actor_link(doc))
+            }
             Operation::Move {
                 doc_id, parent_id, ..
             } => put_in(doc_id, parent_id),
@@ -478,7 +500,7 @@ impl Builder<'_> {
         if owner != Some(command.author) || self.repo.folder_has_files(doc.id).await? {
             return Ok(false);
         }
-        let children = self.repo.query_children(doc.id).await?;
+        let children = self.held_by(doc).await?;
         let stays =
             |child: &Document| !going.contains(&child.id) && !self.leaving.contains(&child.id);
         if children.iter().any(stays) {

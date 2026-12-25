@@ -95,7 +95,8 @@ impl SqliteRepository {
     }
 
     /// The documents that are there now and that one command of `ops` changes or deletes, those
-    /// the server writes by itself among them: what is under a deleted document, the walls of a
+    /// the server writes by itself among them: what is under a deleted document (the tokens
+    /// linked to a deleted actor included), the walls of a
     /// scene whose walls turn visible or hidden, and the tokens linked to an actor whose pool of
     /// pictures is saved.
     pub(super) async fn documents_changed(

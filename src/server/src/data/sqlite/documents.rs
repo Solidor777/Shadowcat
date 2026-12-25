@@ -19,7 +19,33 @@ fn is_kept_statement(rows: usize) -> bool {
     rows == 1 || rows == WRITE_GROUP
 }
 
+/// What a command's snapshot needs of a row that the command deleted, read before the row went.
+pub(super) struct DeletedRow {
+    /// `documents.created_seq` of the row.
+    created_seq: i64,
+    /// Its effective owner while everything it inherits from was there: a linked token's actor
+    /// may be deleted by the same command.
+    owner: Option<Uuid>,
+}
+
+/// The rows a command deleted, by document id.
+pub(super) type DeletedRows = std::collections::HashMap<Uuid, DeletedRow>;
+
 impl SqliteRepository {
+    /// Puts what a snapshot needs of the row of `doc` into `rows`; called before the row is
+    /// deleted. A row that is gone already keeps what was read of it.
+    pub(super) async fn keep_deleted_row(
+        docs: &mut TxDocuments<'_>,
+        doc: &Document,
+        rows: &mut DeletedRows,
+    ) -> Result<(), DataError> {
+        if let Some(created_seq) = docs.created_seq(doc.id).await? {
+            let owner = docs.effective_owner(doc).await?;
+            rows.insert(doc.id, DeletedRow { created_seq, owner });
+        }
+        Ok(())
+    }
+
     /// The error a self-referential `parent_id` raises: a document naming
     /// itself as its own parent satisfies the self-FK and commits, then
     /// poisons deletion's descendant walk (it would loop). Shared by
@@ -132,8 +158,8 @@ impl SqliteRepository {
 
     /// Build one op's commit-time redaction snapshot from the command's FINAL post-image state
     /// (`post_images`, accumulated across the WHOLE mutation loop) and, for a `Delete`, its
-    /// created_seq captured BEFORE the row was removed (`deleted_created_seqs` — the row is gone
-    /// by the time this runs, so it cannot be read here). Runs on the caller's open transaction,
+    /// created_seq and owner captured BEFORE the row was removed (`deleted_rows` — the row is
+    /// gone by the time this runs, so neither can be read here). Runs on the caller's open transaction,
     /// after every op in the command has applied. Shared by
     /// `apply_command` and `apply_intent` — the ONE place either loop computes a snapshot, so
     /// they cannot diverge.
@@ -141,7 +167,7 @@ impl SqliteRepository {
         docs: &mut TxDocuments<'_>,
         op: &Operation,
         post_images: &std::collections::HashMap<Uuid, Document>,
-        deleted_created_seqs: &std::collections::HashMap<Uuid, i64>,
+        deleted_rows: &DeletedRows,
         pre_permissions: &std::collections::HashMap<Uuid, crate::data::document::PermissionSet>,
         pre_owners: &std::collections::HashMap<Uuid, Option<Uuid>>,
     ) -> Result<crate::data::snapshot::OpSnapshot, DataError> {
@@ -182,7 +208,8 @@ impl SqliteRepository {
             // inserts one on Delete), and a later op resurrecting the same id via a fresh
             // Create is a distinct document, not a continuation of this one.
             Operation::Delete { doc } => {
-                let owner_at_commit = docs.effective_owner(doc).await?;
+                let row = deleted_rows.get(&doc.id);
+                let owner_at_commit = row.and_then(|row| row.owner);
                 let mut overrides_at_commit = Vec::new();
                 crate::data::permission::collect_overrides(doc, "", &mut overrides_at_commit)
                     .map_err(|e| DataError::OpFailed(e.to_string()))?;
@@ -191,7 +218,7 @@ impl SqliteRepository {
                     doc_type: doc.doc_type.clone(),
                     overrides_at_commit,
                     retraction_hidden_at_commit: None,
-                    created_seq_at_commit: deleted_created_seqs.get(&doc.id).copied(),
+                    created_seq_at_commit: row.map(|row| row.created_seq),
                     permissions_at_commit: None,
                     permissions_before_commit: None,
                     owner_before_commit: None,
