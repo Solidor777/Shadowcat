@@ -47,6 +47,17 @@ describe("deleteMenuItems", () => {
     expect(ctx.dispatchIntent).toHaveBeenCalledWith([{ op: "delete", doc: scene }]);
   });
 
+  it("says how many linked tokens go with an actor", async () => {
+    const ctx = context();
+    const token = (id: string, actorId: string | null): WireDocument => ({ ...buildSceneDoc("w1", {}, id), doc_type: "token", parent_id: "s1", engine: { actor_id: actorId } });
+    const docs = [token("k1", "a1"), token("k2", "a1"), token("k3", null)];
+    ctx.documents.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create", doc })) });
+    render(DialogHost);
+    deleteMenuItems(ctx, actor)[0].action();
+    expect((await screen.findByTestId("confirm-dialog")).textContent).toContain('delete.actorTokens {"name":"Goblin","count":2}');
+    await fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  });
+
   it("asks with the number for a selection of several, and deletes them as one change", async () => {
     const ctx = context();
     render(DialogHost);

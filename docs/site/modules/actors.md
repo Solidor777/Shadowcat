@@ -24,6 +24,9 @@ shown in the inspector.
   placement, the name opens the sheet, and the "…" button, right-click and long
   press open the same menu (Locate on scene, Hide name for a GM, Default for a
   player who owns the actor, Delete where `ctx.canDelete` allows it). Exports `ActorSummary`.
+  Deleting an actor also deletes the tokens linked to it, on every scene; a token that carries its
+  own copy of the actor stays. The question before the delete says how many tokens go, and one undo
+  brings the actor and its tokens back.
 - `TokenInspectorSection.svelte` — the selected token's controls, speak-as, the
   actor's facing vision, nameplate, bars and visual (GM), and a GM-only Delete
   that asks for confirmation.

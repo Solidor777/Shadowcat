@@ -1,4 +1,4 @@
-import { actorDisplayName, buildUpdate, queryScenesInCreationOrder, resolveTokenActor, type WireDocument } from "@shadowcat/core";
+import { actorDisplayName, buildUpdate, queryScenesInCreationOrder, resolveTokenActor, type TokenEngine, type WireDocument } from "@shadowcat/core";
 import type { AppContext } from "./appContext";
 import { confirmDialog } from "./confirmDialog";
 import type { ContextMenuItem } from "./contextMenu";
@@ -61,6 +61,11 @@ function deleteQuestion(ctx: DeleteContext, docs: WireDocument[]): DeleteQuestio
   const name = documentName(ctx, doc);
   if (name === null) return { messageKey: "delete.unnamed", messageParams: { type: docTypeLabel(ctx.t, doc.doc_type) } };
   if (doc.doc_type === "scene") return { messageKey: "delete.scene", messageParams: { name } };
+  if (doc.doc_type === "actor") {
+    // Only a link makes a token go with the actor; one that carries its own copy stays.
+    const count = ctx.documents.query("token").filter((tok) => (tok.engine as TokenEngine | undefined)?.actor_id === doc.id).length;
+    if (count > 0) return { messageKey: count === 1 ? "delete.actorToken" : "delete.actorTokens", messageParams: { name, count } };
+  }
   const holdsNotes = doc.doc_type === "note" && ctx.documents.query("note").some((n) => n.parent_id === doc.id);
   return { messageKey: holdsNotes ? "delete.noteTree" : "delete.named", messageParams: { name } };
 }

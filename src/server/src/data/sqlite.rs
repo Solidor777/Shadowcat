@@ -1205,8 +1205,7 @@ impl Repository for SqliteRepository {
         // level.
         let mut post_images: std::collections::HashMap<Uuid, Document> =
             std::collections::HashMap::new();
-        let mut deleted_created_seqs: std::collections::HashMap<Uuid, i64> =
-            std::collections::HashMap::new();
+        let mut deleted_rows: DeletedRows = std::collections::HashMap::new();
         // Batch-start permissions for each Update target, captured the FIRST time its
         // pre-image is loaded — before any op applies — so a second same-batch Update to
         // the same doc still snapshots the true batch-start permissions, not an
@@ -1245,9 +1244,7 @@ impl Repository for SqliteRepository {
                 }
                 Operation::Delete { doc } => {
                     check_command_scope(doc, sequenced.world_id)?;
-                    if let Some(cs) = docs.created_seq(doc.id).await? {
-                        deleted_created_seqs.insert(doc.id, cs);
-                    }
+                    Self::keep_deleted_row(&mut docs, doc, &mut deleted_rows).await?;
                     Self::delete_document_tx(&mut docs, doc.id).await?;
                     normalized_ops.push(op.clone());
                 }
@@ -1418,7 +1415,7 @@ impl Repository for SqliteRepository {
                     &mut docs,
                     op,
                     &post_images,
-                    &deleted_created_seqs,
+                    &deleted_rows,
                     &pre_permissions,
                     &pre_owners,
                 )
@@ -2356,6 +2353,9 @@ impl Repository for SqliteRepository {
             })
             .collect();
         let stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
+        // A document can be under two that the command deletes (a token under its scene and its
+        // actor), and the command can name it besides: it gets one Delete.
+        let mut expanded = std::collections::HashSet::new();
         for op in ops {
             match op {
                 Operation::Delete { doc } => {
@@ -2399,6 +2399,9 @@ impl Repository for SqliteRepository {
                     let under = stored_tree.descendants_first(doc.id, &kept);
                     docs.read(under.iter().copied()).await?;
                     for desc in under {
+                        if !expanded.insert(desc) {
+                            continue;
+                        }
                         let cur = docs.get(desc).await?.ok_or_else(|| {
                             DataError::Conflict(format!("descendant {desc} missing"))
                         })?;
@@ -2409,12 +2412,14 @@ impl Repository for SqliteRepository {
                             doc: Document::clone(&cur),
                         });
                     }
-                    let cur = docs.get(doc.id).await?.ok_or_else(|| {
-                        DataError::Conflict(format!("document {} missing", doc.id))
-                    })?;
-                    authoritative_ops.push(Operation::Delete {
-                        doc: Document::clone(&cur),
-                    });
+                    if expanded.insert(doc.id) {
+                        let cur = docs.get(doc.id).await?.ok_or_else(|| {
+                            DataError::Conflict(format!("document {} missing", doc.id))
+                        })?;
+                        authoritative_ops.push(Operation::Delete {
+                            doc: Document::clone(&cur),
+                        });
+                    }
                 }
                 other => authoritative_ops.push(other),
             }
@@ -2452,8 +2457,7 @@ impl Repository for SqliteRepository {
         // row.
         let mut post_images: std::collections::HashMap<Uuid, Document> =
             std::collections::HashMap::new();
-        let mut deleted_created_seqs: std::collections::HashMap<Uuid, i64> =
-            std::collections::HashMap::new();
+        let mut deleted_rows: DeletedRows = std::collections::HashMap::new();
         let mut normalized_ops = Vec::with_capacity(sequenced.ops.len());
         for op in &sequenced.ops {
             match op {
@@ -2463,9 +2467,7 @@ impl Repository for SqliteRepository {
                     normalized_ops.push(op.clone());
                 }
                 Operation::Delete { doc } => {
-                    if let Some(cs) = docs.created_seq(doc.id).await? {
-                        deleted_created_seqs.insert(doc.id, cs);
-                    }
+                    Self::keep_deleted_row(&mut docs, doc, &mut deleted_rows).await?;
                     let moved = Self::delete_document_tx(&mut docs, doc.id).await?;
                     if let Some(undo) = &mut undo {
                         undo.files_moved(moved);
@@ -2774,7 +2776,7 @@ impl Repository for SqliteRepository {
                     &mut docs,
                     op,
                     &post_images,
-                    &deleted_created_seqs,
+                    &deleted_rows,
                     &pre_permissions,
                     &pre_owners,
                 )
@@ -3397,6 +3399,7 @@ mod undo;
 mod wall_visibility;
 mod worlds;
 
+use documents::DeletedRows;
 use tx_documents::{StoredTree, TxDocuments};
 pub(crate) use ui_state::PER_ID_NAMESPACES;
 pub use wall_visibility::wall_default_role;
