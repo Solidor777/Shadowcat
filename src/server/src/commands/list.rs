@@ -171,7 +171,9 @@ command_list! {
         about: "Changes documents: creates, updates, moves or deletes them in one step, all of them \
                 or none. This is how scenes, tokens, walls, lights, actors, items, notes, settings \
                 and every other document are edited. Deleting a document also deletes what lies in it, \
-                and deleting an actor the tokens linked to it, on every scene. An update names each field by its path and \
+                and deleting an actor the tokens linked to it, on every scene. A combatant leaves its \
+                encounter with its deleted token (one without a token with its actor), the turn \
+                passing on when it had it, and a deleted scene takes its encounters with it. An update names each field by its path and \
                 carries the old value beside the new one, so read the document first. The caller \
                 needs the right to do each operation; a GM has all of them. The answer lists the \
                 change that was saved. Usual refusals: `conflict` when a field no longer holds the \

@@ -2767,6 +2767,28 @@ impl Repository for SqliteRepository {
                 }
             }
         }
+        // A combat transition keeps its own encounter straight.
+        let turns_passed = if origin == WriteOrigin::CombatTransition {
+            Vec::new()
+        } else {
+            let mut writes = leave_fight::Writes {
+                seq,
+                ts,
+                undo: &mut undo,
+                post_images: &mut post_images,
+                deleted_rows: &mut deleted_rows,
+                pre_permissions: &mut pre_permissions,
+                pre_owners: &mut pre_owners,
+            };
+            Self::leave_fights(
+                &mut docs,
+                world_id,
+                ctx.user_id,
+                &mut normalized_ops,
+                &mut writes,
+            )
+            .await?
+        };
         sequenced.ops = normalized_ops;
 
         let world_gm_at_commit: std::collections::HashMap<Uuid, bool> =
@@ -2821,6 +2843,7 @@ impl Repository for SqliteRepository {
             tx.commit().await?;
         }
         Ok(Applied {
+            turns_passed,
             stored,
             drew_picture,
         })
@@ -3394,6 +3417,7 @@ mod agents;
 mod assets;
 mod documents;
 mod export_import;
+mod leave_fight;
 mod membership;
 mod notes;
 mod saved_documents;

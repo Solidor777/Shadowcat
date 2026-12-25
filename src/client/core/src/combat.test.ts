@@ -341,23 +341,13 @@ describe("CombatController document helpers", () => {
     expect(orderOp.changes[0].new).toEqual([...before, id]);
   });
 
-  it("removeCombatant: order update + delete with the store pre-image", () => {
+  it("removeCombatant sends one delete, on the current turn too, and leaves the order to the server", () => {
     const { store, combatId } = seedStore();
     const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
     const combat = new CombatController(makeDeps(store, { dispatchIntent }));
-    combat.removeCombatant(combatId, "cc-1");
-    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
-    const orderOp = ops[0] as Extract<WireOperation, { op: "update" }>;
-    expect(orderOp.changes[0].new).not.toContain("cc-1");
-    const deleteOp = ops[1] as Extract<WireOperation, { op: "delete" }>;
-    expect(deleteOp.op).toBe("delete");
-    expect(deleteOp.doc.id).toBe("cc-1");
-  });
-
-  it("removeCombatant on the current turn throws turn-owner", () => {
-    const { store, combatId } = seedStore();
-    const combat = new CombatController(makeDeps(store));
-    expect(() => combat.removeCombatant(combatId, "cc-2")).toThrow(CombatClientError);
+    combat.removeCombatant("cc-2");
+    expect(store.get(combatId)?.engine).toMatchObject({ turn: "cc-2" });
+    expect(dispatchIntent.mock.calls[0][0]).toEqual([{ op: "delete", doc: store.get("cc-2") }]);
   });
 
   it("setHidden: both directions, remove: true on the users entry when hiding", () => {

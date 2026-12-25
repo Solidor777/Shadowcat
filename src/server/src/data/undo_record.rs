@@ -753,7 +753,7 @@ impl UndoDraft {
             let id = match op {
                 Operation::Create { doc } | Operation::Delete { doc } => {
                     whole.insert(doc.id);
-                    continue;
+                    doc.id
                 }
                 Operation::Update { doc_id, .. } => {
                     if seen.insert(*doc_id) {

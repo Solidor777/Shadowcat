@@ -56,7 +56,11 @@
     return ids;
   });
 
-  const selectableTokenIds = $derived.by((): string[] => [...ctx.tokenSelection.ids].filter((id) => !alreadyAdded.has(id)));
+  // The selection keeps the id of a deleted token, so only ids that still name a document count.
+  const selectableTokenIds = $derived.by((): string[] => {
+    subscribeDocs();
+    return [...ctx.tokenSelection.ids].filter((id) => !alreadyAdded.has(id) && ctx.documents.get(id) !== undefined);
+  });
 
   let hiddenOnAdd = $state(false);
   /** The group picker value: `""` none, `"new"` create one, else an existing group id. */

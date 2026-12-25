@@ -463,11 +463,7 @@ async fn load_pull_docs(
         .access(repo, ctx, &child)
         .await
         .map_err(|_| MergeErrorKind::Internal)?;
-    // Owner-or-GM is `Access::is_owner` (the effective-owner rule) — the uncapped
-    // GM short-circuit sets it; a `gm_role`-capped GM is deliberately an ordinary
-    // actor here. READ rides along so an owner who cannot even receive the
-    // document cannot merge it (mirroring combat's `owns_combatant` conjunction).
-    if !(child_access.is_owner && child_access.has(cap::READ)) {
+    if !may_merge_into(&child_access) {
         return Err(MergeErrorKind::Forbidden);
     }
     let template_access = inputs
@@ -490,6 +486,47 @@ async fn load_pull_docs(
         template_access,
         owner_standing,
     })
+}
+
+/// Whether `access` to an instance lets its holder merge into it.
+///
+/// Owner-or-GM is `Access::is_owner` (the effective-owner rule) — the uncapped
+/// GM short-circuit sets it; a `gm_role`-capped GM is deliberately an ordinary
+/// actor here. READ rides along so an owner who cannot even receive the
+/// document cannot merge it (mirroring combat's `owns_combatant` conjunction).
+fn may_merge_into(access: &Access) -> bool {
+    access.is_owner && access.has(cap::READ)
+}
+
+/// Whether `ctx` may still merge the template of `child_id` into it, for the undo and redo of a
+/// pull or revert. A child or template that is gone refuses nobody: the undo names what it cannot
+/// put back.
+///
+/// # Errors
+///
+/// `DataError::Forbidden` when they may not, or a storage failure.
+pub(crate) async fn may_still_merge(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    world_id: Uuid,
+    child_id: Uuid,
+) -> Result<(), DataError> {
+    let Some(child) = repo.get_document(child_id).await? else {
+        return Ok(());
+    };
+    let inputs = AuthInputs::load(repo, world_id).await?;
+    if !may_merge_into(&inputs.access(repo, ctx, &child).await?) {
+        return Err(DataError::Forbidden);
+    }
+    let Some(source) = &child.source else {
+        return Ok(());
+    };
+    if let Some(template) = repo.get_document(source.id).await? {
+        if !inputs.access(repo, ctx, &template).await?.has(cap::READ) {
+            return Err(DataError::Forbidden);
+        }
+    }
+    Ok(())
 }
 
 /// The pull outcome a plan describes WITHOUT writing anything: `Conflicts` when

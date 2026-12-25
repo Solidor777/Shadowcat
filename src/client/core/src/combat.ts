@@ -94,7 +94,7 @@ export interface CombatAffordances {
 export class CombatClientError extends Error {
   /** Which client-side rule was violated. `"not-connected"`: the host could not transmit the
    * intent (no world entered, or the session stopped) and dropped it — nothing was written. */
-  code: "no-host" | "turn-owner" | "order-mismatch" | "not-found" | "not-connected";
+  code: "no-host" | "order-mismatch" | "not-found" | "not-connected";
   /**
    * Constructs a client-side combat rule violation.
    * @param code Which rule was violated.
@@ -263,12 +263,10 @@ export interface CombatApi {
    * @param ev The event to add.
    * @returns The new event combatant's id. */
   addEvent(combatId: string, ev: NewEvent): string;
-  /** Removes a combatant: one intent updating `/engine/order` plus a `Delete`.
-   * @param combatId The combat.
-   * @param combatantId The combatant to remove.
-   * @throws {CombatClientError} `code: "turn-owner"` when `combatantId` holds the current
-   * turn. */
-  removeCombatant(combatId: string, combatantId: string): void;
+  /** Removes a combatant: one `Delete`. The server takes it out of the turn order, and passes
+   * the turn on when it had it.
+   * @param combatantId The combatant to remove. */
+  removeCombatant(combatantId: string): void;
   /** Hides or reveals a combatant.
    * @param combatantId The combatant to update.
    * @param hidden The new hidden state. */
@@ -617,18 +615,9 @@ export class CombatController implements CombatApi {
     return doc.id;
   }
 
-  removeCombatant(combatId: string, combatantId: string): void {
-    const combat = this.deps.documents.get(combatId);
-    const engine = combat?.engine as CombatEngine | undefined;
-    if (engine?.turn === combatantId) {
-      throw new CombatClientError("turn-owner", "cannot remove the combatant currently taking its turn");
-    }
-    const oldOrder = engine?.order ?? [];
-    const newOrder = oldOrder.filter((id) => id !== combatantId);
+  removeCombatant(combatantId: string): void {
     const doc = this.deps.documents.get(combatantId);
-    const ops: WireOperation[] = [buildUpdate(combatId, [{ path: "/engine/order", old: oldOrder, value: newOrder }])];
-    if (doc) ops.push({ op: "delete", doc });
-    this.dispatch(ops);
+    if (doc) this.dispatch([{ op: "delete", doc }]);
   }
 
   setHidden(combatantId: string, hidden: boolean): void {

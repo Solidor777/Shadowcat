@@ -58,6 +58,17 @@ describe("deleteMenuItems", () => {
     await fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
   });
 
+  it("says that a place in an encounter goes with a linked token's actor", async () => {
+    const ctx = context();
+    const token: WireDocument = { ...buildSceneDoc("w1", {}, "k1"), doc_type: "token", parent_id: "s1", engine: { actor_id: "a1" } };
+    const combatant: WireDocument = { ...buildSceneDoc("w1", {}, "c1"), doc_type: "combatant", parent_id: "f1", engine: { kind: { type: "actor", token_id: "k1", actor_id: "a1" } } };
+    ctx.documents.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [token, combatant].map((doc) => ({ op: "create", doc })) });
+    render(DialogHost);
+    deleteMenuItems(ctx, actor)[0].action();
+    expect((await screen.findByTestId("confirm-dialog")).textContent).toContain('delete.actorTokenFighting {"name":"Goblin","count":1}');
+    await fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  });
+
   it("asks with the number for a selection of several, and deletes them as one change", async () => {
     const ctx = context();
     render(DialogHost);

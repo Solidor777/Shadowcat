@@ -13,10 +13,13 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::combat::transition::TurnRoundBoundary;
+use crate::combat::CombatSnapshot;
 use crate::data::command::Command;
 use crate::data::document::{PermissionSet, Visibility};
 use crate::data::undo_record::{UndoKind, UndoRecord};
@@ -236,6 +239,15 @@ pub struct WriteTag {
     pub undo: Option<UndoKind>,
 }
 
+/// The turns and rounds an encounter crossed inside a write.
+#[derive(Debug, Clone)]
+pub(crate) struct TurnPassed {
+    /// The encounter as the walk began, which says whose token each combatant is.
+    pub(crate) snap: Arc<CombatSnapshot>,
+    /// The boundaries, in the order they were crossed.
+    pub(crate) plan: Vec<TurnRoundBoundary>,
+}
+
 /// What a write did.
 ///
 /// # Examples
@@ -250,6 +262,9 @@ pub struct WriteTag {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Applied {
+    /// The encounters that the write took a creature out of and moved on, whose region triggers
+    /// are due at the turns and rounds they crossed.
+    pub(crate) turns_passed: Vec<TurnPassed>,
     /// The change as it is stored.
     pub stored: StoredCommand,
     /// Whether a token got a picture drawn at random, which another write of the same operations

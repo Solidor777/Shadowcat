@@ -1,6 +1,8 @@
 //! The triggers of regions: which ones a move, a placement or a turn sets off, and their effects.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 
 use uuid::Uuid;
 
@@ -11,7 +13,7 @@ use crate::data::document::Document;
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
-use crate::data::snapshot::WriteTag;
+use crate::data::snapshot::{TurnPassed, WriteTag};
 use crate::data::undo_record::UndoKind;
 use crate::ws::protocol::ServerMsg;
 
@@ -1199,6 +1201,24 @@ impl Room {
     /// PRECONDITION: caller holds `publish_guard`.
     pub(crate) async fn settle_region_membership(&self, token: Uuid) {
         self.scene.write().await.settle_region_membership(token);
+    }
+
+    /// Fires the region triggers of the turns and rounds that a write moved encounters across
+    /// when it deleted a creature. The caller holds `publish_guard`. The future is boxed because
+    /// the triggers' own effects are a write too.
+    pub(super) fn fire_passed_turns<'a>(
+        &'a self,
+        repo: &'a dyn Repository,
+        ctx: &'a PermissionContext,
+        passed: Vec<TurnPassed>,
+        ts: i64,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            for turns in passed {
+                self.fire_turn_round_triggers(repo, ctx, &turns.snap, turns.plan, ts)
+                    .await;
+            }
+        })
     }
 
     /// The turn/round-scoped region-trigger fire site: fires the turn/round

@@ -21,8 +21,6 @@ export interface CombatMenuAccess {
   gm: boolean;
   /** The viewer may act for this combatant. */
   owner: boolean;
-  /** The row holds the current turn. */
-  isTurn: boolean;
   /** The combat holds at least one group. */
   hasGroups: boolean;
 }
@@ -30,8 +28,7 @@ export interface CombatMenuAccess {
 /**
  * Builds the context-menu entries for one combatant row. A GM gets every entry (Group only while the combat has a group); an owner gets
  * Update and Re-roll; anyone else gets none, so the row shows no menu button. An event row has no
- * sheet and no initiative, so a GM gets only Remove for it. Remove is inert on the current turn:
- * the server refuses to remove the combatant taking its turn.
+ * sheet and no initiative, so a GM gets only Remove for it.
  * @param row The row the menu belongs to.
  * @param can What the viewer may do and where the row stands.
  * @param act What each entry runs when chosen.
@@ -41,11 +38,11 @@ export interface CombatMenuAccess {
  * import type { Row } from "./model";
  *
  * declare const row: Row;
- * combatMenuItems(row, { gm: true, owner: true, isTurn: false, hasGroups: true }, { update() {}, clear() {}, reroll() {}, remove() {}, group() {} });
+ * combatMenuItems(row, { gm: true, owner: true, hasGroups: true }, { update() {}, clear() {}, reroll() {}, remove() {}, group() {} });
  * ```
  */
 export function combatMenuItems(row: Row, can: CombatMenuAccess, act: CombatRowActions): ContextMenuItem[] {
-  const remove: ContextMenuItem = { id: "remove", labelKey: "combatTracker.menuRemove", icon: "trash", danger: true, disabled: can.isTurn, action: act.remove };
+  const remove: ContextMenuItem = { id: "remove", labelKey: "combatTracker.menuRemove", icon: "trash", danger: true, action: act.remove };
   if (row.kind === "event") return can.gm ? [remove] : [];
   const items: ContextMenuItem[] = [];
   if (can.gm || can.owner) items.push({ id: "update", labelKey: "combatTracker.menuUpdate", icon: "pencil", action: act.update });

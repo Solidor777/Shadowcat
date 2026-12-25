@@ -400,19 +400,12 @@ describe("CombatantRow", () => {
     expect(renderRow(actorRow("a", { view: view("hp", "tracked") }), { registry: [["hp", tracked]], can: { resource: () => false } }).queryByLabelText("combatTracker.resourceDecrease")).toBeNull();
   });
 
-  it("Remove on the current turn is disabled with the explanation as its reason, and not on another row", () => {
+  it("offers Remove on the current turn", () => {
     const onMenu = vi.fn();
     const { getByLabelText } = renderRow(actorRow("a"), { isTurn: true, onMenu });
     getByLabelText("combatTracker.rowActions").click();
     const remove = onMenu.mock.calls[0][0].items.find((i: { id: string }) => i.id === "remove");
-    expect(remove.disabled).toBe(true);
-    expect(remove.reason).toBe("combatTracker.removeTurnHint");
-    cleanup();
-    const other = vi.fn();
-    renderRow(actorRow("b"), { isTurn: false, onMenu: other }).getByLabelText("combatTracker.rowActions").click();
-    const free = other.mock.calls[0][0].items.find((i: { id: string }) => i.id === "remove");
-    expect(free.disabled).toBe(false);
-    expect(free.reason).toBeUndefined();
+    expect(remove.disabled).toBe(false);
   });
 
   it("draws the ring in each stance: friendly and hostile from a token override, neutral from none, and the faction stance when no override is set", async () => {

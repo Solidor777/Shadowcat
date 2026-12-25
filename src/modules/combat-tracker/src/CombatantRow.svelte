@@ -155,13 +155,11 @@
   const menuItems = $derived.by((): ContextMenuItem[] => {
     const items = combatMenuItems(
       row,
-      { gm: can.edit, owner: mayRoll, isTurn, hasGroups: groupDocs.length > 0 },
+      { gm: can.edit, owner: mayRoll, hasGroups: groupDocs.length > 0 },
       { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove(), group: openGroupPicker },
     ).map((item): ContextMenuItem => {
       if (item.id === "update") return item;
-      // The turn-holder's Remove explains itself; every other busy-disabled entry has no reason to give.
-      const reason = item.id === "remove" && isTurn ? ctx.t("combatTracker.removeTurnHint") : undefined;
-      return { ...item, disabled: item.disabled || busy, reason };
+      return { ...item, disabled: item.disabled || busy };
     });
     // Only a GM removes a combatant, and backs one up: the backup entries stand above "Remove".
     const at = items.findIndex((item) => item.id === "remove");
@@ -317,8 +315,8 @@
   }
 
   /**
-   * Removes this row's combatant from the combat after a confirmation. Inert on the row holding
-   * the turn and while the session pause freezes combat controls.
+   * Removes this row's combatant from the combat after a confirmation. Inert while the session
+   * pause freezes combat controls.
    * @example
    * ```
    * // private function; not part of the public API — invoked from the menu's Remove entry
@@ -326,7 +324,7 @@
    * ```
    */
   async function remove(): Promise<void> {
-    if (isTurn || frozen) return;
+    if (frozen) return;
     const confirmed = await confirmDialog(ctx, {
       titleKey: "combatTracker.removeTitle",
       messageKey: "combatTracker.removeBody",
@@ -336,7 +334,7 @@
     });
     if (!confirmed) return;
     void run(async () => {
-      ctx.combat.removeCombatant(combatId, row.doc.id);
+      ctx.combat.removeCombatant(row.doc.id);
     });
   }
 

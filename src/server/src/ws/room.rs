@@ -1189,15 +1189,15 @@ impl Room {
         repo: &dyn Repository,
         write: IntentWrite<'_>,
     ) -> Result<Command, DataError> {
-        let preview = write.tag.preview;
-        let stored = match repo.apply_intent_write(write).await {
+        let (preview, ctx, ts) = (write.tag.preview, write.ctx, write.ts);
+        let (stored, turns_passed) = match repo.apply_intent_write(write).await {
             Ok(applied) => {
                 if applied.drew_picture {
                     note_difference(
                         "the real call draws again, so a token may get another picture",
                     );
                 }
-                applied.stored
+                (applied.stored, applied.turns_passed)
             }
             Err(e) => {
                 self.disable_at_fault_limit(repo, &e).await;
@@ -1208,6 +1208,7 @@ impl Room {
             if let Some(call) = current_call() {
                 call.note(|report| report.commands.push(stored.command.clone()));
             }
+            self.fire_passed_turns(repo, ctx, turns_passed, ts).await;
             return Ok(stored.command);
         }
         // Hydrate the derived ECS from the committed command while still holding
@@ -1232,6 +1233,7 @@ impl Room {
         if let Some(call) = current_call() {
             call.note(|report| report.commands.push(stored.command.clone()));
         }
+        self.fire_passed_turns(repo, ctx, turns_passed, ts).await;
         Ok(stored.command.clone())
     }
 
