@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::data::command::{Operation, WriteOrigin};
+use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::document::{
     world_of, CapabilityRequirement, Document, OwnerStanding, WorldCapDefaults, WorldRole,
 };
@@ -34,6 +34,8 @@ use crate::data::permission::{
     Access,
 };
 use crate::data::repository::Repository;
+use crate::data::snapshot::WriteTag;
+use crate::data::undo_record::UndoKind;
 use crate::data::DataError;
 use crate::merge::{
     apply_resolutions, compute_pull, compute_revert, plan_to_update, MergeBands, MergeConflict,
@@ -365,6 +367,33 @@ pub async fn handle_merge_intent(
     }
 }
 
+/// Commits one instance's merge under the request's id, so that the requester's client knows the
+/// write for its own. `undo` is the record to keep with it: a push keeps none.
+async fn write_merge(
+    room: &Room,
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    request_id: Uuid,
+    update: Operation,
+    now: i64,
+    undo: Option<UndoKind>,
+) -> Result<Command, DataError> {
+    let tag = WriteTag {
+        intent_id: Some(request_id),
+        undo,
+        ..WriteTag::default()
+    };
+    room.publish_correlated(
+        repo,
+        ctx,
+        vec![update],
+        now,
+        WriteOrigin::TemplateMerge,
+        tag,
+    )
+    .await
+}
+
 /// The documents a pull/revert operates on, loaded and gated: the child must be a
 /// stamped instance OF THIS WORLD and the requester its effective owner (or GM)
 /// holding whole-document READ; the template must be readable by the requester.
@@ -564,9 +593,16 @@ async fn pull(
     if writes_nothing(&update) {
         return applied;
     }
-    match room
-        .publish(repo, ctx, vec![update], now, WriteOrigin::TemplateMerge)
-        .await
+    match write_merge(
+        room,
+        repo,
+        ctx,
+        request_id,
+        update,
+        now,
+        Some(UndoKind::Merge),
+    )
+    .await
     {
         Ok(_) => applied,
         Err(e) => {
@@ -635,9 +671,16 @@ async fn revert(
     if writes_nothing(&update) {
         return applied;
     }
-    match room
-        .publish(repo, ctx, vec![update], now, WriteOrigin::TemplateMerge)
-        .await
+    match write_merge(
+        room,
+        repo,
+        ctx,
+        request_id,
+        update,
+        now,
+        Some(UndoKind::Merge),
+    )
+    .await
     {
         Ok(_) => applied,
         Err(e) => {
@@ -954,10 +997,7 @@ async fn push(
                 continue;
             }
         };
-        match room
-            .publish(repo, ctx, vec![update], now, WriteOrigin::TemplateMerge)
-            .await
-        {
+        match write_merge(room, repo, ctx, request_id, update, now, None).await {
             Ok(_) => outcomes.push(PushInstanceOutcome {
                 instance_id: id,
                 name: p.name.clone(),

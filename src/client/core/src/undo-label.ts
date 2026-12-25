@@ -1,3 +1,5 @@
+import { tokenDisplayName } from "./actor";
+import type { ReadableDocuments } from "./store";
 import type { WireDocument, WireOperation } from "./wire";
 
 /** What one change of the person did, as the history names it. */
@@ -21,25 +23,52 @@ const VERBS: Record<WireOperation["op"], UndoLabel["verb"]> = {
 };
 
 /** The documents a label is read from. */
-export interface LabelDocs {
-  /** Looks one document up by id.
-   * @param id The document.
-   * @returns The document; `undefined` when it is not held. */
-  get(id: string): WireDocument | undefined;
+export type LabelDocs = Pick<ReadableDocuments, "get" | "query">;
+
+/** The name the history and the notices give a document for the person reading it.
+ * @param doc The document, as that person holds it.
+ * @param docs The documents they hold.
+ * @returns A token's name as `tokenDisplayName` has it, else the document's own; `null` when none.
+ * @example
+ * ```
+ * declare const wall: WireDocument;
+ * labelName(wall, { get: () => undefined, query: () => [] });
+ * ```
+ */
+export function labelName(doc: WireDocument, docs: LabelDocs): string | null {
+  return doc.doc_type === "token" ? tokenDisplayName(doc, docs) : (doc.name ?? null);
 }
 
-/** Names the change `ops` makes. A change of several documents is named after its first operation.
+/** Whether `op` writes nothing but a token's place.
+ * @param op The operation.
+ * @param docs The documents without it applied.
+ * @returns `true` for an update of a token's position alone.
+ * @example
+ * ```
+ * // private helper; not part of the public API
+ * onlyMovesToken({ op: "update", doc_id: "t1", changes: [] }, { get: () => undefined, query: () => [] });
+ * ```
+ */
+function onlyMovesToken(op: WireOperation, docs: LabelDocs): boolean {
+  if (op.op !== "update" || op.changes.length === 0) return false;
+  const position = op.changes.every((c) => c.path === "/engine/x" || c.path === "/engine/y");
+  return position && docs.get(op.doc_id)?.doc_type === "token";
+}
+
+/** Names the change `ops` makes. A change of several documents is named after its first operation,
+ * and one that only moves tokens reads "moved".
  * @param ops The operations of one change, at least one.
  * @param docs The documents without the change applied.
  * @returns The label.
  * @example
  * ```
- * labelOf([{ op: "update", doc_id: "wall-1", changes: [] }], { get: () => undefined }).verb; // "changed"
+ * labelOf([{ op: "update", doc_id: "wall-1", changes: [] }], { get: () => undefined, query: () => [] }).verb; // "changed"
  * ```
  */
 export function labelOf(ops: WireOperation[], docs: LabelDocs): UndoLabel {
   const first = ops[0];
   const doc = "doc" in first ? first.doc : docs.get(first.doc_id);
   const count = new Set(ops.map((op) => ("doc" in op ? op.doc.id : op.doc_id))).size;
-  return { verb: VERBS[first.op], docType: doc?.doc_type ?? "", name: count === 1 ? (doc?.name ?? null) : null, count };
+  const verb = ops.every((op) => onlyMovesToken(op, docs)) ? "moved" : VERBS[first.op];
+  return { verb, docType: doc?.doc_type ?? "", name: count === 1 && doc ? labelName(doc, docs) : null, count };
 }

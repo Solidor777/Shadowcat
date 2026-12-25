@@ -129,7 +129,7 @@ test("a confirmed change is one item and a refused one is none", async () => {
   h.event([moveX("tok1", 0, 5)], h.last("intent").intent_id);
   h.session.dispatchIntent([moveX("tok1", 5, 9)]);
   h.push({ type: "reject", intent_id: h.last("intent").intent_id, reason: "forbidden", detail: null });
-  expect(h.items()).toEqual(["changed"]);
+  expect(h.items()).toEqual(["moved"]);
 });
 
 test("a move is one item with its own number", async () => {
@@ -194,7 +194,7 @@ test("undo and redo add no item", async () => {
     h.event([moveX("tok1", 5, 0)], request.request_id);
     h.push({ type: "undo_result", request_id: request.request_id, now: { seq: 9, change: request.request_id }, warnings: [] });
     expect((await done).ok).toBe(true);
-    expect(h.items()).toEqual(["changed"]);
+    expect(h.items()).toEqual(["moved"]);
   }
 });
 
@@ -247,5 +247,24 @@ test("a reload of the world state keeps the stack", async () => {
   h.push(welcome("player", 3));
   h.event([moveX("tok1", 5, 9)], unconfirmed);
   h.push({ type: "resync_end", current_seq: 3 });
-  expect(h.items()).toEqual(["changed", "changed"]);
+  expect(h.items()).toEqual(["moved", "moved"]);
+});
+
+test("a pull is one item, and a push is none and drops what was undone", async () => {
+  const h = await enter("gm");
+  h.push({ type: "resync_end", current_seq: 1 });
+  void h.session.mergeIntent({ type: "merge_pull", request_id: "pull-1", child_id: "tok1" }).catch(() => {});
+  h.event([{ op: "update", doc_id: "tok1", changes: [] }], "pull-1");
+  expect(h.items()).toEqual(["changed"]);
+  const undone = h.session.undo.undo();
+  await vi.waitFor(() => expect(h.sent.some((m) => m.type === "undo_change")).toBe(true));
+  const request = h.last("undo_change");
+  h.push({ type: "undo_result", request_id: request.request_id, now: { seq: 9, change: request.request_id }, warnings: [] });
+  h.event([moveX("tok1", 5, 0)], request.request_id);
+  await undone;
+  expect(h.session.undo.canRedo).toBe(true);
+  void h.session.mergeIntent({ type: "merge_push", request_id: "push-1", template_id: "tok1" }).catch(() => {});
+  h.event([moveX("tok1", 0, 7)], "push-1");
+  expect(h.items()).toEqual([]);
+  expect(h.session.undo.canRedo).toBe(false);
 });

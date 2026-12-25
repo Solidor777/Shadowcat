@@ -15,11 +15,14 @@ use crate::data::membership::PermissionContext;
 use crate::data::permission::filter_command;
 use crate::data::DataError;
 use crate::merge::{MergeBase, ParentKind};
+use crate::modules::ModuleScanCache;
 use crate::ws::conn::merge_intents::{commit_error, handle_merge_intent};
+use crate::ws::protocol::ChangeRef;
 use crate::ws::protocol::{
     MergeErrorKind, MergeOutcome, MergePullInput, MergePullStatus, MergePushInput,
     MergeResultReply, MergeRevertInput, MergeRevertStatus, PushInstanceStatus,
 };
+use crate::ws::room::undo::{ModuleSource, UndoRequest};
 use crate::ws::room::{Room, RoomRegistry};
 
 /// A GM, a player, and an unrelated bystander in one world, with a live room.
@@ -337,6 +340,78 @@ async fn pull_clean_applies_and_refreshes_base() {
         json!({ "hp": 12 }),
         "base is the template snapshot"
     );
+}
+
+/// Puts back the command that the merge request `request` wrote, as `ctx`, and returns the change
+/// that puts it back in its turn.
+async fn put_back(h: &Harness, ctx: &PermissionContext, seq: i64, request: Uuid) -> ChangeRef {
+    let (dir, cache) = (std::env::temp_dir(), Arc::new(ModuleScanCache::new()));
+    let modules = ModuleSource {
+        dir: &dir,
+        cache: &cache,
+    };
+    let req = UndoRequest {
+        request_id: Uuid::new_v4(),
+        change: ChangeRef {
+            seq,
+            change: request,
+        },
+        ts: 0,
+    };
+    let done = h.room.put_back(h.repo.as_ref(), ctx, modules, req).await;
+    done.expect("put back").now.expect("something was written")
+}
+
+/// A player's pull is one change of theirs: an undo gives the instance its values and its `base`
+/// back, and a redo pulls again.
+#[tokio::test]
+async fn a_pull_is_undone_and_done_again() {
+    let h = merge_harness().await;
+    let (template, child) = player_pullable(
+        &h,
+        crate::test_ids::test_uuid(0xE1F1),
+        crate::test_ids::test_uuid(0xE1F2),
+    )
+    .await;
+    h.set_system(template, json!({ "hp": 12 })).await;
+    let before = h.get(child).await;
+    let request = crate::test_ids::test_uuid(1);
+    let frame = ClientMsg::MergePull(MergePullInput {
+        request_id: request,
+        child_id: child,
+        resolutions: None,
+    });
+    handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, frame, 0)
+        .await
+        .expect("a reply");
+
+    let undone = put_back(&h, &h.player, h.room.current_seq(), request).await;
+    let after = h.get(child).await;
+    assert_eq!(after.system, before.system);
+    assert_eq!(after.base, before.base);
+
+    put_back(&h, &h.player, undone.seq, undone.change).await;
+    assert_eq!(h.get(child).await.system, json!({ "hp": 12 }));
+}
+
+/// A push's writes carry the request's id, so the pusher's client knows them for its own and drops
+/// what it had undone.
+#[tokio::test]
+async fn a_push_writes_under_the_request_id() {
+    let h = merge_harness().await;
+    let (template, ..) = push_matrix(&h).await;
+    let seq = h.room.current_seq();
+    let request = crate::test_ids::test_uuid(1);
+    let frame = ClientMsg::MergePush(MergePushInput {
+        request_id: request,
+        template_id: template,
+        resolutions: None,
+    });
+    handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, frame, 0)
+        .await
+        .expect("a reply");
+    let written = h.repo.stored_command(h.world_id, seq + 1).await.unwrap();
+    assert_eq!(written.expect("a write").intent_id, Some(request));
 }
 
 /// A conflicted pull writes nothing and reports the conflict set; the

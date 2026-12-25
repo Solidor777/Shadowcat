@@ -6,6 +6,7 @@ import {
   RequestTimeoutError,
   UndoError,
   UndoStack,
+  labelName,
   labelOf,
   sessionFreezes,
   type PutBackAnswer,
@@ -121,8 +122,9 @@ interface HeldEvent {
 
 /** A change of this person's that was sent and is not yet on the undo history. */
 interface AwaitedChange {
-  /** What the history is to call it. */
-  label: UndoLabel;
+  /** What the history is to call it; `null` for a change that is no item and only drops what was
+   * undone. */
+  label: UndoLabel | null;
   /** The token, when a player moves it; `null` otherwise. */
   playerMoveOf: string | null;
 }
@@ -1171,7 +1173,10 @@ export class WorldSession {
     // Named before it is predicted, from the documents as they were; a document that an earlier
     // unconfirmed change made is only in the predicted view.
     if (ops.length > 0) {
-      const label = labelOf(ops, { get: (id) => this.store.get(id) ?? this.#optimistic.get(id) });
+      const label = labelOf(ops, {
+        get: (id) => this.store.get(id) ?? this.#optimistic.get(id),
+        query: (docType) => this.#optimistic.query(docType),
+      });
       this.#awaited.set(intentId, { label, playerMoveOf: null });
     }
     const sent = this.#sendIntent(ops, intentId);
@@ -1255,7 +1260,9 @@ export class WorldSession {
       const awaited = this.#awaited.get(intentId);
       if (awaited) {
         this.#awaited.delete(intentId);
-        this.#undoStack.push({ ...awaited, change: { seq: cmd.seq, change: intentId } });
+        const { label, playerMoveOf } = awaited;
+        if (label) this.#undoStack.push({ label, playerMoveOf, change: { seq: cmd.seq, change: intentId } });
+        else this.#undoStack.dropRedos();
       }
       this.#underWay.delete(intentId);
       const putBack = this.#putBacks.get(intentId);
@@ -1415,7 +1422,7 @@ export class WorldSession {
    */
   #requestLabel(verb: UndoLabel["verb"], docId: string): UndoLabel {
     const doc = this.store.get(docId);
-    return { verb, docType: doc?.doc_type ?? "", name: doc?.name ?? null, count: 1 };
+    return { verb, docType: doc?.doc_type ?? "", name: doc ? labelName(doc, this.store) : null, count: 1 };
   }
 
   /** The undo history of this session and the ways to move in it. Reading `history`, `canUndo` or
@@ -2211,6 +2218,9 @@ export class WorldSession {
    * caller sizes it to the request — a push commits instance-by-instance before replying).
    * @returns The correlated `WireMergeOutcome`; rejects with a `MergeIntentError` on a
    * correlated `merge_error`, or a plain `Error` on timeout/disconnect.
+   *
+   * What a pull or a revert writes is one item of the undo history. A push is none: it drops what
+   * was undone.
    * @example
    * ```
    * declare const session: WorldSession;
@@ -2228,8 +2238,10 @@ export class WorldSession {
     >,
     opts: WsTimeoutOptions = {},
   ): Promise<WireMergeOutcome> {
-    if (!this.#ws) return Promise.reject(new NotConnectedError());
-    return this.#ws.merge(msg, opts);
+    const ws = this.#ws;
+    if (!ws) return Promise.reject(new NotConnectedError());
+    const label = msg.type === "merge_push" ? null : this.#requestLabel("changed", msg.child_id);
+    return this.#track(msg.request_id, { label, playerMoveOf: null }, () => ws.merge(msg, opts));
   }
 
   /** Draw one or more rows from a `table` document, posted as one chat message.

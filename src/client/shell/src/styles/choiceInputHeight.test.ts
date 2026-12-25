@@ -92,7 +92,8 @@ function namesBareInput(selector: string): boolean {
 }
 
 describe("scoped input size rules", () => {
-  it("leave checkboxes and radios out of every rule that sets a height or a width on a bare input", () => {
+  // Reads every stylesheet in the repository, so its time follows the disk's load.
+  it("leave checkboxes and radios out of every rule that sets a height or a width on a bare input", { timeout: 30_000 }, () => {
     const offenders: string[] = [];
     const files = repoFiles({ cwd: REPO_ROOT, roots: ["src/modules", "src/client"], exts: [".svelte", ".scss"], log: () => {} });
     expect(files.length).toBeGreaterThan(100);

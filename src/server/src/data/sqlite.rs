@@ -961,12 +961,14 @@ fn authorize_update_change(
     // by server merge writes only.
     let need = required_cap_for_path(&ch.path);
     // The one server-owned field write through this gate: a merge handler's
-    // whole-band `/base` refresh under `WriteOrigin::TemplateMerge`. The handler
-    // already derived authorization against the computed Update, so the capability
-    // mapping does not apply to it — every other check still runs. `/base/...`
-    // sub-paths stay rejected for every origin.
-    let merge_base_refresh =
-        need.is_none() && origin == WriteOrigin::TemplateMerge && ch.path == "/base";
+    // whole-band `/base` refresh under `WriteOrigin::TemplateMerge`, and the undo
+    // or redo of one under `WriteOrigin::Undo`. The handler already derived
+    // authorization against the computed Update, so the capability mapping does not
+    // apply to it — every other check still runs. `/base/...` sub-paths stay
+    // rejected for every origin.
+    let merge_base_refresh = need.is_none()
+        && matches!(origin, WriteOrigin::TemplateMerge | WriteOrigin::Undo)
+        && ch.path == "/base";
     // A restore writes a document back as it was saved, the server-owned fields included.
     let restored = origin == WriteOrigin::BackupRestore
         && matches!(ch.path.as_str(), "/base" | "/source" | "/schema_version");

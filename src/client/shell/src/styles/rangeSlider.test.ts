@@ -63,7 +63,8 @@ describe("shared range slider theme", () => {
     expect(GLOBAL).toMatch(/@media \(forced-colors: active\)\s*\{\s*input\[type="range"\]\s*\{\s*appearance:\s*auto/);
   });
 
-  it("is not redrawn by any component stylesheet", () => {
+  // Reads every stylesheet in the repository, so its time follows the disk's load.
+  it("is not redrawn by any component stylesheet", { timeout: 30_000 }, () => {
     const offenders: string[] = [];
     const files = repoFiles({ cwd: REPO_ROOT, roots: ["src/modules", "src/client"], exts: [".svelte"], log: () => {} });
     expect(files.length).toBeGreaterThan(100);

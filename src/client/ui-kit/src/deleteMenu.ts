@@ -1,4 +1,4 @@
-import { actorDisplayName, buildUpdate, queryScenesInCreationOrder, resolveTokenActor, type TokenEngine, type WireDocument } from "@shadowcat/core";
+import { buildUpdate, queryScenesInCreationOrder, type TokenEngine, type WireDocument, tokenDisplayName } from "@shadowcat/core";
 import type { AppContext } from "./appContext";
 import { confirmDialog } from "./confirmDialog";
 import type { ContextMenuItem } from "./contextMenu";
@@ -27,7 +27,7 @@ export function documentName(ctx: Pick<DeleteContext, "t" | "documents">, doc: W
     return sceneDisplayName(doc.name, index, ctx.t);
   }
   if (doc.doc_type === "token") {
-    return actorDisplayName(resolveTokenActor(doc, ctx.documents) ?? {}, "") || (doc.name ?? null);
+    return tokenDisplayName(doc, ctx.documents);
   }
   if (doc.doc_type === "note") return doc.name ?? ctx.t("sheetNote.untitled");
   return doc.name ?? null;

@@ -142,6 +142,23 @@ export function actorDisplayName(a: { /** The real name, or `null`/absent when u
   return a.name || a.displayName || fallback;
 }
 
+/** The name to show for a token to the person who holds these documents: the actor's, as
+ * `actorDisplayName` picks it, else the token's own.
+ * @param token The token.
+ * @param store The documents the person holds, already redacted for them.
+ * @returns The name; `null` when they may read none.
+ * @example
+ * ```ts
+ * import { DocumentStore, buildTokenDoc, tokenDisplayName } from "@shadowcat/core";
+ *
+ * const token = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "t1");
+ * tokenDisplayName(token, new DocumentStore()); // null
+ * ```
+ */
+export function tokenDisplayName(token: WireDocument, store: Pick<ReadableDocuments, "get" | "query">): string | null {
+  return actorDisplayName(resolveTokenActor(token, store) ?? {}, "") || (token.name ?? null);
+}
+
 /** The single read-through every token-decoration consumer (render visual, faction border,
  * conditions, display name) uses. Checks `token.engine.actor_id` FIRST: when set, the token is
  * linked and the shared actor is resolved live from `store` (a dangling link — `actor_id` set but
@@ -161,7 +178,7 @@ export function actorDisplayName(a: { /** The real name, or `null`/absent when u
  * eff?.displayName;
  * ```
  */
-export function resolveTokenActor(token: WireDocument, store: ReadableDocuments): EffectiveActor | null {
+export function resolveTokenActor(token: WireDocument, store: Pick<ReadableDocuments, "get" | "query">): EffectiveActor | null {
   const eng = token.engine as TokenEngine | undefined;
   // The faction-record join for the `movement` union and the `disposition` fallback: a dangling
   // faction id (or an absent registry singleton) contributes nothing — fail-closed, mirroring

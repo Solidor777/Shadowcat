@@ -941,8 +941,9 @@ impl Room {
     }
 
     /// The shared body of `publish` and `publish_intent`: the move gate, the guarded commit and
-    /// the post-commit hooks, with `tag` forwarded to `commit_ops_locked`.
-    async fn publish_correlated(
+    /// the post-commit hooks, with `tag` forwarded to `commit_ops_locked`. A merge calls it with a
+    /// tag of its own.
+    pub(crate) async fn publish_correlated(
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
