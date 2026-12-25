@@ -980,6 +980,8 @@ describe("MessageCard — moderation actions visibility", () => {
     expect(menuItemNames()).toEqual([
       expect.stringMatching(/^(chat\.edit|Edit)$/),
       expect.stringMatching(/^(chat\.revise\.open|Change audience)$/),
+      expect.stringMatching(/^(backupMenu\.backUp|Back up)$/),
+      expect.stringMatching(/^(backupMenu\.restore|Restore)$/),
       expect.stringMatching(/^(chat\.delete|Delete)$/),
     ]);
   });

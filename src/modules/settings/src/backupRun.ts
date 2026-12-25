@@ -1,8 +1,4 @@
-import type { createWorldBackup } from "@shadowcat/core";
-import type { AppContext, BackupNavTarget } from "@shadowcat/ui-kit";
-
-/** The panel that lists what is saved. */
-const BACKUP_PANEL = "backup-browser:panel";
+import type { AppContext } from "@shadowcat/ui-kit";
 
 /**
  * Runs a request that can take a while, with a progress notice until the server answers. A failure
@@ -14,7 +10,8 @@ const BACKUP_PANEL = "backup-browser:panel";
  * @returns What `work` gave, or `null` when it failed.
  * @example
  * ```
- * const made = await withNotice(ctx, "settings.backups.running", "backupMenu.failed", () => createServerBackup());
+ * declare const ctx: AppContext;
+ * const made = await withNotice(ctx, "settings.backups.running", "backupMenu.failed", async () => "made");
  * ```
  */
 export async function withNotice<T>(
@@ -33,36 +30,4 @@ export async function withNotice<T>(
   } finally {
     notice.dismiss();
   }
-}
-
-/**
- * Opens the backup browser on the saved copies of one kind.
- * @param ctx - Supplies the request and the panel.
- * @param scope - Which copies to list.
- * @example
- * ```
- * openBackups(ctx, "settings");
- * ```
- */
-export function openBackups(
-  ctx: Pick<AppContext, "backupNav" | "panels">,
-  scope: Extract<BackupNavTarget, Record<"scope", string>>["scope"],
-): void {
-  ctx.backupNav.open({ scope });
-  ctx.panels.open(BACKUP_PANEL);
-}
-
-/**
- * Says that a backup of the world was made, or that one already holds the same.
- * @param ctx - Supplies the notices and the translator.
- * @param made - The server's answer.
- * @example
- * ```
- * reportMade(ctx, await createWorldBackup(ctx.world, { scope: { kind: "world" } }));
- * ```
- */
-export function reportMade(ctx: Pick<AppContext, "t" | "notify">, made: Awaited<ReturnType<typeof createWorldBackup>>): void {
-  // The server made or found the item, so it is never the damaged row.
-  const name = made.row.kind === "damaged" ? "" : made.row.name;
-  ctx.notify(ctx.t(made.unchanged ? "backupMenu.unchanged" : "backupMenu.made", { name }), "info");
 }

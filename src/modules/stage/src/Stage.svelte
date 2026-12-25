@@ -737,6 +737,7 @@
      * the user may do neither.
      * @example
      * ```
+     * declare const itemsAt: (at: { x: number; y: number }) => unknown[];
      * itemsAt({ x: 100, y: 200 });
      * ```
      */

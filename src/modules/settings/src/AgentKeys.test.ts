@@ -46,4 +46,20 @@ describe("AgentKeys", () => {
     await vi.waitFor(() => expect(screen.queryByTestId("agent-key")).toBeNull());
     expect(core.revokeAgentKey).toHaveBeenCalledWith("k-old");
   });
+
+  it.each([
+    ["localhost", "http://localhost:30000", false],
+    ["192.168.1.20", "https://192.168.1.20:30000", true],
+  ])("over https with the server's own certificate, the line on %s starts %s", async (hostname, origin, warns) => {
+    const host = `${hostname}:30000`;
+    vi.stubGlobal("location", { protocol: "https:", hostname, host, port: "30000", origin: `https://${host}` });
+    const tls = { enabled: true, source: "self-signed" as const, https_origins: [], alpn: [] };
+    render(AgentKeys, { context: setAppContextForTest({ role: "gm", world: "w1", tls }) });
+    await fireEvent.input(screen.getByLabelText("settings.agents.name"), { target: { value: "desk" } });
+    await fireEvent.click(screen.getByRole("button", { name: "settings.agents.create" }));
+    const line = (await screen.findByTestId("agent-command")) as HTMLTextAreaElement;
+    expect(line.value).toContain(`"${origin}/api/worlds/w1/mcp"`);
+    expect(screen.queryByText("settings.agents.trust") !== null).toBe(warns);
+    vi.unstubAllGlobals();
+  });
 });

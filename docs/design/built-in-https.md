@@ -83,7 +83,7 @@ Reuse rule at boot and in a daily check (`SELFSIGNED_CHECK_SECS`): keep the stor
 is missing from its SANs, or (d) it disagrees with the machine-hostname opt-in (below). A NEW interface address does NOT trigger regeneration (VPN/WSL/docker/DHCP
 churn would re-warn every player); drift is logged once at INFO. The operator forces regeneration
 with `shadowcat --tls-regenerate` (one-shot: regenerate, print the fingerprint, exit; mutually
-exclusive with `--backup-to`, `--restore-from` and any subcommand).
+exclusive with any subcommand).
 
 Machine hostname (PII): the certificate is presented to every peer that completes a handshake,
 before any authentication, and machine hostnames commonly embed a person's name. The hostname and its
@@ -626,12 +626,11 @@ merged figment contains `behind_tls_proxy` (the env provider lowercases
 `SHADOWCAT_BEHIND_TLS_PROXY`, so env and TOML are both covered; clap rejects the old CLI flag). The
 message names the rename, says to delete the key even when its value was `false`, and gives the full
 migration: set `behind_proxy`, list the proxy in `trusted_proxies`, and make the proxy OVERWRITE
-`X-Forwarded-Proto`. `--backup-to` and `--restore-from` also pass through `Config::load`, so a stale
-variable blocks them too, intentionally; `shadowcat audio-monitor` runs before `Config::load` and is
-unaffected. `Config::validate_tls` is NOT part of `Config::load`: it runs only on the entry points that
-use TLS settings (serving, `--tls-regenerate`, `test_server`), so a database backup or restore is
-never blocked by an unrelated TLS mistake in the same configuration file. A separate WARN
-when `behind_proxy` is true and `trusted_proxies` is empty.
+`X-Forwarded-Proto`. `--tls-regenerate` also passes through `Config::load`, so a stale variable blocks
+it too, intentionally; `shadowcat audio-monitor` runs before `Config::load` and is unaffected.
+`Config::validate_tls` is NOT part of `Config::load`: it runs only on the entry points that use TLS
+settings (serving, `--tls-regenerate`, `test_server`). A separate WARN when `behind_proxy` is true and
+`trusted_proxies` is empty.
 
 ## 10. Client
 

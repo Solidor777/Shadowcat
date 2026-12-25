@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade, saveOnLeave, ContextMenu, createRowMenuTriggers, deleteEmbeddedMenuItems, type ContextMenuRequest } from "@shadowcat/ui-kit";
-  import { ACTOR_SHEET_SECTION_CONTRACT, deepEqual, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode, type VisionAssignment } from "@shadowcat/core";
+  import { getAppContext, changeField, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade, saveOnLeave, ContextMenu, createRowMenuTriggers, deleteEmbeddedMenuItems, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { ACTOR_SHEET_SECTION_CONTRACT, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode, type VisionAssignment } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
   // as real controls + the opaque `system` body as a tree editor + the embedded-items
@@ -141,13 +141,7 @@
    * ```
    */
   function changeEngine<T>(target: string, field: string, change: (now: T) => T): void {
-    const current = ctx.documents.get(target);
-    if (!current) return;
-    const path = `${enginePrefix}/${field}`;
-    const old = getPointer(current, path) ?? null;
-    const next = change(old as T);
-    if (deepEqual(next, old)) return;
-    setField(ctx, target, path, old, next);
+    changeField(ctx, target, `${enginePrefix}/${field}`, change);
   }
 
   /** Saves a typed token size to the actor it was typed for.

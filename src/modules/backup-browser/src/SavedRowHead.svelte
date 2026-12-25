@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fmtBytes, updateWorldBackup } from "@shadowcat/core";
-  import type { SavedRow } from "@shadowcat/types";
+  import type { CheckpointRef, SavedRow } from "@shadowcat/types";
   import {
     ContextMenu,
     RowMenuButton,
@@ -20,6 +20,7 @@
     expanded,
     onname,
     onrestore,
+    onholder,
     onchanged,
   }: {
     /** The checkpoint, backup or damaged file. */
@@ -30,6 +31,8 @@
     onname?: () => void;
     /** Restores from this row; left out for a damaged file. */
     onrestore?: () => Promise<unknown>;
+    /** Opens one of the checkpoints that hold a version. */
+    onholder?: (checkpoint: CheckpointRef) => void;
     /** Called once the row was renamed, tagged or deleted. */
     onchanged: () => void;
   } = $props();
@@ -46,7 +49,8 @@
    * @returns "World", a type, a document's name, a count, or "Settings".
    * @example
    * ```
-   * scopeWords(row);
+   * declare const saved: RowOf<"backup">;
+   * scopeWords(saved);
    * ```
    */
   function scopeWords(saved: RowOf<"checkpoint" | "backup">): string {
@@ -122,14 +126,19 @@
       {#if row.automatic !== null}<span class="badge">{t("backupBrowser.auto")}</span>{/if}
       <!-- A version that lies only in a checkpoint has no size of its own. -->
       <span class="meta">{scopeWords(row)} · {new Date(row.made_at).toLocaleString()}{row.kind === "checkpoint" || row.alone ? ` · ${fmtBytes(row.bytes)}` : ""}</span>
-      {#if row.kind === "backup" && row.checkpoints.length > 0}
-        <span class="meta">{t("backupBrowser.heldBy", { names: row.checkpoints.map((c) => c.name).join(", ") })}</span>
-      {/if}
       {#each row.tags as tag (tag)}<span class="tag">{tag}</span>{/each}
     {/if}
   </button>
   <RowMenuButton getItems={menuItems} label={t("backupBrowser.actions", { name: rowName(row) })} onOpen={(request) => (menu = request)} />
 </div>
+{#if row.kind === "backup" && row.checkpoints.length > 0}
+  <div class="held">
+    <span>{t("backupBrowser.heldBy")}</span>
+    {#each row.checkpoints as checkpoint (checkpoint.id)}
+      <button type="button" class="holder" onclick={() => onholder?.(checkpoint)}>{checkpoint.name}</button>
+    {/each}
+  </div>
+{/if}
 {#if editingTags && row.kind !== "damaged"}
   <div class="tag-editor">
     <TagChips
@@ -196,6 +205,22 @@
   .badge.danger {
     border-color: var(--danger);
     color: var(--danger);
+  }
+  .held {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
+  }
+  .holder {
+    min-width: 44px;
+    min-height: 2rem;
+    overflow-wrap: anywhere;
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
+    }
   }
   .tag-editor {
     display: flex;

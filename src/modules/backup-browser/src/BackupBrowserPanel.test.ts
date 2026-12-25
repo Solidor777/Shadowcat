@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
-import { listWorldBackups } from "@shadowcat/core";
+import { listBackupDocuments, listWorldBackups } from "@shadowcat/core";
 import { BackupNav } from "@shadowcat/ui-kit";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import BackupBrowserPanel from "./BackupBrowserPanel.svelte";
@@ -8,6 +8,7 @@ import BackupBrowserPanel from "./BackupBrowserPanel.svelte";
 vi.mock("@shadowcat/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@shadowcat/core")>()),
   listWorldBackups: vi.fn().mockResolvedValue({ rows: [], next_offset: null }),
+  listBackupDocuments: vi.fn(),
   listBackupTypes: vi.fn().mockResolvedValue([{ doc_type: "actor", count: 1, standalone: 1 }]),
 }));
 
@@ -42,6 +43,66 @@ describe("BackupBrowserPanel", () => {
     render(BackupBrowserPanel, { context: setAppContextForTest({ backupNav }) });
     backupNav.open({ scope: "settings" });
     await waitFor(() => expect(lastQuery()?.scope).toBe("settings"));
+  });
+
+  it("narrows to a type from a waiting settings request", async () => {
+    const backupNav = new BackupNav();
+    render(BackupBrowserPanel, { context: setAppContextForTest({ backupNav }) });
+    backupNav.open({ docType: "actor" });
+    await waitFor(() => expect(lastQuery()).toMatchObject({ doc_type: "actor" }));
+    expect(lastQuery()?.scope).toBeUndefined();
+  });
+
+  it("opens the checkpoint that holds a version, with the document and what was in it ticked", async () => {
+    const version = {
+      kind: "backup" as const,
+      id: "hall.00",
+      doc_type: "scene",
+      document_name: "Hall",
+      name: "Hall",
+      tags: [],
+      made_at: 0,
+      made_by: null,
+      automatic: null,
+      bytes: 0,
+      alone: false,
+      checkpoints: [{ id: "c1", name: "Friday" }],
+    };
+    const checkpoint = {
+      kind: "checkpoint" as const,
+      id: "c1",
+      name: "Friday",
+      tags: [],
+      scope: { kind: "world" as const },
+      made_at: 0,
+      made_by: null,
+      automatic: null,
+      types: { scene: 1, wall: 1, actor: 1 },
+      bytes: 1,
+      server: null,
+    };
+    vi.mocked(listWorldBackups).mockImplementation(async (_world, query) => ({
+      rows: query?.document ? [version] : [checkpoint],
+      next_offset: null,
+    }));
+    const entry = (document: string, parent_id: string | null) => ({
+      backup: `${document}.00`,
+      document,
+      doc_type: "scene",
+      name: document,
+      parent_id,
+      named: false,
+    });
+    vi.mocked(listBackupDocuments).mockResolvedValue({
+      entries: [entry("hall", null), entry("north", "hall"), entry("crypt", null)],
+      next_offset: null,
+      settings: null,
+    });
+    const backupNav = new BackupNav();
+    backupNav.open({ document: "hall", name: "Hall" });
+    render(BackupBrowserPanel, { context: setAppContextForTest({ backupNav }) });
+    await fireEvent.click(await screen.findByRole("button", { name: "Friday" }));
+    await waitFor(() => expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((box) => box.checked)).toEqual([true, true, false]));
   });
 
   it("offers no Tags or Delete for a version that lies only in a checkpoint", async () => {

@@ -23,6 +23,7 @@ use super::files::{
     document_text, file_len, pack, read_content, read_facts, read_lines, read_list, write_facts,
     write_file, BackupFacts, CheckpointFacts, CheckpointList, WorldDir, BACKUP_FORMAT,
 };
+use super::names::known_names;
 use super::{
     AutomaticReason, BackupFault, BackupFilter, BackupId, BackupScope, BackupView, CheckpointEntry,
     CheckpointRef, CheckpointView, Made, SavedId, SavedPage, SavedRow, AUTOMATIC_KEPT,
@@ -111,6 +112,8 @@ pub(crate) struct PreparedBackup {
     single: bool,
     /// Its name when the request gives none.
     default_name: String,
+    /// The name a GM knows each document by, for those that have one.
+    names: HashMap<Uuid, String>,
 }
 
 /// The backups and checkpoints of every world, as files under one folder.
@@ -229,6 +232,7 @@ impl CheckpointStore {
             return Err(BackupFault::Invalid("there is nothing to back up".into()));
         }
         let single = !whole && saved.documents.len() == 1;
+        let names = known_names(repo, &saved.documents).await?;
         let default_name = match (request.automatic, &request.scope) {
             (Some(AutomaticReason::LargeChange), _) => "Before a large change".to_string(),
             (Some(AutomaticReason::BeforeRestore), _) => "Before a restore".to_string(),
@@ -239,13 +243,14 @@ impl CheckpointStore {
                     .name
             }
             (None, BackupScope::Settings) => "Settings".to_string(),
-            (None, scope) => default_name(scope, &saved.documents),
+            (None, scope) => default_name(scope, &saved.documents, &names),
         };
         Ok(PreparedBackup {
             request,
             saved,
             single,
             default_name,
+            names,
         })
     }
 
@@ -262,12 +267,16 @@ impl CheckpointStore {
             saved,
             single,
             default_name,
+            names,
         } = prepared;
         let world = self.world(request.world);
         let _lock = self.lock(request.world).await;
         blocking(move || match saved.documents.first() {
-            Some(document) if single => make_backup(&world, document, request, default_name),
-            _ => make_checkpoint(&world, &saved, request, default_name),
+            Some(document) if single => {
+                let known = names.get(&document.document.id).cloned();
+                make_backup(&world, document, request, default_name, known)
+            }
+            _ => make_checkpoint(&world, &saved, request, default_name, &names),
         })
         .await
     }
@@ -413,6 +422,43 @@ impl CheckpointStore {
         .await
     }
 
+    /// What `backup` holds, as a checkpoint's list says it, with the hash of its document
+    /// checked.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(
+    /// #     store: &shadowcat::checkpoint::CheckpointStore,
+    /// #     backup: shadowcat::checkpoint::BackupId,
+    /// # ) -> Result<(), shadowcat::checkpoint::BackupFault> {
+    /// let entry = store.entry(uuid::Uuid::nil(), backup).await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn entry(
+        &self,
+        world: Uuid,
+        backup: BackupId,
+    ) -> Result<CheckpointEntry, BackupFault> {
+        let world = self.world(world);
+        blocking(move || {
+            if file_len(&world.backup(&backup)).is_none() {
+                return Ok(in_checkpoint(&world, backup)?.1);
+            }
+            let facts: BackupFacts = read_facts(&world, &world.backup(&backup))?;
+            let document = read_content(&world, &backup)?;
+            Ok(CheckpointEntry {
+                backup,
+                document: backup.document,
+                doc_type: document.doc_type,
+                name: facts.document_name,
+                parent_id: document.parent_id,
+                named: true,
+            })
+        })
+        .await
+    }
+
     /// The list of a checkpoint that exists.
     async fn listed(&self, world: Uuid, checkpoint: Uuid) -> Result<CheckpointList, BackupFault> {
         let world = self.world(world);
@@ -446,7 +492,7 @@ impl CheckpointStore {
                     named: true,
                 });
             }
-            in_checkpoint(&world, backup)
+            Ok(in_checkpoint(&world, backup)?.0)
         })
         .await
     }
@@ -496,9 +542,10 @@ impl CheckpointStore {
         .await
     }
 
-    /// Gives a single backup or a checkpoint a new name, new tags, or both. A version that lies
-    /// only in a checkpoint becomes a single backup as well, so that it has them and stays when
-    /// the checkpoint goes.
+    /// Gives a single backup or a checkpoint a new name, new tags, or both. It then counts as a
+    /// person's, also when the server made it, so it is not dropped with the server's old ones.
+    /// A version that lies only in a checkpoint becomes a single backup as well, so that it has
+    /// them and stays when the checkpoint goes.
     ///
     /// # Errors
     ///
@@ -527,6 +574,8 @@ impl CheckpointStore {
             .map(normalize_tags)
             .transpose()
             .map_err(BackupFault::Invalid)?;
+        // What a person names or tags is kept for them.
+        let persons = name.is_some() || tags.is_some();
         let _lock = self.lock(world).await;
         let world = self.world(world);
         blocking(move || match item {
@@ -535,6 +584,7 @@ impl CheckpointStore {
                 let mut facts: CheckpointFacts = read_facts(&world, &path)?;
                 facts.name = name.unwrap_or(facts.name);
                 facts.tags = tags.unwrap_or(facts.tags);
+                facts.automatic = facts.automatic.filter(|_| !persons);
                 write_facts(&path, &facts)?;
                 Ok(SavedRow::Checkpoint(checkpoint_view(id, facts)))
             }
@@ -546,6 +596,7 @@ impl CheckpointStore {
                 };
                 facts.name = name.unwrap_or(facts.name);
                 facts.tags = tags.unwrap_or(facts.tags);
+                facts.automatic = facts.automatic.filter(|_| !persons);
                 write_facts(&path, &facts)?;
                 Ok(SavedRow::Backup(backup_view(&world, id, facts)))
             }
@@ -708,9 +759,12 @@ fn folders(dir: &Path) -> Result<Vec<PathBuf>, BackupFault> {
     Ok(found)
 }
 
-/// A version as a checkpoint holds it, with that checkpoint's id. A checkpoint whose list cannot
-/// be read is passed over.
-fn in_checkpoint(world: &WorldDir, backup: BackupId) -> Result<SavedDocument, BackupFault> {
+/// A version as a checkpoint holds it: the document, and what that checkpoint's list says of it.
+/// A checkpoint whose list cannot be read is passed over.
+fn in_checkpoint(
+    world: &WorldDir,
+    backup: BackupId,
+) -> Result<(SavedDocument, CheckpointEntry), BackupFault> {
     for id in world.checkpoint_ids()? {
         let Ok(list) = read_list(world, id) else {
             continue;
@@ -720,7 +774,7 @@ fn in_checkpoint(world: &WorldDir, backup: BackupId) -> Result<SavedDocument, Ba
             let mut read = read_lines(world, id, &[(index, backup)])?;
             let document = read.pop().ok_or(BackupFault::NotFound)?;
             let named = entry.named;
-            return Ok(SavedDocument { document, named });
+            return Ok((SavedDocument { document, named }, entry.clone()));
         }
     }
     Err(BackupFault::NotFound)
@@ -730,7 +784,7 @@ fn in_checkpoint(world: &WorldDir, backup: BackupId) -> Result<SavedDocument, Ba
 /// returns the facts for the caller to write. It counts as made when and by whom the list of
 /// versions says, and is a person's, so it is not dropped with the server's old ones.
 fn keep_alone(world: &WorldDir, backup: BackupId) -> Result<BackupFacts, BackupFault> {
-    let document = in_checkpoint(world, backup)?.document;
+    let document = in_checkpoint(world, backup)?.0.document;
     if !is_document_to_back_up(&document.doc_type) {
         return Err(BackupFault::Invalid(SETTINGS_APART.into()));
     }
@@ -761,17 +815,20 @@ fn checked_name(name: Option<&str>) -> Result<(), BackupFault> {
 }
 
 /// The name of what a person saved without naming it.
-fn default_name(scope: &BackupScope, documents: &[SavedDocument]) -> String {
+fn default_name(
+    scope: &BackupScope,
+    documents: &[SavedDocument],
+    names: &HashMap<Uuid, String>,
+) -> String {
     if let BackupScope::Type { doc_type } = scope {
         return doc_type.clone();
     }
     let named: Vec<_> = documents.iter().filter(|saved| saved.named).collect();
     let name = match named.as_slice() {
-        [one] => one
-            .document
-            .name
-            .clone()
-            .unwrap_or_else(|| one.document.doc_type.clone()),
+        [one] => names
+            .get(&one.document.id)
+            .unwrap_or(&one.document.doc_type)
+            .clone(),
         many => format!("{} documents", many.len()),
     };
     name.chars().take(MAX_NAME_CHARS).collect()
@@ -784,6 +841,7 @@ fn make_backup(
     saved: &SavedDocument,
     request: MakeBackup,
     default_name: String,
+    document_name: Option<String>,
 ) -> Result<Made, BackupFault> {
     let (id, text) = document_text(&saved.document)?;
     let path = world.backup(&id);
@@ -794,6 +852,8 @@ fn make_backup(
     let unchanged = kept.is_some();
     let facts = match kept {
         Some(mut facts) => {
+            // A token's actor can have been renamed while the token stayed as it was.
+            facts.document_name = document_name;
             facts.name = request.name.unwrap_or(facts.name);
             if !request.tags.is_empty() {
                 facts.tags = request.tags;
@@ -803,7 +863,7 @@ fn make_backup(
         None => BackupFacts {
             format: BACKUP_FORMAT,
             doc_type: saved.document.doc_type.clone(),
-            document_name: saved.document.name.clone(),
+            document_name,
             name: request.name.unwrap_or(default_name),
             tags: request.tags,
             made_at: request.now,
@@ -828,6 +888,7 @@ fn make_checkpoint(
     saved: &SavedDocuments,
     request: MakeBackup,
     default_name: String,
+    names: &HashMap<Uuid, String>,
 ) -> Result<Made, BackupFault> {
     let settings = match request.scope {
         BackupScope::Settings => SavedSettings {
@@ -852,7 +913,7 @@ fn make_checkpoint(
             backup,
             document: document.id,
             doc_type: document.doc_type.clone(),
-            name: document.name.clone(),
+            name: names.get(&document.id).cloned(),
             parent_id: document.parent_id,
             named: entry.named,
         });

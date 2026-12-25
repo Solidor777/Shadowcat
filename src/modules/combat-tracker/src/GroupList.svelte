@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog, createRowMenuTriggers, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, backupMenuItems, confirmDialog, createRowMenuTriggers, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import type { CombatantGroupEngine, WireDocument } from "@shadowcat/core";
 
   /** GroupList props. */
@@ -65,7 +65,10 @@
     (id) => {
       const group = groups.find((g) => g.id === id);
       if (!group || frozen) return [];
-      return [{ id: "delete", labelKey: "combatTracker.groupDelete", icon: "trash", danger: true, action: () => void remove(group) }];
+      return [
+        ...backupMenuItems(ctx, group),
+        { id: "delete", labelKey: "combatTracker.groupDelete", icon: "trash", danger: true, action: () => void remove(group) },
+      ];
     },
     (request) => (menu = request),
   );

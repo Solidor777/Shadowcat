@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::http::world_backups::SavedSettingsView;
 
 mod files;
+mod names;
 mod store;
 
 pub use store::{CheckpointStore, MakeBackup, SavedSettings};

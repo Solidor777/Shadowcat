@@ -1,18 +1,5 @@
-<script lang="ts" module>
-  /** One document in a checklist. */
-  export interface ChecklistItem {
-    /** The document's id. */
-    id: string;
-    /** Its type. */
-    docType: string;
-    /** Its name, or `null` when it has none. */
-    name: string | null;
-    /** The document it sits under, or `null`. */
-    parentId: string | null;
-  }
-</script>
-
 <script lang="ts">
+  import type { ChecklistItem } from "./actions";
   import type { SvelteSet } from "svelte/reactivity";
   import {
     ContextMenu,
@@ -61,6 +48,7 @@
    * @returns The label.
    * @example
    * ```
+   * declare const item: ChecklistItem;
    * label(item);
    * ```
    */
@@ -96,6 +84,7 @@
      * @param depth How deep its children sit.
      * @example
      * ```
+     * declare const walk: (parent: string | null, depth: number) => void;
      * walk(null, 0);
      * ```
      */
@@ -240,6 +229,7 @@
     }
   }
   .meta {
+    flex: none;
     color: var(--text-muted);
     font-size: var(--font-size-label);
   }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { CheckpointEntry, SavedRow, SavedSettingsView } from "@shadowcat/types";
-import { restoreText } from "./restoreText";
+import { restoredText, restoreText } from "./restoreText";
 
 const ctx = { t: (key: string) => key };
 
@@ -73,6 +73,13 @@ describe("restoreText", () => {
   it("asks about the whole world", () => {
     const text = restoreText(ctx, { item: checkpoint("world"), chosen: null, settings: null });
     expect(text.messageKey).toBe("backupBrowser.restoreWorld");
+  });
+
+  it("says nothing had changed only when no present state had to be saved first", () => {
+    const report = { changed: 0, created: 0, removed: 0, moved_to_top: [], left_out: [], seq: 1 };
+    expect(restoredText(ctx, { ...report, safety: null }, String)).toBe("backupBrowser.restoredNothing");
+    const safety = { row: checkpoint("settings"), unchanged: false };
+    expect(restoredText(ctx, { ...report, safety }, String)).toBe("backupBrowser.restoredSettings");
   });
 
   it("says what happens to port forwarding only when the backup says so", () => {

@@ -10,6 +10,32 @@ import type { CheckpointEntry, SavedRow, SavedSettingsView } from "@shadowcat/ty
 import { confirmDialog, promptDialog, type AppContext } from "@shadowcat/ui-kit";
 import { restoredText, restoreText, type RestoreSubject } from "./restoreText";
 
+/** What the list is narrowed to. */
+export interface BackupFilterState {
+  /** Part of a name. */
+  q: string;
+  /** Tags a row must all have. */
+  tags: string[];
+  /** A document type, or `""` for any. */
+  docType: string;
+  /** A scope, or `""` for every backup that holds documents of play. */
+  scope: "" | NonNullable<import("@shadowcat/core").WorldBackupQuery["scope"]>;
+  /** Only what the server made. */
+  automatic: boolean;
+}
+
+/** One document in a checklist. */
+export interface ChecklistItem {
+  /** The document's id. */
+  id: string;
+  /** Its type. */
+  docType: string;
+  /** Its name, or `null` when it has none. */
+  name: string | null;
+  /** The document it sits under, or `null`. */
+  parentId: string | null;
+}
+
 /** The rows of one kind. */
 export type RowOf<K extends SavedRow["kind"]> = Extract<SavedRow, Record<"kind", K>>;
 

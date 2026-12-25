@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createWorldBackup, listBackupTypes, type NewWorldBackup } from "@shadowcat/core";
-  import { Select, docTypeLabel, getAppContext, type SelectOption } from "@shadowcat/ui-kit";
+  import { Select, docTypeLabel, getAppContext, notifyBackedUp, showBackups, type BackupNavTarget, type SelectOption } from "@shadowcat/ui-kit";
   import BackupForm from "./BackupForm.svelte";
-  import { openBackups, reportMade, withNotice } from "./backupRun";
+  import { withNotice } from "./backupRun";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -45,6 +45,7 @@
    * @param event The focus event.
    * @example
    * ```
+   * declare const event: FocusEvent;
    * refresh(event);
    * ```
    */
@@ -52,6 +53,9 @@
     const choice = event.currentTarget as HTMLElement;
     if (!choice.contains(event.relatedTarget as Node | null)) void readTypes();
   }
+
+  /** What the backup browser is asked to show for the choice. */
+  const target: BackupNavTarget = $derived(chosen === WORLD ? { scope: "world" } : { docType: chosen });
 
   /**
    * Backs up what is chosen.
@@ -65,12 +69,12 @@
   async function backUp(name: string | undefined): Promise<boolean> {
     const scope: NewWorldBackup["scope"] = chosen === WORLD ? { kind: "world" } : { kind: "type", doc_type: chosen };
     const made = await withNotice(ctx, "settings.backups.running", "backupMenu.failed", () => createWorldBackup(ctx.world, { scope, name }));
-    if (made) reportMade(ctx, made);
+    if (made) notifyBackedUp(ctx, made, target);
     return made !== null;
   }
 </script>
 
-<BackupForm hint={t("settings.backups.worldHint")} onbackup={backUp} onrestore={() => openBackups(ctx, chosen === WORLD ? "world" : "type")}>
+<BackupForm hint={t("settings.backups.worldHint")} onbackup={backUp} onrestore={() => showBackups(ctx, target)}>
   {#snippet choice()}
     <span class="choice" onfocusin={refresh}>
       <Select label={t("settings.backups.what")} {options} value={chosen} onchange={(next) => (chosen = next)} />

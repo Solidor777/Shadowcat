@@ -18,7 +18,7 @@ use std::sync::Arc;
 use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
-use super::SqliteRepository;
+use super::{merge_update_document, SqliteRepository};
 use crate::data::command::Operation;
 use crate::data::document::Document;
 use crate::data::permission::{effective_owner, token_actor_link};
@@ -305,6 +305,39 @@ impl StoredTree {
                 .push(id("id")?);
         }
         Ok(Self { children })
+    }
+
+    /// Takes from under a deleted actor each token that an `Update` of `ops` links to something
+    /// the command does not delete (`doomed` holds every id it names for deletion): the tree is
+    /// read as stored, and such a token no longer goes with that actor.
+    pub(super) async fn follow_relinks(
+        &mut self,
+        docs: &mut TxDocuments<'_>,
+        ops: &[Operation],
+        doomed: &HashSet<Uuid>,
+    ) -> Result<(), DataError> {
+        if self.children.is_empty() {
+            return Ok(());
+        }
+        for op in ops {
+            let Operation::Update { doc_id, changes } = op else {
+                continue;
+            };
+            let Some(token) = docs.get(*doc_id).await? else {
+                continue;
+            };
+            let Some(actor) = token_actor_link(&token).filter(|actor| doomed.contains(actor))
+            else {
+                continue;
+            };
+            let after = token_actor_link(&merge_update_document(&token, changes)?);
+            if after.is_none_or(|after| !doomed.contains(&after)) {
+                if let Some(under) = self.children.get_mut(&actor) {
+                    under.retain(|child| child != doc_id);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Depth-first descendant ids of `root`, children before parents, without `root` itself. Used

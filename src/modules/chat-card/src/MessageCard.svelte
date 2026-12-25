@@ -3,6 +3,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import {
     getAppContext,
+    backupMenuItems,
     SegmentList,
     confirmDialog,
     ContextMenu,
@@ -395,7 +396,7 @@
   let contextMenu = $state<ContextMenuRequest | null>(null);
 
   /** The actions the viewer may run on this message, in menu order: Edit and Delete for the
-   * author or a GM, Change audience for a GM only. Advisory like `canModerate`: the server
+   * author or a GM; Change audience, Back up and Restore for a GM only. Advisory like `canModerate`: the server
    * re-authorizes each action.
    * @returns The allowed items; empty when none is allowed.
    * @example
@@ -408,6 +409,7 @@
     if (!actionsAllowed) return [];
     const items: ContextMenuItem[] = [{ id: "edit", labelKey: "chat.edit", icon: "edit", action: startEdit }];
     if (isGm) items.push({ id: "revise", labelKey: "chat.revise.open", icon: "users", action: startRevise });
+    items.push(...backupMenuItems(ctx, message));
     items.push({ id: "delete", labelKey: "chat.delete", icon: "trash", danger: true, action: doDelete });
     return items;
   }

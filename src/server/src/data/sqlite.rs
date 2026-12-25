@@ -1159,7 +1159,10 @@ impl Repository for SqliteRepository {
         let doomed = Self::deleted_ids(&cmd.ops);
         let mut docs = TxDocuments::new(&mut tx);
         docs.read_named(&cmd.ops).await?;
-        let stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
+        let mut stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
+        stored_tree
+            .follow_relinks(&mut docs, &cmd.ops, &doomed)
+            .await?;
         for op in cmd.ops {
             match op {
                 Operation::Delete { doc } => {
@@ -2352,7 +2355,8 @@ impl Repository for SqliteRepository {
                 _ => None,
             })
             .collect();
-        let stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
+        let mut stored_tree = StoredTree::under(docs.conn().await?, &doomed).await?;
+        stored_tree.follow_relinks(&mut docs, &ops, &doomed).await?;
         // A document can be under two that the command deletes (a token under its scene and its
         // actor), and the command can name it besides: it gets one Delete.
         let mut expanded = std::collections::HashSet::new();

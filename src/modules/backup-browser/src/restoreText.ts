@@ -87,10 +87,11 @@ export function restoreText(ctx: Pick<AppContext, "t">, what: RestoreSubject): R
  */
 export function restoredText(ctx: Pick<AppContext, "t">, report: RestoreReport, nameOf: (id: string) => string): string {
   const { changed, created, removed } = report;
+  // A restore that writes saves the present state first. With no document counted, what it wrote is
+  // the settings rows or port forwarding.
+  const unchanged = report.safety ? "backupBrowser.restoredSettings" : "backupBrowser.restoredNothing";
   const parts = [
-    changed + created + removed === 0
-      ? ctx.t("backupBrowser.restoredNothing")
-      : ctx.t("backupBrowser.restored", { changed, created, removed }),
+    changed + created + removed === 0 ? ctx.t(unchanged) : ctx.t("backupBrowser.restored", { changed, created, removed }),
   ];
   if (report.moved_to_top.length > 0) {
     parts.push(ctx.t("backupBrowser.movedToTop", { names: report.moved_to_top.map(nameOf).join(", ") }));

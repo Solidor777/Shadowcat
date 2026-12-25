@@ -5,8 +5,8 @@
   // token's embedded copy ignores them and a raw token has no actor to inherit from (mirrors
   // `resolveTokenActor`'s precedence), so both render nothing here.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, Select } from "@shadowcat/ui-kit";
-  import { resolveTokenActor, DEFAULT_LIGHT_EMISSION, buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type LightEmission } from "@shadowcat/core";
+  import { getAppContext, changeField, LightEmissionEditor, Select } from "@shadowcat/ui-kit";
+  import { resolveTokenActor, DEFAULT_LIGHT_EMISSION, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type LightEmission } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -83,11 +83,9 @@
    * ```
    */
   function changeOverride(target: string, change: (now: LightEmission) => LightEmission): void {
-    const cur = (ctx.documents.get(target)?.engine as TokenEngine | undefined)?.overrides;
-    if (!cur?.light) return;
-    const light = change(cur.light);
-    if (deepEqual(light, cur.light)) return;
-    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/overrides", old: cur, value: { ...cur, light } }])]);
+    changeField(ctx, target, "/engine/overrides", (cur: TokenOverrides | null) =>
+      cur?.light ? { ...cur, light: change(cur.light) } : cur,
+    );
   }
 
   /** The mode select's commit: inherit clears the override; suppress writes the effective (or

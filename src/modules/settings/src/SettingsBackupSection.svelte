@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createWorldBackup } from "@shadowcat/core";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, notifyBackedUp, showBackups } from "@shadowcat/ui-kit";
   import BackupForm from "./BackupForm.svelte";
-  import { openBackups, reportMade, withNotice } from "./backupRun";
+  import { withNotice } from "./backupRun";
 
   const ctx = getAppContext();
   const { t, serverRole } = ctx;
@@ -20,7 +20,7 @@
     const made = await withNotice(ctx, "settings.backups.running", "backupMenu.failed", () =>
       createWorldBackup(ctx.world, { scope: { kind: "settings" }, name }),
     );
-    if (made) reportMade(ctx, made);
+    if (made) notifyBackedUp(ctx, made, { scope: "settings" });
     return made !== null;
   }
 </script>
@@ -28,5 +28,5 @@
 <BackupForm
   hint={t(serverRole === "admin" ? "settings.backups.settingsHintAdmin" : "settings.backups.settingsHint")}
   onbackup={backUp}
-  onrestore={() => openBackups(ctx, "settings")}
+  onrestore={() => showBackups(ctx, { scope: "settings" })}
 />

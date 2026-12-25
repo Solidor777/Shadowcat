@@ -6,8 +6,8 @@
   // RAW stored value as the OCC pre-image (the server's field-level optimistic-concurrency check
   // rejects an Update whose `old` differs). Role gating belongs to the host.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import { buildUpdate, deepEqual, getPointer, type ActorEngine, type BarAttribute, type BarDisplayMode, type Condition, type ConditionRegistryEngine, type FacingVision, type TokenVisual, type WireDocument } from "@shadowcat/core";
+  import { getAppContext, changeField } from "@shadowcat/ui-kit";
+  import { buildUpdate, getPointer, type ActorEngine, type BarAttribute, type BarDisplayMode, type Condition, type ConditionRegistryEngine, type FacingVision, type TokenVisual, type WireDocument } from "@shadowcat/core";
   import BarModeSelect from "./BarModeSelect.svelte";
   import BarsEditor from "./BarsEditor.svelte";
   import FacingVisionControl from "./FacingVisionControl.svelte";
@@ -70,13 +70,7 @@
    * ```
    */
   function commitFacing(target: string, change: (now: FacingVision | null) => FacingVision | null): void {
-    const current = ctx.documents.get(target);
-    if (!current) return;
-    const path = `${basePrefix}/engine/facing_vision`;
-    const old = (getPointer(current, path) as FacingVision | undefined) ?? null;
-    const next = change(old);
-    if (deepEqual(next, old)) return;
-    ctx.dispatchIntent([buildUpdate(target, [{ path, old, value: next }])]);
+    changeField(ctx, target, `${basePrefix}/engine/facing_vision`, change);
   }
 
   /** Writes the bar list; an empty list is stored as `null`, the canonical absent.

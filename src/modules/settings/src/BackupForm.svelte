@@ -28,6 +28,7 @@
    * @returns Once the server answered.
    * @example
    * ```
+   * declare const event: SubmitEvent;
    * await submit(event);
    * ```
    */
@@ -61,7 +62,7 @@
     margin: 0;
     color: var(--text-muted);
   }
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     width: 100%;
     max-width: 20rem;
     min-width: 0;
@@ -72,7 +73,7 @@
     gap: var(--gap-group);
   }
   @media (pointer: coarse) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     button,
     .backup-form :global(.sc-select) {
       min-height: var(--input-height-coarse);

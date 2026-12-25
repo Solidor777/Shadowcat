@@ -42,6 +42,10 @@ export interface ModuleUnloadOptions {
    * unloading module as a dependency; when omitted/`false`, unloading a module with active
    * dependents throws instead. */
   cascade?: boolean;
+  /** When `true`, also forgets the module itself, so no later `activate()` brings it back and
+   * `add` takes it again. A dependent taken down by `cascade` stays registered and comes back once
+   * what it needs is active again. */
+  drop?: boolean;
 }
 
 /** One module's activation outcome, collected by `ModuleRegistry.activate()` as well as logged. */
@@ -387,9 +391,6 @@ interface ModuleRecord {
    * lost to another module's higher priority or earlier activation order. Recomputed fresh at the
    * top of every `activate()` pass (never accumulates stale state across calls). */
   demoted: Set<string>;
-  /** Whether `unload` took this module down, so that `add` takes it again: a world can switch a
-   * module off and on while its tab stays open. */
-  unloaded?: boolean;
 }
 
 /** The import-agnostic module registry: validates manifests, resolves
@@ -455,8 +456,7 @@ export class ModuleRegistry {
   add(module: Module): void {
     parseManifest(module.manifest); // throws on invalid
     const id = module.manifest.id;
-    const held = this.records.get(id);
-    if (held && !held.unloaded) throw new Error(`module ${id} already added`);
+    if (this.records.has(id)) throw new Error(`module ${id} already added`);
     this.records.set(id, { module, active: false, demoted: new Set() });
   }
 
@@ -642,7 +642,7 @@ export class ModuleRegistry {
     this.deps.i18n.removeModule(id);
     this.deps.keybindings.removeModule(id);
     r.active = false;
-    r.unloaded = true;
+    if (opts.drop) this.records.delete(id);
   }
 
   /** Whether every explicit `dependencies` entry (present, active, and

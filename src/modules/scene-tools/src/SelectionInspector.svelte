@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, confirmDelete, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason, saveOnLeave } from "@shadowcat/ui-kit";
-  import { actorDisplayName, resolveTokenActor, templateToRegionShape, buildUpdate, deepEqual, type WireDocument, type LightEngine, type LightEmission, type WallEngine, type WallProximity, type WallSense, type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type ElevationBand } from "@shadowcat/core";
+  import { getAppContext, changeField, confirmDelete, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason, saveOnLeave } from "@shadowcat/ui-kit";
+  import { actorDisplayName, resolveTokenActor, templateToRegionShape, buildUpdate, type WireDocument, type LightEngine, type LightEmission, type WallEngine, type WallProximity, type WallSense, type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type ElevationBand } from "@shadowcat/core";
   import { wallBlocksSound } from "./wall-flags";
   import { MAX_PROXIMITY_CELLS, isValidProximityWithin } from "./server-bounds";
   import { parseElevation } from "./parseElevation";
@@ -76,12 +76,7 @@
    * ```
    */
   function changeLight(target: string, change: (now: LightEmission) => LightEmission): void {
-    const doc = ctx.documents.get(target);
-    if (!doc) return;
-    const old = (doc.engine as LightEngine).emission;
-    const next = change(old);
-    if (deepEqual(next, old)) return;
-    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/emission", old, value: next }])]);
+    changeField(ctx, target, "/engine/emission", change);
   }
 
   /** Write a light's `/engine/elevation`. Ground (`0`/empty) normalizes to `null` (canonical
@@ -222,16 +217,10 @@
    * ```
    */
   function editEntityElevation(target: string, end: "bottom" | "top", raw: string): void {
-    const doc = ctx.documents.get(target);
-    if (!doc) return;
-    const eng = doc.engine as {
-      /** The raw stored elevation band; absent/`null` means "every elevation". */
-      elevation?: ElevationBand | null;
-    };
-    const old = eng.elevation ?? null;
-    const next = editElevationBand(old, end, raw);
-    if (next === undefined || deepEqual(next, old)) return;
-    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/elevation", old, value: next }])]);
+    changeField(ctx, target, "/engine/elevation", (old: ElevationBand | null) => {
+      const next = editElevationBand(old, end, raw);
+      return next === undefined ? old : next;
+    });
   }
 
   /** The senses a wall's proximity tier can open, in the order the editor lists them. */

@@ -418,18 +418,19 @@ test("unload removes a module's i18n messages", async () => {
   expect(i18n.t("m.greeting")).toBe("m.greeting");
 });
 
-test("an unloaded module can be added and activated again", async () => {
+test("a dropped module can be added again, and its cascaded dependent comes back with it", async () => {
   const r = new ModuleRegistry(deps());
-  const register = vi.fn();
-  const module = mod("m", {}, register);
-  r.add(module);
+  const needed = mod("a", {});
+  const dependent = vi.fn();
+  r.add(needed);
+  r.add(mod("b", { a: "^1.0.0" }, dependent));
   await r.activate();
-  expect(() => r.add(module)).toThrow(/already added/);
-  await r.unload("m");
-  r.add(module);
+  expect(() => r.add(needed)).toThrow(/already added/);
+  await r.unload("a", { cascade: true, drop: true });
+  r.add(needed);
   await r.activate();
-  expect(register).toHaveBeenCalledTimes(2);
-  expect(r.list()).toEqual([{ id: "m", version: "1.0.0", active: true }]);
+  expect(dependent).toHaveBeenCalledTimes(2);
+  expect(r.list().every((m) => m.active)).toBe(true);
 });
 
 test("activate calls register in dependency order", async () => {

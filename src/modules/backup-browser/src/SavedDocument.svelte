@@ -56,7 +56,7 @@
     {:else if saved === null}
       <p role="status">{t("backupBrowser.loading")}</p>
     {:else}
-      <SystemTreeEditor doc={saved} basePath="" root={shown} readOnly />
+      <SystemTreeEditor doc={saved} basePath="" root={shown} readOnly wrapText />
     {/if}
   </div>
 </section>

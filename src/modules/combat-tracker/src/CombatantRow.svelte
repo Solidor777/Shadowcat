@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Popover, Select, CONTEXT_MENU_SLOP_PX, saveOnLeave, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, backupMenuItems, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Popover, Select, CONTEXT_MENU_SLOP_PX, saveOnLeave, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type CombatantGroupEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
   import { combatMenuItems } from "./combatMenu";
@@ -152,8 +152,8 @@
 
   // Every entry but Update writes to the combat, so the panel's busy flag (which includes the
   // session pause) disables them; opening the sheet stays available.
-  const menuItems = $derived(
-    combatMenuItems(
+  const menuItems = $derived.by((): ContextMenuItem[] => {
+    const items = combatMenuItems(
       row,
       { gm: can.edit, owner: mayRoll, isTurn, hasGroups: groupDocs.length > 0 },
       { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove(), group: openGroupPicker },
@@ -162,8 +162,12 @@
       // The turn-holder's Remove explains itself; every other busy-disabled entry has no reason to give.
       const reason = item.id === "remove" && isTurn ? ctx.t("combatTracker.removeTurnHint") : undefined;
       return { ...item, disabled: item.disabled || busy, reason };
-    }),
-  );
+    });
+    // Only a GM removes a combatant, and backs one up: the backup entries stand above "Remove".
+    const at = items.findIndex((item) => item.id === "remove");
+    if (at >= 0) items.splice(at, 0, ...backupMenuItems(ctx, row.doc));
+    return items;
+  });
 
   // One trigger per row: its long-press timer must survive re-renders.
   const trigger = createContextMenuTrigger({

@@ -11,6 +11,7 @@ vi.mock("@shadowcat/core", async (importOriginal) => ({
     { doc_type: "actor", count: 1, standalone: true },
     { doc_type: "note", count: 1, standalone: true },
     { doc_type: "wall", count: 1, standalone: false },
+    { doc_type: "message", count: 1, standalone: true },
   ]),
 }));
 
@@ -18,7 +19,7 @@ vi.mock("@shadowcat/core", async (importOriginal) => ({
 function world(): DocumentStore {
   const store = new DocumentStore();
   const doc = (id: string, doc_type: string, name: string | null) => ({ ...buildSceneDoc("w1", {}, id), doc_type, name });
-  store.seedDocuments([doc("a1", "actor", "Ayla"), doc("n1", "note", "Rumours"), doc("wl", "wall", "North wall")]);
+  store.seedDocuments([doc("a1", "actor", "Ayla"), doc("n1", "note", "Rumours"), doc("wl", "wall", "North wall"), doc("m1", "message", "Hello all")]);
   return store;
 }
 
@@ -35,6 +36,7 @@ describe("NewBackup", () => {
     });
     await waitFor(() => screen.getByText("Ayla"));
     expect(screen.queryByText("North wall")).toBeNull();
+    expect(screen.queryByText("Hello all")).toBeNull();
     const submit = screen.getByRole<HTMLButtonElement>("button", { name: "backupBrowser.backUpCount" });
     expect(submit.disabled).toBe(true);
 

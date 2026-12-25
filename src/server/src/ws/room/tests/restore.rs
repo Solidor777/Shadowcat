@@ -453,6 +453,25 @@ async fn times_are_not_compared() {
 }
 
 #[tokio::test]
+async fn a_token_linked_to_a_newer_actor_stays() {
+    let t = table().await;
+    t.make(vec![t.doc(1, "actor"), t.doc(2, "scene")]).await;
+    let mut token = t.doc_in(3, "token", 2);
+    token.engine.as_mut().unwrap()["actor_id"] = json!(test_uuid(1));
+    t.make(vec![token]).await;
+    let saved = t.checkpoint().await;
+    let before = t.all().await;
+    t.make(vec![t.doc(6, "actor")]).await;
+    t.set(test_uuid(3), "/engine/actor_id", json!(test_uuid(6)))
+        .await;
+
+    let report = t.restore(RestoreOf::World(saved)).await.unwrap();
+
+    assert_eq!((report.changed, report.removed), (1, 1));
+    assert_eq!(t.all().await, before);
+}
+
+#[tokio::test]
 async fn no_picture_is_drawn() {
     let t = table().await;
     t.make(vec![t.doc(5, "asset_folder")]).await;

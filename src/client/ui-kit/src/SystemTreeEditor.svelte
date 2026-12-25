@@ -12,7 +12,7 @@
   // INVARIANT: `doc` must be sourced from `ctx.documents` (the optimistic view), never
   // `ctx.store` (the rollback base) — otherwise every OCC pre-image read here is stale and
   // edits spuriously conflict.
-  let { doc, basePath, root, readOnly }: {
+  let { doc, basePath, root, readOnly, wrapText = false }: {
     /** The document edits dispatch against. Must come from the optimistic view (see the
      * INVARIANT above); the editor never reads or writes this itself, only forwards it. */
     doc: WireDocument;
@@ -24,6 +24,9 @@
     /** Advisory `canEdit` result for `basePath`; `true` disables every control (the server
      * remains authoritative regardless). */
     readOnly: boolean;
+    /** Draws each string as wrapping text with its line breaks, so a long one reads in full. It
+     * cannot be edited, so it goes with `readOnly`. */
+    wrapText?: boolean;
   } = $props();
 
   const ctx = getAppContext();
@@ -239,7 +242,9 @@
       {:else}
         <span class="key">{key}</span>
       {/if}
-      {#if kindOf(value) === "string"}
+      {#if kindOf(value) === "string" && wrapText}
+        <span class="text">{value}</span>
+      {:else if kindOf(value) === "string"}
         <input aria-label={key} value={value as string} disabled={readOnly}
           onchange={(e) => editLeaf(key, (e.currentTarget as HTMLInputElement).value)} />
       {:else if kindOf(value) === "number"}
@@ -252,7 +257,7 @@
         <span class="null">{t("sheets.tree.null")}</span>
       {:else}
         <!-- object / array: recurse; the child edits against doc.id at the deeper path -->
-        <Self {doc} basePath={`${basePath}/${key}`} root={value} {readOnly} />
+        <Self {doc} basePath={`${basePath}/${key}`} root={value} {readOnly} {wrapText} />
       {/if}
       {#if !readOnly}
         <button type="button" class="remove" aria-label={t("sheets.tree.remove")} onclick={() => removeField(key)}>×</button>
@@ -280,6 +285,7 @@
   .node { display: flex; align-items: center; gap: var(--gap-group); flex-wrap: wrap; }
   .key { font-family: var(--font-mono); opacity: 0.8; }
   input.key { max-width: 12ch; }
+  .text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .null { opacity: 0.6; font-style: italic; }
   .error { color: var(--danger); width: 100%; margin: 0; }
   input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

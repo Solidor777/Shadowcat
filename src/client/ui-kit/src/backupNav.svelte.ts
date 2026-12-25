@@ -1,5 +1,5 @@
-/** What the backup browser is asked to show: one document's saved versions, or the saved copies of
- * the whole world, of single types or of the settings. */
+/** What the backup browser is asked to show: one document's saved versions, the saved copies that
+ * hold one type, or those of the whole world or of the settings. */
 export type BackupNavTarget =
   | {
       /** The document whose saved versions to list. */
@@ -8,8 +8,12 @@ export type BackupNavTarget =
       name: string | null;
     }
   | {
+      /** The document type whose copies to list, single backups among them. */
+      docType: string;
+    }
+  | {
       /** Which copies to list. */
-      scope: "world" | "type" | "settings";
+      scope: "world" | "settings";
     };
 
 /**

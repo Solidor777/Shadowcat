@@ -2,7 +2,7 @@
 // Exercises plain state and pure functions: no component render and no DOM API use, so
 // the package-default jsdom environment would be constructed per file and never touched.
 import { describe, it, expect } from "vitest";
-import { setField, setFields, unsetField } from "./sheetEdit";
+import { changeField, setField, setFields, unsetField } from "./sheetEdit";
 import { buildUpdate } from "@shadowcat/core";
 import type { AppContext } from "./appContext";
 
@@ -95,5 +95,23 @@ describe("setFields", () => {
     ]);
     const olds = (calls[0] as { changes: { old: unknown }[] }[])[0].changes.map((c) => c.old);
     expect(olds).toEqual([0, false]);
+  });
+});
+
+describe("changeField", () => {
+  it("sends the change of the stored value with that value as old, and nothing when nothing changes", () => {
+    const calls: unknown[] = [];
+    const ctx = {
+      dispatchIntent: (ops: unknown) => calls.push(ops),
+      documents: { get: (id: string) => (id === "d1" ? { engine: { levels: [1] } } : undefined) },
+    } as unknown as AppContext;
+    changeField(ctx, "d1", "/engine/levels", (now: number[]) => [...now]);
+    changeField(ctx, "gone", "/engine/levels", () => [2]);
+    changeField(ctx, "d1", "/engine/levels", (now: number[]) => [...now, 2]);
+    changeField(ctx, "d1", "/engine/absent", () => 3);
+    expect(calls).toEqual([
+      [buildUpdate("d1", [{ path: "/engine/levels", old: [1], value: [1, 2] }])],
+      [buildUpdate("d1", [{ path: "/engine/absent", old: null, value: 3 }])],
+    ]);
   });
 });

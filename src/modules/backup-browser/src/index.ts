@@ -1,4 +1,5 @@
 import { PANEL_CONTRACT, type Module } from "@shadowcat/core";
+import { BACKUP_PANEL } from "@shadowcat/ui-kit";
 import BackupBrowserPanel from "./BackupBrowserPanel.svelte";
 
 /** GM backup browser: the saved copies the server holds of this world, its documents and its
@@ -14,7 +15,7 @@ export const backupBrowser: Module = {
   },
   register(ctx) {
     ctx.contributions.contribute({
-      id: "backup-browser:panel",
+      id: BACKUP_PANEL,
       contract: PANEL_CONTRACT,
       order: 7,
       component: BackupBrowserPanel,

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { getAppContext, confirmDialog, EmptyState, LiveRegion, TextBox, copyText } from "@shadowcat/ui-kit";
-  import { apiPath, createAgentKey, listAgentKeys, revokeAgentKey, type AgentKeyView, type MintedAgentKey } from "@shadowcat/core";
+  import { getAppContext, confirmDialog, CopyField, EmptyState, LiveRegion } from "@shadowcat/ui-kit";
+  import { apiPath, isLoopbackHost, createAgentKey, listAgentKeys, revokeAgentKey, type AgentKeyView, type MintedAgentKey } from "@shadowcat/core";
 
-  // GM surface: the signed-in user's own agent keys. A program sends a key to this world's agent
-  // door and can then do here what this GM can. The server checks GM on every request, so the
-  // role test below only decides what is drawn.
-  const { t, role, world, notify } = getAppContext();
+  // GM surface: the signed-in user's own agent keys. A program sends a key to a world's agent door
+  // and can then do there what this GM can, in every world this user is GM of. The server checks GM
+  // on every request, so the role test below only decides what is drawn.
+  const ctx = getAppContext();
+  const { t, role, world } = ctx;
 
   /** The longest key name the server takes. */
   const MAX_LABEL_CHARS = 64;
@@ -22,20 +23,24 @@
   let made = $state<MintedAgentKey | null>(null);
   // The made key's block; scrolled into view so the one-time key is not left below the fold.
   let resultEl = $state<HTMLElement | null>(null);
-  // The two read-only fields; one is selected when its clipboard write fails.
-  let keyEl = $state<HTMLTextAreaElement | undefined>(undefined);
-  let commandEl = $state<HTMLTextAreaElement | undefined>(undefined);
   // True after a failed copy; shows the manual-copy line.
   let copyFailed = $state(false);
   // The text the live region announces.
   let announcement = $state("");
 
+  // Whether the page is open over https with the server's own certificate, which a program does
+  // not trust unless told to.
+  const ownCertificate = $derived(location.protocol === "https:" && ctx.tls?.source === "self-signed");
+  // On the server's own computer the line can use http: the server answers it on the same port and
+  // the key stays on the machine. A portless page address is left alone, as the default https port
+  // is usually a proxy's, which does not answer http there.
+  const plainLine = $derived(ownCertificate && isLoopbackHost(location.hostname) && location.port !== "");
   /** The terminal line that adds this world's agent door to Claude Code, with the made key. */
-  const command = $derived(
-    made === null
-      ? ""
-      : `claude mcp add --transport http shadowcat "${location.origin}${apiPath(`/api/worlds/${world}/mcp`)}" --header "Authorization: Bearer ${made.key}"`,
-  );
+  const command = $derived.by((): string => {
+    if (made === null) return "";
+    const origin = plainLine ? `http://${location.host}` : location.origin;
+    return `claude mcp add --transport http shadowcat "${origin}${apiPath(`/api/worlds/${world}/mcp`)}" --header "Authorization: Bearer ${made.key}"`;
+  });
 
   $effect(() => {
     if (made && resultEl) resultEl.scrollIntoView({ block: "nearest" });
@@ -156,26 +161,17 @@
   }
 
   /**
-   * Copies a shown text; on failure shows the manual-copy line and selects its field.
-   * @param text The text to copy.
-   * @param field The read-only field that holds it.
-   * @returns Resolves once the outcome is shown; never rejects.
+   * Shows and announces that a text could not be copied.
+   * @returns Nothing.
    * @example
    * ```
-   * // private function; not part of the public API — wired to both Copy buttons
-   * await copy("sck_1", undefined);
+   * // private function; not part of the public API — wired to both fields' copy
+   * failCopy();
    * ```
    */
-  async function copy(text: string, field: HTMLTextAreaElement | undefined): Promise<void> {
-    await reset();
-    if (await copyText(text)) {
-      notify(t("settings.agents.copied"));
-      return;
-    }
+  function failCopy(): void {
     copyFailed = true;
     announcement = t("settings.agents.copyFailed");
-    field?.focus();
-    field?.select();
   }
 </script>
 
@@ -195,29 +191,30 @@
     {#if made}
       <div class="result" bind:this={resultEl}>
         <p>{t("settings.agents.made")}</p>
-        <TextBox
-          class="secret"
-          readonly
-          rows={2}
-          aria-label={t("settings.agents.key")}
-          data-testid="agent-key"
+        <CopyField
           value={made.key}
-          bind:element={keyEl}
-          onfocus={(e) => e.currentTarget.select()}
+          label={t("settings.agents.key")}
+          rows={2}
+          testid="agent-key"
+          copyLabel={t("settings.agents.copy")}
+          copiedText={t("settings.agents.copied")}
+          onbegin={reset}
+          onfail={failCopy}
         />
-        <button type="button" onclick={() => copy(made!.key, keyEl)}>{t("settings.agents.copy")}</button>
         <p>{t("settings.agents.paste")}</p>
-        <TextBox
-          class="secret"
-          readonly
-          rows={4}
-          aria-label={t("settings.agents.command")}
-          data-testid="agent-command"
+        {#if ownCertificate && !plainLine}
+          <p>{t("settings.agents.trust")}</p>
+        {/if}
+        <CopyField
           value={command}
-          bind:element={commandEl}
-          onfocus={(e) => e.currentTarget.select()}
+          label={t("settings.agents.command")}
+          rows={4}
+          testid="agent-command"
+          copyLabel={t("settings.agents.copy")}
+          copiedText={t("settings.agents.copied")}
+          onbegin={reset}
+          onfail={failCopy}
         />
-        <button type="button" onclick={() => copy(command, commandEl)}>{t("settings.agents.copy")}</button>
         {#if copyFailed}
           <p class="error">{t("settings.agents.copyFailed")}</p>
         {/if}
@@ -280,13 +277,6 @@
     justify-self: stretch;
     justify-items: start;
   }
-  .result :global(.sc-textbox.secret) {
-    justify-self: stretch;
-  }
-  .result :global(.sc-textbox.secret textarea) {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-  }
   ul {
     list-style: none;
     margin: 0;
@@ -313,6 +303,7 @@
   }
   @media (pointer: coarse) {
     input:where(:not([type="checkbox"], [type="radio"])),
+    .result :global(button),
     button {
       min-height: var(--input-height-coarse);
     }

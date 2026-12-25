@@ -979,10 +979,12 @@ export class WorldSession {
   /** Latches only on a SUCCESSFUL `activate()`; reverted to `false` in the catch on
    * a thrown activation so the next Welcome retries — see the field-level doc above. */
   #activated = false;
-  /** The connected server's version, captured at Welcome for `reconcileInstalledModules`'s later
-   * use (the original `#loadExternalModules` call already has it as a local; a live reconcile
-   * triggered later — e.g. from `ModuleManager.svelte`'s save() — needs its own copy). */
+  /** The connected server's version, captured at Welcome: the engine-compat check of every
+   * external-module load reads it. */
   #serverVersion: string | undefined;
+  /** Settles when every module change queued so far has been carried out; see
+   * `#queueModuleChange`. */
+  #moduleChanges: Promise<void> = Promise.resolve();
   /** Every EXTERNAL (community) module currently loaded into `#modules`, keyed on the canonical
    * install FOLDER id (`InstalledModuleInfo.id` — the same key space `getEnabledModules`/
    * `listInstalledModules` use) and mapped to that module's own declared manifest id — first-party
@@ -2324,7 +2326,7 @@ export class WorldSession {
    * whatever committed after the snapshot was read. A snapshot-fetch failure degrades
    * gracefully: it is logged and `enter` falls through to today's full-replay behavior (the
    * watermark stays unseeded, so the Welcome-triggered resync catches up from scratch), mirroring
-   * `#loadExternalModules`'s own "a broken pipeline must never brick a world" pattern.
+   * `#reconcileModules`'s own "a broken pipeline must never brick a world" pattern.
    * @param worldId The world to connect to.
    * @example
    * ```
@@ -2683,8 +2685,12 @@ export class WorldSession {
         }
         this.#activated = true;
         try {
-          this.#reportModuleStatus((await this.#modules.activate()).outcomes, [], []);
-          await this.#loadExternalModules(w.world, w.server_version);
+          // Queued before any `await`, so a `modules_changed` that arrives during the first load
+          // waits its turn behind it.
+          await this.#queueModuleChange(async () => {
+            this.#reportModuleStatus((await this.#modules.activate()).outcomes, [], []);
+            await this.#reconcileModules();
+          });
         } catch (e) {
           this.#activated = false;
           this.#logger.error(
@@ -2765,63 +2771,6 @@ export class WorldSession {
     }
   }
 
-  /** Fetch the world's enabled installed-module set + their (manifest,
-   * entry_url) pairs and load them through the shared, per-module-contained
-   * loader. Runs exactly once per WorldSession (called only inside
-   * the `#activated` guard, after a successful `activate()`) — a reconnect within one session
-   * never re-runs this bootstrap load; `reconcileInstalledModules` is the separate, explicitly
-   * triggered path that hot-reloads a running session's external-module set. A discovery-level
-   * failure (network, malformed response) degrades to a logged warning; the session still enters
-   * the world with only its first-party modules active — a broken pipeline must never brick
-   * a world.
-   * @param world The world id to load enabled external modules for.
-   * @param serverVersion The connected server's version, passed through to `loadModules`'
-   * engine-compat gate.
-   * @example
-   * ```
-   * declare const w: WireWelcome;
-   * // called from #onWelcome after a successful module activation; not part of the public API
-   * await this.#loadExternalModules(w.world, w.server_version);
-   * ```
-   */
-  async #loadExternalModules(world: string, serverVersion: string): Promise<void> {
-    try {
-      const [enabledEntries, installed] = await Promise.all([
-        getEnabledModules(world),
-        listInstalledModules(),
-      ]);
-      const enabledIds = enabledEntries.map((e) => e.id);
-      const resolved = WorldSession.#buildEntries(enabledIds, installed, this.#logger);
-      if (resolved.length === 0) return;
-      const result = await loadModules({
-        entries: resolved.map(({ manifest, entry }) => ({ manifest, entry })),
-        importFn: this.opts.importModule ?? ((url) => import(/* @vite-ignore */ url)),
-        registry: this.#modules,
-        shadowcatVersion: serverVersion,
-      });
-      for (const f of result.failed) {
-        this.#logger.warn(`external module ${f.id} (${f.entry}) failed to load: ${f.error}`);
-      }
-      WorldSession.#recordLoaded(this.#externalModuleIds, resolved, result.loaded);
-      const outcomes =
-        result.loaded.length > 0 ? (await this.#modules.activate()).outcomes : [];
-      this.#reportModuleStatus(outcomes, result.failed, resolved);
-      // Styles follow activation, never precede it, and only a module that
-      // actually activated gets a link: a per-module activation failure logs
-      // and skips without rejecting (see `ModuleRegistry.activate`), so
-      // `result.loaded` can name a module that never activated.
-      WorldSession.#applyModuleStyles(
-        this.#moduleStyleLinks,
-        resolved,
-        result.loaded.filter((id) =>
-          this.#modules.list().some((m) => m.id === id && m.active),
-        ),
-      );
-    } catch (e) {
-      this.#logger.warn("external module discovery failed", e);
-    }
-  }
-
   /** Folds one load/activation pass into `moduleStatus` and forwards each problem to
    * `opts.onModuleStatus`. Both failure classes (a load failure and an activation skip or
    * failure) go through this one function so the persistent map and the toast callback cannot
@@ -2874,8 +2823,7 @@ export class WorldSession {
    * folder id (`info.id`) — matching the server's own enabled-set key space, NOT `manifest.id`,
    * which is an opaque, author-declared value the folder id may legitimately differ from (or
    * collide with another module's). An enabled id absent from `installed` is logged and skipped.
-   * Shared by `#loadExternalModules` and `reconcileInstalledModules` so the lookup logic can't
-   * drift between the two. Returns the folder id alongside each entry (not just the bare
+   * Returns the folder id alongside each entry (not just the bare
    * `ModuleEntry` `loadModules` consumes) because `#recordLoaded` needs it to map a load result's
    * manifest id back to the folder id `#externalModuleIds` is keyed on.
    * @param ids The enabled module (folder) ids to resolve.
@@ -2887,7 +2835,7 @@ export class WorldSession {
    * declare const ids: string[];
    * declare const installed: InstalledModuleInfo[];
    * declare const logger: Logger;
-   * // called from #loadExternalModules and reconcileInstalledModules; not part of the public API
+   * // called from #reconcileModules; not part of the public API
    * WorldSession.#buildEntries(ids, installed, logger);
    * ```
    */
@@ -2930,7 +2878,7 @@ export class WorldSession {
    * declare const into: Map<string, string>;
    * declare const resolved: ResolvedModuleEntry[];
    * declare const loaded: string[];
-   * // called from #loadExternalModules and reconcileInstalledModules; not part of the public API
+   * // called from #reconcileModules; not part of the public API
    * WorldSession.#recordLoaded(into, resolved, loaded);
    * ```
    */
@@ -2962,7 +2910,7 @@ export class WorldSession {
    * declare const into: Map<string, HTMLLinkElement>;
    * declare const resolved: ResolvedModuleEntry[];
    * declare const loaded: string[];
-   * // called from #loadExternalModules and reconcileInstalledModules; not part of the public API
+   * // called from #reconcileModules; not part of the public API
    * WorldSession.#applyModuleStyles(into, resolved, loaded);
    * ```
    */
@@ -3015,6 +2963,22 @@ export class WorldSession {
     return this.#modules.activeManifests();
   }
 
+  /** Runs `change` after every module change queued before it. Two passes over the module set at
+   * once would both find the same module missing and load it twice.
+   * @param change The load, unload or activation work.
+   * @returns Settles as `change` does; a rejection does not stop the changes queued after it.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * await this.#queueModuleChange(() => this.#reconcileModules());
+   * ```
+   */
+  #queueModuleChange(change: () => Promise<void>): Promise<void> {
+    const run = this.#moduleChanges.then(change);
+    this.#moduleChanges = run.catch(() => {});
+    return run;
+  }
+
   /** Re-fetches this world's enabled external-module set and reconciles the running session
    * against it: unloads (cascade) any currently-loaded external module no longer enabled, and
    * loads + activates any newly-enabled one. First-party modules (`opts.modules`) are never
@@ -3022,7 +2986,8 @@ export class WorldSession {
    * `ModuleManager.svelte` GM UI's own scope. Per-entry contained: one module's load/unload
    * failure is logged and does not abort the others. A no-op if called before `#onWelcome` has
    * ever run (`world`/`#serverVersion` unset). Safe to repeat: a second pass over an unchanged
-   * enabled set finds nothing to diff.
+   * enabled set finds nothing to diff. A call made while another module change is being carried
+   * out runs after it, against the enabled set as it is then.
    * @returns Resolves once every diffed module has been attempted; never rejects.
    * @example
    * ```
@@ -3030,7 +2995,20 @@ export class WorldSession {
    * await session.reconcileInstalledModules();
    * ```
    */
-  async reconcileInstalledModules(): Promise<void> {
+  reconcileInstalledModules(): Promise<void> {
+    return this.#queueModuleChange(() => this.#reconcileModules());
+  }
+
+  /** The work of `reconcileInstalledModules`, and the session's first external-module load. Runs
+   * only inside `#queueModuleChange`.
+   * @returns Resolves once every diffed module has been attempted; never rejects.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * await this.#queueModuleChange(() => this.#reconcileModules());
+   * ```
+   */
+  async #reconcileModules(): Promise<void> {
     if (!this.world || this.#serverVersion === undefined) return;
     try {
       const [enabledEntries, installed] = await Promise.all([
@@ -3042,7 +3020,7 @@ export class WorldSession {
       const toUnload = [...this.#externalModuleIds].filter(([folderId]) => !enabledSet.has(folderId));
       for (const [folderId, manifestId] of toUnload) {
         try {
-          await this.#modules.unload(manifestId, { cascade: true });
+          await this.#modules.unload(manifestId, { cascade: true, drop: true });
           this.#externalModuleIds.delete(folderId);
           this.moduleStatus.delete(folderId);
           this.#removeModuleStyle(manifestId);
@@ -3061,7 +3039,7 @@ export class WorldSession {
         shadowcatVersion: this.#serverVersion,
       });
       for (const f of result.failed) {
-        this.#logger.warn(`external module ${f.id} (${f.entry}) failed to load during reconcile: ${f.error}`);
+        this.#logger.warn(`external module ${f.id} (${f.entry}) failed to load: ${f.error}`);
       }
       WorldSession.#recordLoaded(this.#externalModuleIds, resolved, result.loaded);
       const outcomes =
@@ -3079,7 +3057,7 @@ export class WorldSession {
         ),
       );
     } catch (e) {
-      this.#logger.warn("external module reconcile failed", e);
+      this.#logger.warn("external module discovery failed", e);
     }
   }
 

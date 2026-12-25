@@ -7,8 +7,8 @@
   // there is no suppress mode: an EMPTY custom list already reads as "this token has no
   // senses" (wholesale replacement with no entries).
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, VisionAssignmentsEditor, Select } from "@shadowcat/ui-kit";
-  import { resolveTokenActor, resolveVisionModes, buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type VisionAssignment, type VisionMode } from "@shadowcat/core";
+  import { getAppContext, changeField, VisionAssignmentsEditor, Select } from "@shadowcat/ui-kit";
+  import { resolveTokenActor, resolveVisionModes, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type VisionAssignment, type VisionMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -74,11 +74,13 @@
   function setOverride(target: string, change: (now: VisionAssignment[] | null) => VisionAssignment[] | null): void {
     const tok = ctx.documents.get(target);
     if (!tok || !ctx.canEdit(tok, "/engine/overrides")) return;
-    const cur = (tok.engine as TokenEngine).overrides ?? null;
-    const next = change(cur?.vision ?? null);
-    if (deepEqual(next, cur?.vision ?? null)) return;
-    const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null , aura: null, sound: null, vfx: null, disposition: null };
-    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/overrides", old: cur, value: { ...base, vision: next } }])]);
+    changeField(ctx, target, "/engine/overrides", (cur: TokenOverrides | null) => {
+      const old = cur?.vision ?? null;
+      const next = change(old);
+      if (deepEqual(next, old)) return cur;
+      const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null , aura: null, sound: null, vfx: null, disposition: null };
+      return { ...base, vision: next };
+    });
   }
 
   /** The mode select's commit: inherit clears the override; custom seeds from the stored

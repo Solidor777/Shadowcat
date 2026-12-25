@@ -1,9 +1,9 @@
 <script lang="ts">
   import { createSubscriber, SvelteSet } from "svelte/reactivity";
   import { createWorldBackup, listBackupTypes } from "@shadowcat/core";
-  import { docTypeLabel, documentName, getAppContext } from "@shadowcat/ui-kit";
-  import { reportFailure } from "./actions";
-  import DocumentChecklist, { type ChecklistItem } from "./DocumentChecklist.svelte";
+  import { docTypeLabel, documentName, getAppContext, notifyBackedUp } from "@shadowcat/ui-kit";
+  import { reportFailure, type ChecklistItem } from "./actions";
+  import DocumentChecklist from "./DocumentChecklist.svelte";
 
   let {
     onback,
@@ -20,14 +20,15 @@
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
   const checked = new SvelteSet<string>();
 
-  /** The types that have documents of their own; `null` until the server has said. */
+  /** The types listed: those with documents of their own, without the chat, which the world's and a
+   * type's backup hold; `null` until the server has said. */
   let types = $state.raw<string[] | null>(null);
   let error = $state<string | null>(null);
   let name = $state("");
   let busy = $state(false);
 
   listBackupTypes(ctx.world).then(
-    (counts) => (types = counts.filter((count) => count.standalone).map((count) => count.doc_type)),
+    (counts) => (types = counts.filter((count) => count.standalone && count.doc_type !== "message").map((count) => count.doc_type)),
     (failure: unknown) => (error = failure instanceof Error ? failure.message : String(failure)),
   );
 
@@ -52,6 +53,7 @@
    * @returns Once the server answered.
    * @example
    * ```
+   * declare const event: SubmitEvent;
    * await submit(event);
    * ```
    */
@@ -60,9 +62,7 @@
     busy = true;
     try {
       const made = await createWorldBackup(ctx.world, { scope: { kind: "documents", ids: chosen }, name: name.trim() || undefined });
-      // The server made or found the item, so it is never the damaged row.
-      const saved = made.row.kind === "damaged" ? "" : made.row.name;
-      ctx.notify(t(made.unchanged ? "backupMenu.unchanged" : "backupMenu.made", { name: saved }), "info");
+      notifyBackedUp(ctx, made, null);
       onmade();
     } catch (failure) {
       reportFailure(ctx, failure);
@@ -122,7 +122,7 @@
     flex-direction: column;
     min-height: 0;
   }
-  input,
+  input:where(:not([type="checkbox"], [type="radio"])),
   .btn-primary {
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);

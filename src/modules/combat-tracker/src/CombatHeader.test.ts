@@ -480,7 +480,7 @@ describe("CombatHeader on a short panel", () => {
     await openMenu(utils);
     const menuEl = utils.getByTestId("context-menu");
     const sequence = Array.from(menuEl.children).map((el) => (el.getAttribute("role") === "separator" ? "|" : el.getAttribute("data-testid")?.replace("context-menu-item-", "")));
-    expect(sequence).toEqual(["roll-npcs", "sort", "reset-initiative", "|", "create", "settings", "|", "delete"]);
+    expect(sequence).toEqual(["roll-npcs", "sort", "reset-initiative", "|", "create", "settings", "|", "back-up", "restore", "delete"]);
   });
 
   it("runs each entry's action", async () => {

@@ -214,7 +214,7 @@
 
   /**
    * Builds the "More actions" menu entries from {@link actions}, so each entry runs the handler and
-   * takes the gating its full-header button has.
+   * takes the gating its full-header button has. The encounter's backup entries stand above Delete.
    * @returns The entries in display order; empty for a player.
    * @example
    * ```
@@ -223,17 +223,18 @@
    * ```
    */
   function moreItems(): ContextMenuItem[] {
-    return actions.map((a) => ({ id: a.id, labelKey: a.labelKey, icon: a.icon, disabled: a.disabled, danger: a.danger, separatorBefore: a.separatorBefore, action: a.run }));
+    return actions.flatMap((a): ContextMenuItem[] => {
+      const item: ContextMenuItem = { id: a.id, labelKey: a.labelKey, icon: a.icon, disabled: a.disabled, danger: a.danger, separatorBefore: a.separatorBefore, action: a.run };
+      // The backup entries bring the divider of the group they share with Delete.
+      return a.id === "delete" ? [...backupMenuItems(ctx, combat), { ...item, separatorBefore: false }] : [item];
+    });
   }
 
   /** The menu a right click or long press on the header opened, or `null`. */
   let headerMenu = $state<ContextMenuRequest | null>(null);
-  /** The header's own menu: the encounter's backup entries, and its Delete as the "More actions" menu has it. */
+  /** The header's own menu: the encounter's backup entries and its Delete, as the "More actions" menu has them. */
   const headerTrigger = createRowMenuTriggers(
-    () => {
-      const doc = ctx.documents.get(combat.id);
-      return [...(doc ? backupMenuItems(ctx, doc) : []), ...moreItems().filter((item) => item.id === "delete")];
-    },
+    () => moreItems().filter((item) => ["back-up", "restore", "delete"].includes(item.id)),
     (request) => (headerMenu = request),
   );
 

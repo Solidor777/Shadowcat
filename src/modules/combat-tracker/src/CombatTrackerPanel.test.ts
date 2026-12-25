@@ -640,7 +640,7 @@ describe("CombatTrackerPanel row menu", () => {
       // Control: a hold on the row's surface (not the grip) opens the menu through the same wiring.
       await fireEvent.pointerDown(row, touch);
       await vi.advanceTimersByTimeAsync(600);
-      expect(queryAllByRole("menuitem").length).toBe(4);
+      expect(queryAllByRole("menuitem").length).toBe(6);
       await fireEvent.pointerUp(row, touch);
       cleanup();
 
@@ -657,7 +657,7 @@ describe("CombatTrackerPanel row menu", () => {
   it("right-click on a row opens the one panel menu", async () => {
     const { getByTestId, getAllByRole } = mountPanel(oneCombatant());
     await fireEvent.contextMenu(getByTestId("combat-tracker:row-a"), { clientX: 10, clientY: 10 });
-    expect(getAllByRole("menuitem").length).toBe(4);
+    expect(getAllByRole("menuitem").length).toBe(6);
   });
 });
 
@@ -742,6 +742,8 @@ describe("CombatTrackerPanel groups", () => {
     const { getByTestId, combat } = mount(grouped({ withGroup: true }));
     vi.mocked(confirmDialog).mockResolvedValue(true);
     await fireEvent.contextMenu(getByTestId("combat-tracker:group-g1"));
+    expect(getByTestId("context-menu-item-back-up")).toBeTruthy();
+    expect(getByTestId("context-menu-item-restore")).toBeTruthy();
     await fireEvent.click(getByTestId("context-menu-item-delete"));
     await vi.waitFor(() => expect(combat.calls.deleteGroup).toEqual([["g1"]]));
   });

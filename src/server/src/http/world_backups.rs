@@ -22,8 +22,8 @@ use crate::agent::auth::Caller;
 use crate::agent::route_tools::{LIST_DEFAULT, LIST_MAX};
 use crate::auth::role::ServerRole;
 use crate::checkpoint::{
-    BackupFault, BackupFilter, BackupScope, BackupTypeCount, CheckpointEntry, CheckpointPage,
-    CheckpointStore, Made, MakeBackup, SavedId, SavedPage, SavedRow, SavedSettings,
+    BackupFault, BackupFilter, BackupScope, BackupTypeCount, CheckpointPage, CheckpointStore, Made,
+    MakeBackup, SavedId, SavedPage, SavedRow, SavedSettings,
 };
 use crate::commands::call::{dry_run, note_difference};
 use crate::data::document::{Document, WorldCapDefaults};
@@ -407,17 +407,7 @@ pub(crate) async fn documents(
             }
             store.entries(world, id).await.map_err(of_fault)?
         }
-        SavedId::Backup(id) => {
-            let saved = store.read(world, id).await.map_err(of_fault)?;
-            vec![CheckpointEntry {
-                backup: id,
-                document: id.document,
-                doc_type: saved.document.doc_type,
-                name: saved.document.name,
-                parent_id: saved.document.parent_id,
-                named: saved.named,
-            }]
-        }
+        SavedId::Backup(id) => vec![store.entry(world, id).await.map_err(of_fault)?],
     };
     let q = wanted.q.map(|q| q.to_lowercase());
     let mut matching = entries.into_iter().filter(|entry| {

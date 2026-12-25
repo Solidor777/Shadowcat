@@ -1,20 +1,5 @@
-<script lang="ts" module>
-  /** What the list is narrowed to. */
-  export interface BackupFilterState {
-    /** Part of a name. */
-    q: string;
-    /** Tags a row must all have. */
-    tags: string[];
-    /** A document type, or `""` for any. */
-    docType: string;
-    /** A scope, or `""` for every backup that holds documents of play. */
-    scope: "" | NonNullable<import("@shadowcat/core").WorldBackupQuery["scope"]>;
-    /** Only what the server made. */
-    automatic: boolean;
-  }
-</script>
-
 <script lang="ts">
+  import type { BackupFilterState } from "./actions";
   import { listBackupTypes } from "@shadowcat/core";
   import { Icon, ICONS, Popover, Select, TagChips, docTypeLabel, getAppContext } from "@shadowcat/ui-kit";
 

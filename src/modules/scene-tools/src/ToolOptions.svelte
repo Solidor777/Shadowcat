@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { getAppContext, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, changeField, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { onDestroy } from "svelte";
-  import { buildUpdate, deepEqual, type SceneEngine, type SceneLevel, type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
+  import { deepEqual, type SceneEngine, type SceneLevel, type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
   import { type ToolController, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode } from "./controller.svelte";
   import AssetPicker from "./AssetPicker.svelte";
   import LevelsEditor from "./LevelsEditor.svelte";
@@ -46,12 +46,11 @@
    * ```
    */
   function changeLevels(scene: string, change: (now: SceneLevel[]) => SceneLevel[]): void {
-    const doc = ctx.documents.get(scene);
-    if (!doc) return;
-    const old = (doc.engine as SceneEngine).levels ?? [];
-    const next = change(old);
-    if (deepEqual(next, old)) return;
-    ctx.dispatchIntent([buildUpdate(scene, [{ path: "/engine/levels", old, value: next }])]);
+    changeField(ctx, scene, "/engine/levels", (now: SceneLevel[] | null) => {
+      const levels = now ?? [];
+      const next = change(levels);
+      return deepEqual(next, levels) ? now : next;
+    });
   }
 
   /** One on-screen grid edit button. */

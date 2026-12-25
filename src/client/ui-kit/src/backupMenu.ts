@@ -1,13 +1,60 @@
 import { createWorldBackup, type WireDocument } from "@shadowcat/core";
 import type { AppContext } from "./appContext";
+import type { BackupNavTarget } from "./backupNav.svelte";
 import type { ContextMenuItem } from "./contextMenu";
 import { documentName } from "./deleteMenu";
 
 /** What backing a document up from its menu needs from the app. */
 export type BackupMenuContext = Pick<AppContext, "t" | "documents" | "role" | "world" | "notify" | "backupNav" | "panels">;
 
-/** The panel that lists what is saved. */
-const BACKUP_PANEL = "backup-browser:panel";
+/** The id of the panel that lists what is saved. */
+export const BACKUP_PANEL = "backup-browser:panel";
+
+/**
+ * Opens the backup browser.
+ * @param ctx - Supplies the request and the panel.
+ * @param target - What to show; `null` opens it as it stands.
+ * @example
+ * ```ts
+ * import { showBackups, type BackupMenuContext } from "@shadowcat/ui-kit";
+ *
+ * declare const ctx: BackupMenuContext;
+ * showBackups(ctx, { scope: "settings" });
+ * ```
+ */
+export function showBackups(ctx: Pick<AppContext, "backupNav" | "panels">, target: BackupNavTarget | null): void {
+  if (target) ctx.backupNav.open(target);
+  ctx.panels.open(BACKUP_PANEL);
+}
+
+/**
+ * Says that a backup of the world was made, or that one already holds the same, with a button that
+ * opens the backup browser.
+ * @param ctx - Supplies the translator, the notices and the browser.
+ * @param made - The server's answer.
+ * @param target - What the button shows; `null` opens the browser as it stands.
+ * @example
+ * ```ts
+ * import { createWorldBackup } from "@shadowcat/core";
+ * import { notifyBackedUp, type BackupMenuContext } from "@shadowcat/ui-kit";
+ *
+ * declare const ctx: BackupMenuContext;
+ * void createWorldBackup(ctx.world, { scope: { kind: "world" } }).then((made) => notifyBackedUp(ctx, made, { scope: "world" }));
+ * ```
+ */
+export function notifyBackedUp(
+  ctx: Pick<AppContext, "t" | "notify" | "backupNav" | "panels">,
+  made: Awaited<ReturnType<typeof createWorldBackup>>,
+  target: BackupNavTarget | null,
+): void {
+  // The server made or found the item, so it is never the damaged row.
+  const name = made.row.kind === "damaged" ? "" : made.row.name;
+  ctx.notify(ctx.t(made.unchanged ? "backupMenu.unchanged" : "backupMenu.made", { name }), "info", undefined, {
+    label: ctx.t("backupMenu.open"),
+    run: () => showBackups(ctx, target),
+    key: "backup-made",
+  });
+}
 
 /**
  * Backs the documents up as one item and says so, with a button that opens the backup browser.
@@ -23,33 +70,27 @@ const BACKUP_PANEL = "backup-browser:panel";
 async function backUp(ctx: BackupMenuContext, docs: WireDocument[]): Promise<void> {
   try {
     const made = await createWorldBackup(ctx.world, { scope: { kind: "documents", ids: docs.map((d) => d.id) } });
-    // The server made or found the item, so it is never the damaged row.
-    const name = made.row.kind === "damaged" ? "" : made.row.name;
-    ctx.notify(ctx.t(made.unchanged ? "backupMenu.unchanged" : "backupMenu.made", { name }), "info", undefined, {
-      label: ctx.t("backupMenu.open"),
-      // A selection has no one document to list the versions of: the browser shows its newest first.
-      run: () => (docs.length === 1 ? showVersions(ctx, docs[0]) : ctx.panels.open(BACKUP_PANEL)),
-      key: "backup-made",
-    });
+    // A selection has no one document to list the versions of: the browser opens as it stands.
+    notifyBackedUp(ctx, made, docs.length === 1 ? versionsTarget(ctx, docs[0]) : null);
   } catch (error) {
     ctx.notify(ctx.t("backupMenu.failed", { message: error instanceof Error ? error.message : String(error) }), "error");
   }
 }
 
 /**
- * Opens the backup browser on one document's saved versions.
- * @param ctx - Supplies the request and the panel.
+ * The request for one document's saved versions.
+ * @param ctx - Supplies the translator and the documents.
  * @param doc - The document.
+ * @returns The request.
  * @example
  * ```
  * declare const ctx: BackupMenuContext;
  * declare const actor: WireDocument;
- * showVersions(ctx, actor);
+ * showBackups(ctx, versionsTarget(ctx, actor));
  * ```
  */
-function showVersions(ctx: BackupMenuContext, doc: WireDocument): void {
-  ctx.backupNav.open({ document: doc.id, name: documentName(ctx, doc) });
-  ctx.panels.open(BACKUP_PANEL);
+function versionsTarget(ctx: BackupMenuContext, doc: WireDocument): BackupNavTarget {
+  return { document: doc.id, name: documentName(ctx, doc) };
 }
 
 /**
@@ -73,6 +114,6 @@ export function backupMenuItems(ctx: BackupMenuContext, doc: WireDocument, also:
   const items: ContextMenuItem[] = [
     { id: "back-up", labelKey: "backupMenu.backUp", icon: "archive", separatorBefore: true, action: () => void backUp(ctx, [doc, ...also]) },
   ];
-  if (also.length === 0) items.push({ id: "restore", labelKey: "backupMenu.restore", icon: "history", action: () => showVersions(ctx, doc) });
+  if (also.length === 0) items.push({ id: "restore", labelKey: "backupMenu.restore", icon: "history", action: () => showBackups(ctx, versionsTarget(ctx, doc)) });
   return items;
 }

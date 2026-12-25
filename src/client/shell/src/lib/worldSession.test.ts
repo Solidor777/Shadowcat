@@ -45,7 +45,7 @@ vi.mock("./api", async (importActual) => {
 // test), alongside the external-module discovery fetches (installed set + a
 // world's enabled set), which also hit the network — default to "nothing
 // enabled" so the 25+ existing Welcome-flow tests below are unaffected (empty
-// enabled set → #loadExternalModules returns before ever calling
+// enabled set → the module load returns before ever calling
 // loadModules/import()). The server version now arrives on the Welcome
 // payload, not a fetch — ensure the mock Welcome message `mockConnect` builds
 // includes a `server_version: "0.1.0"` field, since the `WireWelcome` schema
@@ -2676,8 +2676,10 @@ test("a modules_changed frame reconciles the session against the freshly fetched
   const { connect, push } = pushConnect([]);
   const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
   await session.enter("w1");
+  const atStart = vi.mocked(core.getEnabledModules).mock.calls.length;
   push(welcomeFrame);
-  await vi.waitFor(() => expect(session.role).toBe("player"));
+  // The first module load has read the enabled set, so the stubs below go to the frame's pass.
+  await vi.waitFor(() => expect(vi.mocked(core.getEnabledModules).mock.calls.length).toBe(atStart + 1));
   expect(session.contributions.contributionsFor(MARKER_CONTRACT)).toEqual([]);
 
   vi.mocked(core.getEnabledModules).mockResolvedValueOnce([{ id: "ext-a-folder", validators_enabled: false }]);
@@ -2700,32 +2702,112 @@ test("a modules_changed frame reconciles the session against the freshly fetched
   );
 });
 
-test("two overlapping reconcileInstalledModules calls load a newly-enabled module exactly once", async () => {
+/** The installed-catalog row for one synthetic external module, in folder `<id>-folder`.
+ * @param manifestId The module's manifest id.
+ * @param url The fixture module's `data:` URL.
+ * @returns The row `listInstalledModules` answers with.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * const row = installedRow("ext-module-a", FIXTURE_A_URL);
+ * ```
+ */
+function installedRow(manifestId: string, url: string) {
+  return {
+    id: `${manifestId}-folder`,
+    manifest: { id: manifestId, version: "1.0.0", dependencies: {} },
+    entry_url: url,
+    has_validators: false,
+    validator_load_error: null,
+    engine_compat_ok: true,
+  };
+}
+
+/** Makes the next enabled-set read answer with exactly `ids`, out of the two fixture modules.
+ * @param ids The manifest ids the world has switched on.
+ * @returns Resolves once the two reads are stubbed.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * await enableNext(["ext-module-a"]);
+ * ```
+ */
+async function enableNext(ids: string[]): Promise<void> {
   const core = await import("@shadowcat/core");
+  vi.mocked(core.getEnabledModules).mockResolvedValueOnce(
+    ids.map((id) => ({ id: `${id}-folder`, validators_enabled: false })),
+  );
+  vi.mocked(core.listInstalledModules).mockResolvedValueOnce([
+    installedRow("ext-module-a", FIXTURE_A_URL),
+    installedRow("ext-module-b", FIXTURE_B_URL),
+  ]);
+}
+
+test("reconcileInstalledModules keeps a switched-off module off while another is switched on", async () => {
   const session = await enteredSession();
-  const installed = [
-    {
-      id: "ext-a-folder",
-      manifest: { id: "ext-module-a", version: "1.0.0", dependencies: {} },
-      entry_url: FIXTURE_A_URL,
-      has_validators: false,
-      validator_load_error: null,
-      engine_compat_ok: true,
-    },
-  ];
+  const markers = () => session.contributions.contributionsFor(MARKER_CONTRACT).map((c) => c.id).sort();
+  await enableNext(["ext-module-a"]);
+  await session.reconcileInstalledModules();
+
+  await enableNext(["ext-module-b"]);
+  await session.reconcileInstalledModules();
+  expect(markers()).toEqual(["ext-module-b-marker"]);
+
+  // Switched on again, it is there once.
   const before = await registerCallsOf(FIXTURE_A_URL);
-  for (let i = 0; i < 2; i++) {
-    vi.mocked(core.getEnabledModules).mockResolvedValueOnce([{ id: "ext-a-folder", validators_enabled: false }]);
-    vi.mocked(core.listInstalledModules).mockResolvedValueOnce(installed);
-  }
+  await enableNext(["ext-module-a", "ext-module-b"]);
+  await session.reconcileInstalledModules();
+  expect(markers()).toEqual(["ext-module-a-marker", "ext-module-b-marker"]);
+  expect(await registerCallsOf(FIXTURE_A_URL)).toBe(before + 1);
+});
+
+test("a change that arrives while another is being carried out is applied after it, with no failure notice", async () => {
+  // Only a GM is shown a module failure notice.
+  const { connect, push } = pushConnect([]);
+  const onModuleStatus = vi.fn();
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger, onModuleStatus });
+  await session.enter("w1");
+  const core = await import("@shadowcat/core");
+  const atStart = vi.mocked(core.getEnabledModules).mock.calls.length;
+  push({ ...welcomeFrame, user_role: "gm" });
+  // The first module load has read the enabled set, so the stubs below go to the two calls.
+  await vi.waitFor(() => expect(vi.mocked(core.getEnabledModules).mock.calls.length).toBe(atStart + 1));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const before = await registerCallsOf(FIXTURE_A_URL);
+  await enableNext(["ext-module-a"]);
+  await enableNext(["ext-module-a", "ext-module-b"]);
 
   // The saving GM's post-save call and the modules_changed broadcast's call start together.
   await Promise.all([session.reconcileInstalledModules(), session.reconcileInstalledModules()]);
 
   expect(await registerCallsOf(FIXTURE_A_URL)).toBe(before + 1);
-  expect(session.contributions.contributionsFor(MARKER_CONTRACT)).toHaveLength(1);
-  // A second concurrent load of the same module would report a load failure for it.
-  expect(session.moduleStatus.has("ext-a-folder")).toBe(false);
+  expect(session.contributions.contributionsFor(MARKER_CONTRACT)).toHaveLength(2);
+  expect(onModuleStatus).not.toHaveBeenCalled();
+});
+
+test("a modules_changed frame during the first module load gives no failure notice", async () => {
+  const core = await import("@shadowcat/core");
+  const { connect, push } = pushConnect([]);
+  const onModuleStatus = vi.fn();
+  const session = new WorldSession({
+    selfId: "u1",
+    connect,
+    modules: [coreUiStub],
+    logger: silentLogger,
+    onModuleStatus,
+  });
+  await session.enter("w1");
+  await enableNext(["ext-module-a"]);
+  await enableNext(["ext-module-a"]);
+  const reads = vi.mocked(core.getEnabledModules).mock.calls.length;
+
+  push({ ...welcomeFrame, user_role: "gm" });
+  push({ type: "modules_changed" });
+
+  await vi.waitFor(() => expect(vi.mocked(core.getEnabledModules).mock.calls.length).toBe(reads + 2));
+  await vi.waitFor(() => expect(session.contributions.contributionsFor(MARKER_CONTRACT)).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(onModuleStatus).not.toHaveBeenCalled();
 });
 
 test("reconcileInstalledModules leaves a module present in BOTH the old and new enabled set untouched", async () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EmissionEditor } from "@shadowcat/ui-kit";
-  import { buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides } from "@shadowcat/core";
+  import { getAppContext, changeField, EmissionEditor } from "@shadowcat/ui-kit";
+  import { type WireDocument, type TokenEngine, type TokenOverrides } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -74,10 +74,7 @@
   ): void {
     const tok = ctx.documents.get(target);
     if (!tok || !ctx.canEdit(tok, "/engine/overrides")) return;
-    const old = rawOverrides(tok)?.[kind] ?? null;
-    const next = change(old);
-    if (deepEqual(next, old)) return;
-    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: `/engine/overrides/${kind}`, old, value: next }])]);
+    changeField(ctx, tok.id, `/engine/overrides/${kind}`, change);
   }
 </script>
 

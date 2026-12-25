@@ -1,18 +1,23 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { SavedRow } from "@shadowcat/types";
   import { getAppContext, type ContextMenuItem } from "@shadowcat/ui-kit";
-  import { allHeld, askRename, askRestore, reportFailure, type Held, type RowOf } from "./actions";
-  import DocumentChecklist, { type ChecklistItem } from "./DocumentChecklist.svelte";
+  import { allHeld, askRename, askRestore, reportFailure, type ChecklistItem, type Held, type RowOf } from "./actions";
+  import DocumentChecklist from "./DocumentChecklist.svelte";
   import SavedRowHead from "./SavedRowHead.svelte";
 
   let {
     row,
+    held: wanted,
     onopen,
     onchanged,
   }: {
     /** The checkpoint. */
     row: RowOf<"checkpoint">;
+    /** A document to show ready to restore: the folder starts open, with it and what was in it
+     * checked. */
+    held?: string;
     /** Called to show one of its documents as it was saved. */
     onopen: (item: string, document: string) => void;
     /** Called once something about the saved items changed. */
@@ -65,6 +70,24 @@
       error = failure instanceof Error ? failure.message : String(failure);
     }
   }
+
+  /**
+   * Checks a document of the checkpoint and everything that sat under it.
+   * @param id The document.
+   * @returns Nothing; changes `checked`.
+   * @example
+   * ```
+   * checkWithContents("d1");
+   * ```
+   */
+  function checkWithContents(id: string): void {
+    checked.add(id);
+    for (const entry of held?.entries ?? []) if (entry.parent_id === id) checkWithContents(entry.document);
+  }
+
+  onMount(() => {
+    if (wanted !== undefined) void toggle().then(() => checkWithContents(wanted));
+  });
 
   /**
    * Restores the checked documents, or the whole checkpoint when none is checked. The settings go

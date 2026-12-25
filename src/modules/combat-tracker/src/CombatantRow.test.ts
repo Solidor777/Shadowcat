@@ -73,6 +73,14 @@ describe("CombatantRow", () => {
     expect(getByTestId("combat-tracker:row-a").getAttribute("aria-current")).toBe("true");
   });
 
+  it("holds Back up and Restore above Remove for a GM", async () => {
+    const onMenu = vi.fn<(request: ContextMenuRequest) => void>();
+    const { getByLabelText } = renderRow(actorRow("a"), { onMenu });
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    const ids = onMenu.mock.calls[0][0].items.map((item) => item.id);
+    expect(ids.slice(-3)).toEqual(["back-up", "restore", "remove"]);
+  });
+
   it("falls back to the unnamed label when name is null (a redacted name)", () => {
     const row = actorRow("a");
     row.name = null;
@@ -438,7 +446,7 @@ describe("CombatantRow", () => {
     await fireEvent.click(getByLabelText("combatTracker.rowActions"));
     expect(onMenu).toHaveBeenCalledTimes(2);
     const ids = (call: number) => onMenu.mock.calls[call][0].items.map((i: { id: string }) => i.id);
-    expect(ids(0)).toEqual(["update", "clear", "reroll", "remove"]);
+    expect(ids(0)).toEqual(["update", "clear", "reroll", "back-up", "restore", "remove"]);
     expect(ids(1)).toEqual(ids(0));
   });
 

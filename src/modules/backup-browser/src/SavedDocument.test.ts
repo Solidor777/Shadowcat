@@ -21,6 +21,16 @@ describe("SavedDocument", () => {
     expect(keys.slice(0, 4)).toEqual(["engine", "system", "embedded", "id"]);
   });
 
+  it("shows long text whole, with its line breaks", async () => {
+    const text = "First line.\nSecond line.";
+    vi.mocked(getBackupDocument).mockResolvedValue({ ...buildSceneDoc("w1", {}, "a1"), system: { body: text } });
+    const { container } = render(SavedDocument, {
+      props: { item: "c1", document: "a1", onback: () => {} },
+      context: setAppContextForTest({}),
+    });
+    await waitFor(() => expect([...container.querySelectorAll(".body .text")].map((el) => el.textContent)).toContain(text));
+  });
+
   it("shows the saved document with nothing to edit", async () => {
     vi.mocked(getBackupDocument).mockResolvedValue(buildSceneDoc("w1", {}, "a1"));
     const { container } = render(SavedDocument, {

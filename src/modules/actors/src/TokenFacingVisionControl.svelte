@@ -6,8 +6,8 @@
   // it renders nothing here, mirroring `resolveTokenFacingVision`'s precedence. The value takes
   // effect only on a scene whose resolved `facingVision` switch is on.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Select } from "@shadowcat/ui-kit";
-  import { resolveTokenFacingVision, buildUpdate, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type FacingVision } from "@shadowcat/core";
+  import { getAppContext, changeField, Select } from "@shadowcat/ui-kit";
+  import { resolveTokenFacingVision, deepEqual, type WireDocument, type TokenEngine, type TokenOverrides, type FacingVision } from "@shadowcat/core";
   import FacingVisionControl from "./FacingVisionControl.svelte";
 
   const ctx = getAppContext();
@@ -68,12 +68,13 @@
   function setOverride(target: string, change: (now: FacingVision | null) => FacingVision | null): void {
     const tok = ctx.documents.get(target);
     if (!tok || ctx.role !== "gm" || !ctx.canEdit(tok, "/engine/overrides")) return;
-    const cur = (tok.engine as TokenEngine).overrides ?? null;
-    const old = cur?.facing_vision ?? null;
-    const next = change(old);
-    if (deepEqual(next, old)) return;
-    const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null, aura: null, sound: null, vfx: null, disposition: null };
-    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/overrides", old: cur, value: { ...base, facing_vision: next ?? undefined } }])]);
+    changeField(ctx, target, "/engine/overrides", (cur: TokenOverrides | null) => {
+      const old = cur?.facing_vision ?? null;
+      const next = change(old);
+      if (deepEqual(next, old)) return cur;
+      const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null, aura: null, sound: null, vfx: null, disposition: null };
+      return { ...base, facing_vision: next ?? undefined };
+    });
   }
 
   /** Dispatch an `/engine/facing_vision` write on an actorless token.
@@ -88,10 +89,7 @@
   function setOwn(target: string, change: (now: FacingVision | null) => FacingVision | null): void {
     const tok = ctx.documents.get(target);
     if (!tok || ctx.role !== "gm" || !ctx.canEdit(tok, "/engine/facing_vision")) return;
-    const old = (tok.engine as TokenEngine).facing_vision ?? null;
-    const next = change(old);
-    if (deepEqual(next, old)) return;
-    ctx.dispatchIntent([buildUpdate(target, [{ path: "/engine/facing_vision", old, value: next }])]);
+    changeField(ctx, target, "/engine/facing_vision", change);
   }
 
   /** The mode select's commit: inherit clears the override; custom seeds from the stored

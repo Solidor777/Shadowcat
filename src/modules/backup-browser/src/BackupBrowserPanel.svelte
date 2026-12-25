@@ -2,10 +2,10 @@
   import { untrack } from "svelte";
   import { listWorldBackups } from "@shadowcat/core";
   import type { BackupNavTarget } from "@shadowcat/ui-kit";
-  import type { SavedRow } from "@shadowcat/types";
+  import type { CheckpointRef, SavedRow } from "@shadowcat/types";
   import { EmptyState, createArrowGroup, getAppContext, scrollFade } from "@shadowcat/ui-kit";
-  import { MAX_PAGE, askRestore, besideBackup, type RowOf } from "./actions";
-  import BackupFilters, { type BackupFilterState } from "./BackupFilters.svelte";
+  import { MAX_PAGE, askRestore, besideBackup, type BackupFilterState, type RowOf } from "./actions";
+  import BackupFilters from "./BackupFilters.svelte";
   import CheckpointRow from "./CheckpointRow.svelte";
   import NewBackup from "./NewBackup.svelte";
   import SavedDocument from "./SavedDocument.svelte";
@@ -19,6 +19,12 @@
     /** The checkpoint or backup that holds it. */
     item: string;
     /** Its id. */
+    document: string;
+  }
+
+  /** A checkpoint opened from one document's saved versions. */
+  interface Holder extends CheckpointRef {
+    /** The document, shown ready to restore from it. */
     document: string;
   }
 
@@ -40,6 +46,8 @@
   let filter = $state.raw<BackupFilterState>(unfiltered());
   /** The one document whose saved versions are listed, or `null` for the whole list. */
   let versionsOf = $state.raw<Extract<BackupNavTarget, Record<"document", string>> | null>(null);
+  /** The checkpoint opened from one of those versions, which then stands alone in the list. */
+  let holder = $state.raw<Holder | null>(null);
   let rows = $state.raw<SavedRow[]>([]);
   let nextOffset = $state<number | null>(null);
   let loading = $state(true);
@@ -58,6 +66,7 @@
    * @returns The key.
    * @example
    * ```
+   * declare const row: SavedRow;
    * rowKey(row);
    * ```
    */
@@ -79,14 +88,18 @@
   async function load(offset: number, wanted: number): Promise<void> {
     const mine = ++asked;
     const kept = offset === 0 ? [] : rows;
-    const query = {
-      q: filter.q,
-      tags: filter.tags,
-      doc_type: filter.docType || undefined,
-      scope: filter.scope || undefined,
-      automatic: filter.automatic || undefined,
-      document: versionsOf?.document,
-    };
+    // The server has no request for one checkpoint, so it is found in the unnarrowed list.
+    const only = holder?.id;
+    const query = only
+      ? {}
+      : {
+          q: filter.q,
+          tags: filter.tags,
+          doc_type: filter.docType || undefined,
+          scope: filter.scope || undefined,
+          automatic: filter.automatic || undefined,
+          document: versionsOf?.document,
+        };
     loading = true;
     error = null;
     try {
@@ -96,11 +109,11 @@
         const page: Awaited<ReturnType<typeof listWorldBackups>> = await listWorldBackups(ctx.world, {
           ...query,
           offset: next,
-          limit: Math.min(MAX_PAGE, wanted - got.length),
+          limit: only ? MAX_PAGE : Math.min(MAX_PAGE, wanted - got.length),
         });
         if (mine !== asked) return;
-        got.push(...page.rows);
-        next = page.next_offset;
+        got.push(...(only ? page.rows.filter((row) => row.kind === "checkpoint" && row.id === only) : page.rows));
+        next = only && got.length > 0 ? null : page.next_offset;
       }
       rows = [...kept, ...got];
       nextOffset = next;
@@ -147,12 +160,18 @@
     creating = false;
     viewing = null;
     versionsOf = "document" in target ? target : null;
-    filter = "scope" in target ? { ...unfiltered(), scope: target.scope } : unfiltered();
+    holder = null;
+    filter = {
+      ...unfiltered(),
+      ...("scope" in target ? { scope: target.scope } : {}),
+      ...("docType" in target ? { docType: target.docType } : {}),
+    };
   });
 
   $effect(() => {
     void filter;
     void versionsOf;
+    void holder;
     untrack(() => void load(0, PAGE));
   });
 
@@ -197,6 +216,7 @@
     creating = false;
     viewing = null;
     versionsOf = null;
+    holder = null;
     filter = unfiltered();
   }
 
@@ -206,6 +226,7 @@
    * @returns `true` when the restore ran.
    * @example
    * ```
+   * declare const row: RowOf<"backup">;
    * await restoreSingle(row);
    * ```
    */
@@ -225,8 +246,21 @@
   {#if creating}
     <NewBackup onback={() => (creating = false)} onmade={showMade} />
   {:else}
-    <BackupFilters {filter} onChange={(next) => (filter = next)} />
-    {#if versionsOf}
+    <BackupFilters
+      {filter}
+      onChange={(next) => {
+        holder = null;
+        filter = next;
+      }}
+    />
+    {#if holder}
+      <button
+        type="button"
+        class="chip"
+        aria-label={t("backupBrowser.leaveCheckpoint", { name: holder.name })}
+        onclick={() => (holder = null)}
+      >{holder.name} ×</button>
+    {:else if versionsOf}
       <button
         type="button"
         class="chip"
@@ -239,12 +273,13 @@
         {#each rows as row (rowKey(row))}
           <div class="row" role="listitem">
             {#if row.kind === "checkpoint"}
-              <CheckpointRow {row} onopen={(item, document) => (viewing = { item, document })} onchanged={reload} />
+              <CheckpointRow {row} held={holder?.id === row.id ? holder.document : undefined} onopen={(item, document) => (viewing = { item, document })} onchanged={reload} />
             {:else if row.kind === "backup"}
               <SavedRowHead
                 {row}
                 onname={() => (viewing = { item: row.id, document: row.id.split(".")[0] })}
                 onrestore={() => restoreSingle(row)}
+                onholder={(checkpoint) => (holder = { ...checkpoint, document: row.id.split(".")[0] })}
                 onchanged={reload}
               />
             {:else}

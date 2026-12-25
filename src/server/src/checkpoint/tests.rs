@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::auth::role::ServerRole;
+use crate::chat::{build_message_doc, Audience, MessageDraft, MessageKind, Segment};
 use crate::config::Config;
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::document::tests::world_scoped_doc;
@@ -489,11 +490,136 @@ async fn the_oldest_server_made_one_is_dropped() {
     assert_eq!((single(&h.rows().await), settings().await), (20, 20));
 
     h.set_hp(1, 100).await;
-    h.save(one, server, 22).await;
+    h.save(one.clone(), server, 22).await;
     h.save(BackupScope::World, server, 22).await;
     h.store.drop_old(h.world).await.unwrap();
     assert_eq!(h.checkpoints().await.len(), 21);
     assert_eq!((single(&h.rows().await), settings().await), (20, 20));
+
+    // A name or a tag makes the oldest ones a person's, so newer ones do not push them out.
+    let rows = h.rows().await;
+    let checkpoint = rows.iter().rev().find_map(|row| match row {
+        SavedRow::Checkpoint(v) if v.automatic.is_some() => Some(SavedId::Checkpoint(v.id)),
+        _ => None,
+    });
+    let backup = rows.iter().rev().find_map(|row| match row {
+        SavedRow::Backup(v) if v.automatic.is_some() => Some(SavedId::Backup(v.id)),
+        _ => None,
+    });
+    let (checkpoint, backup) = (checkpoint.unwrap(), backup.unwrap());
+    let name = Some("Kept".to_string());
+    h.store
+        .update(h.world, checkpoint, name, None)
+        .await
+        .unwrap();
+    let tags = Some(vec!["keep".to_string()]);
+    h.store.update(h.world, backup, None, tags).await.unwrap();
+    for number in 23..=24 {
+        h.set_hp(1, number + 100).await;
+        h.save(one.clone(), server, number).await;
+        h.save(BackupScope::World, server, number).await;
+    }
+    h.store.drop_old(h.world).await.unwrap();
+    let kept = h.rows().await;
+    let persons = |id: SavedId| {
+        kept.iter().any(|row| match row {
+            SavedRow::Checkpoint(v) => SavedId::Checkpoint(v.id) == id && v.automatic.is_none(),
+            SavedRow::Backup(v) => SavedId::Backup(v.id) == id && v.automatic.is_none(),
+            SavedRow::Damaged { .. } => false,
+        })
+    };
+    assert!(persons(checkpoint) && persons(backup), "{kept:?}");
+}
+
+#[tokio::test]
+async fn a_token_and_a_message_are_listed_by_the_name_a_gm_knows() {
+    let h = held().await;
+    let mut actor = h.doc(1, "actor");
+    actor.name = Some("Bram".into());
+    let mut scene = h.doc(2, "scene");
+    scene.name = Some("Cellar".into());
+    let mut linked = h.doc(3, "token");
+    linked.parent_id = Some(scene.id);
+    linked.engine.as_mut().unwrap()["actor_id"] = json!(actor.id);
+    let mut instanced = h.doc(4, "token");
+    instanced.parent_id = Some(scene.id);
+    let mut copy = h.doc(5, "actor");
+    copy.name = None;
+    copy.engine.as_mut().unwrap()["displayName"] = json!("Goblin");
+    instanced.embedded.insert("actor".into(), vec![copy]);
+    let draft = MessageDraft {
+        channel: "ooc".into(),
+        actor_owner: None,
+        audience: Audience::Public,
+        kind: MessageKind::Normal,
+        content: vec![Segment::Text {
+            text: "The door at the far end of the cellar creaks open".into(),
+        }],
+        source: None,
+        system: None,
+    };
+    let message = build_message_doc(h.world, h.gm.user_id, draft, 1);
+    let said = message.id;
+    let docs = vec![actor, scene, linked, instanced, message];
+    let ops = docs.into_iter().map(|doc| Operation::Create { doc });
+    h.repo
+        .apply_intent(&h.gm, h.world, ops.collect(), 1, WriteOrigin::BackupRestore)
+        .await
+        .unwrap();
+    let first_words = "The door at the far end of the…";
+
+    let world = h.checkpoint(2).await;
+    let entries = h.store.entries(h.world, world.id).await.unwrap();
+    let name = |id: Uuid| {
+        let entry = entries.iter().find(|e| e.document == id).unwrap();
+        entry.name.clone()
+    };
+    assert_eq!(name(test_uuid(3)).as_deref(), Some("Bram"));
+    assert_eq!(name(test_uuid(4)).as_deref(), Some("Goblin"));
+    assert_eq!(name(said).as_deref(), Some(first_words));
+
+    // A backup of one token, whose actor lies only in the world.
+    let one = BackupScope::Documents {
+        ids: vec![test_uuid(3)],
+    };
+    let SavedRow::Backup(view) = h.save(one, None, 3).await.row else {
+        panic!("a backup was made");
+    };
+    assert_eq!(
+        (view.document_name.as_deref(), view.name.as_str()),
+        (Some("Bram"), "Bram")
+    );
+    let entry = h.store.entry(h.world, view.id).await.unwrap();
+    assert_eq!(entry.name.as_deref(), Some("Bram"));
+    // The same version saved again takes the name its actor has by then.
+    h.repo
+        .apply_intent(
+            &h.gm,
+            h.world,
+            vec![Operation::Update {
+                doc_id: test_uuid(1),
+                changes: vec![FieldChange {
+                    path: "/name".into(),
+                    old: json!("Bram"),
+                    new: json!("Bran"),
+                    remove: false,
+                }],
+            }],
+            4,
+            WriteOrigin::BackupRestore,
+        )
+        .await
+        .unwrap();
+    let one = BackupScope::Documents {
+        ids: vec![test_uuid(3)],
+    };
+    let SavedRow::Backup(again) = h.save(one, None, 5).await.row else {
+        panic!("a backup was made");
+    };
+    assert_eq!(
+        (again.id, again.document_name.as_deref()),
+        (view.id, Some("Bran"))
+    );
 }
 
 #[tokio::test]

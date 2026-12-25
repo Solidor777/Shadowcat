@@ -1,5 +1,5 @@
 import type { AppContext } from "./appContext";
-import { buildUpdate, type FieldEdit } from "@shadowcat/core";
+import { buildUpdate, deepEqual, getPointer, type FieldEdit } from "@shadowcat/core";
 
 export type { FieldEdit };
 
@@ -55,4 +55,30 @@ export function setField(ctx: AppContext, docId: string, path: string, old: unkn
  */
 export function unsetField(ctx: AppContext, docId: string, path: string, old: unknown): void {
   setFields(ctx, docId, [{ path, old, remove: true }]);
+}
+
+/**
+ * Writes the change of one stored field: reads the value at `path` from the store, maps it with
+ * `change` and, when the result differs, sends it with the value read as `old`. The document is
+ * named by id and read at call time, because a typed field is saved when it is left and the editor
+ * may show another document by then. Nothing is sent when the document is gone. It checks no
+ * permission; the server does, and a control that hides or gates a write does so before calling.
+ * @param ctx - The AppContext to read the store from and dispatch the intent through.
+ * @param docId - The target document's id.
+ * @param path - The field's JSON-pointer path within the document.
+ * @param change - Maps the stored value (`null` when absent) to the new one; it returns what it was
+ * given to leave the field alone, and never mutates it.
+ * @example changeField(ctx, sceneId, "/engine/levels", (now: unknown[] | null) => [...(now ?? []), level]);
+ */
+export function changeField<T>(
+  ctx: Pick<AppContext, "documents" | "dispatchIntent">,
+  docId: string,
+  path: string,
+  change: (now: T) => T,
+): void {
+  const doc = ctx.documents.get(docId);
+  if (!doc) return;
+  const old = getPointer(doc, path) ?? null;
+  const next = change(old as T);
+  if (!deepEqual(next, old)) setFields(ctx, docId, [{ path, old, value: next }]);
 }

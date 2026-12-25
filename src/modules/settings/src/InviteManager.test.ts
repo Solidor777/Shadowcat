@@ -6,8 +6,12 @@ import { copyText, confirmDialog } from "@shadowcat/ui-kit";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
-  return { ...actual, copyText: vi.fn().mockResolvedValue(true), confirmDialog: vi.fn() };
+  return { ...actual, confirmDialog: vi.fn() };
 });
+
+// Mocked at its own module: the code field that copies lives in ui-kit and imports the helper there,
+// not through the package entry. The import above is the same mock.
+vi.mock("../../../client/ui-kit/src/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(true) }));
 
 const CODE = "0123456789abcdef0123456789abcdef.fedcba9876543210fedcba9876543210";
 

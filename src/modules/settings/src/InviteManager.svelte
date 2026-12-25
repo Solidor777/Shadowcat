@@ -6,8 +6,7 @@
     EmptyState,
     LiveRegion,
     Select,
-    TextBox,
-    copyText,
+    CopyField,
   } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
@@ -34,7 +33,7 @@
   // sees every account (`listUsers`), so only an admin is offered adding an
   // existing account to the world directly. Any GM may change a member's role or
   // remove a member; the server refuses to demote or remove the last GM.
-  const { t, role, serverRole, world, notify } = getAppContext();
+  const { t, role, serverRole, world } = getAppContext();
 
   const ROLES: WorldRole[] = ["player", "spectator", "gm"];
 
@@ -61,8 +60,6 @@
   // The minted-result block; scrolled into view when a code appears so the
   // one-time code is not left below the fold.
   let resultEl = $state<HTMLElement | null>(null);
-  // The code's read-only field; selected when the clipboard write fails so a manual copy is one gesture.
-  let codeEl = $state<HTMLTextAreaElement | undefined>(undefined);
   // True after a failed copy; shows the manual-copy line.
   let copyFailed = $state(false);
   // The text the live region announces; written when a result arrives so assistive technology
@@ -270,30 +267,32 @@
   }
 
   /**
-   * Copies the minted code with the shared `copyText` helper, which also works on plain-HTTP LAN
-   * pages. Success is announced through the notification host; failure shows the manual-copy line
-   * and selects the code field.
-   * @returns Resolves once the outcome is shown; never rejects.
+   * Clears the last copy failure and the announced text before the code is copied.
+   * @returns Resolves once the cleared text is in the document, so a repeated failure is announced again.
    * @example
    * ```
-   * // private function; not part of the public API — wired to the Copy button
-   * await copyCode();
+   * // private function; not part of the public API — wired to the code field's copy
+   * await beginCopy();
    * ```
    */
-  async function copyCode(): Promise<void> {
-    if (minted === null) return;
+  async function beginCopy(): Promise<void> {
     copyFailed = false;
-    // Flush the cleared text first so a repeated copy failure re-announces.
     announcement = "";
     await tick();
-    if (await copyText(minted)) {
-      notify(t("settings.invites.copied"));
-      return;
-    }
+  }
+
+  /**
+   * Shows and announces that the code could not be copied.
+   * @returns Nothing.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the code field's copy
+   * failCopy();
+   * ```
+   */
+  function failCopy(): void {
     copyFailed = true;
     announcement = t("settings.invites.copyFailed");
-    codeEl?.focus();
-    codeEl?.select();
   }
 
   /**
@@ -395,19 +394,15 @@
     {#if minted}
       <div class="result" bind:this={resultEl}>
         <p class="ok">{t("settings.invites.minted")}</p>
-        <!-- A textarea wraps the 65-character code instead of clipping it;
-             focusing selects it so the GM can copy without a clipboard API
-             (plain-HTTP LAN has none). -->
-        <TextBox
-          class="code"
-          readonly
-          rows={3}
-          aria-label={t("settings.invites.code")}
+        <CopyField
           value={minted}
-          bind:element={codeEl}
-          onfocus={(e) => e.currentTarget.select()}
+          label={t("settings.invites.code")}
+          rows={3}
+          copyLabel={t("settings.invites.copy")}
+          copiedText={t("settings.invites.copied")}
+          onbegin={beginCopy}
+          onfail={failCopy}
         />
-        <button type="button" onclick={copyCode}>{t("settings.invites.copy")}</button>
         {#if copyFailed}
           <p class="error">{t("settings.invites.copyFailed")}</p>
         {/if}
@@ -510,13 +505,6 @@
     gap: var(--gap-row);
     justify-self: stretch;
   }
-  .result :global(.sc-textbox.code) {
-    justify-self: stretch;
-  }
-  .result :global(.sc-textbox.code textarea) {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-  }
   .empty {
     justify-content: center;
   }
@@ -542,6 +530,7 @@
   }
   @media (pointer: fine) {
     .result :global(.sc-textbox textarea),
+    .result :global(button),
     button {
       min-height: 32px;
     }

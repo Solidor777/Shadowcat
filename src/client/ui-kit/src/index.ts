@@ -69,7 +69,7 @@ export { trapFocus } from "./focusTrap";
 export { default as DialogHost } from "./DialogHost.svelte";
 export { default as PortalChooser } from "./PortalChooser.svelte";
 export { confirmDelete, deleteMenuItems, deleteEmbeddedMenuItems } from "./deleteMenu";
-export { backupMenuItems, type BackupMenuContext } from "./backupMenu";
+export { backupMenuItems, notifyBackedUp, showBackups, BACKUP_PANEL, type BackupMenuContext } from "./backupMenu";
 export { documentName } from "./deleteMenu";
 export type { DeleteContext } from "./deleteMenu";
 export { confirmDialog } from "./confirmDialog";
@@ -102,7 +102,7 @@ export type { PanelCloseEvents, PanelLayoutsApi, PanelsApi, PanelsChipsView } fr
 export { panelName } from "./panelName";
 export { createPanelNames } from "./panelNames.svelte";
 export { createAssetMeta, type AssetMetaReader } from "./assetMeta.svelte";
-export { setField, setFields, unsetField } from "./sheetEdit";
+export { changeField, setField, setFields, unsetField } from "./sheetEdit";
 export type { FieldEdit } from "./sheetEdit";
 export { default as SystemTreeEditor } from "./SystemTreeEditor.svelte";
 export { default as LightEmissionEditor } from "./LightEmissionEditor.svelte";
@@ -140,6 +140,7 @@ export { listEffects, effectOriginText } from "./effectsList";
 export type { EffectEntry, EffectLookup } from "./effectsList";
 export { default as RollTooltip } from "./RollTooltip.svelte";
 export { copyText } from "./clipboard";
+export { default as CopyField } from "./CopyField.svelte";
 export { default as SegmentList } from "./SegmentList.svelte";
 export {
   THEME_TOKEN_NAMES,

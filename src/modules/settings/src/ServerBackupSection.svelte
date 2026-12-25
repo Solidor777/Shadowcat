@@ -74,6 +74,7 @@
    * @returns Once the server answered, or at once when the admin cancels.
    * @example
    * ```
+   * declare const backup: ServerBackup;
    * await restore(backup);
    * ```
    */
@@ -103,6 +104,7 @@
    * @returns Once the list is read again, or at once when the admin cancels.
    * @example
    * ```
+   * declare const backup: ServerBackup;
    * await remove(backup);
    * ```
    */

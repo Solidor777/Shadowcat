@@ -52,11 +52,16 @@ The transfer adapter is `createUserSettingsTransfer`, which implements `Settings
 - `UserManager.svelte` — admin account management. Each row but your own has **Reset password**: it opens one password field in that row, labelled with the account's name, and **Save**. Deleting the account closes its open field. The server checks the password against its rule (a refusal shows the rule text and keeps what you typed), signs the account out everywhere, and the screen says "Password changed. {name} must sign in again."
 - `WorldBackupSection.svelte`, `SettingsBackupSection.svelte`, `ServerBackupSection.svelte` — the three parts of the Backups category. See below.
 - `InviteManager.svelte` — world invite codes and the world's members. Each member row has a role select and **Remove** (which asks "Remove {name} from this world?" first). The server closes a member's open connections to the world when they are removed or their role changes; saving the role they already have closes nothing. The server refuses to demote or remove the last GM; the message shows and the list shows the true role again. **Add member** (an account picker of non-members plus a role; nothing is picked until the admin picks, and one click adds one account) shows only to a server admin, because the server does not tell a GM which accounts exist. A GM who is not an admin adds people with an invite code.
-- `AgentKeys.svelte` — the GM's keys for programs that work in the world through
-  its agent door. **Create** (after a name) shows the new key once, with **Copy**,
+- `AgentKeys.svelte` — the GM's keys for programs that work through a world's
+  agent door. A key belongs to the person, not to one world: it works in every
+  world where they are GM, and the list shows all of their keys. **Create** (after a name) shows the new key once, with **Copy**,
   and a line that adds this world to Claude Code from a terminal. The key cannot be
   shown again. Each key lists its name and last use, with **Revoke** (asks first;
-  a program using the key is cut off). The roster in the top bar marks a member
+  a program using the key is cut off). On a page open over https with the
+  server's own certificate, the line uses http when the address is the server
+  computer's own (`localhost`, with a port), because the key then never leaves
+  the machine; at any other address the line stays https and the screen says
+  that the program must trust the server's certificate first. The roster in the top bar marks a member
   whose program is at work with a robot icon.
 - `ModuleManager.svelte` — installed community modules: discovery list +
   per-world enable toggles (engine-compat gate surfaced here), plus a second
