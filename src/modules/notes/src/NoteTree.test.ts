@@ -70,10 +70,10 @@ describe("NoteTree row actions", () => {
     expect(r.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
   });
 
-  it("the actions menu holds Move to and Delete only", async () => {
+  it("the actions menu holds Move to, the backup entries and Delete", async () => {
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     await openRowMenu(r);
-    expect(r.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Move to", "Delete"]);
+    expect(r.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Move to", "Back up", "Restore", "Delete"]);
   });
 
   it("a row whose user can neither move nor delete shows no actions button", () => {

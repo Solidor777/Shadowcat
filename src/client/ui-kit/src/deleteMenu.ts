@@ -9,18 +9,19 @@ import { sceneDisplayName } from "./sceneDisplayName";
 export type DeleteContext = Pick<AppContext, "t" | "documents" | "canDelete" | "dispatchIntent">;
 
 /**
- * The name the delete question gives a document: what its lists call it.
+ * The name a document's menu gives it (the delete question, the backup browser): what its lists
+ * call it.
  * @param ctx - Supplies the translator and the documents.
- * @param doc - The document being deleted.
+ * @param doc - The document the menu is for.
  * @returns The name, or `null` for a thing that has none (a wall, a light).
  * @example
  * ```
  * declare const ctx: DeleteContext;
  * declare const scene: WireDocument;
- * deleteName(ctx, scene); // "Scene 2"
+ * documentName(ctx, scene); // "Scene 2"
  * ```
  */
-function deleteName(ctx: DeleteContext, doc: WireDocument): string | null {
+export function documentName(ctx: Pick<DeleteContext, "t" | "documents">, doc: WireDocument): string | null {
   if (doc.doc_type === "scene") {
     const index = queryScenesInCreationOrder(ctx.documents).findIndex((s) => s.id === doc.id);
     return sceneDisplayName(doc.name, index, ctx.t);
@@ -57,7 +58,7 @@ function deleteQuestion(ctx: DeleteContext, docs: WireDocument[]): DeleteQuestio
   if (docs.length > 1) {
     return { messageKey: "delete.several", messageParams: { count: docs.length, type: docTypeLabel(ctx.t, doc.doc_type, true) } };
   }
-  const name = deleteName(ctx, doc);
+  const name = documentName(ctx, doc);
   if (name === null) return { messageKey: "delete.unnamed", messageParams: { type: docTypeLabel(ctx.t, doc.doc_type) } };
   if (doc.doc_type === "scene") return { messageKey: "delete.scene", messageParams: { name } };
   const holdsNotes = doc.doc_type === "note" && ctx.documents.query("note").some((n) => n.parent_id === doc.id);

@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, openPanel, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, openSettingsCategory, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { COVER_PROFILES, profileOptions, addTwoFloors, withHeldNotice, coveredControls } from "./cover-support";
 
@@ -551,18 +551,10 @@ test("a ghost button outside an overlay container still hovers to the overlay fi
 test("the indeterminate progress bar slides with motion allowed and stops under in-app Reduce motion", async ({ page, account }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enterFreshWorld(page, "Progress Motion World", account);
-  // Hold the backup response so the indeterminate toast stays on screen while it is probed.
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/admin/backup", async (route) => {
-    await held;
-    await route.continue();
-  });
-  try {
-    await page.getByTestId("topbar-settings").click();
-    await mainButton(page, "Back up now").click();
+  await page.getByTestId("topbar-settings").click();
+  await openSettingsCategory(page, "settings:panel", "backups");
+  // The held backup keeps the indeterminate toast on screen while it is probed.
+  await withHeldNotice(page, async () => {
     const bar = page.locator(".sc-notify-progress-indeterminate");
     await expect(bar).toBeVisible();
     // The toast host sits in the stage canvas's bottom-right corner, inside the canvas's box.
@@ -576,12 +568,11 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
     expect(hostBox!.y + hostBox!.height / 2, "the host is in the lower half").toBeGreaterThan(stageBox!.y + stageBox!.height / 2);
     const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
     expect(await animationName()).toContain("sc-notify-slide");
+    await openSettingsCategory(page, "settings:panel", "performance");
     await page.getByLabel("Reduce motion").check();
     await expect(page.locator("html")).toHaveAttribute("data-reduced-motion", "");
     expect(await animationName()).toBe("none");
-  } finally {
-    release();
-  }
+  });
 });
 
 for (const profile of COVER_PROFILES) {
@@ -592,6 +583,7 @@ for (const profile of COVER_PROFILES) {
       await enterFreshWorld(page, `Notice Cover ${profile} ${Date.now().toString(36)}`, account);
       await addTwoFloors(page);
       await page.getByTestId("topbar-settings").click({ timeout: 10_000 });
+      await openSettingsCategory(page, "settings:panel", "backups");
       await withHeldNotice(page, async () => {
         // The settings panel's own tab, then the chat tab that docks beside it.
         expect(await coveredControls(page, [".sc-notify"])).toEqual([]);

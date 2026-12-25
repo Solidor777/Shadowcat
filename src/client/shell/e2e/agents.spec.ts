@@ -5,8 +5,9 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-// A GM makes an agent key on the settings screen, a program uses it to rename an actor, and the GM
-// sees the new name and the agent's mark on the roster, then revokes the key.
+// A GM makes an agent key on the settings screen, a program uses it to back up an actor and rename
+// it, and the GM sees the new name and the agent's mark on the roster, revokes the key, and restores
+// the actor from its menu.
 test("a GM's key lets a program work in the world until it is revoked", async ({ page, account }) => {
   await login(page, account.username, account.password);
   const worldName = `Agent World ${Date.now().toString(36)}`;
@@ -45,30 +46,22 @@ test("a GM's key lets a program work in the world until it is revoked", async ({
   const actor = snapshot.documents.find((d) => d.doc_type === "actor")!.id;
 
   // The call a program makes: one tool call to the world's door with the key.
-  const rename = () =>
+  const call = (name: string, input: object) =>
     page.request.post(door, {
       headers: { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream" },
-      data: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: {
-          name: "intent",
-          arguments: {
-            ops: [
-              {
-                op: "update",
-                doc_id: actor,
-                changes: [{ path: "/name", old: "Lanternbearer", new: "Torchbearer" }],
-              },
-            ],
-          },
-        },
-      },
+      data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } },
     });
-  const answer = await rename();
-  expect(answer.status()).toBe(200);
-  expect(await answer.text()).not.toContain('"isError":true');
+  const rename = () =>
+    call("intent", {
+      ops: [
+        { op: "update", doc_id: actor, changes: [{ path: "/name", old: "Lanternbearer", new: "Torchbearer" }] },
+      ],
+    });
+  for (const run of [() => call("backup_create", { scope: { kind: "documents", ids: [actor] }, name: "By the agent" }), rename]) {
+    const answer = await run();
+    expect(answer.status()).toBe(200);
+    expect(await answer.text()).not.toContain('"isError":true');
+  }
 
   await openPanel(page, "actors:panel");
   await expect(actors.getByRole("button", { name: "Torchbearer", exact: true })).toBeVisible({ timeout: 15_000 });
@@ -81,4 +74,15 @@ test("a GM's key lets a program work in the world until it is revoked", async ({
   await expect(keys.getByText("No keys yet.")).toBeVisible();
   await expect(mark).toHaveCount(0);
   expect((await rename()).status()).toBe(401);
+
+  await openPanel(page, "actors:panel");
+  await actors.getByTestId("actor-row").click({ button: "right" });
+  await page.getByTestId("context-menu-item-restore").click();
+  // The row is found by its name: a backup of the whole server, made by another test sharing it,
+  // lists the actor too.
+  await page.locator(".backup-browser").getByRole("group", { name: "By the agent" }).click({ button: "right" });
+  await page.getByTestId("context-menu-item-restore").click();
+  await page.getByTestId("confirm-dialog-confirm").click();
+  await openPanel(page, "actors:panel");
+  await expect(actors.getByRole("button", { name: "Lanternbearer", exact: true })).toBeVisible({ timeout: 15_000 });
 });

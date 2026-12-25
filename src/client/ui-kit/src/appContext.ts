@@ -7,6 +7,7 @@ import type { Dice3DInteraction } from "./dice3dInteraction";
 import type { ActorSelection } from "./actorSelection.svelte";
 import type { TokenSelection } from "./tokenSelection.svelte";
 import type { SettingsNav } from "./settingsNav.svelte";
+import type { BackupNav } from "./backupNav.svelte";
 import type { PanelsApi, PanelsChipsView } from "./panelsBridge.svelte";
 import type { ToursFeed } from "./toursBridge.svelte";
 import type { SceneSelection } from "./sceneSelection.svelte";
@@ -323,6 +324,10 @@ export interface AppContext {
    * and then `panels.open(panelId)` to show a settings panel on one category. Modules cannot import
    * each other, so this is the seam between them. */
   settingsNav: SettingsNav;
+  /** Requests for the backup browser: a module calls `backupNav.open(target)` and then
+   * `panels.open("backup-browser:panel")` to show one document's saved versions, or the saved
+   * worlds or settings. */
+  backupNav: BackupNav;
   /** The server's resolved token footprints, from the `"footprints"` derived channel. The client
    * computes no footprint geometry of its own: the extent drawn, picked and ringed is the one the
    * movement gate collides with, stated by the server. Getter — reactive when read through a

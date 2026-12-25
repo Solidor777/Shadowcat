@@ -13,14 +13,6 @@ import {
   uploadAsset,
 } from "./asset-rest";
 import { startChunkedUpload } from "./asset-upload";
-import {
-  adminBackup,
-  deleteBackup,
-  dismissRestoreFailed,
-  listBackups,
-  pruneBackups,
-  restoreBackup,
-} from "./backup-rest";
 import { exportWorld, importWorld } from "./world-bundle-rest";
 import { getEnabledModules, listInstalledModules, setEnabledModules } from "./module-rest";
 import { getPortMapStatus, setPortForward } from "./portmap-rest";
@@ -109,12 +101,6 @@ describe("every same-origin REST wrapper applies the route prefix", () => {
     ["bulkPatchAssets", () => bulkPatchAssets(WORLD, { ids: [], action: "delete" } as never)],
     ["reconvertAsset", () => reconvertAsset("a1")],
     ["startChunkedUpload", () => startChunkedUpload(WORLD, file)],
-    ["adminBackup", () => adminBackup()],
-    ["listBackups", () => listBackups()],
-    ["deleteBackup", () => deleteBackup("b1")],
-    ["restoreBackup", () => restoreBackup("b1")],
-    ["dismissRestoreFailed", () => dismissRestoreFailed()],
-    ["pruneBackups", () => pruneBackups()],
     ["exportWorld", () => exportWorld(WORLD)],
     ["importWorld", () => importWorld(file)],
     ["listInstalledModules", () => listInstalledModules()],

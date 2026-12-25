@@ -186,6 +186,7 @@
     actorSelection: session.actorSelection,
     tokenSelection: session.tokenSelection,
     settingsNav: session.settingsNav,
+    backupNav: session.backupNav,
     get viewedSceneId() {
       return session.viewedSceneId;
     },

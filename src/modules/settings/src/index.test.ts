@@ -30,19 +30,6 @@ describe("settings module", () => {
     });
   });
 
-  it("contributes the backup manager as a server-admin-only settings section", () => {
-    const contributions = new ContributionRegistry();
-    settings.register({ contributions } as never);
-    const backups = contributions
-      .contributionsFor(SETTINGS_SECTION_CONTRACT)
-      .find((c) => c.id === "settings:backups");
-    expect(backups?.settingsSection).toEqual({
-      labelKey: "settings.backups.title",
-      serverAdminOnly: true,
-      category: "server",
-    });
-  });
-
   it("contributes the port-forward section as a server-admin-only settings section", () => {
     const contributions = new ContributionRegistry();
     settings.register({ contributions } as never);

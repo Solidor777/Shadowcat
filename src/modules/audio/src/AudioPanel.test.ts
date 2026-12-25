@@ -696,6 +696,8 @@ describe("AudioPanel playlist delete", () => {
   it.each([
     ["the row's right-click menu", async () => {
       await fireEvent.contextMenu(screen.getByTestId("playlist-row"));
+      expect(screen.getByTestId("context-menu-item-back-up")).toBeTruthy();
+      expect(screen.getByTestId("context-menu-item-restore")).toBeTruthy();
       await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
     }],
     ["the row's actions button", async () => {

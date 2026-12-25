@@ -271,6 +271,7 @@ pub struct CheckpointRef {
 ///     made_by: None,
 ///     automatic: None,
 ///     bytes: 1,
+///     alone: true,
 ///     checkpoints: vec![],
 /// };
 /// assert_eq!(view.doc_type, "actor");
@@ -298,6 +299,9 @@ pub struct BackupView {
     /// The size of its file.
     #[ts(type = "number")]
     pub bytes: u64,
+    /// Whether it has files of its own, and so can be tagged and deleted. A version that lies
+    /// only in a checkpoint has none.
+    pub alone: bool,
     /// The checkpoints that hold it; filled only in the list of one document's versions.
     pub checkpoints: Vec<CheckpointRef>,
 }

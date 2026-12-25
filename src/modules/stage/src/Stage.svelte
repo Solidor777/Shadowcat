@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, backupMenuItems, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
@@ -733,7 +733,8 @@
     } | null = null;
     /** The menu entries for what the active tool picks at a canvas point.
      * @param at The point, in canvas coordinates.
-     * @returns Delete for the picked documents; empty when nothing is picked or it may not be deleted.
+     * @returns The backup entries and Delete for the picked documents; empty when nothing is picked or
+     * the user may do neither.
      * @example
      * ```
      * itemsAt({ x: 100, y: 200 });
@@ -741,7 +742,7 @@
      */
     const itemsAt = (at: Point): ContextMenuItem[] => {
       const [first, ...rest] = engine.contextTargetsAt(at).flatMap((id) => documents.get(id) ?? []);
-      return first ? deleteMenuItems(ctx, first, rest) : [];
+      return first ? [...backupMenuItems(ctx, first, rest), ...deleteMenuItems(ctx, first, rest)] : [];
     };
     const hold = createContextMenuTrigger({
       getItems: () => (press ? itemsAt(press.at) : []),

@@ -103,7 +103,7 @@ import {
   apiPath,
 } from "@shadowcat/core";
 import type { ChangeRef, DoorState, WorldRole, InstalledModuleInfo, RegionShape, RejectReason } from "@shadowcat/types";
-import { SceneInteractionBridge, Dice3DBridge, ActorSelection, TokenSelection, SettingsNav, ShareRulerPreference, i18n, performanceController } from "@shadowcat/ui-kit";
+import { SceneInteractionBridge, Dice3DBridge, ActorSelection, TokenSelection, SettingsNav, BackupNav, ShareRulerPreference, i18n, performanceController } from "@shadowcat/ui-kit";
 import type { HooksEmitApi, MemberProfile, UndoApi } from "@shadowcat/ui-kit";
 import { AudioEngine, DEFAULT_DUCK_DEPTH, DEFAULT_LATE_SOUND_WAIT_SECS, setMediaElementFactory } from "@shadowcat/audio";
 import { SvelteMap, SvelteSet, createSubscriber } from "svelte/reactivity";
@@ -334,6 +334,8 @@ export class WorldSession {
   readonly tokenSelection = new TokenSelection();
   /** Category requests for settings panels (see `AppContext.settingsNav`). Stable. */
   readonly settingsNav = new SettingsNav();
+  /** The request waiting for the backup browser (see `AppContext.backupNav`). Stable. */
+  readonly backupNav = new BackupNav();
   /** Whether this session's user broadcasts their measure-tool drags (the shared live ruler's
    * toggle). Owned here because the session owns the user identity: it is constructed with the
    * session's immutable `selfId`, so it reads and persists under that user's storage key. The

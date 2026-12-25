@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     getAppContext,
+    backupMenuItems,
     deleteMenuItems,
     ContextMenu,
     Icon,
@@ -194,7 +195,7 @@
   /** The menu items for a note, shared by the row menu button and the right-click menu: the actions, under the same
    * gates (the shared Delete item's own, the GM role for Move to).
    * @param doc The note the menu opens for.
-   * @returns Open, then Move to and Delete when permitted.
+   * @returns Open, then Move to, the backup entries and Delete when permitted.
    * @example
    * ```
    * // private function; read by the row's context-menu trigger
@@ -205,13 +206,13 @@
   function contextItems(doc: WireDocument): ContextMenuItem[] {
     const items: ContextMenuItem[] = [{ id: "open", labelKey: "notes.open", action: () => openNote(doc) }];
     if (ctx.role === "gm") items.push({ id: "move", labelKey: "notes.moveTo", action: () => toggleMove(doc) });
-    items.push(...deleteMenuItems(ctx, doc));
+    items.push(...backupMenuItems(ctx, doc), ...deleteMenuItems(ctx, doc));
     return items;
   }
 
-  /** The row "..." menu items for a note: Move to and Delete under the same gates as the context menu.
+  /** The row "..." menu items for a note: the context menu's, without Open.
    * @param doc The note the menu opens for.
-   * @returns The context menu's items without Open; empty when the user can neither move nor delete.
+   * @returns The context menu's items without Open; empty when the user may do none of them.
    * @example
    * ```
    * // private function; read by the row's menu button

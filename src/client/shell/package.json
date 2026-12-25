@@ -27,6 +27,7 @@
     "@shadowcat/module-notes": "workspace:*",
     "@shadowcat/module-onboarding": "workspace:*",
     "@shadowcat/module-panels": "workspace:*",
+    "@shadowcat/module-backup-browser": "workspace:*",
     "@shadowcat/module-scene-browser": "workspace:*",
     "@shadowcat/module-scene-tools": "workspace:*",
     "@shadowcat/module-settings": "workspace:*",

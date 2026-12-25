@@ -1,4 +1,4 @@
-import { test, expect, login, openPanel } from "./fixtures";
+import { test, expect, login, openPanel, openSettingsCategory } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 import { PLACEMENT_PROFILES, CARDS, profileOptions, withHeldNotice, coveredControls } from "./cover-support";
 
@@ -109,6 +109,7 @@ for (const profile of PLACEMENT_PROFILES) {
     test("a held notice stands in the stage's bottom-right corner", async ({ page, account }) => {
       await enterFreshWorld(page, `Notice Corner ${profile} ${Date.now().toString(36)}`, account);
       await page.getByTestId("topbar-settings").click({ timeout: 10_000 });
+      await openSettingsCategory(page, "settings:panel", "backups");
       await withHeldNotice(page, async () => {
         const stage = await boxOf(page.locator('[data-tour="stage.canvas"]'));
         await expect(async () => expectInCorner(await boxOf(page.locator(".sc-notify").first()), stage)).toPass({ timeout: 5_000 });
@@ -118,6 +119,7 @@ for (const profile of PLACEMENT_PROFILES) {
     test("a held notice covers no control, the open Panels menu or the empty-stage sentence", async ({ page, account }) => {
       await enterFreshWorld(page, `Notice Cover ${profile} ${Date.now().toString(36)}`, account);
       await page.getByTestId("topbar-settings").click({ timeout: 10_000 });
+      await openSettingsCategory(page, "settings:panel", "backups");
       await withHeldNotice(page, async () => {
         await expectClearOfEmptyStage(page, await boxOf(page.locator(".sc-notify").first()));
         await page.getByTestId("launcher-trigger").click({ timeout: 10_000 });
@@ -130,6 +132,7 @@ for (const profile of PLACEMENT_PROFILES) {
     test("a held notice does not cover a presented note's title bar", async ({ page, account }) => {
       await enterFreshWorld(page, `Notice Sheet ${profile} ${Date.now().toString(36)}`, account);
       await page.getByTestId("topbar-settings").click({ timeout: 10_000 });
+      await openSettingsCategory(page, "settings:panel", "backups");
       await withHeldNotice(page, async () => {
         await openPanel(page, "notes:panel");
         await page.getByTestId("notes-name").fill("Handout");

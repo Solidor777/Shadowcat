@@ -108,6 +108,8 @@ describe("TablesPanel context menu", () => {
     });
 
     await fireEvent.contextMenu(getByTestId("table-row"));
+    expect(getByTestId("context-menu-item-back-up")).toBeTruthy();
+    expect(getByTestId("context-menu-item-restore")).toBeTruthy();
     await fireEvent.click(getByTestId("context-menu-item-open"));
     expect(queryByTestId("context-menu")).toBeNull();
     await fireEvent.contextMenu(getByTestId("table-row"));
@@ -128,6 +130,16 @@ describe("TablesPanel context menu", () => {
       [{ tableId: "t1", channel: "general", count: 1 }],
     ]);
     expect(dispatched).toEqual([[{ op: "delete", doc }], [{ op: "delete", doc }]]);
+  });
+
+  it("a table folder's menu offers Back up and Restore", async () => {
+    const folder = buildTableFolderDoc("w1", "Loot", { id: "f1" });
+    const { getByTestId } = render(TablesPanel, { context: setAppContextForTest({ documents: storeWith(folder) }) });
+
+    await fireEvent.contextMenu(getByTestId("folder-node-f1"));
+
+    expect(getByTestId("context-menu-item-back-up")).toBeTruthy();
+    expect(getByTestId("context-menu-item-restore")).toBeTruthy();
   });
 
   it("the menu gates Delete on canDelete and disables Draw with no channel, as the buttons do", async () => {

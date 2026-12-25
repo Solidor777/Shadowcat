@@ -632,7 +632,7 @@ describe("ActorsPanel — row menu", () => {
     await fireEvent.keyDown(document, { key: "Escape" });
     await fireEvent.contextMenu(screen.getByTestId("actor-row"));
     expect(menuLabels()).toEqual(viaButton);
-    expect(viaButton).toEqual(["Locate on scene", "Hide name from players", "Delete"]);
+    expect(viaButton).toEqual(["Locate on scene", "Hide name from players", "Back up", "Restore", "Delete"]);
   });
 
   it("the GM's Hide name item toggles the name's owner-or-GM override", async () => {

@@ -1,4 +1,4 @@
-import { expect, mainButton } from "./fixtures";
+import { expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { walkProfile, type WalkProfileId, type WalkViewport } from "../e2e-support/ux-walk/profiles";
 
@@ -60,9 +60,9 @@ export async function addTwoFloors(page: Page): Promise<void> {
   await expect(page.getByTestId("level-switcher")).toBeVisible({ timeout: 10_000 });
 }
 
-/** Starts a backup the server holds, so its progress notice stays on screen, and runs `body`. The
+/** Starts a world backup whose answer is held, so its progress notice stays on screen, and runs `body`. The
  * backup is released when `body` ends.
- * @param page - The admin's page, inside a world with the settings panel open.
+ * @param page - A GM's page, inside a world with the settings panel open on the Backups category.
  * @param body - Runs while the progress notice is visible.
  * @example
  * ```ts
@@ -75,12 +75,12 @@ export async function withHeldNotice(page: Page, body: () => Promise<void>): Pro
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/admin/backup", async (route) => {
-    await held;
+  await page.route("**/api/worlds/*/backups", async (route) => {
+    if (route.request().method() === "POST") await held;
     await route.continue();
   });
   try {
-    await mainButton(page, "Back up now").click({ timeout: 10_000 });
+    await page.locator('[data-section="world"]').getByRole("button", { name: "Back up", exact: true }).click({ timeout: 10_000 });
     await expect(page.locator(".sc-notify")).toBeVisible({ timeout: 10_000 });
     await body();
   } finally {

@@ -6,7 +6,7 @@
   // region editor (`ToolController.editingEntity`), a re-anchor to the single selected token
   // (`ToolController.setRegionAnchor`, which keeps the stored offsets) and a delete.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, disabledReason, confirmDelete, deleteMenuItems, createRowMenuTriggers, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, disabledReason, backupMenuItems, confirmDelete, deleteMenuItems, createRowMenuTriggers, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { carrierPoseFor, type RegionEngine, type WireDocument } from "@shadowcat/core";
   import type { ToolController } from "./controller.svelte";
 
@@ -119,7 +119,7 @@
   const rowMenu = createRowMenuTriggers(
     (id) => {
       const region = dormant.find((r) => r.id === id);
-      return region ? deleteMenuItems(ctx, region) : [];
+      return region ? [...backupMenuItems(ctx, region), ...deleteMenuItems(ctx, region)] : [];
     },
     (request) => (menu = request),
   );

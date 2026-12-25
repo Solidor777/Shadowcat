@@ -16,6 +16,7 @@
   import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import { ICONS } from "./icons";
+  import { backupMenuItems } from "./backupMenu";
   import { createContextMenuTrigger } from "./contextMenu";
   import type { ContextMenuItem, ContextMenuRequest, ContextMenuTrigger } from "./contextMenu";
   import {
@@ -40,6 +41,7 @@
     onDropFiles,
     mutable = true,
     creatable = true,
+    backup = false,
     dropHover = null,
   }: {
     /** The folder `doc_type` this tree browses and creates. */
@@ -68,6 +70,9 @@
     /** Whether the inline new-folder input renders (only when `mutable`); a caller that creates
      * folders through its own control passes `false`. Defaults to `true`. */
     creatable?: boolean;
+    /** Whether a folder's context menu offers "Back up" and "Restore"; only for a folder type whose
+     * backup holds what the folder shows. Defaults to `false`. */
+    backup?: boolean;
     /** The drop resolution of an in-progress item drag (owned by the item list), used to
      * highlight the folder row or all-items row it would land on. */
     dropHover?: DropResult | null;
@@ -284,7 +289,8 @@
 
   /** The context-menu items for a folder: the same three actions the row's buttons expose.
    * @param f - The folder the menu opens for.
-   * @returns Rename, Move and Delete, or none when the tree is read-only.
+   * @returns Rename, Move, the backup entries when the tree offers them, and Delete; none when the
+   * tree is read-only.
    * @example
    * ```
    * // private function; read by the row's context-menu trigger
@@ -297,6 +303,7 @@
     return [
       { id: "rename", labelKey: labels.rename, action: () => toggleRename(f) },
       { id: "move", labelKey: labels.move, action: () => toggleMovePicker(f) },
+      ...(backup ? backupMenuItems(ctx, f) : []),
       { id: "delete", labelKey: labels.delete, action: () => askDelete(f) },
     ];
   }

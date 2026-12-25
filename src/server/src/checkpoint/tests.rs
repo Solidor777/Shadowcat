@@ -432,6 +432,25 @@ async fn the_versions_of_a_document() {
     );
     let alone = h.store.delete(h.world, SavedId::Backup(two[0].id)).await;
     assert!(matches!(alone, Err(BackupFault::NotFound)), "{alone:?}");
+    assert!(!two[0].alone && two[1].alone);
+
+    // Naming it makes it a single backup as well, which stays without the checkpoint.
+    let item = SavedId::Backup(two[0].id);
+    let named = h
+        .store
+        .update(h.world, item, Some("Hurt".into()), None)
+        .await;
+    assert!(
+        matches!(named, Ok(SavedRow::Backup(ref view)) if view.alone),
+        "{named:?}"
+    );
+    for view in h.checkpoints().await {
+        let gone = SavedId::Checkpoint(view.id);
+        h.store.delete(h.world, gone).await.unwrap();
+    }
+    let kept = versions().await;
+    assert_eq!((kept[0].id, kept[0].name.as_str()), (two[0].id, "Hurt"));
+    h.store.read(h.world, kept[0].id).await.unwrap();
 }
 
 #[tokio::test]

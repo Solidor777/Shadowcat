@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog, ICONS, ContextMenu, RowMenuButton, createRowMenuTriggers, type IconName, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, ICONS, ContextMenu, RowMenuButton, createRowMenuTriggers, backupMenuItems, type IconName, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { firstChannel, type WireDocument, type CombatEngine } from "@shadowcat/core";
   import { rollTargets, npcRollTargets, type Row } from "./model";
   import IconButton from "./IconButton.svelte";
@@ -228,9 +228,12 @@
 
   /** The menu a right click or long press on the header opened, or `null`. */
   let headerMenu = $state<ContextMenuRequest | null>(null);
-  /** The header's own menu: the encounter's Delete, as the "More actions" menu has it. */
+  /** The header's own menu: the encounter's backup entries, and its Delete as the "More actions" menu has it. */
   const headerTrigger = createRowMenuTriggers(
-    () => moreItems().filter((item) => item.id === "delete"),
+    () => {
+      const doc = ctx.documents.get(combat.id);
+      return [...(doc ? backupMenuItems(ctx, doc) : []), ...moreItems().filter((item) => item.id === "delete")];
+    },
     (request) => (headerMenu = request),
   );
 

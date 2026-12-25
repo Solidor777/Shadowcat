@@ -446,21 +446,7 @@ impl CheckpointStore {
                     named: true,
                 });
             }
-            for id in world.checkpoint_ids()? {
-                let Ok(list) = read_list(&world, id) else {
-                    continue;
-                };
-                let found = list.entries.iter().enumerate();
-                if let Some((index, entry)) = { found }.find(|(_, e)| e.backup == backup) {
-                    let mut read = read_lines(&world, id, &[(index, backup)])?;
-                    let document = read.pop().ok_or(BackupFault::NotFound)?;
-                    return Ok(SavedDocument {
-                        document,
-                        named: entry.named,
-                    });
-                }
-            }
-            Err(BackupFault::NotFound)
+            in_checkpoint(&world, backup)
         })
         .await
     }
@@ -511,7 +497,13 @@ impl CheckpointStore {
     }
 
     /// Gives a single backup or a checkpoint a new name, new tags, or both. A version that lies
-    /// only in a checkpoint has neither of its own and is `NotFound`.
+    /// only in a checkpoint becomes a single backup as well, so that it has them and stays when
+    /// the checkpoint goes.
+    ///
+    /// # Errors
+    ///
+    /// `BackupFault::Invalid` for a version of a settings document in a checkpoint, since
+    /// settings are put back only as a whole.
     ///
     /// # Examples
     ///
@@ -548,7 +540,10 @@ impl CheckpointStore {
             }
             SavedId::Backup(id) => {
                 let path = world.backup(&id);
-                let mut facts: BackupFacts = read_facts(&world, &path)?;
+                let mut facts = match file_len(&path) {
+                    Some(_) => read_facts(&world, &path)?,
+                    None => keep_alone(&world, id)?,
+                };
                 facts.name = name.unwrap_or(facts.name);
                 facts.tags = tags.unwrap_or(facts.tags);
                 write_facts(&path, &facts)?;
@@ -713,6 +708,48 @@ fn folders(dir: &Path) -> Result<Vec<PathBuf>, BackupFault> {
     Ok(found)
 }
 
+/// A version as a checkpoint holds it, with that checkpoint's id. A checkpoint whose list cannot
+/// be read is passed over.
+fn in_checkpoint(world: &WorldDir, backup: BackupId) -> Result<SavedDocument, BackupFault> {
+    for id in world.checkpoint_ids()? {
+        let Ok(list) = read_list(world, id) else {
+            continue;
+        };
+        let found = list.entries.iter().enumerate();
+        if let Some((index, entry)) = { found }.find(|(_, e)| e.backup == backup) {
+            let mut read = read_lines(world, id, &[(index, backup)])?;
+            let document = read.pop().ok_or(BackupFault::NotFound)?;
+            let named = entry.named;
+            return Ok(SavedDocument { document, named });
+        }
+    }
+    Err(BackupFault::NotFound)
+}
+
+/// Writes the content of a version that lies only in a checkpoint as a single backup's, and
+/// returns the facts for the caller to write. It counts as made when and by whom the list of
+/// versions says, and is a person's, so it is not dropped with the server's old ones.
+fn keep_alone(world: &WorldDir, backup: BackupId) -> Result<BackupFacts, BackupFault> {
+    let document = in_checkpoint(world, backup)?.document;
+    if !is_document_to_back_up(&document.doc_type) {
+        return Err(BackupFault::Invalid(SETTINGS_APART.into()));
+    }
+    let version = held_versions(world, backup.document)?.remove(&backup);
+    let version = version.ok_or(BackupFault::NotFound)?;
+    let (_, text) = document_text(&document)?;
+    write_file(&world.content(&backup), &pack(&text)?)?;
+    Ok(BackupFacts {
+        format: BACKUP_FORMAT,
+        doc_type: version.doc_type,
+        document_name: version.document_name,
+        name: version.name,
+        tags: Vec::new(),
+        made_at: version.made_at,
+        made_by: version.made_by,
+        automatic: None,
+    })
+}
+
 /// Refuses a given name that is empty or too long.
 fn checked_name(name: Option<&str>) -> Result<(), BackupFault> {
     match name {
@@ -873,6 +910,7 @@ fn backup_view(world: &WorldDir, id: BackupId, facts: BackupFacts) -> BackupView
         made_by: facts.made_by,
         automatic: facts.automatic,
         bytes: file_len(&world.content(&id)).unwrap_or(0),
+        alone: true,
         checkpoints: Vec::new(),
     }
 }
@@ -969,6 +1007,7 @@ fn held_versions(
             automatic: facts.automatic,
             // It has no file of its own.
             bytes: 0,
+            alone: false,
             checkpoints: Vec::new(),
         });
         if facts.made_at < view.made_at {

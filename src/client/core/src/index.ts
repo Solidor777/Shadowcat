@@ -233,21 +233,7 @@ export {
   restoreServerBackup,
   deleteServerBackup,
 } from "./server-backup-rest";
-export {
-  adminBackup,
-  listBackups,
-  deleteBackup,
-  restoreBackup,
-  pruneBackups,
-  dismissRestoreFailed,
-} from "./backup-rest";
 export { exportWorld, importWorld, type ImportSummary, type LeftOutAsset } from "./world-bundle-rest";
-export type {
-  BackupManifestView,
-  BackupEntryView,
-  BackupListingView,
-  RestoreFailedView,
-} from "./backup-rest";
 export { getPortMapStatus, setPortForward } from "./portmap-rest";
 export type { PortMapStatus } from "@shadowcat/types";
 export { listAgentKeys, createAgentKey, revokeAgentKey } from "./agent-rest";

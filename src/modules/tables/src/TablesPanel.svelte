@@ -8,6 +8,7 @@
     DocFolderTree,
     createContextMenuTrigger,
     confirmDelete,
+    backupMenuItems,
     deleteMenuItems,
     type ContextMenuItem,
     type ContextMenuRequest,
@@ -245,7 +246,8 @@
   /** The context-menu items for a table: the actions the row's buttons expose, under the same
    * gates (no channel disables Draw, `canDelete` gates Delete).
    * @param doc The table the menu opens for.
-   * @returns Open, Draw, Move when the table's parent may change, and Delete when permitted.
+   * @returns Open, Draw, Move when the table's parent may change, the backup entries, and Delete
+   * when permitted.
    * @example
    * ```
    * // private function; read by the shared trigger
@@ -259,7 +261,7 @@
       { id: "draw", labelKey: "tables.draw", action: () => quickDraw(doc), disabled: channel === null },
     ];
     if (ctx.canEdit(doc, "/parent_id")) items.push({ id: "move", labelKey: "tables.moveTable", action: () => toggleMovePicker(doc) });
-    items.push(...deleteMenuItems(ctx, doc));
+    items.push(...backupMenuItems(ctx, doc), ...deleteMenuItems(ctx, doc));
     return items;
   }
 
@@ -294,6 +296,7 @@
     {selectedFolder}
     onSelectFolder={(id) => (selectedFolder = id)}
     {dropHover}
+    backup
   />
   {#if visibleTables.length === 0}
     <p class="empty">{t("tables.empty")}</p>

@@ -97,7 +97,7 @@ describe("SceneBrowserPanel", () => {
     await fireEvent.click(utils.getAllByRole("button", { name: "sceneBrowser.actions" })[1]);
     const names = within(utils.getByRole("menu")).getAllByRole("menuitem").map((b) => b.textContent);
     // ContextMenu resolves labels through the real catalog, not the fixture's identity stub.
-    expect(names).toEqual(["Activate", "View", "Configure", "Background…", "Levels…", "Delete"]);
+    expect(names).toEqual(["Activate", "View", "Configure", "Background…", "Levels…", "Back up", "Restore", "Delete"]);
   });
 
   it("the menu shows Activate as a disabled Already active entry for the active scene", async () => {

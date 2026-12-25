@@ -1,7 +1,7 @@
 import { restError } from "./user-rest";
 import { apiPath } from "./base-path";
 
-// World export and import REST, beside `backup-rest`: both routes (`http::world_bundle`) are gated
+// World export and import REST, beside `server-backup-rest`: both routes (`http::world_bundle`) are gated
 // on ServerRole::Admin. The bundle holds every document of the world verbatim, hidden ones
 // included, so it is never shown to or kept by anything but the caller who asked for it.
 

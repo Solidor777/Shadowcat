@@ -22,6 +22,7 @@ Community modules follow the same model — see
 | [game-settings](/modules/game-settings) | GM game configuration panel |
 | [asset-browser](/modules/asset-browser) | GM asset browser: folders, filters, uploads, pick mode |
 | [scene-browser](/modules/scene-browser) | GM scene list/activate/roam panel |
+| [backup-browser](/modules/backup-browser) | GM browser of saved backups: open, restore |
 | [sheet-fallback](/modules/sheet-fallback) | The always-available generic document sheet |
 | [stage](/modules/stage) | The PixiJS scene canvas |
 | [dice-3d](/modules/dice-3d) | 3D dice tumble overlay over the stage |

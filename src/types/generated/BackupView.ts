@@ -21,6 +21,7 @@ import type { CheckpointRef } from "./CheckpointRef";
  *     made_by: None,
  *     automatic: None,
  *     bytes: 1,
+ *     alone: true,
  *     checkpoints: vec![],
  * };
  * assert_eq!(view.doc_type, "actor");
@@ -63,6 +64,11 @@ automatic: AutomaticReason | null,
  * The size of its file.
  */
 bytes: number, 
+/**
+ * Whether it has files of its own, and so can be tagged and deleted. A version that lies
+ * only in a checkpoint has none.
+ */
+alone: boolean, 
 /**
  * The checkpoints that hold it; filled only in the list of one document's versions.
  */

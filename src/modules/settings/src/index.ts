@@ -3,7 +3,6 @@ import { settingsTour } from "./tour";
 import Settings from "./Settings.svelte";
 import ModulesPanel from "./ModulesPanel.svelte";
 import KeybindingsSection from "./KeybindingsSection.svelte";
-import BackupManager from "./BackupManager.svelte";
 import WorldTransfer from "./WorldTransfer.svelte";
 import PortForwardSection from "./PortForwardSection.svelte";
 
@@ -11,13 +10,13 @@ export { registerSetting, type SettingField, type SettingSelectOption, type Regi
 export { default as SettingRow } from "./SettingRow.svelte";
 
 /** Settings panel (a category layout: general, appearance, performance, account, shortcuts,
- * invites, server). Requires the
+ * invites, backups, server). Requires the
  * panel-manager's contract; contributes Settings at order 6, ahead of
  * game-settings' 7 and its own GM-only Modules panel (order 8), so chat's order 0 stays the sole
  * default docked panel, launcher-closed by default. Also PROVIDES `shadowcat.settings-section` — the
  * extension seam the settings layout places into a category (any module may
  * `requires: [SETTINGS_SECTION_CONTRACT]` and contribute a labeled section). Contributes the
- * keybindings section and the server-admin-only backup manager, world transfer and port-forwarding section through that same seam. */
+ * keybindings section and the server-admin-only world transfer and port-forwarding sections through that same seam. */
 export const settings: Module = {
   manifest: {
     id: "settings",
@@ -49,12 +48,6 @@ export const settings: Module = {
       component: KeybindingsSection,
       props: { keybindings: ctx.keybindings },
       settingsSection: { labelKey: "settings.keybindings.title", category: "keys" },
-    });
-    ctx.contributions.contribute({
-      id: "settings:backups",
-      contract: SETTINGS_SECTION_CONTRACT,
-      component: BackupManager,
-      settingsSection: { labelKey: "settings.backups.title", serverAdminOnly: true, category: "server" },
     });
     ctx.contributions.contribute({
       id: "settings:world-transfer",

@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, openSettingsCategory, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import { pickInviteRole } from "./dropdown-support";
 import type { Browser, Page } from "@playwright/test";
 import { COVER_PROFILES, CARDS, profileOptions, addTwoFloors, withHeldNotice, coveredControls, tourStepCover } from "./cover-support";
@@ -376,20 +376,10 @@ test("the tour offer never overlaps a visible notice, on the wide and the narrow
   const offer = page.getByTestId("tour-offer");
   await expect(offer).toBeVisible({ timeout: 15_000 });
 
-  // Hold the backup response so the progress notice stays on screen while the cards are measured.
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/admin/backup", async (route) => {
-    await held;
-    await route.continue();
-  });
-  try {
-    await openPanel(page, "settings:panel");
-    await mainButton(page, "Back up now").click();
-    await expect(page.locator(".sc-notify")).toBeVisible();
-
+  await openPanel(page, "settings:panel");
+  await openSettingsCategory(page, "settings:panel", "backups");
+  // The held backup keeps the progress notice on screen while the cards are measured.
+  await withHeldNotice(page, async () => {
     await expectClearOfNotices(page, "tour-offer");
     await page.setViewportSize({ width: 700, height: 900 });
     await expect(page.locator(".layout.compact")).toBeVisible();
@@ -400,9 +390,7 @@ test("the tour offer never overlaps a visible notice, on the wide and the narrow
     await page.getByTestId("tour-offer-never").click();
     await expect(page.getByTestId("tour-offer")).toHaveCount(0);
     await expect(page.getByTestId("tour-hint")).toHaveCount(0);
-  } finally {
-    release();
-  }
+  });
 });
 
 for (const profile of COVER_PROFILES) {
@@ -419,6 +407,7 @@ for (const profile of COVER_PROFILES) {
       await addTwoFloors(page);
       await openPanel(page, "settings:panel");
       expect(await coveredControls(page, CARDS), "the offer alone").toEqual([]);
+      await openSettingsCategory(page, "settings:panel", "backups");
       await withHeldNotice(page, async () => {
         expect(await coveredControls(page, CARDS), "the offer with a notice").toEqual([]);
         await page.getByRole("tab", { name: "Chat", exact: true }).first().click({ timeout: 10_000 });

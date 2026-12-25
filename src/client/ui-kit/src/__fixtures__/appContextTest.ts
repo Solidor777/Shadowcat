@@ -6,6 +6,7 @@ import { Dice3DBridge } from "../dice3dInteraction";
 import { ActorSelection } from "../actorSelection.svelte";
 import { TokenSelection } from "../tokenSelection.svelte";
 import { SettingsNav } from "../settingsNav.svelte";
+import { BackupNav } from "../backupNav.svelte";
 import { PanelsBridge } from "../panelsBridge.svelte";
 import { ToursBridge } from "../toursBridge.svelte";
 import { SceneSelection } from "../sceneSelection.svelte";
@@ -106,6 +107,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
     actorSelection: over.actorSelection ?? new ActorSelection(),
     tokenSelection: over.tokenSelection ?? new TokenSelection(),
     settingsNav: over.settingsNav ?? new SettingsNav(),
+    backupNav: over.backupNav ?? new BackupNav(),
     sendPing: over.sendPing ?? (() => {}),
     sendEmote: over.sendEmote ?? (() => {}),
     sendRulerUpdate: over.sendRulerUpdate ?? (() => {}),

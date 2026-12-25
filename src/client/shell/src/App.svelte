@@ -26,6 +26,7 @@
   import { combatTracker } from "@shadowcat/module-combat-tracker";
   import { gameSettings } from "@shadowcat/module-game-settings";
   import { sceneBrowser } from "@shadowcat/module-scene-browser";
+  import { backupBrowser } from "@shadowcat/module-backup-browser";
   import { sceneTools } from "@shadowcat/module-scene-tools";
   import { chat } from "@shadowcat/module-chat";
   import { chatComposer } from "@shadowcat/module-chat-composer";
@@ -213,7 +214,7 @@
     const s = new WorldSession({
       selfId,
       connect: webSocketConnect(`${wsUrl()}?world=${worldId}`),
-      modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
+      modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, backupBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
       // A changed role opens a new session at once, so its Welcome seats the user with the new
       // role; the message waits for that Welcome. A removal and every other cause leave the world.
       onEvicted: (reason) => {

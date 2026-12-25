@@ -367,9 +367,9 @@ describe("userSettingsTransfer reset", () => {
     rig.controller.dispose();
   });
 
-  it("canResetSection is false for account, invites, server and all, and true for appearance", () => {
+  it("canResetSection is false for account, invites, backups, server and all, and true for appearance", () => {
     const rig = makeRig();
-    for (const id of ["account", "invites", "server", "all"]) expect(rig.transfer.canResetSection(id), id).toBe(false);
+    for (const id of ["account", "invites", "backups", "server", "all"]) expect(rig.transfer.canResetSection(id), id).toBe(false);
     expect(rig.transfer.canResetSection("appearance")).toBe(true);
     rig.controller.dispose();
   });

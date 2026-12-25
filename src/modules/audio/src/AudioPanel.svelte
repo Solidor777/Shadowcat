@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createAssetMeta, getAppContext, Icon, ICONS, Select, SoundVolume, confirmDelete, deleteMenuItems, createRowMenuTriggers, ContextMenu, RowMenuButton, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { createAssetMeta, getAppContext, Icon, ICONS, Select, SoundVolume, backupMenuItems, confirmDelete, deleteMenuItems, createRowMenuTriggers, ContextMenu, RowMenuButton, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { duckPercent } from "./duckPercent";
   import {
@@ -240,7 +240,7 @@
 
   /** One playlist row's menu entries.
    * @param id The playlist document id.
-   * @returns The Delete item when permitted.
+   * @returns The backup entries and Delete, each when permitted.
    * @example
    * ```
    * // private helper; exercised through `AudioPanel.test.ts`'s delete cases
@@ -248,7 +248,7 @@
    */
   function rowItems(id: string): ContextMenuItem[] {
     const doc = playlists.find((p) => p.id === id);
-    return doc ? deleteMenuItems(ctx, doc) : [];
+    return doc ? [...backupMenuItems(ctx, doc), ...deleteMenuItems(ctx, doc)] : [];
   }
 
   /** Right-click and long press on a playlist row. */

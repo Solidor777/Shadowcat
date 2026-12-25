@@ -325,7 +325,7 @@ describe("Settings layout", () => {
     return [...container.querySelectorAll<HTMLElement>("[data-category]")].map((el) => el.dataset.category!).filter((id) => id !== "all");
   }
 
-  it("renders the eight core categories for a GM server admin", () => {
+  it("renders the nine core categories for a GM server admin", () => {
     const contributions = new ContributionRegistry();
     contributions.contribute({
       id: "example:keys",
@@ -334,13 +334,19 @@ describe("Settings layout", () => {
       settingsSection: { labelKey: "example.keys", category: "keys" },
     });
     const { container } = render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "gm", serverRole: "admin", contributions }) });
-    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account", "keys", "invites", "agents", "server"]);
+    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account", "keys", "invites", "agents", "backups", "server"]);
     expect(screen.getByText("settings.group.core")).toBeTruthy();
   });
 
   it("leaves out the invites and server categories for a player who is not a server admin", () => {
     const { container } = render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player", serverRole: "user" }) });
     expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account"]);
+  });
+
+  it("gives a GM who is no server admin the world and settings backups only", async () => {
+    const { container } = render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "gm", serverRole: "user" }) });
+    await fireEvent.click(container.querySelector<HTMLElement>("[data-category='backups']")!);
+    expect([...container.querySelectorAll<HTMLElement>("[data-section]")].map((el) => el.dataset.section)).toEqual(["world", "settings"]);
   });
 
   it("passes a user settings transfer to the layout", () => {

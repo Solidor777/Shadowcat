@@ -8,6 +8,7 @@
     ContextMenu,
     RowMenuButton,
     createContextMenuTrigger,
+    backupMenuItems,
     deleteMenuItems,
     sceneDisplayName,
     type ContextMenuItem,
@@ -364,7 +365,7 @@
       { id: "configure", labelKey: "sceneBrowser.configure", action: () => configure(sceneId) },
       { id: "background", labelKey: "sceneBrowser.backgroundMenu", action: () => (pickerOpenFor = pickerOpenFor === sceneId ? null : sceneId) },
       { id: "levels", labelKey: "sceneBrowser.levelsMenu", action: () => openLevels(sceneId) },
-      ...(scene ? deleteMenuItems(ctx, scene) : []),
+      ...(scene ? [...backupMenuItems(ctx, scene), ...deleteMenuItems(ctx, scene)] : []),
     ];
   }
 

@@ -20,6 +20,9 @@
   import ChangePasswordForm from "./ChangePasswordForm.svelte";
   import ProfileEditor from "./ProfileEditor.svelte";
   import TrashManager from "./TrashManager.svelte";
+  import WorldBackupSection from "./WorldBackupSection.svelte";
+  import SettingsBackupSection from "./SettingsBackupSection.svelte";
+  import ServerBackupSection from "./ServerBackupSection.svelte";
   import ThemeEditor from "./ThemeEditor.svelte";
   import PerformanceEditor from "./PerformanceEditor.svelte";
   import { createUserSettingsTransfer } from "./userSettingsTransfer";
@@ -109,6 +112,21 @@
       description: t("settings.category.agentsDescription"),
       group: "core",
       sections: role === "gm" ? [{ id: "agents", label: t("settings.agents.title"), render: agentsSection }] : [],
+    },
+    {
+      id: "backups",
+      label: t("settings.category.backups"),
+      description: t("settings.category.backupsDescription"),
+      group: "core",
+      sections: [
+        ...(role === "gm"
+          ? [
+              { id: "world", label: t("settings.backups.world"), render: worldBackupSection },
+              { id: "settings", label: t("settings.backups.settings"), render: settingsBackupSection },
+            ]
+          : []),
+        ...(serverRole === "admin" ? [{ id: "server", label: t("settings.backups.server"), render: serverBackupSection }] : []),
+      ],
     },
     {
       id: "server",
@@ -297,6 +315,18 @@
 
 {#snippet agentsSection()}
   <AgentKeys />
+{/snippet}
+
+{#snippet worldBackupSection()}
+  <WorldBackupSection />
+{/snippet}
+
+{#snippet settingsBackupSection()}
+  <SettingsBackupSection />
+{/snippet}
+
+{#snippet serverBackupSection()}
+  <ServerBackupSection />
 {/snippet}
 
 {#snippet usersSection()}

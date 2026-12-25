@@ -49,6 +49,7 @@ export default defineConfig({
             { text: "game-settings", link: "/modules/game-settings" },
             { text: "asset-browser", link: "/modules/asset-browser" },
             { text: "scene-browser", link: "/modules/scene-browser" },
+            { text: "backup-browser", link: "/modules/backup-browser" },
             { text: "sheet-fallback", link: "/modules/sheet-fallback" },
           ],
         },

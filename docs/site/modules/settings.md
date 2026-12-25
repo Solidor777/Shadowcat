@@ -16,8 +16,9 @@ Installed-module enablement lives in the separate GM-only Modules panel.
 
 The built-in categories, listed under the "Core" heading: General (language,
 role, leave world, log out), Appearance (theme and custom themes), Performance,
-Account (profile, password), Shortcuts (keybindings), Invites (GM only), Agents (GM only) and
-Server (accounts, trash, backups, world transfer, port forwarding; server admin only). A
+Account (profile, password), Shortcuts (keybindings), Invites (GM only), Agents (GM only),
+Backups (GM, or server admin) and
+Server (accounts, trash, world transfer, port forwarding; server admin only). A
 category with no section for the viewer is not listed. Sections contributed
 without a built-in `category` join one category per module under the "Modules"
 heading.
@@ -39,7 +40,6 @@ The transfer adapter is `createUserSettingsTransfer`, which implements `Settings
 | `settings:panel` | `shadowcat.panel` | `Settings` | order 6, group `settings`, icon `settings`, labelKey `settings.userTab` ("User Settings"), launcher-closed |
 | `settings:modules` | `shadowcat.panel` | `ModulesPanel` | order 8, group `settings`, icon `modules`, labelKey `settings.modulesTab`, **gmOnly**, launcher-closed |
 | `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title`, category `keys`; a row whose key another shortcut also holds shows an "Also used by" line naming it (information only, nothing is blocked) |
-| `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly`, category `server` |
 | `settings:world-transfer` | `shadowcat.settings-section` | `WorldTransfer` | labelKey `settings.worldTransfer.title`, `serverAdminOnly`, category `server` |
 | `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly`, category `server` |
 | `settings:tour` | `shadowcat.tour` | none | tour `settings.intro`, manual (replay only; anchors `settings.panel`, `settings.language`) |
@@ -50,9 +50,7 @@ The transfer adapter is `createUserSettingsTransfer`, which implements `Settings
 - `SettingRow.svelte` — the row `registerSetting` renders (a toggle, select or text input) through the ui-kit `SettingsRow`. A `SettingField` may carry a `default`, the value Reset all and Reset section write through the field's own `set`.
 - `ModulesPanel.svelte` — hosts `ModuleManager.svelte` in the GM-only Modules panel.
 - `UserManager.svelte` — admin account management. Each row but your own has **Reset password**: it opens one password field in that row, labelled with the account's name, and **Save**. Deleting the account closes its open field. The server checks the password against its rule (a refusal shows the rule text and keeps what you typed), signs the account out everywhere, and the screen says "Password changed. {name} must sign in again."
-- `BackupManager.svelte` — server-admin backup management, mounted as a
-  settings section (a section with `serverAdminOnly` is rendered, heading
-  included, only for a server admin). See below.
+- `WorldBackupSection.svelte`, `SettingsBackupSection.svelte`, `ServerBackupSection.svelte` — the three parts of the Backups category. See below.
 - `InviteManager.svelte` — world invite codes and the world's members. Each member row has a role select and **Remove** (which asks "Remove {name} from this world?" first). The server closes a member's open connections to the world when they are removed or their role changes; saving the role they already have closes nothing. The server refuses to demote or remove the last GM; the message shows and the list shows the true role again. **Add member** (an account picker of non-members plus a role; nothing is picked until the admin picks, and one click adds one account) shows only to a server admin, because the server does not tell a GM which accounts exist. A GM who is not an admin adds people with an invite code.
 - `AgentKeys.svelte` — the GM's keys for programs that work in the world through
   its agent door. **Create** (after a name) shows the new key once, with **Copy**,
@@ -88,25 +86,22 @@ costs.
 
 ## Backups
 
-`BackupManager.svelte` lists every backup under the server's backups folder,
-newest first: when it was taken, why (manual, before a restore, scheduled),
-size, asset-file count and the server version that wrote it.
+The Backups category has up to three parts, each with one line saying what its
+backups hold and what they leave alone. "Back up" shows a progress notice until
+the server answers; the name is optional.
 
-- **Back up now** takes a manual backup behind an indeterminate progress
-  notification, then reloads the list. It is the one home of the button.
-- **Restore** asks for confirmation first. The server saves a safety backup of
-  its current state, stages the restore and stops; it does not restart itself.
-  Start it again to apply the restore (see the [hosting guide](/guides/hosting)).
-  If a staged restore could not be applied, a banner on the list names the
-  backup and the error, and the server runs on the data it had. The banner's
-  **Dismiss** button moves the server's `restore-failed.json` marker to the
-  trash and clears the banner; it stays until an admin dismisses it.
-- **Delete** moves a backup into the server trash after a confirm dialog.
-- The **retention policy** is read-only here: it is set in the server's
-  configuration (`backup_keep_last`, `backup_keep_days`). **Apply now** runs it
-  immediately; it is disabled when no limit is set.
-
-Scheduled backups are not built; the manager only lists and labels them.
+- **World** (GM): a choice of what to back up, the whole world or the documents
+  of one type, each type with its count (the types are read from the server when
+  the panel is built and again when focus moves to the choice). **Restore** opens
+  the backup browser on world backups, or on type backups when a type is chosen.
+- **Settings** (GM): the world's settings, and for a server admin the server's
+  port forwarding. **Restore** opens the backup browser on settings backups.
+- **Server** (server admin): the documents of every world. The list under the
+  button shows each server backup's name, time, number of worlds and size.
+  **Restore** asks first: the documents of each named world go back to that time,
+  each world's present state is saved first, worlds deleted since do not come
+  back, and accounts, members, settings, agent keys and files stay. A world the
+  server refuses is then listed with its reason. **Delete** asks first.
 
 ## World transfer
 
@@ -130,7 +125,7 @@ server's port to the whole internet. See [Automatic port forwarding](/guides/hos
   the section's own routes are admin-gated server-side).
 - `SettingsSectionMeta.category` (optional) names the page a section joins: a
   built-in id (`general`, `appearance`, `performance`, `account`, `keys`,
-  `invites`, `server`); any other value or none puts it in a category named after
+  `invites`, `agents`, `backups`, `server`); any other value or none puts it in a category named after
   its module (the manifest `name`, or the module id when the manifest has none). `SettingsSectionMeta.scope` (optional, `"user"` by default) picks
   the settings window: User Settings shows only `"user"` sections.
   `SettingsSectionMeta.description` (optional) is an i18n key of a one-line
@@ -140,7 +135,7 @@ server's port to the whole internet. See [Automatic port forwarding](/guides/hos
   section whose heading or description matches the search stays visible with all
   of its content, so a section made of one component (no `SettingsRow`) is found
   by its heading; any other section is hidden once all its rows are hidden.
-- Talks to the account/invite/module/backup HTTP routes; module enablement
+- Talks to the account, invite, module and backup HTTP routes; module enablement
   drives the server's per-world enabled-module set.
 
 ## Pointers
