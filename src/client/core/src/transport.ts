@@ -61,6 +61,12 @@ export function webSocketConnect(url: string, connectTimeoutMs = 10_000): Connec
       // schedule a reconnect (two live transports), and the orphan's own
       // close would null out `this.transport` from under the live one.
       let settled = false;
+      // Chromium can hold a closed tab's socket open for many seconds, during which the server
+      // still counts the user as online; closing on `pagehide` sends the close frame at once
+      // (source: web.dev, "Back/forward cache", on closing WebSockets on `pagehide`). A page
+      // restored from the back/forward cache reconnects through `onClose`. Node has no
+      // global `addEventListener`, hence the optional calls.
+      const closeOnPageHide = () => ws.close();
       const timer = setTimeout(() => {
         if (!opened) {
           settled = true;
@@ -79,6 +85,7 @@ export function webSocketConnect(url: string, connectTimeoutMs = 10_000): Connec
         settled = true;
         opened = true;
         clearTimeout(timer);
+        globalThis.addEventListener?.("pagehide", closeOnPageHide);
         resolve({
           send: (data) => ws.send(data),
           close: () => ws.close(),
@@ -91,6 +98,7 @@ export function webSocketConnect(url: string, connectTimeoutMs = 10_000): Connec
       });
       ws.addEventListener("close", () => {
         clearTimeout(timer);
+        globalThis.removeEventListener?.("pagehide", closeOnPageHide);
         if (opened) handlers.onClose();
       });
       ws.addEventListener("error", () => {

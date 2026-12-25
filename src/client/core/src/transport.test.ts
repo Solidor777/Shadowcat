@@ -119,6 +119,22 @@ describe("webSocketConnect", () => {
     expect(ws.closed).toBe(true);
   });
 
+  it("closes an open socket when the page is hidden for unload, and stops listening once closed", async () => {
+    const page = new EventTarget();
+    const remove = vi.fn(page.removeEventListener.bind(page));
+    vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+    vi.stubGlobal("removeEventListener", remove);
+    const p = webSocketConnect("ws://x")(noopHandlers);
+    const ws = FakeWebSocket.instances[0];
+    ws.fireOpen();
+    await p;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(ws.closed).toBe(true);
+    ws.fireClose();
+    expect(remove).toHaveBeenCalledWith("pagehide", expect.any(Function));
+    vi.unstubAllGlobals();
+  });
+
   it("resolves with a working transport after open, and message frames are forwarded", async () => {
     const connect = webSocketConnect("ws://x");
     const onMessage = vi.fn();

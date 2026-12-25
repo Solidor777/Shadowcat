@@ -76,7 +76,9 @@ async function rollFromComposer(page: Page): Promise<void> {
   const states = await latchAttributeValues(page.locator(".dice3d-overlay"), "data-dice3d-state");
   await page.locator("#chat-composer-input").fill("/roll 1d20");
   await page.locator("#chat-composer-input").press("Enter");
-  await expect.poll(() => states.seen(), { timeout: 8_000 }).toContain("settled");
+  // The tumble alone can play for eight seconds (`MAX_SIM_STEPS`), after the first roll has also
+  // loaded the renderer and physics chunks.
+  await expect.poll(() => states.seen(), { timeout: 15_000 }).toContain("settled");
   await expect(page.locator(".dice3d-dismiss")).toBeVisible();
 }
 
@@ -138,7 +140,7 @@ function readStageRightInput(page: Page): Promise<{ rightDown: number; contextMe
 }
 
 // Only a primary press is taken: a right click on the stage while dice show does exactly what it does
-// with no dice, and the dice stay; a left click still dismisses them.
+// with no dice (here it opens the token's menu), and the dice stay; a left click still dismisses them.
 test("a right click on the stage reaches it as usual while dice show, and a left click dismisses", async ({
   page,
   account,
@@ -152,12 +154,20 @@ test("a right click on the stage reaches it as usual while dice show, and a left
   const baseline = await readStageRightInput(page);
   expect(baseline.rightDown, "the stage must receive a right press with no dice showing").toBe(1);
   expect(baseline.contextMenu, "the stage must receive a contextmenu with no dice showing").toBe(1);
+  const menu = page.getByTestId("context-menu");
+  await expect(menu, "a right click on the token opens its menu").toBeVisible();
+  // The open menu's backdrop covers the stage, so it is closed before the next stage press.
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
 
   await rollFromComposer(page);
   await page.mouse.click(x, y, { button: "right" });
   const withDice = await readStageRightInput(page);
   expect(withDice.rightDown - baseline.rightDown).toBe(1);
   expect(withDice.contextMenu - baseline.contextMenu, "the same contextmenu count as with no dice").toBe(1);
+  await expect(menu, "the same menu as with no dice").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   await expect(page.locator(".dice3d-dismiss")).toBeVisible();
 
   await page.mouse.click(x, y);
