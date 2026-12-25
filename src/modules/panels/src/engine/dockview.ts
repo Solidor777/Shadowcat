@@ -39,6 +39,36 @@ import { TabStripFit, tabSizers, type TabSizer } from "./tabStrip";
 // by `FakeEngine`-only hosts.
 import "../panels.scss";
 
+/** The engine state kept in an object the caller can hold on to, so it is observable
+ * without a read accessor on `DockviewEngine`. */
+export interface DockviewState {
+  /** The live dockview API; `null` before `init` runs or after `destroy`. */
+  api: DockviewApi | null;
+  /** Popout group id -> the panel ids it hosts, recorded when a pop-out succeeds so
+   * `onDidRemovePopoutGroup` (window closed by the user) can translate a group id back into
+   * `popIn` ops without depending on the group's live panel membership at fire time
+   * (dockview's teardown may have already moved them). */
+  readonly poppedOutGroupPanels: Map<string, string[]>;
+  /** Popped-out panel id -> the group id it lived in BEFORE pop-out (its ORIGIN group).
+   * dockview keeps that group alive-but-hidden (`setVisible(false)`) and its window-close
+   * path (`disposePopoutWindow`) hands the panel back to that exact group object; the
+   * `popOut` op meanwhile detaches the group from the persisted tree, so `apply()` seeds
+   * these ids into `seenGroupIds` to keep the orphan-group loop from destroying the group
+   * dockview still depends on. */
+  readonly poppedOutOriginGroups: Map<string, string>;
+}
+
+/** Builds the state of an engine that has not been initialized.
+ * @returns A state with no dockview API and no popped-out panels.
+ * @example
+ * ```ts
+ * const state = createDockviewState();
+ * ```
+ */
+export function createDockviewState(): DockviewState {
+  return { api: null, poppedOutGroupPanels: new Map(), poppedOutOriginGroups: new Map() };
+}
+
 /** The dockview group id reserved for the stage. Never collides with a
  * zone-group id, which is always derived from a panel id via `groupIdFor`
  * and namespaced under a different prefix. */
@@ -754,8 +784,8 @@ interface DockviewComponentAccess {
  * place, even if this class's own veto did not already foreclose the
  * question.) */
 export class DockviewEngine implements EngineAdapter {
-  /** The live dockview API; `null` before `init` runs or after `destroy`. */
-  #api: DockviewApi | null = null;
+  /** Holds the live dockview API and the popped-out bookkeeping. */
+  #state: DockviewState;
   /** The container element `init` was given — the app's own page-layout element dockview
    * mounts into, `null` before `init` runs or after `destroy`. `#hostSize` reads
    * ITS box rather than `component.element`'s (see that method's own doc for why). */
@@ -883,11 +913,8 @@ export class DockviewEngine implements EngineAdapter {
   #lastFloatingRect = new Map<string, Rect>();
   /** Subscribers registered via `onNotice`. */
   #noticeListeners = new Set<(key: string) => void>();
-  /** Popout group id -> the panel ids it hosts, recorded when a pop-out succeeds so
-   * `onDidRemovePopoutGroup` (window closed by the user) can translate a group id back into
-   * `popIn` ops without depending on the group's live panel membership at fire time
-   * (dockview's teardown may have already moved them). */
-  #poppedOutGroupPanels = new Map<string, string[]>();
+  /** `DockviewState.poppedOutGroupPanels` of `#state`. */
+  #poppedOutGroupPanels: DockviewState["poppedOutGroupPanels"];
   /** Ids with a pop-out request currently in flight (driver called, promise not yet
    * settled). dockview's `addPopoutGroup` is wrapped in `mutation()`, whose `finally` fires
    * the instant the function RETURNS its pending promise — not when it settles — so it
@@ -917,13 +944,8 @@ export class DockviewEngine implements EngineAdapter {
       dispose(): void;
     }[]
   >();
-  /** Popped-out panel id -> the group id it lived in BEFORE pop-out (its ORIGIN group).
-   * dockview keeps that group alive-but-hidden (`setVisible(false)`) and its window-close
-   * path (`disposePopoutWindow`) hands the panel back to that exact group object; the
-   * `popOut` op meanwhile detaches the group from the persisted tree, so `apply()` seeds
-   * these ids into `seenGroupIds` to keep the orphan-group loop from destroying the group
-   * dockview still depends on. */
-  #poppedOutOriginGroups = new Map<string, string>();
+  /** `DockviewState.poppedOutOriginGroups` of `#state`. */
+  #poppedOutOriginGroups: DockviewState["poppedOutOriginGroups"];
   /** Popout group id -> the unregister returned by the ui-kit theme
    * controller's `registerDocument` for that popout window's `Document`,
    * recorded at pop-out success (`#requestPopOut`'s `onDidOpen` capture) so
@@ -944,6 +966,28 @@ export class DockviewEngine implements EngineAdapter {
    * window's `Document` for theme registration (see `#popoutDocumentUnsubs`). */
   #popoutDriver: (panel: IDockviewPanel, options?: DockviewPopoutGroupOptions) => Promise<boolean>;
 
+  /** `DockviewState.api` of `#state`.
+   * @returns The live `DockviewApi`, or `null` outside `init()`..`destroy()`.
+   * @example
+   * ```ts
+   * const api = this.#api; // inside DockviewEngine only
+   * ```
+   */
+  get #api(): DockviewApi | null {
+    return this.#state.api;
+  }
+
+  /** Stores the dockview API in `#state`.
+   * @param api The new API, or `null` once disposed.
+   * @example
+   * ```ts
+   * this.#api = null; // inside DockviewEngine only
+   * ```
+   */
+  set #api(api: DockviewApi | null) {
+    this.#state.api = api;
+  }
+
   /** Builds an engine instance with no dockview API yet (that is created by
    * `init()`, which a `PanelHost` calls once at mount). `popoutDriver` is a
    * seam for unit tests, not a production configuration point. `PanelHost`
@@ -960,6 +1004,8 @@ export class DockviewEngine implements EngineAdapter {
    * (jsdom has none). The `options` argument carries the engine's `onDidOpen`
    * callback (the popout-Document capture for theme registration) — a driver
    * that actually opens a window must forward it to `addPopoutGroup`.
+   * @param state Where the engine keeps its API and popped-out bookkeeping; a
+   * test passes one in to observe them.
    * @example
    * ```ts
    * import { DockviewEngine } from "@shadowcat/module-panels";
@@ -967,7 +1013,14 @@ export class DockviewEngine implements EngineAdapter {
    * const engine = new DockviewEngine();
    * ```
    */
-  constructor(logger?: Logger, popoutDriver?: (panel: IDockviewPanel, options?: DockviewPopoutGroupOptions) => Promise<boolean>) {
+  constructor(
+    logger?: Logger,
+    popoutDriver?: (panel: IDockviewPanel, options?: DockviewPopoutGroupOptions) => Promise<boolean>,
+    state: DockviewState = createDockviewState(),
+  ) {
+    this.#state = state;
+    this.#poppedOutGroupPanels = state.poppedOutGroupPanels;
+    this.#poppedOutOriginGroups = state.poppedOutOriginGroups;
     this.#logger = logger ?? consoleLogger();
     // `/popout.html` is the same-origin loader document dockview's popout
     // window navigates to; passed explicitly to document the dependency
@@ -2928,58 +2981,6 @@ export class DockviewEngine implements EngineAdapter {
       const moveOnly = last !== undefined && Math.abs(last.w - rect.w) < 1 && Math.abs(last.h - rect.h) < 1;
       for (const cb of this.#opListeners) cb(moveOnly ? { op: "resizeFloating", id: f.id, rect, moveOnly } : { op: "resizeFloating", id: f.id, rect });
     }
-  }
-
-  /** Test helper: the underlying dockview API, for driving/asserting engine
-   * internals directly (e.g. a `#restoreStage` guard test calls `debugApi.removePanel`
-   * on the stage panel the way an external bug or a future dockview version
-   * might). Never used by production callers — the `EngineAdapter` seam
-   * above never reaches for it.
-   * @returns The live `DockviewApi`, or `null` before `init()` has run.
-   * @example
-   * ```ts
-   * import { DockviewEngine } from "@shadowcat/module-panels";
-   *
-   * const engine = new DockviewEngine();
-   * const api = engine.debugApi; // test-only; production code never reads this
-   * ```
-   */
-  get debugApi(): DockviewApi | null {
-    return this.#api;
-  }
-
-  /** Test helper: read-only view of `#poppedOutGroupPanels`, so a test can
-   * assert `#handleRemovePopoutGroup` actually clears the tracked entry for a
-   * closed popout group rather than merely inferring it from emitted ops.
-   * Never used by production callers.
-   * @returns A read-only map of popout dockview group id to the panel ids it
-   * hosts.
-   * @example
-   * ```ts
-   * import { DockviewEngine } from "@shadowcat/module-panels";
-   *
-   * const engine = new DockviewEngine();
-   * const map = engine.debugPoppedOutGroupPanels; // test-only
-   * ```
-   */
-  get debugPoppedOutGroupPanels(): ReadonlyMap<string, string[]> {
-    return this.#poppedOutGroupPanels;
-  }
-
-  /** Test helper: read-only view of `#poppedOutOriginGroups`, mirroring
-   * `debugPoppedOutGroupPanels` above.
-   * @returns A read-only map of popped-out panel id to its pre-pop-out origin
-   * dockview group id.
-   * @example
-   * ```ts
-   * import { DockviewEngine } from "@shadowcat/module-panels";
-   *
-   * const engine = new DockviewEngine();
-   * const map = engine.debugPoppedOutOriginGroups; // test-only
-   * ```
-   */
-  get debugPoppedOutOriginGroups(): ReadonlyMap<string, string> {
-    return this.#poppedOutOriginGroups;
   }
 
   /** `EngineAdapter.onOp`: subscribes to every `LayoutOp` this engine emits.

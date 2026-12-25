@@ -1,6 +1,7 @@
 import { test, expect, afterEach, vi } from "vitest";
 import { defaultLayout, applyOp, type LayoutOp, type PanelLayoutV1 } from "../layout/tree";
-import { DockviewEngine } from "./dockview";
+import { DockviewEngine, type DockviewState } from "./dockview";
+import { probedEngine } from "./dockview.probe";
 import { tabSizers } from "./tabStrip";
 import { STAGE_ID } from "./policy";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
@@ -97,6 +98,8 @@ function domRectOf(left: number, top: number, width: number, height: number): DO
 }
 
 let engine: DockviewEngine | null = null;
+// The state of the engine under test.
+let state: DockviewState;
 // Hosts appended to `document.body` for focus-management tests (jsdom only
 // tracks `document.activeElement` for attached elements) are torn down here
 // alongside the engine, so no test leaks a detached-but-body-mounted `<div>`
@@ -133,7 +136,7 @@ test("init mounts the stage and apply() adopts a two-panel tree's slot elements"
   stageEl.dataset.stage = "";
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   // The stage element itself is adopted somewhere under host.
@@ -156,7 +159,7 @@ test("init passes a style-free theme class so dockview's default theme literals 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots([]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   // dockview falls back to `themeAbyss` when no theme option is given, and
@@ -173,7 +176,7 @@ test("apply() is idempotent: applying the same tree twice adds no duplicate pane
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   const layout = twoPanelLayout();
@@ -192,10 +195,10 @@ test("programmatic removal of the stage panel leaves a live stage panel", () => 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots([]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
-  const api = engine.debugApi;
+  const api = state.api;
   expect(api).not.toBeNull();
   const stagePanel = api!.getPanel(STAGE_ID);
   expect(stagePanel).toBeDefined();
@@ -216,7 +219,7 @@ test("focus() and apply() ignore the stage id (adapter-level guard)", () => {
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   // Neither call throws or does anything observable to the stage panel —
@@ -224,9 +227,9 @@ test("focus() and apply() ignore the stage id (adapter-level guard)", () => {
   // adapter refuses it anyway (defense-in-depth).
   expect(() => engine!.focus(STAGE_ID)).not.toThrow();
 
-  const stagePanelBefore = engine.debugApi!.getPanel(STAGE_ID);
+  const stagePanelBefore = state.api!.getPanel(STAGE_ID);
   engine.apply(twoPanelLayout().expanded, new Map());
-  const stagePanelAfter = engine.debugApi!.getPanel(STAGE_ID);
+  const stagePanelAfter = state.api!.getPanel(STAGE_ID);
   expect(stagePanelAfter).toBe(stagePanelBefore);
 });
 
@@ -235,7 +238,7 @@ test("a user tab-switch inside a docked group emits an activeTab op", () => {
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "notes"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -250,7 +253,7 @@ test("a user tab-switch inside a docked group emits an activeTab op", () => {
   // origin (see `DockviewPanelApiImpl.setActive`) — this drives activation
   // through the group model directly, the same path a real tab click takes,
   // so the resulting event carries the default 'user' origin.
-  const chatPanel = engine.debugApi!.getPanel("chat")!;
+  const chatPanel = state.api!.getPanel("chat")!;
   chatPanel.group.model.openPanel(chatPanel);
 
   expect(ops).toContainEqual({ op: "activeTab", zone: "right", group: 0, id: "chat" });
@@ -264,7 +267,6 @@ test("a user tab-switch inside a docked group emits an activeTab op", () => {
  * non-`#`-private class field — accessible via a cast, not a real API). This
  * exercises the SAME listener path as `init()`'s `api.onWillDrop(...)`. */
 function fireWillDrop(
-  engine: DockviewEngine,
   overrides: Partial<{
     kind: DockviewWillDropEvent["kind"];
     position: DockviewWillDropEvent["position"];
@@ -287,7 +289,7 @@ function fireWillDrop(
       prevented = true;
     },
   };
-  componentOf(engine.debugApi!)._onWillDrop.fire(event);
+  componentOf(state.api!)._onWillDrop.fire(event);
   return event;
 }
 
@@ -296,11 +298,11 @@ test("a whole-group transfer (panelId null) at the container's TOP edge is vetoe
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
-  const event = fireWillDrop(engine, { kind: "edge", position: "top", panelId: null });
+  const event = fireWillDrop({ kind: "edge", position: "top", panelId: null });
   expect(event.defaultPrevented).toBe(true);
 });
 
@@ -309,11 +311,11 @@ test("a whole-group transfer at a zone-edge position is ALSO vetoed (every group
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
-  const event = fireWillDrop(engine, { kind: "edge", position: "right", panelId: null });
+  const event = fireWillDrop({ kind: "edge", position: "right", panelId: null });
   expect(event.defaultPrevented).toBe(true);
 });
 
@@ -322,7 +324,7 @@ test("a whole-group drag translates into ordered per-tab dock ops instead of bei
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["tab-1", "tab-2", "tab-3"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "tab-1" }, { id: "tab-2" }, { id: "tab-3" }]);
@@ -337,7 +339,7 @@ test("a whole-group drag translates into ordered per-tab dock ops instead of bei
   // Real dockview group id for the "right" zone's single group, derived from
   // its first tab (`groupIdFor`) — a drag of that group's tab row's empty
   // space to the (empty) "left" edge.
-  const event = fireWillDrop(engine, { kind: "edge", position: "left", panelId: null, groupId: "sc-group:tab-1" });
+  const event = fireWillDrop({ kind: "edge", position: "left", panelId: null, groupId: "sc-group:tab-1" });
 
   expect(ops).toEqual([
     { op: "dock", id: "tab-1", zone: "left", group: "new" },
@@ -352,7 +354,7 @@ test("a whole-group drag onto an unclassifiable target still vetoes (fail-closed
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["tab-1", "tab-2"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "tab-1" }, { id: "tab-2" }]);
@@ -366,7 +368,7 @@ test("a whole-group drag onto an unclassifiable target still vetoes (fail-closed
   // The container's TOP edge: no "top" `ZoneId` variant exists — genuinely
   // unclassifiable regardless of whether the transfer is a single tab or a
   // whole group.
-  const event = fireWillDrop(engine, { kind: "edge", position: "top", panelId: null, groupId: "sc-group:tab-1" });
+  const event = fireWillDrop({ kind: "edge", position: "top", panelId: null, groupId: "sc-group:tab-1" });
 
   expect(event.defaultPrevented).toBe(true);
   expect(ops).toHaveLength(0);
@@ -377,11 +379,11 @@ test("a will-drop event before any apply() fails closed (defaultPrevented)", () 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   // Deliberately no `apply()` call — `#expanded` is still null.
 
-  const event = fireWillDrop(engine, { kind: "edge", position: "top", panelId: "chat" });
+  const event = fireWillDrop({ kind: "edge", position: "top", panelId: "chat" });
   expect(event.defaultPrevented).toBe(true);
 });
 
@@ -390,7 +392,7 @@ test("a tree naming the stage id in a zone group applies without throwing, and t
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -411,7 +413,7 @@ test("a tree naming the stage id in a zone group applies without throwing, and t
 
   expect(() => engine!.apply(layout.expanded, new Map())).not.toThrow();
 
-  const stagePanel = engine.debugApi!.getPanel(STAGE_ID);
+  const stagePanel = state.api!.getPanel(STAGE_ID);
   expect(stagePanel).toBeDefined();
   expect(stagePanel!.group.id).toBe("sc-stage-group");
 });
@@ -421,7 +423,7 @@ test("a zone group naming BOTH the stage id and a real panel places the real pan
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -443,11 +445,11 @@ test("a zone group naming BOTH the stage id and a real panel places the real pan
 
   expect(() => engine!.apply(layout.expanded, new Map())).not.toThrow();
 
-  const chatPanel = engine.debugApi!.getPanel("chat");
+  const chatPanel = state.api!.getPanel("chat");
   expect(chatPanel).toBeDefined();
   expect(chatPanel!.group.id).not.toBe("sc-stage-group");
 
-  const stagePanel = engine.debugApi!.getPanel(STAGE_ID);
+  const stagePanel = state.api!.getPanel(STAGE_ID);
   expect(stagePanel).toBeDefined();
   expect(stagePanel!.group.id).toBe("sc-stage-group");
 });
@@ -470,11 +472,11 @@ test("group-onto-group: a whole-group transfer targeting an existing group's con
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
-  const chatGroup = engine.debugApi!.getPanel("chat")!.group;
+  const chatGroup = state.api!.getPanel("chat")!.group;
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
@@ -512,7 +514,7 @@ test("group-onto-group: a whole-group transfer targeting a SPECIFIC tab-strip po
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "p2", "p3", "tab-1", "tab-2"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }, { id: "p2" }, { id: "p3" }, { id: "tab-1" }, { id: "tab-2" }]);
@@ -523,8 +525,8 @@ test("group-onto-group: a whole-group transfer targeting a SPECIFIC tab-strip po
   layout = applyOp(layout, { op: "dock", id: "tab-2", zone: "left", group: 0 });
   engine.apply(layout.expanded, new Map());
 
-  const chatGroup = engine.debugApi!.getPanel("chat")!.group;
-  const p2Panel = engine.debugApi!.getPanel("p2")!;
+  const chatGroup = state.api!.getPanel("chat")!.group;
+  const p2Panel = state.api!.getPanel("p2")!;
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
@@ -574,11 +576,11 @@ test("group-onto-group: an ALLOWED single-panel drop onto an existing group's co
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
-  const chatGroup = engine.debugApi!.getPanel("chat")!.group;
+  const chatGroup = state.api!.getPanel("chat")!.group;
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
@@ -611,14 +613,14 @@ test("root/edge: an ALLOWED edge drop is intercepted (defaultPrevented) and redi
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const event = fireWillDrop(engine, { kind: "edge", position: "left", panelId: "chat" });
+  const event = fireWillDrop({ kind: "edge", position: "left", panelId: "chat" });
 
   expect(event.defaultPrevented).toBe(true);
   expect(ops).toHaveLength(1);
@@ -633,12 +635,12 @@ test("no spurious close op: an ALLOWED cross-group drop, applied through the red
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   let layout = twoPanelLayout();
   engine.apply(layout.expanded, new Map());
 
-  const chatGroup = engine.debugApi!.getPanel("chat")!.group;
+  const chatGroup = state.api!.getPanel("chat")!.group;
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
@@ -671,7 +673,7 @@ test("a group's live dimension change emits resizeZone + resizeGroup ops with sa
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "notes"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -682,8 +684,8 @@ test("a group's live dimension change emits resizeZone + resizeGroup ops with sa
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const chatGroup = engine.debugApi!.getPanel("chat")!.group;
-  const notesGroup = engine.debugApi!.getPanel("notes")!.group;
+  const chatGroup = state.api!.getPanel("chat")!.group;
+  const notesGroup = state.api!.getPanel("notes")!.group;
 
   apiOf(notesGroup)._onDidDimensionChange.fire({ width: 320, height: 150 });
   apiOf(chatGroup)._onDidDimensionChange.fire({ width: 320, height: 300 });
@@ -705,7 +707,7 @@ test("dimension changes synchronously triggered from inside apply() are NOT emit
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "notes"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -720,7 +722,7 @@ test("dimension changes synchronously triggered from inside apply() are NOT emit
   // — docking "notes" into the existing group activates it via
   // `activePanel.api.setActive()`) to prove the `#applying` guard closes over
   // a genuine mid-`apply()` window, not merely "nothing happened to fire".
-  const unsub = engine.debugApi!.onDidActivePanelChange((event) => {
+  const unsub = state.api!.onDidActivePanelChange((event) => {
     if (event.panel?.id !== "notes") return;
     apiOf(event.panel.group)._onDidDimensionChange.fire({ width: 500, height: 500 });
   });
@@ -737,11 +739,11 @@ test("apply() clamps a persisted floating rect entirely outside the current cont
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 800, 600);
 
-  const addPanelSpy = vi.spyOn(engine.debugApi!, "addPanel");
+  const addPanelSpy = vi.spyOn(state.api!, "addPanel");
   let layout = defaultLayout([{ id: "chat" }]);
   // Persisted from a much wider viewport (or the container has since shrunk) — this rect has
   // no overlap with the current 800x600 container at all.
@@ -758,11 +760,11 @@ test("apply() leaves an in-bounds floating rect untouched (same values, not a cl
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 800, 600);
 
-  const addPanelSpy = vi.spyOn(engine.debugApi!, "addPanel");
+  const addPanelSpy = vi.spyOn(state.api!, "addPanel");
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 10, y: 10, w: 200, h: 150 } });
   engine.apply(layout.expanded, new Map());
@@ -777,7 +779,7 @@ test("a floating window draws no separate drag strip and moves by its tab row", 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
 
@@ -785,7 +787,7 @@ test("a floating window draws no separate drag strip and moves by its tab row", 
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 100, y: 50, w: 300, h: 200 } });
   engine.apply(layout.expanded, new Map());
 
-  const frame = floatingEntryOf(engine.debugApi!, "chat").overlay.element;
+  const frame = floatingEntryOf(state.api!, "chat").overlay.element;
   expect(frame.querySelector(".dv-floating-titlebar")).toBeNull();
   expect(frame.querySelector(".dv-void-container")).not.toBeNull();
 });
@@ -794,7 +796,7 @@ test("a floating window draws no separate drag strip and moves by its tab row", 
 function floatPanels(ids: string[]): HTMLElement {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, makeSlots(ids), stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
   let layout = defaultLayout(ids.map((id) => ({ id })));
@@ -814,9 +816,9 @@ test("a floating window carries no aria-level", () => {
 
 test("floating windows order by data-sc-overlay-level, the front window highest", () => {
   const host = floatPanels(["chat", "notes"]);
-  floatingEntryOf(engine!.debugApi!, "chat").overlay.bringToFront();
+  floatingEntryOf(state.api!, "chat").overlay.bringToFront();
   const level = (id: string): string | null =>
-    floatingEntryOf(engine!.debugApi!, id).overlay.element.getAttribute("data-sc-overlay-level");
+    floatingEntryOf(state.api!, id).overlay.element.getAttribute("data-sc-overlay-level");
   expect(host.querySelectorAll('.dv-resize-container[role="dialog"]').length).toBe(2);
   expect(level("chat")).toBe("1");
   expect(level("notes")).toBe("0");
@@ -827,11 +829,11 @@ test("apply() sizes dockview's root to the host before creating a floating windo
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
   const order: string[] = [];
-  const api = engine.debugApi!;
+  const api = state.api!;
   const layoutSpy = vi.spyOn(api, "layout").mockImplementation(() => {
     order.push("layout");
   });
@@ -854,7 +856,7 @@ test("apply() re-clamps an already-floating panel once the container shrinks so 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
 
@@ -862,7 +864,7 @@ test("apply() re-clamps an already-floating panel once the container shrinks so 
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 1000, y: 50, w: 200, h: 150 } });
   engine.apply(layout.expanded, new Map());
 
-  const entry = floatingEntryOf(engine.debugApi!, "chat");
+  const entry = floatingEntryOf(state.api!, "chat");
   entry.overlay.element.getBoundingClientRect = () => domRectOf(1000, 50, 200, 150);
   const positionSpy = vi.spyOn(entry, "position");
 
@@ -886,14 +888,14 @@ test("apply() sizes the re-clamp container from the host, not dockview's own roo
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 1200, 800);
   (
-    engine.debugApi as unknown as { component: { element: HTMLElement } }
+    state.api as unknown as { component: { element: HTMLElement } }
   ).component.element.getBoundingClientRect = () => domRectOf(0, 0, 100, 100);
 
-  const addPanelSpy = vi.spyOn(engine.debugApi!, "addPanel");
+  const addPanelSpy = vi.spyOn(state.api!, "addPanel");
   let layout = defaultLayout([{ id: "chat" }]);
   // Well within the host's real 1200x800 box, but entirely outside a 100x100 misread.
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 400, y: 300, w: 368, h: 280 } });
@@ -909,7 +911,7 @@ test("a new floating window lays its content out at the window's box before the 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   host.getBoundingClientRect = () => domRectOf(0, 0, 1200, 800);
   // jsdom runs no layout and never fires dockview's resize observer, so a content box can only reach the
@@ -920,7 +922,7 @@ test("a new floating window lays its content out at the window's box before the 
   engine.apply(layout.expanded, new Map());
   boxSpy.mockRestore();
 
-  const gridview = floatingEntryOf(engine.debugApi!, "chat").gridview;
+  const gridview = floatingEntryOf(state.api!, "chat").gridview;
   expect(gridview.width).toBe(318);
   expect(gridview.height).toBe(242);
 });
@@ -930,13 +932,13 @@ test("apply() never clamps against an unmeasurable (zero-area) container — the
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   // A degenerate (zero-area) host read — mirrors the headless-DOM screen-read case
   // `clampScreenRectToAvailable` already treats as "unknown", not "zero-sized".
   host.getBoundingClientRect = () => domRectOf(0, 0, 0, 0);
 
-  const addPanelSpy = vi.spyOn(engine.debugApi!, "addPanel");
+  const addPanelSpy = vi.spyOn(state.api!, "addPanel");
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 5000, y: 20, w: 200, h: 150 } });
   engine.apply(layout.expanded, new Map());
@@ -954,7 +956,7 @@ test("a live drag/resize of an already-floating panel emits a resizeFloating op 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -968,10 +970,10 @@ test("a live drag/resize of an already-floating panel emits a resizeFloating op 
   // `getBoundingClientRect` (the box `#handleFloatingLayoutChange` reads — the
   // floating window's OUTER frame) is stubbed directly to simulate the box a
   // real drag/resize gesture would leave behind.
-  const overlayEl = floatingEntryOf(engine.debugApi!, "chat").overlay.element;
+  const overlayEl = floatingEntryOf(state.api!, "chat").overlay.element;
   overlayEl.getBoundingClientRect = () => domRectOf(50, 60, 220, 160);
 
-  componentOf(engine.debugApi!)._bufferOnDidLayoutChange.fire();
+  componentOf(state.api!)._bufferOnDidLayoutChange.fire();
   // `onDidLayoutChange` is dockview's `AsapEvent` — listeners run on the next microtask.
   await Promise.resolve();
   await Promise.resolve();
@@ -988,7 +990,7 @@ test("a live drag/resize's emitted rect is computed against the host's origin, n
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1003,13 +1005,13 @@ test("a live drag/resize's emitted rect is computed against the host's origin, n
   // ResizeObserver first corrects it.
   host.getBoundingClientRect = () => domRectOf(100, 50, 1200, 800);
   (
-    engine.debugApi as unknown as { component: { element: HTMLElement } }
+    state.api as unknown as { component: { element: HTMLElement } }
   ).component.element.getBoundingClientRect = () => domRectOf(0, 0, 100, 100);
 
-  const overlayEl = floatingEntryOf(engine.debugApi!, "chat").overlay.element;
+  const overlayEl = floatingEntryOf(state.api!, "chat").overlay.element;
   overlayEl.getBoundingClientRect = () => domRectOf(150, 110, 220, 160);
 
-  componentOf(engine.debugApi!)._bufferOnDidLayoutChange.fire();
+  componentOf(state.api!)._bufferOnDidLayoutChange.fire();
   await Promise.resolve();
   await Promise.resolve();
 
@@ -1023,7 +1025,7 @@ test("a resizeFloating op's own round trip through apply() does not re-emit (sel
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1039,10 +1041,10 @@ test("a resizeFloating op's own round trip through apply() does not re-emit (sel
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const overlayEl = floatingEntryOf(engine.debugApi!, "chat").overlay.element;
+  const overlayEl = floatingEntryOf(state.api!, "chat").overlay.element;
   overlayEl.getBoundingClientRect = () => domRectOf(10, 10, 200, 150);
 
-  componentOf(engine.debugApi!)._bufferOnDidLayoutChange.fire();
+  componentOf(state.api!)._bufferOnDidLayoutChange.fire();
   await Promise.resolve();
   await Promise.resolve();
 
@@ -1054,14 +1056,14 @@ test("apply() repositions an already-floating widget when the tree rect changed 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 10, y: 10, w: 200, h: 150 } });
   engine.apply(layout.expanded, new Map());
 
-  const entry = floatingEntryOf(engine.debugApi!, "chat");
+  const entry = floatingEntryOf(state.api!, "chat");
   const positionSpy = vi.spyOn(entry, "position");
   // The live widget reads as sitting at the tree's rect (as a real browser
   // would after creation placed it there).
@@ -1081,7 +1083,7 @@ test("apply() repositions an already-floating widget when the tree rect changed 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
   entry.overlay.element.getBoundingClientRect = () => domRectOf(42, 66, 300, 200);
-  componentOf(engine.debugApi!)._bufferOnDidLayoutChange.fire();
+  componentOf(state.api!)._bufferOnDidLayoutChange.fire();
   await Promise.resolve();
   await Promise.resolve();
   expect(ops.filter((o) => o.op === "resizeFloating")).toHaveLength(0);
@@ -1092,14 +1094,14 @@ test("apply() leaves an already-floating widget untouched when the live box alre
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 10, y: 10, w: 200, h: 150 } });
   engine.apply(layout.expanded, new Map());
 
-  const entry = floatingEntryOf(engine.debugApi!, "chat");
+  const entry = floatingEntryOf(state.api!, "chat");
   const positionSpy = vi.spyOn(entry, "position");
   entry.overlay.element.getBoundingClientRect = () => domRectOf(10, 10, 200, 150);
 
@@ -1116,15 +1118,15 @@ test("a genuine engine-side removal (outside apply()) still emits exactly one cl
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const assetsPanel = engine.debugApi!.getPanel("assets")!;
-  engine.debugApi!.removePanel(assetsPanel);
+  const assetsPanel = state.api!.getPanel("assets")!;
+  state.api!.removePanel(assetsPanel);
 
   expect(ops.filter((o) => o.op === "close")).toHaveLength(1);
   expect(ops.find((o) => o.op === "close")).toEqual({ op: "close", id: "assets" });
@@ -1135,7 +1137,7 @@ test("custom tab: renders icon + label from the meta map, not dockview's own tit
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1155,7 +1157,7 @@ test("custom tab: renders icon + label from the meta map, not dockview's own tit
 test("a tab holds no button", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, makeSlots(["chat"]), stageEl);
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
@@ -1169,7 +1171,7 @@ test("a tab holds no button", () => {
 test("right-click on a tab opens its panel menu", async () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, makeSlots(["chat", "notes"]), document.createElement("div"));
   let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
@@ -1199,7 +1201,7 @@ test("right-click on a tab opens its panel menu", async () => {
 test("right-click on a tab being dragged opens no menu", async () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, makeSlots(["chat"]), document.createElement("div"));
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
@@ -1215,7 +1217,7 @@ test("right-click on a tab being dragged opens no menu", async () => {
 test("Shift+F10 on a focused tab opens its panel menu", async () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, makeSlots(["chat"]), document.createElement("div"));
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
@@ -1235,7 +1237,7 @@ test("custom tab: a curated icon name renders as an svg and any other icon strin
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "notes"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -1274,7 +1276,7 @@ test("custom tab: renders no badge when meta has none, and hides a badge that dr
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1292,7 +1294,7 @@ test("custom tab: renders a live badge count and updates on the badge's own subs
   const slotFor = makeSlots(["chat"]);
   const badge = new FakeBadge();
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1319,7 +1321,7 @@ test("custom tab: disposes its badge subscription so a stale tab never re-render
   const slotFor = makeSlots(["chat"]);
   const badge = new FakeBadge();
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1358,7 +1360,7 @@ test("custom tab: a supplied title replaces the label, follows its source, and n
   const slotFor = makeSlots(["chat"]);
   const title = new FakeTitle("Mock Goblin");
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1379,7 +1381,7 @@ test("custom tab: a title notification with unchanged text does not rewrite the 
   const slotFor = makeSlots(["chat"]);
   const title = new FakeTitle("Mock Goblin");
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1400,7 +1402,7 @@ test("floating dialog: the aria-label names the panel's title and follows it", (
   const slotFor = makeSlots(["chat"]);
   const title = new FakeTitle("Mock Goblin");
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1419,7 +1421,7 @@ test("custom tab: disposes its title subscription when the tab is removed", () =
   const slotFor = makeSlots(["chat"]);
   const title = new FakeTitle("Mock Goblin");
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1437,7 +1439,7 @@ test("roving tabindex: ArrowRight/ArrowLeft move focus between tabs without acti
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "notes"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -1479,7 +1481,7 @@ test("menu 'Float' command: the resulting floating dialog gets aria-label + focu
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1544,8 +1546,9 @@ function floatingKeyboardSetup(): {
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  const eng = new DockviewEngine(silentLogger);
+  const { engine: eng, state: probed } = probedEngine(silentLogger);
   engine = eng;
+  state = probed;
   eng.init(host, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1625,7 +1628,7 @@ test("Tab on a panel-menu item closes the popup but does NOT force focus back to
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1656,7 +1659,7 @@ test("opening a tab menu sets aria-expanded on its button and closing restores f
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1690,7 +1693,7 @@ function dockedMenuButton(): HTMLButtonElement {
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1754,7 +1757,7 @@ test("docked->floating preserves the #floatInvokers entry across the transient r
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1812,7 +1815,7 @@ test("destroy() clears #floatInvokers and disposes+clears #floatingEscapeSubs", 
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1851,7 +1854,7 @@ test("Escape pressed outside a floating dialog neither closes it nor is consumed
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, slotFor, stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -1876,11 +1879,11 @@ test("the stage's own group shows no .sc-group-menu-btn — no menu-command affo
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
   engine.apply(twoPanelLayout().expanded, new Map());
 
-  const stagePanel = engine.debugApi!.getPanel(STAGE_ID)!;
+  const stagePanel = state.api!.getPanel(STAGE_ID)!;
   expect(stagePanel.group.id).toBe("sc-stage-group");
   // The stage group is headerless and its header actions stay hidden, so no visible
   // `.sc-group-menu-btn` for the stage exists anywhere in the host.
@@ -1897,7 +1900,7 @@ async function popOutViaMenu(driver: (panel: IDockviewPanel, options?: DockviewP
   attachedHost = host;
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
 
   const ops: LayoutOp[] = [];
@@ -1957,7 +1960,7 @@ async function popOutInFlight(initial: "docked" | "floating"): Promise<{
   const slotFor = makeSlots(["chat"]);
   let settle: (ok: boolean) => void = () => {};
   const driver = (panel: IDockviewPanel): Promise<boolean> => {
-    const api = engine!.debugApi!;
+    const api = state.api!;
     const group = api.addGroup({ id: "sc-inflight-popout", direction: "right" });
     api.removePanel(panel);
     api.addPanel({ id: panel.id, component: "sc-panel", position: { referenceGroup: group.id, direction: "within" } });
@@ -1965,7 +1968,7 @@ async function popOutInFlight(initial: "docked" | "floating"): Promise<{
       settle = res;
     });
   };
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
 
   let l = defaultLayout([{ id: "chat" }]);
@@ -1980,7 +1983,7 @@ async function popOutInFlight(initial: "docked" | "floating"): Promise<{
 
   host.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")?.click();
   document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]')?.click();
-  return { api: engine.debugApi!, ops, stale: l, settle };
+  return { api: state.api!, ops, stale: l, settle };
 }
 
 test("a stale-tree apply during an in-flight pop-out never relocates a docked-origin panel back", async () => {
@@ -2026,8 +2029,8 @@ test("a close op landing mid-popout-flight skips the popOut op and all bookkeepi
   // fallback, and records no popout bookkeeping for the closed panel.
   expect(ops.some((o) => o.op === "popOut")).toBe(false);
   expect(ops.some((o) => o.op === "float")).toBe(false);
-  expect(engine!.debugPoppedOutGroupPanels.size).toBe(0);
-  expect(engine!.debugPoppedOutOriginGroups.has("chat")).toBe(false);
+  expect(state.poppedOutGroupPanels.size).toBe(0);
+  expect(state.poppedOutOriginGroups.has("chat")).toBe(false);
 });
 
 test("a close+reopen landing mid-popout-flight still skips the popOut op when the widget was never recreated", async () => {
@@ -2051,26 +2054,26 @@ test("a close+reopen landing mid-popout-flight still skips the popOut op when th
   // Neither the ghost popOut op nor the blocked-path float fallback fires.
   expect(ops.some((o) => o.op === "popOut")).toBe(false);
   expect(ops.some((o) => o.op === "float")).toBe(false);
-  expect(engine!.debugPoppedOutGroupPanels.size).toBe(0);
+  expect(state.poppedOutGroupPanels.size).toBe(0);
 });
 
 test("apply seeds seenPanelIds with the tree's popout windows so a live popout is never orphan-removed", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
-  engine = new DockviewEngine(silentLogger, () => Promise.resolve(true));
+  ({ engine, state } = probedEngine(silentLogger, () => Promise.resolve(true)));
   engine.init(host, slotFor, stageEl);
 
   // Establish the panel, then a tree that marks it popped-out.
   let l = defaultLayout([{ id: "chat" }]);
   l = applyOp(l, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(l.expanded, new Map());
-  expect(engine.debugApi?.getPanel("chat")).toBeTruthy();
+  expect(state.api?.getPanel("chat")).toBeTruthy();
 
   l = applyOp(l, { op: "popOut", id: "chat", key: "w-chat", rect: null });
   engine.apply(l.expanded, new Map());
   // The panel is NOT torn out of dockview's model by the orphan-removal loop.
-  expect(engine.debugApi?.getPanel("chat")).toBeTruthy();
+  expect(state.api?.getPanel("chat")).toBeTruthy();
 });
 
 test("a duplicate pop-out request on the same id before the first settles invokes the driver only once", async () => {
@@ -2091,7 +2094,7 @@ test("a duplicate pop-out request on the same id before the first settles invoke
     });
   };
 
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
@@ -2126,7 +2129,7 @@ test("a duplicate pop-out request on the same id before the first settles invoke
 
 test("a successful pop-out seeds its origin group so the next apply() does not orphan-remove it", async () => {
   await popOutViaMenu(() => Promise.resolve(true));
-  const api = engine!.debugApi!;
+  const api = state.api!;
   const originGroupId = "sc-group:chat";
 
   // dockview's real `addPopoutGroup` keeps the origin group alive-but-hidden
@@ -2173,28 +2176,28 @@ function fireRemovePopoutGroup(api: DockviewApi, id: string, group: IDockviewGro
 
 test("onDidRemovePopoutGroup (user-closed) emits one popIn per tracked member and clears tracking maps", async () => {
   const { ops } = await popOutViaMenu(() => Promise.resolve(true));
-  const api = engine!.debugApi!;
+  const api = state.api!;
   const groupId = "sc-group:chat";
   // The stub driver never calls dockview's real `addPopoutGroup`, so "chat"
   // never actually moves group — `#requestPopOut` still records it as popped
   // out under its (unchanged) current group id, giving a real, populated
   // tracking-map entry to exercise the removal handler's tracked-lookup path.
-  expect(engine!.debugPoppedOutGroupPanels.get(groupId)).toEqual(["chat"]);
-  expect(engine!.debugPoppedOutOriginGroups.get("chat")).toBe(groupId);
+  expect(state.poppedOutGroupPanels.get(groupId)).toEqual(["chat"]);
+  expect(state.poppedOutOriginGroups.get("chat")).toBe(groupId);
   ops.length = 0; // drop the setup `popOut` op — only the removal-handler's own ops matter below
 
   fireRemovePopoutGroup(api, groupId, api.getGroup(groupId)!);
 
   expect(ops).toEqual([{ op: "popIn", id: "chat" }]);
-  expect(engine!.debugPoppedOutGroupPanels.has(groupId)).toBe(false);
-  expect(engine!.debugPoppedOutOriginGroups.has("chat")).toBe(false);
+  expect(state.poppedOutGroupPanels.has(groupId)).toBe(false);
+  expect(state.poppedOutOriginGroups.has("chat")).toBe(false);
 });
 
 test("onDidRemovePopoutGroup falls back to live group membership for an untracked group id", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   const ops: LayoutOp[] = [];
@@ -2204,7 +2207,7 @@ test("onDidRemovePopoutGroup falls back to live group membership for an untracke
   l = applyOp(l, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(l.expanded, new Map());
 
-  const api = engine.debugApi!;
+  const api = state.api!;
   const groupId = "sc-group:chat";
   // Never went through the pop-out flow, so `#poppedOutGroupPanels` has no
   // entry for this id — exercises the `event.group.model.panels` fallback
@@ -2218,13 +2221,13 @@ test("onDidRemovePopoutGroup skips a group whose sole (fallback-resolved) member
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
   const slotFor = makeSlots([]);
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
 
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const api = engine.debugApi!;
+  const api = state.api!;
   // The stage's own group id (`STAGE_GROUP_ID`, not exported by the `dockview` module; mirrors the
   // literal already asserted against in "a tree naming the stage id in a
   // zone group applies without throwing, and the real stage stays alive in its own
@@ -2241,7 +2244,7 @@ test("onDidRemovePopoutGroup skips a group whose sole (fallback-resolved) member
 
 test("onDidRemovePopoutGroup fired mid-apply() (our own reconcile) suppresses popIn but still clears tracking maps", async () => {
   const { ops } = await popOutViaMenu(() => Promise.resolve(true));
-  const api = engine!.debugApi!;
+  const api = state.api!;
   const groupId = "sc-group:chat";
   const group = api.getGroup(groupId)!;
   ops.length = 0;
@@ -2273,8 +2276,8 @@ test("onDidRemovePopoutGroup fired mid-apply() (our own reconcile) suppresses po
   // Suppressed: no `popIn` op emitted for a removal `apply()` itself caused.
   expect(ops.some((o) => o.op === "popIn")).toBe(false);
   // Cleanup still runs unconditionally, regardless of the `#applying` guard.
-  expect(engine!.debugPoppedOutGroupPanels.has(groupId)).toBe(false);
-  expect(engine!.debugPoppedOutOriginGroups.has("chat")).toBe(false);
+  expect(state.poppedOutGroupPanels.has(groupId)).toBe(false);
+  expect(state.poppedOutOriginGroups.has("chat")).toBe(false);
 });
 
 /** Mounts an engine on a body-attached host with one docked panel and pops it
@@ -2302,13 +2305,13 @@ async function popOutToRealGroup(
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "notes"]);
   const driver = (panel: IDockviewPanel): Promise<boolean> => {
-    const api = engine!.debugApi!;
+    const api = state.api!;
     const group = api.addGroup({ id: popoutGroupId, direction: "right" });
     api.removePanel(panel);
     api.addPanel({ id: panel.id, component: "sc-panel", position: { referenceGroup: group.id, direction: "within" } });
     return Promise.resolve(true);
   };
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
 
   let l = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -2324,14 +2327,14 @@ async function popOutToRealGroup(
   // Click CHAT's own tab menu button — with a second panel docked
   // (`opts.dockNotes`), a bare host-wide querySelector would hit whichever tab
   // renders first instead.
-  const menuBtn = engine.debugApi!.getPanel("chat")!.group.element.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn");
+  const menuBtn = state.api!.getPanel("chat")!.group.element.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn");
   menuBtn?.click();
   const popOutItem = document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]');
   popOutItem?.click();
   await Promise.resolve();
   await Promise.resolve();
 
-  const api = engine.debugApi!;
+  const api = state.api!;
   const group = api.getGroup(popoutGroupId)!;
   return { api, group, ops, layout: l };
 }
@@ -2420,7 +2423,7 @@ test("drag-into-popout: a will-drop targeting an open popout group emits a popOu
   // move.
   expect(api.getPanel("notes")!.group.id).toBe("sc-real-popout-group");
   // The group-model add event kept the tracked membership in sync.
-  expect(engine!.debugPoppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat", "notes"]);
+  expect(state.poppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat", "notes"]);
 
   // The op, fed through the reducer, lists both panels in the window's record.
   let l = applyOp(layout, { op: "popOut", id: "chat", key, rect: null });
@@ -2477,7 +2480,7 @@ test("a drop targeting a group outside zone bookkeeping that is NOT an open popo
   ops.length = 0;
   const foreign = api.addGroup({ id: "sc-foreign-group", direction: "right" });
 
-  const event = fireWillDrop(engine!, { kind: "content", position: "left", panelId: "notes", group: foreign });
+  const event = fireWillDrop({ kind: "content", position: "left", panelId: "notes", group: foreign });
 
   // The unknown-group fallback in `#toDropSite` is untouched by the pop-out
   // classification: a group with no popout window key still degrades to an
@@ -2486,7 +2489,7 @@ test("a drop targeting a group outside zone bookkeeping that is NOT an open popo
   expect(ops).toEqual([{ op: "dock", id: "notes", zone: "left", group: "new" }]);
 });
 
-test("popout panel list grows: a programmatic addPanel into an open popout group keeps debugPoppedOutGroupPanels in sync via the group-model add event", async () => {
+test("popout panel list grows: a programmatic addPanel into an open popout group keeps poppedOutGroupPanels in sync via the group-model add event", async () => {
   const { api, group } = await popOutToRealGroup("sc-real-popout-group");
 
   // The api-level addPanel path, NOT the drop path (a real drop is
@@ -2496,24 +2499,24 @@ test("popout panel list grows: a programmatic addPanel into an open popout group
   // `#popoutGroupSubs`'s sync listens to.
   api.addPanel({ id: "notes", component: "sc-panel", position: { referenceGroup: group.id, direction: "within" } });
 
-  expect(engine!.debugPoppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat", "notes"]);
+  expect(state.poppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat", "notes"]);
 });
 
 test("popout panel list shrinks: removing one of two panels from an open popout group drops just that id, keeping the other", async () => {
   const { api, group } = await popOutToRealGroup("sc-real-popout-group");
   api.addPanel({ id: "notes", component: "sc-panel", position: { referenceGroup: group.id, direction: "within" } });
-  expect(engine!.debugPoppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat", "notes"]);
+  expect(state.poppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat", "notes"]);
 
   api.removePanel(api.getPanel("notes")!);
 
-  expect(engine!.debugPoppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat"]);
+  expect(state.poppedOutGroupPanels.get("sc-real-popout-group")).toEqual(["chat"]);
 });
 
 test("popout group subscriptions are disposed on window close: a later onDidAddPanel on the same (now-detached) group model no longer updates tracking", async () => {
   const { api, group } = await popOutToRealGroup("sc-real-popout-group");
 
   fireRemovePopoutGroup(api, "sc-real-popout-group", group);
-  expect(engine!.debugPoppedOutGroupPanels.has("sc-real-popout-group")).toBe(false);
+  expect(state.poppedOutGroupPanels.has("sc-real-popout-group")).toBe(false);
 
   // Fire the group model's own internal onDidAddPanel emitter directly (the
   // group object itself still exists as a JS value even though dockview's
@@ -2521,7 +2524,7 @@ test("popout group subscriptions are disposed on window close: a later onDidAddP
   // subscription would resurrect a `sc-real-popout-group` entry here.
   modelOf(group)._onDidAddPanel.fire({ panel: api.getPanel("chat")! });
 
-  expect(engine!.debugPoppedOutGroupPanels.has("sc-real-popout-group")).toBe(false);
+  expect(state.poppedOutGroupPanels.has("sc-real-popout-group")).toBe(false);
 });
 
 /** A `popoutDriver` that stands in for the window-opening half of dockview's
@@ -2567,7 +2570,7 @@ test("a successful pop-out registers the popout document with the ui-kit theme; 
     expect(popoutDoc.documentElement.style.getPropertyValue("--surface-base")).not.toBe("");
     expect(unregisterCount()).toBe(0);
 
-    const api = engine!.debugApi!;
+    const api = state.api!;
     const groupId = "sc-group:chat";
     fireRemovePopoutGroup(api, groupId, api.getGroup(groupId)!);
     expect(unregisterCount()).toBe(1);
@@ -2586,7 +2589,7 @@ test("a pop-out document mirrors reduced motion while open and stops after it cl
     performanceController.set({ reducedMotion: false });
     expect(popoutDoc.documentElement.hasAttribute("data-reduced-motion")).toBe(false);
 
-    const api = engine!.debugApi!;
+    const api = state.api!;
     const groupId = "sc-group:chat";
     fireRemovePopoutGroup(api, groupId, api.getGroup(groupId)!);
     performanceController.set({ reducedMotion: true });
@@ -2648,7 +2651,7 @@ async function popOutFloatingWithDormantRecord(
     positions.push(options?.position);
     return Promise.resolve(true);
   };
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
 
   const ops: LayoutOp[] = [];
@@ -2717,13 +2720,13 @@ test("restorePopouts re-opens a saved window: first panel pops out at the saved 
   // original group, which cannot exercise the move-into-popout half).
   const driver = (panel: IDockviewPanel, options?: DockviewPopoutGroupOptions): Promise<boolean> => {
     positions.push(options?.position);
-    const api = engine!.debugApi!;
+    const api = state.api!;
     const group = api.addGroup({ id: "sc-restored-popout", direction: "right" });
     api.removePanel(panel);
     api.addPanel({ id: panel.id, component: "sc-panel", position: { referenceGroup: group.id, direction: "within" } });
     return Promise.resolve(true);
   };
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
 
   let l = defaultLayout([{ id: "chat" }, { id: "notes" }]);
@@ -2743,7 +2746,7 @@ test("restorePopouts re-opens a saved window: first panel pops out at the saved 
   // One window opened (the first panel only), at the saved rect…
   expect(positions).toEqual([rect]);
   // …and the second panel moved INTO that popout group.
-  const api = engine!.debugApi!;
+  const api = state.api!;
   expect(api.getPanel("chat")!.group.id).toBe("sc-restored-popout");
   expect(api.getPanel("notes")!.group.id).toBe("sc-restored-popout");
   // Ops revive the retained record under its ORIGINAL key, then join the rest.
@@ -2756,7 +2759,7 @@ test("restorePopouts re-opens a saved window: first panel pops out at the saved 
   expect(ops.some((o) => o.op === "close" && o.id === "notes")).toBe(false);
   // The popout group's tracked membership covers both panels (via the
   // success-branch record plus the group model's own add event).
-  expect(engine!.debugPoppedOutGroupPanels.get("sc-restored-popout")).toEqual(["chat", "notes"]);
+  expect(state.poppedOutGroupPanels.get("sc-restored-popout")).toEqual(["chat", "notes"]);
 });
 
 test("restorePopouts tolerates partial records: panels with no live panel or already popped out are skipped, the rest still restore", async () => {
@@ -2766,13 +2769,13 @@ test("restorePopouts tolerates partial records: panels with no live panel or alr
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
   const driver = (panel: IDockviewPanel): Promise<boolean> => {
-    const api = engine!.debugApi!;
+    const api = state.api!;
     const group = api.addGroup({ id: "sc-restored-partial", direction: "right" });
     api.removePanel(panel);
     api.addPanel({ id: panel.id, component: "sc-panel", position: { referenceGroup: group.id, direction: "within" } });
     return Promise.resolve(true);
   };
-  engine = new DockviewEngine(silentLogger, driver);
+  ({ engine, state } = probedEngine(silentLogger, driver));
   engine.init(host, slotFor, stageEl);
 
   let l = defaultLayout([{ id: "chat" }]);
@@ -2873,9 +2876,9 @@ test("apply() creates a side zone's first group at the zone's px width, later gr
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat", "assets"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
-  const addGroupSpy = vi.spyOn(engine.debugApi!, "addGroup");
+  const addGroupSpy = vi.spyOn(state.api!, "addGroup");
 
   let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets" }]);
   layout = applyOp(layout, { op: "resizeZone", zone: "right", size: 410 });
@@ -2893,12 +2896,12 @@ test("apply() creates a side zone's first group at the zone's px width, later gr
 test("apply() stacks a group that sorts ahead of a live group of its zone above it, not beside it", () => {
   const host = document.createElement("div");
   const slotFor = makeSlots(["chat", "options"]);
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, document.createElement("div"));
 
   const first = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
   engine.apply(first.expanded, new Map());
-  const addGroupSpy = vi.spyOn(engine.debugApi!, "addGroup");
+  const addGroupSpy = vi.spyOn(state.api!, "addGroup");
 
   const second = defaultLayout([
     { id: "chat", placement: { kind: "docked", zone: "right" } },
@@ -2915,9 +2918,9 @@ test("apply() creates the bottom zone's first group at the zone's px height", ()
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
 
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, slotFor, stageEl);
-  const addGroupSpy = vi.spyOn(engine.debugApi!, "addGroup");
+  const addGroupSpy = vi.spyOn(state.api!, "addGroup");
 
   let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "bottom" } }]);
   layout = applyOp(layout, { op: "resizeZone", zone: "bottom", size: 358 });
@@ -2937,14 +2940,14 @@ function engineOnHost(ids: string[], width: number, height: number): DockviewEng
   vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
     x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}),
   });
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, makeSlots(ids), document.createElement("div"));
   return engine;
 }
 
 test("apply() clamps a persisted zone size to the host it opens on", () => {
   const eng = engineOnHost(["chat"], 1024, 768);
-  const addGroupSpy = vi.spyOn(eng.debugApi!, "addGroup");
+  const addGroupSpy = vi.spyOn(state.api!, "addGroup");
   const layout = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {
     op: "resizeZone",
     zone: "right",
@@ -2957,8 +2960,8 @@ test("apply() clamps a persisted zone size to the host it opens on", () => {
 test("apply() sizes a new zone's groups to the tree's fractions and leaves a dragged sash alone afterwards", () => {
   const eng = engineOnHost(["chat", "assets", "notes"], 1366, 600);
   const sized: Array<{ id: string; size: { height?: number } }> = [];
-  const addGroup = eng.debugApi!.addGroup.bind(eng.debugApi!);
-  vi.spyOn(eng.debugApi!, "addGroup").mockImplementation((options) => {
+  const addGroup = state.api!.addGroup.bind(state.api!);
+  vi.spyOn(state.api!, "addGroup").mockImplementation((options) => {
     const group = addGroup(options);
     vi.spyOn(group.api, "setSize").mockImplementation((size) => {
       if (size.height !== undefined) sized.push({ id: group.id, size });
@@ -2990,7 +2993,7 @@ test("apply() re-sizes an existing zone group when the tree changes the zone siz
     size: 500,
   });
   eng.apply(first.expanded, new Map());
-  const group = eng.debugApi!.getGroup("sc-group:chat")!;
+  const group = state.api!.getGroup("sc-group:chat")!;
   const setSize = vi.spyOn(group.api, "setSize");
   vi.spyOn(group.api, "width", "get").mockReturnValue(500);
 
@@ -3007,12 +3010,12 @@ test("apply() recreates a group in the tree's zone when its reused id was in ano
   const eng = engineOnHost(["chat"], 1366, 768);
   const right = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
   eng.apply(right.expanded, new Map());
-  const stale = eng.debugApi!.getGroup("sc-group:chat")!;
+  const stale = state.api!.getGroup("sc-group:chat")!;
 
   const bottom = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "bottom" } }]);
   eng.apply(bottom.expanded, new Map());
 
-  const live = eng.debugApi!.getGroup("sc-group:chat")!;
+  const live = state.api!.getGroup("sc-group:chat")!;
   expect(live).not.toBe(stale);
   expect(live.panels.map((p) => p.id)).toEqual(["chat"]);
 });
@@ -3025,7 +3028,7 @@ test("apply() keeps a zone size the user dragged past half the host", () => {
     size: 500,
   });
   eng.apply(first.expanded, new Map());
-  const group = eng.debugApi!.getGroup("sc-group:chat")!;
+  const group = state.api!.getGroup("sc-group:chat")!;
   const setSize = vi.spyOn(group.api, "setSize");
 
   // The drag moves the live width first (900 > half of 1366), then the tree follows.
@@ -3039,7 +3042,7 @@ test("header close button: a docked group shows a named close button with an ico
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
   const stageEl = document.createElement("div");
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, makeSlots(["chat"]), stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -3061,7 +3064,7 @@ test("header close button: a floating panel's group shows the same close button"
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
   const stageEl = document.createElement("div");
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(attachedHost, makeSlots(["chat"]), stageEl);
 
   let layout = defaultLayout([{ id: "chat" }]);
@@ -3098,7 +3101,7 @@ test("a group whose tab labels do not fit shows icons only, and full labels agai
   try {
     attachedHost = document.createElement("div");
     document.body.appendChild(attachedHost);
-    engine = new DockviewEngine(silentLogger);
+    ({ engine, state } = probedEngine(silentLogger));
     engine.init(attachedHost, makeSlots(["chat", "notes", "assets"]), document.createElement("div"));
     let layout = defaultLayout([{ id: "chat" }, { id: "notes" }, { id: "assets" }]);
     layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
@@ -3155,7 +3158,7 @@ test("apply() tags each side-by-side sash that borders the stage with the side t
   vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
     x: 0, y: 0, left: 0, top: 0, right: 1366, bottom: 600, width: 1366, height: 600, toJSON: () => ({}),
   });
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, makeSlots(["chat", "notes"]), document.createElement("div"));
   const layout = defaultLayout([
     { id: "chat", placement: { kind: "docked", zone: "left" } },
@@ -3196,7 +3199,7 @@ function stageSashHost(ids: string[]): HTMLElement {
   vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
     x: 0, y: 0, left: 0, top: 0, right: 1366, bottom: 600, width: 1366, height: 600, toJSON: () => ({}),
   });
-  engine = new DockviewEngine(silentLogger);
+  ({ engine, state } = probedEngine(silentLogger));
   engine.init(host, makeSlots(ids), document.createElement("div"));
   return host;
 }
