@@ -1,6 +1,6 @@
 // The notice an undo, a redo or a jump through the history leaves behind, shared by the top bar's
 // buttons and shortcuts and the history panel.
-import type { AppContext } from "@shadowcat/ui-kit";
+import { documentName, type AppContext } from "@shadowcat/ui-kit";
 import type { UndoResult } from "@shadowcat/core";
 
 /** One line per kind of warning, naming the document when there is one and the tab has its name,
@@ -25,7 +25,8 @@ function warningLines(ctx: AppContext, warnings: UndoResult["warnings"]): string
     groups.set(key, (groups.get(key) ?? new Set()).add(document));
   }
   return [...groups].map(([key, documents]) => {
-    const name = documents.size === 1 ? ctx.documents.get([...documents][0])?.name : null;
+    const only = documents.size === 1 ? ctx.documents.get([...documents][0]) : undefined;
+    const name = only ? documentName(ctx, only) : null;
     return name ? ctx.t(`history.warning.${key}`, { name }) : ctx.plural(`history.warningMany.${key}`, documents.size);
   });
 }

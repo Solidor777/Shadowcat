@@ -55,6 +55,7 @@ pub(super) struct Group {
 }
 
 /// A right that the write needs.
+#[derive(Clone)]
 pub(super) struct Need {
     /// The right.
     pub(super) right: RightToCheck,

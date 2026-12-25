@@ -31,6 +31,10 @@ const UNTRACED: [&str; 2] = ["updated_at", "parent_id"];
 /// counted together. An undo or a redo is part of the change it began with.
 pub const UNDO_KEPT: usize = 100;
 
+/// The key that holds an instance's snapshot of its template. It is traced and written whole: no
+/// path below it can be written.
+const SNAPSHOT: &str = "base";
+
 /// The key that holds a document's embedded collections.
 const EMBEDDED: &str = "embedded";
 
@@ -52,6 +56,8 @@ const EMBEDDED: &str = "embedded";
 pub enum UndoKind {
     /// A change the person sent themselves.
     Own,
+    /// A pull from a template or the revert of a copy (`ws::conn::merge_intents`).
+    Merge,
     /// The new position a move gave a token.
     Move,
     /// A door that the person turned (`Room::toggle_door`).
@@ -102,7 +108,12 @@ impl UndoKind {
     /// ```
     pub fn is_first_change(self) -> bool {
         match self {
-            Self::Own | Self::Move | Self::Door | Self::Placed { .. } | Self::Portal => true,
+            Self::Own
+            | Self::Merge
+            | Self::Move
+            | Self::Door
+            | Self::Placed { .. }
+            | Self::Portal => true,
             Self::Hop { .. } | Self::SpentFor { .. } | Self::Reversal { .. } => false,
         }
     }
@@ -366,6 +377,15 @@ fn trace_document(at: &str, before: &Value, after: &Value, out: &mut Vec<FieldTr
         let (old, new) = (old.get(key), new.get(key));
         if key == EMBEDDED {
             trace_collections(&path, old, new, out);
+        } else if key == SNAPSHOT {
+            if !same(old, new) {
+                out.push(FieldTrace {
+                    path,
+                    before: old.cloned(),
+                    after: new.cloned(),
+                    index: None,
+                });
+            }
         } else {
             trace_value(&path, old, new, &derived, out);
         }
@@ -560,6 +580,8 @@ fn document_changes(at: &str, current: &Value, target: &Value, out: &mut Vec<Fie
                     children_changes(&path, now.get(name), wanted.get(name), out);
                 }
             }
+            (SNAPSHOT, ..) if !same(now, wanted) => out.push(change(&path, now, wanted)),
+            (SNAPSHOT, ..) => {}
             _ => value_changes(&path, now, wanted, out),
         }
     }

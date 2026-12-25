@@ -140,6 +140,19 @@ export class UndoStack {
     });
   }
 
+  /** Drops what was undone, for a change of the person's that is no item.
+   * @example
+   * ```
+   * declare const stack: UndoStack;
+   * stack.dropRedos();
+   * ```
+   */
+  dropRedos(): void {
+    this.#afterAnswer(() => {
+      this.#items = this.#items.slice(0, this.#current);
+    });
+  }
+
   /** Takes out every item that is a player's move of `token`, applied or undone.
    * @param token The token.
    * @example
@@ -206,20 +219,6 @@ export class UndoStack {
     return { items: [...this.#items], current: this.#current };
   }
 
-  /** Empties the history.
-   * @example
-   * ```
-   * declare const stack: UndoStack;
-   * stack.clear();
-   * ```
-   */
-  clear(): void {
-    this.#items = [];
-    this.#current = 0;
-    this.#held?.splice(0);
-    this.#emit();
-  }
-
   /** Listens for changes of the history.
    * @param listener Called after each one.
    * @returns A function that removes the listener.
@@ -283,8 +282,7 @@ export class UndoStack {
       if (to < 0 || to > this.#items.length) return result;
       this.#held = [];
       try {
-        // The second test ends the run when the history was emptied while an answer was awaited.
-        while (this.#current !== to && to <= this.#items.length) {
+        while (this.#current !== to) {
           result = await this.#step(to < this.#current ? -1 : 1);
           warnings.push(...result.warnings);
           if (!result.ok) break;
@@ -315,11 +313,9 @@ export class UndoStack {
     const answer: PutBackAnswer = item.empty
       ? { ok: true, now: item.change, warnings: [] }
       : await this.deps.putBack(item.change);
-    // `clear` may have emptied the history while the answer was awaited.
-    const held = this.#items[at] === item;
     if (!answer.ok) {
       const reason = REASONS[answer.reason];
-      if (held && reason === "impossible") {
+      if (reason === "impossible") {
         this.#items.splice(at, 1);
         if (by < 0) this.#current -= 1;
         this.#emit();
@@ -327,11 +323,9 @@ export class UndoStack {
       return { ok: false, reason, detail: answer.detail, item, warnings: [] };
     }
     const moved: UndoItem = { ...item, change: answer.now ?? item.change, empty: answer.now === null };
-    if (held) {
-      this.#items[at] = moved;
-      this.#current += by;
-      this.#emit();
-    }
+    this.#items[at] = moved;
+    this.#current += by;
+    this.#emit();
     return { ok: true, item: moved, warnings: answer.warnings };
   }
 }

@@ -32,6 +32,10 @@ The **History** panel lists your changes, newest first, with their time. A line
 marks where you are; the changes above it have been undone. Choose a change to
 go to the state just after it, or **Start** to undo everything listed.
 
+Pulling from a template and reverting a copy are changes in the list like any
+other. Pushing to copies is not in the list and cannot be undone; like a new
+change, it drops what you had undone.
+
 The history holds your last 100 changes in the open tab. Reloading the page or
 leaving the world empties it. When something cannot go back exactly as it was,
 or an undo is refused, a notice says why.

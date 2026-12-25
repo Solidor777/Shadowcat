@@ -18,7 +18,7 @@ use crate::commands::call::{dry_run, note_follow_on};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
-use crate::data::repository::Repository;
+use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::{StoredCommand, WriteTag};
 use crate::data::undo_record::{MovedFiles, UndoKind, UNDO_KEPT};
 use crate::data::DataError;
@@ -199,6 +199,27 @@ fn ops_of(groups: &[Group]) -> Vec<Operation> {
         Operation::Delete { .. } => 3,
     });
     ops
+}
+
+/// `needs` without the two things a merge writes beside the instance's values, for which the person
+/// needs no right of their own: the snapshot of the template and the template's visibility rules.
+///
+/// # Examples
+///
+/// ```text
+/// self.check_needs(repo, ctx, &without_server_fields(&plan.needs)).await?;
+/// ```
+fn without_server_fields(needs: &[Need]) -> Vec<Need> {
+    let mut needs = needs.to_vec();
+    for need in &mut needs {
+        if let RightToCheck::Update { changes, .. } = &mut need.right {
+            changes.retain(|change| {
+                change.path != "/base"
+                    && !paths_overlap(&change.path, "/permissions/property_overrides")
+            });
+        }
+    }
+    needs
 }
 
 /// Takes out of `run` what lies under a document that is left out: it goes to the top level when it
@@ -395,7 +416,13 @@ impl Room {
                     }
                     UndoKind::Placed { .. } => {}
                     _ => {
-                        self.check_needs(repo, ctx, &plan.needs).await?;
+                        let mut plan_needs = plan.needs.as_slice();
+                        let merged;
+                        if first == UndoKind::Merge {
+                            merged = without_server_fields(plan_needs);
+                            plan_needs = &merged;
+                        }
+                        self.check_needs(repo, ctx, plan_needs).await?;
                         // A token that comes back stands where it stood before the person's
                         // own change, so the rule for placing a new one does not apply.
                         let ops: Vec<Operation> = ops_of(&plan.groups)
@@ -446,6 +473,7 @@ impl Room {
         let root = match stored.undo.as_ref().map(|record| record.kind) {
             Some(
                 UndoKind::Own
+                | UndoKind::Merge
                 | UndoKind::Move
                 | UndoKind::Door
                 | UndoKind::Placed { .. }
