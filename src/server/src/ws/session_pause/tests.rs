@@ -1,12 +1,13 @@
 //! The session pause's pure classification: every engine document type is classified, and the
 //! typed-request predicate names exactly the move request, an accepting portal choice and the
-//! ten combat intents.
+//! combat intents.
 
 use super::*;
 use crate::data::engine::ENGINE_DOC_TYPES;
 use crate::ws::protocol::{
     ChoosePortalInput, CombatInput, CombatResourceInput, CombatRollEntry, CombatRollInput,
-    MoveRequestInput, OpenPortalInput, ResourceOp, ScenePingInput, ToggleDoorInput,
+    CombatSetOrderInput, CombatSetTurnInput, MoveRequestInput, OpenPortalInput, ResourceOp,
+    ScenePingInput, ToggleDoorInput,
 };
 
 /// The two lists must name the same document types: a type in `ENGINE_DOC_TYPES` with no entry
@@ -107,6 +108,16 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
         ClientMsg::CombatSort(CombatInput {
             request_id: id,
             combat_id: id,
+        }),
+        ClientMsg::CombatSetTurn(CombatSetTurnInput {
+            request_id: id,
+            combat_id: id,
+            combatant_id: id,
+        }),
+        ClientMsg::CombatSetOrder(CombatSetOrderInput {
+            request_id: id,
+            combat_id: id,
+            order: vec![id],
         }),
         ClientMsg::CombatRoll(CombatRollInput {
             request_id: id,

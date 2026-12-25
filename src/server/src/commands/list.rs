@@ -30,12 +30,12 @@ use crate::modules::WorldModuleEntry;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
     AudioListenAsInput, AudioTransportInput, CallCommandInput, ChoosePortalInput, ClientMsg,
-    CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput, DeleteMessageInput,
-    DrawTableInput, EditMessageInput, EmoteInput, HelloInput, IntentInput, MergePullInput,
-    MergePushInput, MergeResultReply, MergeRevertInput, MoveRequestInput, MoveStreamReply,
-    OpenPortalInput, PathResultReply, PathfindInput, PlaceEffectInput, PlayVfxInput,
-    PresentNoteInput, RecalcRollInput, ResetExploredFogInput, ResyncRequestInput,
-    ReviseAudienceInput, RulerUpdateInput, ScenePingInput, SceneSubscribeInput,
+    CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput, CombatSetOrderInput,
+    CombatSetTurnInput, DeleteMessageInput, DrawTableInput, EditMessageInput, EmoteInput,
+    HelloInput, IntentInput, MergePullInput, MergePushInput, MergeResultReply, MergeRevertInput,
+    MoveRequestInput, MoveStreamReply, OpenPortalInput, PathResultReply, PathfindInput,
+    PlaceEffectInput, PlayVfxInput, PresentNoteInput, RecalcRollInput, ResetExploredFogInput,
+    ResyncRequestInput, ReviseAudienceInput, RulerUpdateInput, ScenePingInput, SceneSubscribeInput,
     SceneUnsubscribeInput, SearchInput, SearchResultReply, SendMessageInput, TabRegisterInput,
     TabResultInput, TimePingInput, ToggleDoorInput, UndoChangeInput, UnsubscribeInput,
 };
@@ -408,6 +408,22 @@ command_list! {
         by: message(combat::combat_control),
         about: "Puts the combatants in order of their initiative without rolling, and drops an order \
                 set by hand. Only a GM may do this. Refused when the combat does not exist."
+    }
+    CombatSetTurn(CombatSetTurnInput) = "combat_set_turn" {
+        kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
+        about: "Gives the turn to a named combatant at once: the turn of the one who has it ends and \
+                that of the named one begins, with nobody between them touched. The order and the \
+                round stay. A hidden or defeated combatant can be named. Only a GM may do this. \
+                Refused when the combat is not running, or the combatant is not in it, is an event, \
+                or already has the turn."
+    }
+    CombatSetOrder(CombatSetOrderInput) = "combat_set_order" {
+        kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: CombatResultReply,
+        by: message(combat::combat_control),
+        about: "Sets the turn order by hand, running or not. `order` lists every combatant id of the \
+                present order, each once. The turn stays with the same combatant. Only a GM may do \
+                this. Refused when an id is missing, repeated or new, or the order is already that."
     }
     MergePull(MergePullInput) = "merge_pull" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MergeResultReply,

@@ -6,7 +6,7 @@ use crate::data::command::Operation;
 /// in-memory result: the combat doc by id, every `"combatant"`/
 /// `"combat-history"` child parented to it, and every host an `Actor`
 /// combatant names.
-fn rebuild(prev: &CombatSnapshot, docs: HashMap<Uuid, Document>) -> CombatSnapshot {
+pub(super) fn rebuild(prev: &CombatSnapshot, docs: HashMap<Uuid, Document>) -> CombatSnapshot {
     let combat = docs
         .get(&prev.combat.id)
         .cloned()

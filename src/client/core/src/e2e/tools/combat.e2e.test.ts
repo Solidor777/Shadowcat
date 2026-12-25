@@ -1,21 +1,30 @@
 // The combat commands at the agent door. Each test runs a combat of its own on a scene of its own, since
-// a combat that starts pauses the other one on its scene. The server lets one key give 30 combat
-// commands a minute, so a test starts its combat only when it has to.
+// a combat that starts pauses the other one on its scene. The server lets a person give 30 combat
+// commands a minute, so a test starts its combat only when it has to, and the tests that set a turn or an
+// order have a server of their own.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUuid } from "../../uuid";
 import { buildCombatDoc, buildCombatantDoc, buildSceneDoc, buildTokenDoc, newCombatEngine, type CombatantEngine, type CombatEngine } from "../../scene-docs";
 import { startToolWorld, type ToolWorld } from "./support";
 
-let w: ToolWorld;
-beforeAll(async () => {
-  w = await startToolWorld();
-  const [registry] = await w.all("resource-registry");
+/** Starts a server whose combatants have movement to spend. */
+async function movementWorld(): Promise<ToolWorld> {
+  const world = await startToolWorld();
+  const [registry] = await world.all("resource-registry");
   const { resources } = registry.engine as { resources: unknown };
   const recover = { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 };
   const movement = { name: "Movement", order: 0, binding: { kind: "tracked", max: 30, recover } };
-  await w.change(registry.id, "/engine/resources", resources, { movement });
+  await world.change(registry.id, "/engine/resources", resources, { movement });
+  return world;
+}
+
+let w: ToolWorld;
+/** The server of the tests that set a turn or an order. */
+let own: ToolWorld;
+beforeAll(async () => {
+  [w, own] = await Promise.all([movementWorld(), movementWorld()]);
 });
-afterAll(() => w?.stop());
+afterAll(() => Promise.all([w?.stop(), own?.stop()]));
 
 /** A combat with two combatants. */
 interface Fight {
@@ -28,30 +37,30 @@ interface Fight {
 }
 
 /** Makes a combat that has not begun. */
-async function fight(): Promise<Fight> {
+async function fight(at: ToolWorld = w): Promise<Fight> {
   const [scene, combat_id, first, second] = [randomUuid(), randomUuid(), randomUuid(), randomUuid()];
-  const token = buildTokenDoc(w.world, scene, { x: 50, y: 50, w: 100, h: 100, rotation: 0, visual: null, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false });
+  const token = buildTokenDoc(at.world, scene, { x: 50, y: 50, w: 100, h: 100, rotation: 0, visual: null, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false });
   const combatant = (id: string, initiative: number): ReturnType<typeof buildCombatantDoc> => {
     const kind: CombatantEngine["kind"] = { type: "actor", token_id: token.id, actor_id: null };
     const resources = { movement: { current: 30 } };
     const engine: CombatantEngine = { kind, initiative, tiebreak: 0, defeated: false, group: null, resources };
-    return buildCombatantDoc(w.world, combat_id, engine, { id });
+    return buildCombatantDoc(at.world, combat_id, engine, { id });
   };
   const engine: CombatEngine = { ...newCombatEngine(scene), order: [first, second] };
-  await w.create(buildSceneDoc(w.world, {}, scene), token, buildCombatDoc(w.world, engine, combat_id));
-  await w.create(combatant(first, 10), combatant(second, 5));
+  await at.create(buildSceneDoc(at.world, {}, scene), token, buildCombatDoc(at.world, engine, combat_id));
+  await at.create(combatant(first, 10), combatant(second, 5));
   return { combat_id, first, second };
 }
 
 /** Makes a combat and starts it. */
-async function running(): Promise<Fight> {
-  const made = await fight();
-  await w.agent.call("combat_start", { combat_id: made.combat_id });
+async function running(at: ToolWorld = w): Promise<Fight> {
+  const made = await fight(at);
+  await at.agent.call("combat_start", { combat_id: made.combat_id });
   return made;
 }
 
 /** The state of a combat as it is now. */
-const state = (of: Fight): Promise<CombatEngine> => w.engine<CombatEngine>(of.combat_id);
+const state = (of: Fight, at: ToolWorld = w): Promise<CombatEngine> => at.engine<CombatEngine>(of.combat_id);
 
 describe("tool combat_start", () => {
   it("does: begins with the first combatant", async () => {
@@ -162,6 +171,34 @@ describe("tool combat_sort", () => {
   it("refuses: a combat that does not exist", async () => {
     const refused = await w.agent.refuse("combat_sort", { combat_id: randomUuid() });
     expect(refused.reason).toBe("not_found");
+  });
+});
+
+describe("tool combat_set_turn", () => {
+  it("does: gives the turn to the named combatant", async () => {
+    const f = await running(own);
+    await own.agent.call("combat_set_turn", { combat_id: f.combat_id, combatant_id: f.second });
+    expect(await state(f, own)).toMatchObject({ round: 1, turn: f.second, order: [f.first, f.second] });
+  });
+
+  it("refuses: the one who already has the turn", async () => {
+    const f = await running(own);
+    const input = { combat_id: f.combat_id, combatant_id: f.first };
+    expect((await own.agent.refuse("combat_set_turn", input)).reason).toBe("invalid");
+  });
+});
+
+describe("tool combat_set_order", () => {
+  it("does: writes the order given", async () => {
+    const f = await fight(own);
+    await own.agent.call("combat_set_order", { combat_id: f.combat_id, order: [f.second, f.first] });
+    expect((await state(f, own)).order).toEqual([f.second, f.first]);
+  });
+
+  it("refuses: an order that leaves a combatant out", async () => {
+    const f = await fight(own);
+    const input = { combat_id: f.combat_id, order: [f.second] };
+    expect((await own.agent.refuse("combat_set_order", input)).reason).toBe("invalid");
   });
 });
 

@@ -425,7 +425,7 @@ async fn fight(h: &Harness, key: &str, more: Vec<Value>) {
     create(h, key, docs).await;
 }
 
-/// The ten combat commands in an order in which each one has something to do.
+/// The combat commands in an order in which each one has something to do.
 #[tokio::test(flavor = "multi_thread")]
 async fn combat() {
     let (h, key) = world().await;
@@ -448,6 +448,12 @@ async fn combat() {
         ),
         ("combat_start", json!({}), true),
         ("combat_advance", json!({}), true),
+        ("combat_set_turn", json!({ "combatant_id": first }), true),
+        (
+            "combat_set_order",
+            json!({ "order": [test_doc_id(12), first] }),
+            false,
+        ),
         ("combat_advance_round", json!({}), true),
         ("combat_rewind", json!({}), false),
         ("combat_rewind_round", json!({}), false),
