@@ -94,7 +94,7 @@ tier = "push"
 [[gate]]
 workflow = "ci.yml"
 job = "rust"
-command = "cargo build --release"
+command = "cargo build --release -p shadowcat"
 tier = "push"
 
 [[gate]]
@@ -213,7 +213,7 @@ reason = "Installs the system PipeWire dev package the audio-monitor's Linux bac
 [[gate]]
 workflow = "ci.yml"
 job = "e2e"
-command = "cargo build -p shadowcat --bin test_server"
+command = "cargo build -p shadowcat --bin test_server --features test-support"
 tier = "push"
 
 [[gate]]

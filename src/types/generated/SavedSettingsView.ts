@@ -4,6 +4,22 @@ import type { WorldModuleEntry } from "./WorldModuleEntry";
 
 /**
  * What a checkpoint of the settings holds besides its documents.
+ *
+ * # Examples
+ *
+ * ```
+ * use shadowcat::http::world_backups::{SavedPermissions, SavedSettingsView};
+ *
+ * let view = SavedSettingsView {
+ *     modules: vec![],
+ *     permissions: SavedPermissions {
+ *         defaults: serde_json::json!({}),
+ *         requirements: serde_json::json!({}),
+ *     },
+ *     port_forwarding: None,
+ * };
+ * assert!(view.modules.is_empty());
+ * ```
  */
 export type SavedSettingsView = { 
 /**

@@ -34,7 +34,7 @@ if (isDirectEntry(import.meta.url)) {
   } catch (err) {
     if (err.code === "ENOENT") {
       console.error(
-        `binary size check: no release binary at ${BINARY_PATH}. Run \`cargo build --release\` first.`,
+        `binary size check: no release binary at ${BINARY_PATH}. Run \`cargo build --release -p shadowcat\` first.`,
       );
       process.exit(1);
     }

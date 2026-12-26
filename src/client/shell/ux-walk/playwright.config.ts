@@ -46,5 +46,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: "list",
   projects: WALK_PROFILE_IDS.map(walkProject),
-  use: { trace: "retain-on-failure" },
+  // `actionTimeout` bounds the wait for a control that is not on the page, so a flow that no longer
+  // matches the interface fails in seconds and not at the flow's own timeout.
+  use: { trace: "retain-on-failure", actionTimeout: 30_000 },
 });

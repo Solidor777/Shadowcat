@@ -1,13 +1,11 @@
 import { expect } from "@playwright/test";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
-import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, openSettingsPageSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The GM (a server admin) walks the server backups of the settings panel: takes a backup, opens
 // and cancels its restore confirmation, then deletes it. Every action acts on the walk's own
-// throwaway server data folder. The section is always rendered inside the settings panel, so no
-// step opens it; a control below the panel edge records a blocked step because the panel does
-// not scroll.
+// throwaway server data folder. The section lies on the Backups page of the settings panel.
 
 test.use({ walkServerKind: "seeded" });
 
@@ -20,7 +18,7 @@ test("rest-backups", async ({ openWalk, walkServer }) => {
   const settingsPanel = page.locator('[data-tour="settings.panel"]');
   const settingsDeps = (await settingsPanel.isVisible()) ? [] : ["open-settings"];
   await openPanelSteps(session, "settings:panel", "open-settings", settingsPanel);
-  session.note("open-backups: no such control; the backups section is always shown inside the settings panel");
+  const pageSteps = await openSettingsPageSteps(session, settingsPanel, "backups", "Backups", "open-backups", settingsDeps);
 
   const server = settingsPanel.locator('[data-section="server"]');
   const restoreRow = server.getByRole("button", { name: /^Restore / });
@@ -30,7 +28,7 @@ test("rest-backups", async ({ openWalk, walkServer }) => {
     "create-backup",
     (io) => io.tap(server.getByRole("button", { name: "Back up", exact: true })),
     restoreRow.first(),
-    { dependsOn: settingsDeps },
+    { dependsOn: pageSteps },
   );
   await session.step(
     "open-restore",

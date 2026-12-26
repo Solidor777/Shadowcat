@@ -97,6 +97,8 @@ test("making a template a region commits one batch, and the region covers the te
   await clickScene(page, center);
   await expect(page.getByTestId("template-editor")).toBeVisible();
 
+  // The editor renders from the optimistic store, so the server may not hold the template yet.
+  await expect.poll(() => worldDocs(page, worldName, "template")).toHaveLength(1);
   const [template] = await worldDocs(page, worldName, "template");
   expect(template.engine.shape.kind).toBe("circle");
   const before = await worldSeq(page, worldName);

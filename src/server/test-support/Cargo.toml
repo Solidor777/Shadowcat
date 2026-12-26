@@ -3,15 +3,15 @@ name = "shadowcat-test-support"
 version = "0.1.0"
 edition = "2021"
 # Never published and never a runtime dependency: this crate exists solely as a
-# [dev-dependencies] entry of `shadowcat`, so its code compiles for test builds only and
-# cannot reach the release binary.
+# [dev-dependencies] entry of `shadowcat`. The released program is built with
+# `-p shadowcat`, which leaves this crate and the feature it asks for out.
 publish = false
 
 [dependencies]
 # The crate under test. This is a dev-dependency cycle (shadowcat dev-depends on
 # shadowcat-test-support, which depends on shadowcat) — permitted by Cargo, because a
 # dev-dependency never participates in building the library itself.
-shadowcat = { path = ".." }
+shadowcat = { path = "..", features = ["test-support"] }
 
 axum = { version = "0.8", features = ["ws", "http2"] }
 dashmap = "6"

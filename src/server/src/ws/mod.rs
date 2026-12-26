@@ -322,6 +322,7 @@ impl WsState {
     /// let state = WsState::with_broadcast_capacity(4);
     /// assert!(state.rooms.get(uuid::Uuid::nil()).is_none());
     /// ```
+    #[cfg(feature = "test-support")]
     pub fn with_broadcast_capacity(capacity: usize) -> Self {
         // See `WsState::new`'s doc: `vfx_rate` clones `rooms`'s own canonical limiter.
         let rooms = Arc::new(RoomRegistry::with_capacity(capacity));

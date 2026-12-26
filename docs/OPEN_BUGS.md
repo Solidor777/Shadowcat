@@ -102,6 +102,17 @@ inferred. Deferrals belong in `TODO.md`, not here.
 - [Low, READ in the code, not reproduced] A module that was switched off and never loaded keeps its old
   "failed to load" status entry until the page is reloaded.
 
+## Settings — the section button names the wrong section at the end of a page
+
+- [Low, SEEN in a browser] On a narrow settings panel, the last section of a page can be too short to reach the top of
+  the scroll area. The button above the page then names the section before it: "Backups › World" while the Server
+  section is on screen. `SettingsLayout` (`shownSection`).
+
+## Panels — Options and Chat swap places after a reload
+
+- [Low, SEEN in browser pictures] Two panels docked above each other on the right can come back in the other order after
+  the page is loaded again. The cause is not known.
+
 ## Panels — docking on the left
 
 - [Medium, SEEN in a browser at 1280 px wide] Docking a panel on the left, by its menu or by a tool, squeezes the panels

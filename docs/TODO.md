@@ -111,13 +111,6 @@ capability already exists — but are deferred as out-of-scope-for-now work.
   seeded conditions and factions moved to a default module, hard-coded rule words turned into
   settings. Needs its own design.
 
-## Actionable now — test-only server code in the released program
-- TODO: Compile out of shipping builds what only tests and the test server call:
-  `TlsRuntime::disabled`, `PortMapRuntime::disabled`, `RoomRegistry::with_capacity`,
-  `WsState::with_broadcast_capacity`, `SniffListener::in_flight` and `LoadedCert`'s `certified_key`.
-  The integration tests link the library without `cfg(test)`, so that attribute alone would hide
-  these from them.
-
 ## Actionable now — slow paths with many items
 - TODO: Deleting many files is slow: the file search table `assets_fts` is looked up by asset id
   without an index.

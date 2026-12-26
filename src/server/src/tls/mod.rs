@@ -375,6 +375,7 @@ impl TlsRuntime {
     /// let rt = shadowcat::tls::TlsRuntime::disabled();
     /// assert!(rt.resolver().is_none() && !rt.status().enabled);
     /// ```
+    #[cfg(feature = "test-support")]
     pub fn disabled() -> Arc<Self> {
         Arc::new(Self::off(&Config::default(), None))
     }

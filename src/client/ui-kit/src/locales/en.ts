@@ -401,7 +401,7 @@ export const en: Messages = {
   "settings.backups.restoreRow": "Restore {name}",
   "settings.backups.deleteRow": "Delete {name}",
   "settings.backups.restoreTitle": "Restore the server backup?",
-  "settings.backups.restoreConfirm": "In {worlds}, all documents and the chat go back to how they were in \"{name}\", made {when}. In every one of these worlds, documents and chat made since then are removed. Each world's present state is saved first. Worlds deleted since then do not come back. Accounts, members, settings, agent keys and files stay.",
+  "settings.backups.restoreConfirm": "In {worlds}, all documents and the chat go back to how they were in \"{name}\", made {when}. Documents and chat made since then are removed. Each world's present state is saved first. Worlds deleted since then do not come back. Accounts, members, settings, agent keys and files stay.",
   "settings.backups.restored": { one: "{n} world restored.", other: "{n} worlds restored." },
   "settings.backups.refused": "{name}: {reason}",
   "settings.backups.restoreError": "Could not restore: {message}",

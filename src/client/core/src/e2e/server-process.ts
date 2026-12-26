@@ -5,6 +5,7 @@
 // them).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync } from "node:fs";
+import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -62,7 +63,7 @@ export async function startTestServer(opts: {
   // Build first (fast if already built; the CI job pre-builds). `shell` lets
   // Windows resolve `cargo` via PATHEXT. Building separately means the long-lived
   // process is the binary itself, not a cargo wrapper with a grandchild.
-  const build = spawnSync("cargo", ["build", "-p", "shadowcat", "--bin", "test_server"], {
+  const build = spawnSync("cargo", ["build", "-p", "shadowcat", "--bin", "test_server", "--features", "test-support"], {
     cwd: repoRoot,
     stdio: "inherit",
     shell: isWindows,
@@ -119,10 +120,13 @@ export async function startTestServer(opts: {
     throw err;
   }
 
-  // Startup is parsed; stop reading stdout and let the event loop ignore the
-  // child so the test runner can exit promptly after stop() (the kill is async).
-  proc.stdout?.removeAllListeners("data");
-  proc.stdout?.destroy();
+  // Startup is parsed; what the server prints from here on is read and dropped. The pipe stays
+  // open: the server panics when it prints into a closed one. The event loop ignores the pipe and
+  // the child, so the test runner can exit promptly after stop() (the kill is async).
+  const stdout = proc.stdout as Socket;
+  stdout.removeAllListeners("data");
+  stdout.resume();
+  stdout.unref();
   proc.unref();
 
   const wsUrl = baseUrl.replace(/^http/, "ws") + "/ws";

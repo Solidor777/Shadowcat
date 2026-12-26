@@ -116,9 +116,33 @@ pub struct RuntimeCall {
 /// ```
 pub trait CommandProvider: Send + Sync {
     /// Whether `user` in `world` may see and call the provider's commands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::commands::runtime::CommandProvider;
+    ///
+    /// fn for_nobody(by: &dyn CommandProvider) -> bool {
+    ///     !by.serves(uuid::Uuid::nil(), uuid::Uuid::nil())
+    /// }
+    /// ```
     fn serves(&self, user: Uuid, world: Uuid) -> bool;
 
     /// Carries out one call of one of its commands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::commands::runtime::{CommandProvider, RuntimeCall};
+    /// use shadowcat::commands::Refusal;
+    ///
+    /// async fn run(
+    ///     by: &dyn CommandProvider,
+    ///     call: RuntimeCall,
+    /// ) -> Result<serde_json::Value, Refusal> {
+    ///     by.call(call).await
+    /// }
+    /// ```
     fn call(
         &self,
         call: RuntimeCall,
@@ -127,12 +151,32 @@ pub trait CommandProvider: Send + Sync {
     /// For a browser tab, when it last had focus; `None` for any other provider. Every tab also
     /// carries the built-in commands that run in a tab, and of several tabs the latest one is
     /// called.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::commands::runtime::CommandProvider;
+    ///
+    /// fn is_a_tab(by: &dyn CommandProvider) -> bool {
+    ///     by.focused_at().is_some()
+    /// }
+    /// ```
     fn focused_at(&self) -> Option<i64> {
         None
     }
 }
 
 /// One provider with what it declared.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::runtime::Provided;
+///
+/// fn names(provided: &Provided) -> Vec<&str> {
+///     provided.entries.iter().map(|e| e.name.as_str()).collect()
+/// }
+/// ```
 #[derive(Clone)]
 pub struct Provided {
     /// The provider's id; for a tab, the tab's.
