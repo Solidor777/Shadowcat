@@ -1190,3 +1190,15 @@ failure of any of them reopens it.
   end more than 15 s before the element's `duration` (a stream that broke off), releases it. An
   element ended 3.7 s early in Chromium then stayed quiet and the playlist advanced about 4 s after
   the track's real end. The server's gate is unchanged.
+
+## Panels — stacked panels changed order after a reload
+
+- [Low, RESOLVED] Panels stacked in a dock could come back in another order after the page was loaded again.
+  `placeFromPersistedLocation` added each rebuilt group at the end of its zone, so the screen followed the order in
+  which the panels registered, not the saved one. A rebuilt group now goes above the first live group saved below it.
+
+## Panels — stacked panels shared the height equally after a reload
+
+- [Low, RESOLVED] Stacked panels came back with equal heights after the page was loaded again, also a share set with
+  `panel_set`. `placeFromPersistedLocation` gave every group it rebuilt an equal share. Each group now takes its saved
+  share, scaled so the groups present fill the zone.
