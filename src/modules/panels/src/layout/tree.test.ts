@@ -192,6 +192,32 @@ describe("placeNewRegistrations with a persistedSource", () => {
     expect(locate(l1, "assets")).toEqual({ where: "minimized" });
   });
 
+  it("stacks persisted groups in their saved order regardless of registration order", () => {
+    let source = defaultLayout([{ id: "options", placement: { kind: "docked", zone: "right" } }]);
+    source = applyOp(source, { op: "dock", id: "chat", zone: "right", group: "new" });
+    source = applyOp(source, { op: "dock", id: "assets", zone: "right", group: "new" });
+
+    let l = defaultLayout([]);
+    for (const id of ["assets", "options", "chat"]) l = placeNewRegistrations(l, [{ id }], source);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["options"], ["chat"], ["assets"]]);
+  });
+
+  it("gives persisted groups their saved heights, and the present ones the whole column", () => {
+    let source = defaultLayout([{ id: "options", placement: { kind: "docked", zone: "right" } }]);
+    source = applyOp(source, { op: "dock", id: "chat", zone: "right", group: "new" });
+    source = applyOp(source, { op: "dock", id: "assets", zone: "right", group: "new" });
+    for (const [group, size] of [0.2, 0.5, 0.3].entries()) source = applyOp(source, { op: "resizeGroup", zone: "right", group, size });
+    const sizes = (ids: string[]) => {
+      let l = defaultLayout([]);
+      for (const id of ids) l = placeNewRegistrations(l, [{ id }], source);
+      return l.expanded.zones.right.groups.map((g) => g.size.toFixed(4));
+    };
+
+    expect(sizes(["assets", "chat", "options"])).toEqual(["0.2000", "0.5000", "0.3000"]);
+    // "assets" never registers: the other two keep their proportion and fill the zone.
+    expect(sizes(["chat", "options"])).toEqual(["0.2857", "0.7143"]);
+  });
+
   it("two ids sharing a persisted group reunite regardless of registration order", () => {
     let source = defaultLayout([{ id: "assets", placement: { kind: "docked", zone: "left" } }]);
     source = applyOp(source, { op: "dock", id: "actors", zone: "left", group: 0 });

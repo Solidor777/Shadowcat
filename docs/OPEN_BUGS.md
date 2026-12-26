@@ -108,10 +108,12 @@ inferred. Deferrals belong in `TODO.md`, not here.
   the scroll area. The button above the page then names the section before it: "Backups › World" while the Server
   section is on screen. `SettingsLayout` (`shownSection`).
 
-## Panels — Options and Chat swap places after a reload
+## Panels — a dragged divider can come back a few pixels off
 
-- [Low, SEEN in browser pictures] Two panels docked above each other on the right can come back in the other order after
-  the page is loaded again. The cause is not known.
+- [Low, SEEN in a browser] After the divider between two stacked panels is dragged, a reload can move it: 409 and 519 px
+  came back as 407 and 521 px after a drag in 10 px steps. Cause (read, not tested):
+  `#handleGroupDimensionsChange` divides the upper group's new height by a sum that holds the lower group's height from
+  one pointer step earlier, so the saved share is inexact. A faster drag gives a larger step.
 
 ## Panels — docking on the left
 

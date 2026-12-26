@@ -1130,7 +1130,8 @@ function placeFromPersistedLocation(l: PanelLayoutV1, id: string, source: PanelL
     }
 
     case "docked": {
-      const persistedGroup = source.expanded.zones[loc.zone].groups[loc.group];
+      const savedGroups = source.expanded.zones[loc.zone].groups;
+      const persistedGroup = savedGroups[loc.group];
       const zoneNode = l.expanded.zones[loc.zone];
       const gi = zoneNode.groups.findIndex(
         (g) => g.tabs.length > 0 && g.tabs.every((t) => persistedGroup.tabs.includes(t)),
@@ -1138,10 +1139,19 @@ function placeFromPersistedLocation(l: PanelLayoutV1, id: string, source: PanelL
       let groups: GroupNode[];
       if (gi === -1) {
         const { key, order } = persistedGroup;
-        groups = renormalize([
-          ...zoneNode.groups,
-          { tabs: [id], active: id, size: 0, ...(key === undefined ? {} : { key }), ...(order === undefined ? {} : { order }) },
-        ]);
+        // The group goes above the first live group saved below it, so the zone keeps its saved
+        // stacking order however late this panel registers. A live group the source does not
+        // hold stays where it is.
+        const savedAt = (g: GroupNode) => savedGroups.findIndex((saved) => g.tabs.every((t) => saved.tabs.includes(t)));
+        const below = zoneNode.groups.findIndex((g) => savedAt(g) > loc.group);
+        const at = below === -1 ? zoneNode.groups.length : below;
+        const created = { tabs: [id], active: id, size: 0, ...(key === undefined ? {} : { key }), ...(order === undefined ? {} : { order }) };
+        const placed = [...zoneNode.groups.slice(0, at), created, ...zoneNode.groups.slice(at)];
+        // Each group takes its saved share, and a group the source does not hold an equal one.
+        // Scaling by their sum makes the groups present fill the zone while a saved one is absent.
+        const shares = placed.map((g) => savedGroups[savedAt(g)]?.size ?? 1 / placed.length);
+        const total = shares.reduce((sum, share) => sum + share, 0);
+        groups = placed.map((g, i) => ({ ...g, size: shares[i] / total }));
       } else {
         // Reorder to the persisted tab order, restricted to ids actually live (`id` plus
         // whatever of the persisted group's other members already joined this group).
