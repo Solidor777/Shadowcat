@@ -12,6 +12,7 @@ export {
   buildFolderDoc,
 } from "./folderOps";
 export { UploadQueue } from "./uploadQueueModel.svelte";
+export { setViewMode, toggleFavorite } from "./favorites";
 
 /** GM asset browser (folder tree / filter bar / thumbnail grid / preview
  * pane, uploads, bulk operations, and the pick-mode overlay). Requires the

@@ -10,6 +10,52 @@ const MODULE_ID = "asset-browser";
 /** How the browser lays out the listing. */
 export type ViewMode = "grid" | "list";
 
+/** A written list of favorites. */
+export interface FavoritesChange {
+  /** The stored ids. */
+  favorites: string[];
+}
+
+/** A written layout choice. */
+export interface ViewModeChange {
+  /** The stored layout. */
+  viewMode: ViewMode;
+}
+
+/** One stored choice that was just written. */
+export type ChoiceChange = FavoritesChange | ViewModeChange;
+
+/** Who is told of each write: the open browsers, which follow a choice made outside them. */
+const listeners = new Set<(change: ChoiceChange) => void>();
+
+/**
+ * Tells `listener` of every choice written in this tab.
+ * @param listener - Called with the written choice once the server accepted it.
+ * @returns Stops the calls.
+ * @example
+ * ```ts
+ * import { onChoiceChange } from "./favorites";
+ *
+ * const stop = onChoiceChange((change) => void change);
+ * stop();
+ * ```
+ */
+export function onChoiceChange(listener: (change: ChoiceChange) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** Stores one choice for the account, then tells the listeners.
+ * @param change The choice to store.
+ * @returns Resolves when the server accepted the write.
+ * @example
+ * await store({ viewMode: "list" });
+ */
+async function store(change: ChoiceChange): Promise<void> {
+  await putUiState({ modules: { [MODULE_ID]: { ...change } } });
+  for (const listener of listeners) listener(change);
+}
+
 /**
  * The account's favorite asset ids.
  * @returns The stored ids, or `[]` when none are stored.
@@ -33,7 +79,9 @@ let toggleChain: Promise<unknown> = Promise.resolve();
  * Flips one asset's favorite state against the server's current list (so a toggle from a second
  * tab does not drop the first tab's additions), and stores the result.
  * @param id - The asset id to add when absent or remove when present.
- * @returns The stored list after the flip.
+ * @param favorite - The state wanted; left out, the state flips. A list that already has the
+ * wanted state is not written.
+ * @returns The stored list afterwards.
  * @example
  * ```ts
  * import { toggleFavorite } from "./favorites";
@@ -41,11 +89,12 @@ let toggleChain: Promise<unknown> = Promise.resolve();
  * const next = await toggleFavorite("00000000-0000-0000-0000-000000000001");
  * ```
  */
-export function toggleFavorite(id: string): Promise<string[]> {
+export function toggleFavorite(id: string, favorite?: boolean): Promise<string[]> {
   const run = async (): Promise<string[]> => {
     const current = await getFavorites();
+    if (current.includes(id) === favorite) return current;
     const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-    await putUiState({ modules: { [MODULE_ID]: { favorites: next } } });
+    await store({ favorites: next });
     return next;
   };
   const result = toggleChain.then(run, run);
@@ -80,5 +129,5 @@ export async function getViewMode(): Promise<ViewMode> {
  * ```
  */
 export async function setViewMode(mode: ViewMode): Promise<void> {
-  await putUiState({ modules: { [MODULE_ID]: { viewMode: mode } } });
+  await store({ viewMode: mode });
 }

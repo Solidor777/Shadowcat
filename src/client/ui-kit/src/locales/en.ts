@@ -496,7 +496,7 @@ export const en: Messages = {
   "assetBrowser.moveToRoot": "(top level)",
   "assetBrowser.deleteFolder": "Delete folder",
   "assetBrowser.deleteFolderPrompt":
-    "Delete folder {name}? Sub-folders are deleted with it.",
+    "Delete folder {name}? Sub-folders are deleted with it. This cannot be undone.",
   "assetBrowser.deleteReparent": "Keep assets (move to parent)",
   "assetBrowser.deletePurge": "Delete assets too",
   "assetBrowser.rename": "Rename",

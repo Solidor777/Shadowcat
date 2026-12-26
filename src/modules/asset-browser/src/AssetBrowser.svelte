@@ -8,7 +8,7 @@
   import { changesListing, countActiveFilters, DEFAULT_FILTER, type FilterState } from "./filterState";
   import AssetGrid from "./AssetGrid.svelte";
   import AssetList from "./AssetList.svelte";
-  import { getFavorites, toggleFavorite, getViewMode, setViewMode, type ViewMode } from "./favorites";
+  import { getFavorites, toggleFavorite, getViewMode, setViewMode, onChoiceChange, type ViewMode } from "./favorites";
   import FolderTree from "./FolderTree.svelte";
   import { ROOT_DROP_ID, ASSET_FOLDER_DOC_TYPE, buildFolderDoc, appendFolderSortKey } from "./folderOps";
   import { assetLayoutPreference, resolveLayout } from "./layoutPreference.svelte";
@@ -330,6 +330,18 @@
       () => {},
     );
   });
+
+  // A choice written elsewhere in this tab (a tab tool) shows here at once. The favorites listing
+  // holds only what was a favorite when fetched, so a new one is fetched.
+  $effect(() =>
+    onChoiceChange((change) => {
+      if ("viewMode" in change) viewMode = change.viewMode;
+      else {
+        favorites = change.favorites;
+        if (filter.favoritesOnly) void reload();
+      }
+    }),
+  );
 
   // Load on mount; reload when any asset notice lands (created/moved change
   // listings; deleted drops tiles; replaced re-renders thumbs at the bumped

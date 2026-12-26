@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ContributionRegistry, getAssetMeta, listWorldBackups, TabToolRegistry, type UndoResult, type WireDocument } from "@shadowcat/core";
+import { ContributionRegistry, getAssetMeta, getUiState, listWorldBackups, putUiState, TabToolRegistry, type UndoResult, type WireDocument } from "@shadowcat/core";
 import { registerSetting } from "@shadowcat/module-settings";
 import { __APP_CONTEXT_KEY__, buildSettingsFile, theme, type AppContext } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
@@ -10,6 +10,7 @@ vi.mock("@shadowcat/core", async (importActual) => ({
   getAssetMeta: vi.fn(),
   listWorldBackups: vi.fn(),
   getUiState: vi.fn(async () => ({ modules: {} })),
+  putUiState: vi.fn(async () => {}),
 }));
 
 /** A document with only what the tools read. */
@@ -262,6 +263,26 @@ describe("registerCoreTabTools", () => {
       expect(await s.tools.call("preference_set", bad)).toMatchObject({ ok: false, reason });
     }
     expect(theme.active).toBe("slate-light");
+  });
+
+  it("stars an asset and picks the asset browser's view, or nothing", async () => {
+    vi.mocked(getAssetMeta).mockImplementation(async (id) => {
+      if (id === "no") throw new Error("404");
+      return { id } as Awaited<ReturnType<typeof getAssetMeta>>;
+    });
+    const s = setup();
+    expect(await s.tools.call("preference_set", { asset_view: "list", asset_favorite: { asset: "a1", favorite: true } })).toMatchObject({ ok: true });
+    expect(putUiState).toHaveBeenCalledWith({ modules: { "asset-browser": { viewMode: "list" } } });
+    expect(putUiState).toHaveBeenCalledWith({ modules: { "asset-browser": { favorites: ["a1"] } } });
+
+    vi.mocked(putUiState).mockClear();
+    vi.mocked(getUiState).mockResolvedValueOnce({ modules: { "asset-browser": { favorites: ["gone"] } } } as unknown as Awaited<ReturnType<typeof getUiState>>);
+    expect(await s.tools.call("preference_set", { asset_favorite: { asset: "gone", favorite: false } })).toMatchObject({ ok: true });
+    expect(putUiState).toHaveBeenCalledWith({ modules: { "asset-browser": { favorites: [] } } });
+
+    vi.mocked(putUiState).mockClear();
+    expect(await s.tools.call("preference_set", { asset_view: "grid", asset_favorite: { asset: "no", favorite: true } })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(putUiState).not.toHaveBeenCalled();
   });
 
   it("answers audio_listen_as without declaring it", async () => {

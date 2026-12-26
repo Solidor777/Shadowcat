@@ -55,9 +55,11 @@ The server validates (permissions, OCC, schema), applies, and broadcasts a
 [`WireCommand`](/api/ts/types/_shadowcat_core.WireCommand.html) inside an
 `event` frame, or answers `reject` with your `intent_id` and a reason. The
 `event` frame carries the `intent_id` of the intent that caused it, to the
-command's author only. Everyone else, and any event no intent caused (a chat
-send, a token move), gets null. Match your own events to your own pending
-changes by that id. **Broadcasts are filtered per recipient before transmission**: fields a
+command's author only. The events of a token move (`move_request`), a door
+toggle, a module placement, a portal choice, a template merge and an undo carry
+that request's `request_id` there. Everyone else, and any event no such request caused (a chat
+send, for one), gets null. Match your own events to your own pending changes by
+that id. **Broadcasts are filtered per recipient before transmission**: fields a
 user may not see are stripped server-side and never cross the wire. Stripping is
 the default for game state, not an absolute: where fidelity needs it, game-state
 data is sent and hidden by the client's rendering (fog, redaction). Personal user

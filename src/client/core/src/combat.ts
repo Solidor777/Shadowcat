@@ -123,7 +123,7 @@ export interface CombatControllerDeps {
    * connection to transmit on); the controller then throws `CombatClientError`
    * `"not-connected"` rather than returning an id for a document that will never exist. */
   dispatchIntent: (ops: WireOperation[]) => boolean;
-  /** Sends one of the ten `combat_*` frames and resolves once its event has applied, or
+  /** Sends one of the `combat_*` frames and resolves once its event has applied, or
    * rejects with the server's player-presentable refusal reason. */
   sendCombat: (
     msg: Extract<
@@ -316,7 +316,7 @@ export interface CombatApi {
 
 /**
  * Framework-neutral combat controller: reads compose the optimistic document view with the
- * server-resolved `"combat"` channel; intents dispatch the ten `combat_*` frames; document
+ * server-resolved `"combat"` channel; intents dispatch the `combat_*` frames; document
  * helpers build/mutate combat documents through ordinary intents. Imports no Svelte and holds
  * no rune -- exposed to Svelte modules as `AppContext.combat: CombatApi` and to every module as
  * the host-provided service `COMBAT_SERVICE`.

@@ -8,6 +8,7 @@ import listSource from "./AssetList.svelte?raw";
 import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 import { assetLayoutPreference } from "./layoutPreference.svelte";
+import { setViewMode, toggleFavorite } from "./favorites";
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -260,6 +261,24 @@ test("the stored list view renders rows, and the toggle swaps views keeping the 
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith({ modules: { "asset-browser": { viewMode: "grid" } } }),
   );
+});
+
+test("a star or a view chosen from outside shows in the open browser at once", async () => {
+  const slice: Record<string, unknown> = { favorites: ["a2"] };
+  const put = stubPrefs(slice);
+  put.mockImplementation(async (patch) => {
+    Object.assign(slice, (patch.modules as Record<string, object>)["asset-browser"]);
+  });
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
+  await fireEvent.click(screen.getByTestId("filter-favorites"));
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(1));
+
+  await toggleFavorite("a3", true);
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(2));
+  await setViewMode("list");
+  await waitFor(() => expect(screen.getAllByTestId("asset-row")).toHaveLength(2));
 });
 
 test("an asset notice refetches the listing", async () => {

@@ -68,8 +68,7 @@ The server's tools come first. The [tab tools](#tab-tools) act on an open browse
 ## Tab tools
 
 These act on things that exist only in a browser. The open tab offers them, so they are in a
-program's tool list only while you, the key's owner, have a tab of the world open that has had
-focus. A call goes to the tab that had focus last, or to the one named in `tab` (`tab_list` names
+program's tool list only while you, the key's owner, have a tab of the world open. A call goes to the tab that had focus last, or to the one named in `tab` (`tab_list` names
 the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 [Creating a module](/guides/creating-a-module).
 
@@ -86,7 +85,7 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 | `selection_set` | Selects tokens, an actor or a scene. |
 | `token_badges` | Tells the badges a token shows. |
 | `speaker_set` | Sets who you speak as in chat. |
-| `preference_set` | Changes your own choices, such as language, theme, snapping, one shortcut or the look of your 3D dice. |
+| `preference_set` | Changes your own choices, such as language, theme, snapping, one shortcut, the look of your 3D dice, or the asset browser's stars and grid or list view. |
 | `settings_export` | Gives your settings as the file the settings window's Export saves. |
 | `settings_import` | Imports such a file and reloads the tab. |
 | `settings_reset` | Returns your settings, all or one page, to their defaults. |

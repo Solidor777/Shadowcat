@@ -37,6 +37,7 @@ import {
   type PanelRect,
   type StageVision,
 } from "@shadowcat/ui-kit";
+import { setViewMode, toggleFavorite } from "@shadowcat/module-asset-browser";
 import { PAGE_KEYS } from "@shadowcat/module-game-settings";
 import { createUserSettingsTransfer, fieldAccepts, userPageIds, userSettingRows, writeUserSetting, type UserSettingRow } from "@shadowcat/module-settings";
 import type { SnapMode } from "@shadowcat/render";
@@ -133,6 +134,22 @@ interface SentSetting {
   id?: unknown;
   /** Its new value. */
   value?: unknown;
+}
+
+/** A star change as `preference_set` takes it. */
+interface SentStar {
+  /** The asset. */
+  asset?: unknown;
+  /** Whether it is to be a favorite. */
+  favorite?: unknown;
+}
+
+/** A checked star change. */
+interface Star {
+  /** The asset. */
+  asset: string;
+  /** Whether it is to be a favorite. */
+  favorite: boolean;
 }
 
 /** What `audio_listen_as` takes. */
@@ -538,6 +555,20 @@ export function registerCoreTabTools(
     return () => writeUserSetting(row, sent.value);
   }
 
+  /** The checked change of `preference_set`'s `asset_favorite`. Only a new star needs the asset
+   * to exist, so the star of a deleted one can still be taken away.
+   * @param sent What the caller sent.
+   * @returns The asset and the state wanted.
+   * @example
+   * await readStar({ asset: "a1", favorite: true });
+   */
+  async function readStar(sent: SentStar): Promise<Star> {
+    const { asset: id, favorite } = sent;
+    if (typeof id !== "string" || typeof favorite !== "boolean") throw invalid("asset_favorite is {asset, favorite}, with favorite true or false.");
+    if (favorite) await asset(id);
+    return { asset: id, favorite };
+  }
+
   /** The pages of the world settings: the built-in ones and one per module that adds its own.
    * @returns Their ids.
    * @example
@@ -781,7 +812,7 @@ export function registerCoreTabTools(
     {
       name: "preference_set",
       description:
-        "Changes this person's own choices: grid snapping, sharing the ruler, the performance settings (performance takes the fields tab_state shows under performance.current), the language, the theme, their own themes (save_theme {id, label, base, tokens} saves and picks one; delete_theme takes its id), one keyboard shortcut (shortcut {binding, combo}; combo is the modifiers ctrl, shift, alt, meta and one key code, the browser's KeyboardEvent.code in lower case, such as \"ctrl+shift+keyk\", \"digit1\", \"f2\" or \"arrowup\", or null for none) and one module setting (module_setting {id, value}; a value with fields may hold any of those tab_state shows; the 3D dice look is {color, labelColor, material}, colors as #rrggbb or \"\" for automatic, material plastic, metal or glass).",
+        "Changes this person's own choices: grid snapping, sharing the ruler, the performance settings (performance takes the fields tab_state shows under performance.current), the language, the theme, their own themes (save_theme {id, label, base, tokens} saves and picks one; delete_theme takes its id), the asset browser's view (asset_view grid or list) and its stars (asset_favorite {asset, favorite}), one keyboard shortcut (shortcut {binding, combo}; combo is the modifiers ctrl, shift, alt, meta and one key code, the browser's KeyboardEvent.code in lower case, such as \"ctrl+shift+keyk\", \"digit1\", \"f2\" or \"arrowup\", or null for none) and one module setting (module_setting {id, value}; a value with fields may hold any of those tab_state shows; the 3D dice look is {color, labelColor, material}, colors as #rrggbb or \"\" for automatic, material plastic, metal or glass).",
       fields: {
         snap_mode: { enum: ["center", "vertex", "edge"] },
         share_ruler: flag,
@@ -794,9 +825,11 @@ export function registerCoreTabTools(
         delete_theme: text,
         shortcut: { type: "object" },
         module_setting: { type: "object" },
+        asset_view: { enum: ["grid", "list"] },
+        asset_favorite: { type: "object" },
       },
       changes: true,
-      run: (input) => {
+      run: async (input) => {
         const patch = input.performance as Partial<PerformanceSettings> | undefined;
         if (patch) {
           // The stored form's own reader drops what is no setting or out of range.
@@ -819,6 +852,7 @@ export function registerCoreTabTools(
         if (language !== undefined && !locales().includes(language)) throw missing(`There is no language ${language}. The languages are: ${locales().join(", ")}.`);
         const shortcut = input.shortcut === undefined ? undefined : readShortcut(input.shortcut as SentShortcut);
         const setting = input.module_setting === undefined ? undefined : readSetting(input.module_setting as SentSetting);
+        const star = input.asset_favorite === undefined ? undefined : await readStar(input.asset_favorite as SentStar);
         if (dropped !== undefined) theme.deleteCustom(dropped);
         if (saved) {
           theme.saveCustom(saved.id, saved.custom);
@@ -833,6 +867,8 @@ export function registerCoreTabTools(
         if (input.performance_preset !== undefined) ctx.performance.setPreset(input.performance_preset as PerformancePreset);
         if (patch) ctx.performance.set(patch);
         if (input.show_stats !== undefined) ctx.performance.setShowStats(input.show_stats as boolean);
+        if (input.asset_view !== undefined) await setViewMode(input.asset_view as "grid" | "list");
+        if (star) await toggleFavorite(star.asset, star.favorite);
         return { ...preferences(), ...ownChoices() };
       },
     },
