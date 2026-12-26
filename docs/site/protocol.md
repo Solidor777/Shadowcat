@@ -533,8 +533,7 @@ A browser tab offers tools for what only exists there. It sends `tab_register`, 
 `tab_focus`, receives `tab_call` and answers `tab_result` with
 `{ "ok": true, "value": ... }` or `{ "ok": false, "reason": "...", "detail": "..." }`.
 
-A program sees these tools only for the tabs of its key's owner, and only for a tab that has had
-focus. A call goes to the tab focused last, or to the one named in `tab`. The call fails when no
+A program sees these tools only for the tabs of its key's owner. A call goes to the tab focused last, or to the one named in `tab`. The call fails when no
 tab is open, when the tab closes, or when it stays silent for 10 seconds. A tab offers at most
 200 tools and 64 KiB of declarations; a name is up to 64 lower-case letters, digits, `_` and
 `-`. A module's tool is named `<module id>__<name>` and goes when the module is switched off.

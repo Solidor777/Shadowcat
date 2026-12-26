@@ -100,6 +100,6 @@ export SHADOWCAT_KEY="sck_..."
 
 ## Tools for your browser tab
 
-While you have the world open in a tab that has had focus, the program's tool list also holds the
+While you have the world open in a tab, the program's tool list also holds the
 tab's tools: open a sheet, show a scene, play a sound to you. Read the tool list again after you
 open the world. See [Tab tools](/tools#tab-tools).
