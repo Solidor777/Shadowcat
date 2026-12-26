@@ -143,6 +143,27 @@ Remaining, in order:
 
 The UX audit, its decisions and the final verification walk are done (see [`HISTORY.md`](HISTORY.md)'s UX audit entries). The 21 findings the final walk proposed are built or skipped (record: `memory/owner-delegated-design-authority-2026-12-06.md`; entry in [`HISTORY.md`](HISTORY.md)). Remaining: the two real-device checks in [`TODO.md`](TODO.md) ("Needs the final CI pass or a physical device"), and the six approved findings in [`TODO.md`](TODO.md) ("Approved UX audit findings (not built)").
 
+## Undo, combat turns and Escape — follow-ups to the command interface
+
+Decided by the owner; each needs its design before it is built.
+
+- **Asset deletes.** An asset and an asset folder are trashed or deleted for good as the trash
+  settings say. Undo brings back what is still in the trash.
+- **One action, one undo.** An action is one transaction that closes when the whole action is
+  complete: a drag of several tokens comes back with one undo.
+- **Agents** undo their own changes.
+- **Template push** can be undone, if that takes little work.
+- **Turns and rounds.** The combat tracker has next/previous turn and next/previous round. Next turn
+  on the last turn starts the next round. Whoever sets turns by hand also says when the round ends.
+- **Set the turn** from a combatant's right-click menu. The initiative of the turn that ends and of
+  the one that starts reach systems and modules through a hook.
+- **Effects of a deleted creature.** An effect on the creature goes with it. An effect elsewhere is
+  tied, by a setting, to an initiative count or to the creature's turn; tied to the turn, it goes too.
+- **Escape** in a field saves the field and ends the edit. Pressed again, it closes the sheet, dialog
+  or window as if the person had closed it.
+- **Docking a panel on the left** no longer squeezes the right side to 100 px (`OPEN_BUGS.md`).
+- **Capturing elements.** A tool gives an agent a picture of one part of the screen.
+
 ## Cross-cutting (not deferred)
 - Data migrations: NONE are built pre-customers — `migrations/0001_init.sql` is a single
   baseline edited in place, and `data/migrate.rs` stays step-free machinery. This line is the
