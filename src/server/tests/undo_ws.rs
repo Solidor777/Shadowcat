@@ -60,6 +60,13 @@ async fn write(ws: &mut Ws, n: u64, ops: Value) -> Value {
     confirmed(ws, n).await["command"]["seq"].clone()
 }
 
+/// Deletes a document as request `n` and returns the change's number.
+async fn remove(ws: &mut Ws, world: Uuid, n: u64, doc: u128) -> Value {
+    let mut op = create_doc_op(world, doc, None, "token");
+    op["op"] = json!("delete");
+    write(ws, n, json!([op])).await
+}
+
 /// Moves a token from `(50, 50)` to `(150, 50)` as request `n` and returns the change's number.
 async fn walk(ws: &mut Ws, n: u64, token: u128) -> Value {
     let frame = json!({
@@ -197,18 +204,19 @@ async fn timed_an_undo_reaches_every_tab_as_an_ordinary_event() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn timed_a_link_to_nothing_warns_and_the_undo_stands() {
-    let (h, mut gm, owner, mut player) = table().await;
+    let (h, mut gm, owner, _player) = table().await;
     let ops = json!([
         scene(h.world),
         actor(h.world, "observer"),
         token(h.world, TOKEN, Some(owner), Some(ACTOR), json!({})),
     ]);
     write(&mut gm, 1, ops).await;
-    let seq = walk(&mut player, 2, TOKEN).await;
-    gm.send(delete_doc(h.world, ACTOR)).await.unwrap();
-    confirmed(&mut gm, 2).await;
+    // An actor's delete takes its tokens with it, so a token without its actor is one that was
+    // deleted first and comes back.
+    let seq = remove(&mut gm, h.world, 2, TOKEN).await;
+    remove(&mut gm, h.world, 3, ACTOR).await;
 
-    let reply = undo(&mut player, 3, &seq, 2).await;
+    let reply = undo(&mut gm, 4, &seq, 2).await;
     assert_eq!(reply["type"], "undo_result", "{reply}");
     assert_eq!(
         reply["warnings"],
@@ -259,9 +267,9 @@ async fn timed_a_player_is_told_nothing_they_may_not_see() {
     let hidden = undo(&mut player, 5, &seq, 4).await;
     assert_eq!(hidden["type"], "undo_result", "{hidden}");
     assert_eq!(hidden["warnings"][0]["field"], "/engine/actor_id");
-    gm.send(delete_doc(h.world, ACTOR)).await.unwrap();
-    confirmed(&mut gm, 2).await;
-    let deleted = undo(&mut player, 6, &hidden["now"]["seq"], 5).await;
+    let seq = remove(&mut player, h.world, 6, TOKEN).await;
+    remove(&mut gm, h.world, 7, ACTOR).await;
+    let deleted = undo(&mut player, 8, &seq, 6).await;
     assert_eq!(deleted["warnings"], hidden["warnings"], "{deleted}");
 }
 
