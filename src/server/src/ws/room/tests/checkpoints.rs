@@ -167,23 +167,26 @@ impl Big {
         saved.document.system["hp"].clone()
     }
 
-    /// Puts a file where the store's folder is, so that nothing can be saved.
+    /// Puts a file where the store's folder is, so that nothing can be saved. The saved
+    /// checkpoints are moved out one by one first: Windows refuses to rename a folder while any
+    /// program, a virus scan for one, has a file in it open, but lets the file itself be moved.
     fn break_store(&self) {
         let root = self.dir.path().join("root");
         if root.exists() {
+            let saved = root.join(self.world.to_string()).join("checkpoints");
+            for file in std::fs::read_dir(saved).unwrap() {
+                let file = file.unwrap();
+                std::fs::rename(file.path(), self.dir.path().join(file.file_name())).unwrap();
+            }
             std::fs::rename(&root, self.dir.path().join("aside")).unwrap();
         }
         std::fs::write(root, b"in the way").unwrap();
     }
 
-    /// Undoes `break_store`.
+    /// Takes that file away, so that the store can save again. Earlier checkpoints stay away.
     fn mend_store(&self) {
         let root = self.dir.path().join("root");
-        std::fs::rename(&root, self.dir.path().join("file")).unwrap();
-        let aside = self.dir.path().join("aside");
-        if aside.exists() {
-            std::fs::rename(aside, root).unwrap();
-        }
+        std::fs::rename(root, self.dir.path().join("file")).unwrap();
     }
 
     /// Asks for `change` to be put back.
