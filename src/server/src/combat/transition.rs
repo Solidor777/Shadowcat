@@ -401,8 +401,8 @@ impl Working {
     /// through `drop_departed` here means every transition that
     /// works through `Working` (`start`, `advance`, `leave`) heals on its
     /// own next commit, not only the transitions that already
-    /// resort `order` for their own reasons (`sort`/`roll`/a restoring
-    /// `rewind`).
+    /// resort `order` for their own reasons (`sort`/`roll`, and a
+    /// restoring `rewind` when the numbers it brings back differ).
     ///
     /// Deliberately DROP-ONLY: it never appends a `combatants` entry `order` doesn't name. A
     /// combatant re-parented INTO this combat (or `Create`d as one of its children from the
@@ -1012,10 +1012,11 @@ fn enter_turn(
     snap: &CombatSnapshot,
     id: Uuid,
     now: i64,
+    picked_in: Option<Vec<Uuid>>,
 ) -> Result<(), CombatError> {
     run_turn_start(w, id)?;
     w.set_turn(id)?;
-    history::append_record(snap, &mut w.ops, now);
+    history::append_record(snap, &mut w.ops, now, picked_in);
     Ok(())
 }
 
@@ -1219,7 +1220,7 @@ fn settle_turn(
         };
         let auto_resolves = auto_resolves(is_event, defeated, hidden, w.engine.turn_control);
 
-        enter_turn(w, snap, entry_id, now)?;
+        enter_turn(w, snap, entry_id, now, None)?;
         if !auto_resolves {
             return Ok(());
         }
@@ -3042,7 +3043,8 @@ pub(crate) fn set_turn_with_trigger_plan(
         return Err(CombatError::Empty);
     }
     run_turn_end(&mut w, current)?;
-    enter_turn(&mut w, snap, target, now)?;
+    let picked_in = Some(w.engine.order.clone());
+    enter_turn(&mut w, snap, target, now, picked_in)?;
     w.flush_eval_notices(world, author, now);
     w.flush_expiry_notices(expiry_mode(snap), world, author, now);
     w.coalesce_updates(0);
@@ -3084,7 +3086,7 @@ pub(crate) fn set_order(
 /// `existing`'s own relative order — the "still a member" test both
 /// `reconcile_membership` (below) and `heal_order` share rather than each
 /// re-deriving it, so the two can never disagree about who has departed.
-fn drop_departed(combatants: &[Combatant], existing: &[Uuid]) -> Vec<Uuid> {
+pub(crate) fn drop_departed(combatants: &[Combatant], existing: &[Uuid]) -> Vec<Uuid> {
     existing
         .iter()
         .copied()

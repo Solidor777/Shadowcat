@@ -1243,6 +1243,7 @@ pub struct CapturedCombatant {
 ///     combatants: Vec::new(),
 ///     effects: Vec::new(),
 ///     round_start: true,
+///     picked_in: None,
 /// };
 /// assert_eq!(record.turn, turn);
 /// assert!(record.combatants.is_empty());
@@ -1265,6 +1266,12 @@ pub struct TurnRecord {
     /// `false` (its start is unknown).
     #[serde(default)]
     pub round_start: bool,
+    /// The turn order a turn picked by hand (`CombatSetTurn`) was picked in; absent when the walk
+    /// reached the turn by itself. A picked turn does not follow from the order, so a redo replays
+    /// it only while the order is still this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub picked_in: Option<Vec<Uuid>>,
 }
 
 /// The engine body of a `combat-history` document: the per-turn snapshots of

@@ -378,6 +378,7 @@ fn history_is_capped_and_the_cursor_shifts_with_the_drop() {
         combatants: Vec::new(),
         effects: Vec::new(),
         round_start: false,
+        picked_in: None,
     };
     h.records = (0..MAX_TURN_HISTORY).map(|_| rec.clone()).collect();
     h.cursor = (MAX_TURN_HISTORY - 1) as u32;

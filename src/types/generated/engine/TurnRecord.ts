@@ -18,6 +18,7 @@ import type { EffectSnapshot } from "./EffectSnapshot";
  *     combatants: Vec::new(),
  *     effects: Vec::new(),
  *     round_start: true,
+ *     picked_in: None,
  * };
  * assert_eq!(record.turn, turn);
  * assert!(record.combatants.is_empty());
@@ -46,4 +47,10 @@ effects: Array<EffectSnapshot>,
  * its round even after older records were evicted. A record stored without the key reads as
  * `false` (its start is unknown).
  */
-round_start: boolean, };
+round_start: boolean, 
+/**
+ * The turn order a turn picked by hand (`CombatSetTurn`) was picked in; absent when the walk
+ * reached the turn by itself. A picked turn does not follow from the order, so a redo replays
+ * it only while the order is still this one.
+ */
+picked_in?: Array<string>, };

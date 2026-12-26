@@ -320,3 +320,22 @@ fn a_replay_stops_on_an_entry_that_resolves_by_itself() {
         assert_eq!(next(&replayed).engine.turn, Some(c));
     }
 }
+
+#[test]
+fn a_next_after_a_rewind_replays_a_hand_picked_turn() {
+    let (mut snap, [a, b, c, d]) = started();
+    snap.engine.forward_restore = true;
+    snap.combat.engine = Some(serde_json::to_value(&snap.engine).unwrap());
+    let on_d = set_to(&snap, d);
+    let back = after(&on_d, &rewind(&on_d, 0).unwrap());
+
+    let replayed = next(&back);
+    assert_eq!(
+        (replayed.engine.turn, replayed.engine.order.clone()),
+        (Some(d), vec![a, b, c, d])
+    );
+
+    // An order written after the rewind decides instead.
+    let walked = next(&ordered(&back, vec![a, c, b, d]));
+    assert_eq!(walked.engine.turn, Some(c));
+}

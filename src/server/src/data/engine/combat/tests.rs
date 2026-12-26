@@ -244,6 +244,7 @@ fn combat_history_validates_every_captured_band() {
                 engine,
             }],
             round_start: true,
+            picked_in: None,
         }],
         cursor: 0,
         dropped: 0,
@@ -503,6 +504,7 @@ fn combat_history_records_are_capped_and_cursor_in_range() {
         combatants: vec![],
         effects: vec![],
         round_start: false,
+        picked_in: None,
     };
     let h = CombatHistoryEngine {
         records: (0..MAX_TURN_HISTORY as u32 + 1).map(rec).collect(),

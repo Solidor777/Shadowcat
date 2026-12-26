@@ -32,7 +32,7 @@ use crate::data::DataError;
 
 use super::effects::{collect_all_effects, set_effect_field};
 use super::ops::{set_engine, whole_engine_replace};
-use super::transition::{keep_order, rebuild_order};
+use super::transition::{drop_departed, keep_order, rebuild_order};
 use super::{CombatError, CombatSnapshot, Combatant};
 
 /// Applies `changes` to `doc` in place — the same field-path mutation
@@ -184,6 +184,8 @@ fn capture(post: &CombatSnapshot) -> TurnRecord {
         effects,
         // Stamped by `bounded_push`, which sees the records this one follows.
         round_start: false,
+        // Stamped by `append_record`, whose caller knows how the turn was reached.
+        picked_in: None,
     }
 }
 
@@ -304,9 +306,17 @@ fn staged_history(
 /// the op the first one staged (`staged_history`) rather than emitting a
 /// second write to the same document — the OCC/one-Update-per-document
 /// contract `restore`'s `coalesce_by_doc` satisfies for its own targets.
-pub(crate) fn append_record(snap: &CombatSnapshot, ops: &mut Vec<Operation>, now: i64) {
+pub(crate) fn append_record(
+    snap: &CombatSnapshot,
+    ops: &mut Vec<Operation>,
+    now: i64,
+    picked_in: Option<Vec<Uuid>>,
+) {
     let post = post_transition_snapshot(snap, ops);
-    let record = capture(&post);
+    let record = TurnRecord {
+        picked_in,
+        ..capture(&post)
+    };
 
     let staged = staged_history(ops, snap);
     let mut engine = match (&staged, &snap.history) {
@@ -608,7 +618,8 @@ pub(crate) fn order_after(snap: &CombatSnapshot, record: &TurnRecord) -> Vec<Uui
 }
 
 /// Fast-forwards a redo when history already carries the exact next-turn
-/// state and its turn is the one the turn order reaches next: only when `forward_restore` is set, the combat is `active`, a
+/// state and its turn is the one the turn order reaches next, or was picked by hand
+/// in the order that still stands (`TurnRecord::picked_in`): only when `forward_restore` is set, the combat is `active`, a
 /// history record exists at BOTH the current cursor and one past it, and
 /// `live_equals` confirms nothing has diverged from the record at the
 /// current cursor since it was captured — in that case replaying the
@@ -640,13 +651,17 @@ pub(crate) fn fast_forward(
     }
 
     // A record holds no order, and the order may have been written since it was captured:
-    // a recorded turn is replayed only when it still follows the current one.
+    // a recorded turn is replayed only when it still follows the current one. A turn picked by
+    // hand never had to follow: it is replayed while the order it was picked in stands.
     let new_order = order_after(snap, next);
     let follows = new_order
         .iter()
         .position(|&id| id == current.turn)
         .is_some_and(|i| new_order[(i + 1) % new_order.len()] == next.turn);
-    if !follows {
+    let picked_here = next.picked_in.as_ref().is_some_and(|picked_in| {
+        drop_departed(&resulting_combatants(snap, next), picked_in) == new_order
+    });
+    if !follows && !picked_here {
         return Ok(None);
     }
 
