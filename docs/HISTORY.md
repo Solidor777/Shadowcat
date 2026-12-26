@@ -4015,3 +4015,26 @@ once, at the end of the campaign; the items that only CI or a device can confirm
 - **Audio**: a Default and a Now volume for a playing sound, a player's own volume and mute per sound and per channel, a recently played menu with replay, even loudness measured once per upload, account-wide channel volumes with a starting volume per channel; playlists move on by themselves on the server (sequential, shuffle and soundboard, with Next and Previous and a Play all button on a soundboard) and stop when the world is empty; a scene sets a list of background sounds and playlists that follows the active scene; a listener who gets a sound late hears it whole within the effect wait; fades overlap tracks, and every audio format converts.
 - **Interface**: the map shows on a narrow screen when no panel is open, the audio panel is opaque at 390 px, playlist rows show file names and a labelled Loop box, shortcut conflicts show, router messages are translated, and players are told when the GM resets explored fog.
 - **Left open**: the known gaps are in `OPEN_BUGS.md` (a burst of offline edits overtaken by the live stream, scene background edge cases, dice overlay timing, the banner's small label and ribbon colour, the 390 px tab strip) and the remaining eviction gaps and the test-only code are in `TODO.md`.
+
+## Command list, agent door, undo and backups ✅
+
+- Scope: every operation a user or a GM can carry out in a world is also open to programs; people
+  and programs can take changes back.
+- Command list: each operation is declared once, with its input, result, description and dry run,
+  and the browser, agents and scripts reach it through the same function. The tool reference of the
+  docs site is built from the list.
+- Agent door: a Model Context Protocol address per world, keys a GM makes and revokes in Settings,
+  dry runs, cut long answers read in parts, sessions that members can see, `events_wait`, a key on
+  the live stream, and a Python example.
+- Tab tools: an open tab offers tools for panels, the scene view, sheets, own settings, sound,
+  tours, the backup browser and undo; modules can declare their own.
+- Undo and redo: the last 100 changes of a tab, in the top bar, on the keyboard and in a History
+  panel, with warnings where something else changed since.
+- Backups: single backups and checkpoints of documents, settings backups and server backups, kept
+  as files, browsed in a Backups panel and restored into the running world. They replace the full
+  copy of the server.
+- Deletion: every document has Delete in its menu, undoable. Deleting an actor deletes its linked
+  tokens, a deleted creature leaves its encounter with the turn passing on, and a deleted scene
+  takes its encounters.
+- Combat: a GM or a program can set whose turn it is and the turn order.
+- Clean-up: the dock's test readers are no longer in the shipped client.

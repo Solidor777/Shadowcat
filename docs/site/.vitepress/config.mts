@@ -13,6 +13,7 @@ export default defineConfig({
     nav: [
       { text: "Guides", link: "/guides/hosting" },
       { text: "Modules", link: "/modules/" },
+      { text: "Tools", link: "/tools" },
       { text: "Protocol", link: "/protocol" },
       { text: "TS API", link: "/api/ts/", target: "_self" },
       { text: "Rust API", link: "/api/rust/shadowcat/", target: "_self" },
@@ -23,6 +24,7 @@ export default defineConfig({
           text: "Guides",
           items: [
             { text: "Hosting a server", link: "/guides/hosting" },
+            { text: "Agents and scripts", link: "/guides/agents" },
             { text: "Creating a module", link: "/guides/creating-a-module" },
             { text: "Creating a system", link: "/guides/creating-a-system" },
             { text: "Performance", link: "/guides/performance" },
