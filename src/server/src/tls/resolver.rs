@@ -126,6 +126,7 @@ impl LoadedCert {
     /// let cert = generate(&SanSet::default(), time::OffsetDateTime::now_utc()).unwrap().loaded;
     /// assert_eq!(cert.certified_key().cert.len(), 1);
     /// ```
+    #[cfg(feature = "test-support")]
     pub fn certified_key(&self) -> &Arc<CertifiedKey> {
         &self.key
     }

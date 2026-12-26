@@ -49,6 +49,10 @@ export function cargoDocInvocation(mode, repo) {
     manifestPath,
     "--document-private-items",
     "--no-deps",
+    // Without the feature `cargo doc` silently skips the `test_server` binary, which would leave
+    // its items outside both lints.
+    "--features",
+    "test-support",
     ...(m.targetDir ? ["--target-dir", resolve(repo, ...m.targetDir)] : []),
   ];
   return { args, env: { RUSTDOCFLAGS: m.rustdocflags } };

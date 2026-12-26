@@ -62,7 +62,7 @@ export async function startTestServer(opts: {
   // Build first (fast if already built; the CI job pre-builds). `shell` lets
   // Windows resolve `cargo` via PATHEXT. Building separately means the long-lived
   // process is the binary itself, not a cargo wrapper with a grandchild.
-  const build = spawnSync("cargo", ["build", "-p", "shadowcat", "--bin", "test_server"], {
+  const build = spawnSync("cargo", ["build", "-p", "shadowcat", "--bin", "test_server", "--features", "test-support"], {
     cwd: repoRoot,
     stdio: "inherit",
     shell: isWindows,

@@ -5,7 +5,7 @@
 #   scripts/package.sh linux   -> target/package/shadowcat/     (.desktop + hicolor PNG)
 #
 # Windows needs no packaging here: the icon is embedded in the .exe at build
-# time (see src/server/build.rs). Run after `cargo build --release`.
+# time (see src/server/build.rs). Run after `cargo build --release -p shadowcat`.
 set -euo pipefail
 
 os="${1:?usage: package.sh <macos|linux>}"
@@ -13,7 +13,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$root/target/release/shadowcat"
 out="$root/target/package"
 
-[ -x "$bin" ] || { echo "missing release binary: $bin (run cargo build --release)" >&2; exit 1; }
+[ -x "$bin" ] || { echo "missing release binary: $bin (run cargo build --release -p shadowcat)" >&2; exit 1; }
 node "$root/scripts/clean-build-outputs.mjs" --only target/package
 mkdir -p "$out"
 

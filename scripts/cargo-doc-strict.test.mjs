@@ -7,7 +7,15 @@ const MANIFEST = resolve(REPO, "src", "server", "Cargo.toml");
 
 test("warnings mode: stable toolchain, -D warnings, shared target dir", () => {
   const { args, env } = cargoDocInvocation("warnings", REPO);
-  expect(args).toEqual(["doc", "--manifest-path", MANIFEST, "--document-private-items", "--no-deps"]);
+  expect(args).toEqual([
+    "doc",
+    "--manifest-path",
+    MANIFEST,
+    "--document-private-items",
+    "--no-deps",
+    "--features",
+    "test-support",
+  ]);
   expect(env).toEqual({ RUSTDOCFLAGS: "-D warnings" });
 });
 

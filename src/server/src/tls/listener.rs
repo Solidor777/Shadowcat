@@ -275,6 +275,7 @@ pub struct SniffListener {
     /// The acceptor task; aborted on drop so the port is released immediately.
     task: tokio::task::JoinHandle<()>,
     /// Admission counters, shared with the acceptor and connection tasks.
+    #[cfg(feature = "test-support")]
     admission: Arc<PeerSlots>,
 }
 
@@ -353,6 +354,7 @@ impl SniffListener {
             rx,
             local,
             task,
+            #[cfg(feature = "test-support")]
             admission,
         }
     }
@@ -395,6 +397,7 @@ impl SniffListener {
     /// assert_eq!(l.in_flight(), 0);
     /// # }
     /// ```
+    #[cfg(feature = "test-support")]
     pub fn in_flight(&self) -> usize {
         self.admission.held()
     }

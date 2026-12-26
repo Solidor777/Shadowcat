@@ -90,6 +90,7 @@ impl RoomRegistry {
     /// let registry = RoomRegistry::with_capacity(4);
     /// assert!(registry.get(uuid::Uuid::nil()).is_none());
     /// ```
+    #[cfg(feature = "test-support")]
     pub fn with_capacity(broadcast_capacity: usize) -> Self {
         Self {
             rooms: DashMap::new(),

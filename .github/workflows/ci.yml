@@ -79,7 +79,7 @@ jobs:
         if: runner.os == 'Linux'
         run: git diff --exit-code src/types/generated
       - name: Release build
-        run: cargo build --release
+        run: cargo build --release -p shadowcat
       # The timed run: every test whose result depends on real elapsed time and that no dedicated
       # step below records. `timed_recorded_` tests run in their own steps, so none runs twice.
       - name: Timed tests (real elapsed time, run alone)
@@ -168,7 +168,7 @@ jobs:
       # time), so the client must be built before any cargo build of the server.
       - run: pnpm build
       # Pre-build the server so the in-test spawn does not pay the compile cost.
-      - run: cargo build -p shadowcat --bin test_server
+      - run: cargo build -p shadowcat --bin test_server --features test-support
       - name: Install what the Python example needs
         run: python3 -m venv examples/agent-python/.venv && examples/agent-python/.venv/bin/python -m pip install -r examples/agent-python/requirements.txt
       - run: pnpm --filter @shadowcat/core test:e2e

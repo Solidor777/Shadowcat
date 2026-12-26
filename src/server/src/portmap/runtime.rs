@@ -160,6 +160,7 @@ impl PortMapRuntime {
     /// let runtime = shadowcat::portmap::runtime::PortMapRuntime::disabled();
     /// assert!(!runtime.status().enabled);
     /// ```
+    #[cfg(feature = "test-support")]
     pub fn disabled() -> Arc<Self> {
         Self::new(Arc::new(Config::default()))
     }
