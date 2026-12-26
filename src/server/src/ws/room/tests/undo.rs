@@ -716,6 +716,24 @@ async fn undoing_a_creation_takes_what_others_put_in_it_and_redo_returns_it() {
 }
 
 #[tokio::test]
+async fn undoing_a_creation_names_what_ones_own_program_put_in_it() {
+    use crate::agent::session::AgentSession;
+    use crate::commands::call::{in_call, CallMode, CallScope};
+
+    let p = play().await;
+    let change = p.make(&p.gm, vec![p.doc(1, "note")]).await;
+    let session = AgentSession::new(Uuid::new_v4(), p.gm.user_id, p.world, 0);
+    let scope = Arc::new(CallScope::new(Arc::new(session), CallMode::Commit));
+    in_call(scope, p.make(&p.gm, vec![p.doc_in(2, "note", 1)])).await;
+    let (_, notes) = p.back(&p.gm, change).await;
+    assert_eq!(
+        notes,
+        [(UndoWarningKind::RemovedInside, test_uuid(1), None)]
+    );
+    assert!(p.find(1).await.is_none() && p.find(2).await.is_none());
+}
+
+#[tokio::test]
 async fn a_player_takes_back_what_they_made() {
     let p = play().await;
     let mut allowed = WorldCapDefaults::default();

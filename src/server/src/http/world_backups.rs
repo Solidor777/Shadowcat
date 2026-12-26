@@ -25,7 +25,7 @@ use crate::checkpoint::{
     BackupFault, BackupFilter, BackupScope, BackupTypeCount, CheckpointPage, CheckpointStore, Made,
     MakeBackup, SavedId, SavedPage, SavedRow, SavedSettings,
 };
-use crate::commands::call::{dry_run, note_difference};
+use crate::commands::call::{current_call, dry_run, note_difference};
 use crate::data::document::{Document, WorldCapDefaults};
 use crate::data::membership::PermissionContext;
 use crate::data::repository::{Repository, SavedDocument};
@@ -214,9 +214,11 @@ fn page_size(limit: Option<u32>) -> u32 {
     limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX)
 }
 
-/// Whether `caller` does admin work: a server admin signed in with a password. No key does.
+/// Whether `caller` does admin work: a server admin signed in with a password. No key does. The
+/// tools' door hands a route the key's owner as the caller, so the task is asked too whether it
+/// works for a program.
 fn is_admin_in_person(caller: &Caller) -> bool {
-    caller.agent.is_none() && caller.user.role == ServerRole::Admin
+    caller.agent.is_none() && current_call().is_none() && caller.user.role == ServerRole::Admin
 }
 
 /// Whether port forwarding is on.

@@ -1055,10 +1055,13 @@ pub enum ServerMsg {
         agent_users: Vec<Uuid>,
     },
     /// A sequenced broadcast carrying the authoritative command. `intent_id` is
-    /// the id of the intent that caused the command, sent only to the command's
-    /// author (live and on replay) so the author's client confirms exactly that
-    /// prediction. It is `None` for every other recipient and for a write no
-    /// client intent caused (chat, moves, combat, audio).
+    /// the id the client gave the request that caused the command: an
+    /// `Intent`'s `intent_id`, or the `request_id` of a token move, a door, a
+    /// portal choice, an effect placement, a template merge or an undo. It is
+    /// sent only to the command's author (live and on replay), so the author's
+    /// client confirms exactly that request. It is `None` for every other
+    /// recipient and for a write that came with no such id (chat, combat,
+    /// audio, and what the server writes of itself).
     Event {
         /// The committed, per-recipient-filtered command.
         command: Command,

@@ -234,6 +234,21 @@ async fn port_forwarding_goes_with_the_admin() {
         .await
         .assert_status_ok();
     assert!(!read_stored_toggle(&state.repo).await);
+    // The same key at the tools' door.
+    let rooms = &state.ws.rooms;
+    let entered = rooms.enter_agent(state.repo.as_ref(), world, Uuid::new_v4(), admin_id, 0);
+    let (_, session, _) = entered.await.unwrap().unwrap();
+    let tool = |name, input| crate::agent::tools::call_tool(&state, &session, name, input);
+    let seen = tool("backup_documents", serde_json::json!({ "item": item })).await;
+    assert!(shown(seen.unwrap().data.unwrap()).is_null());
+    let input = serde_json::json!({ "scope": { "kind": "settings" } });
+    let made = tool("backup_create", input).await.unwrap().data.unwrap();
+    let made = made["row"]["id"].as_str().unwrap().to_owned();
+    let made = format!("/api/worlds/{world}/backups/{made}/documents");
+    assert!(shown(admin.get(&made).await.json()).is_null());
+    let input = serde_json::json!({ "item": item });
+    tool("backup_restore", input).await.unwrap();
+    assert!(!read_stored_toggle(&state.repo).await);
     let report: serde_json::Value = admin
         .post(&restore)
         .json(&serde_json::json!({}))

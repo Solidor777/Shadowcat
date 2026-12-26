@@ -136,7 +136,7 @@ pub struct CheckpointStore {
     /// Where deleted files go.
     trash: Arc<Trash>,
     /// One lock per world, held while its files are written or deleted, so that no deletion takes
-    /// a file that a new checkpoint found already there.
+    /// a file that a new backup found already there.
     locks: DashMap<Uuid, Arc<Mutex<()>>>,
 }
 

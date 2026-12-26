@@ -730,6 +730,41 @@ async fn a_large_restore_removes_creatures_together_with_their_places_in_a_fight
     assert_eq!(t.all().await, before);
 }
 
+#[tokio::test]
+async fn a_large_restore_removes_a_scene_together_with_its_fight() {
+    let t = table().await;
+    let saved = t.checkpoint().await;
+    let before = t.all().await;
+    // By id the scene comes first and its fight last, with more than one command between them.
+    let blob = "x".repeat(180 * 1024);
+    let mut scene = t.doc(1, "scene");
+    scene.engine = Some(json!({
+        "grid": { "kind": "square", "size": 100 }, "levels": [], "backgroundAudio": [],
+        "background": null
+    }));
+    let mut combat = t.doc(200, "combat");
+    combat.engine = Some(json!({
+        "scene_id": test_uuid(1), "active": false, "round": 0, "turn": null,
+        "turn_control": "owner_may_end", "order": [],
+        "movement": { "resource": null, "interpretation": "per_cell", "enforcement": "none" },
+        "effect_cleanup": true, "rewind_restore": true, "forward_restore": false,
+        "effect_lifecycle": {}
+    }));
+    let docs = [scene, combat]
+        .into_iter()
+        .chain((101..123).map(|id| t.doc(id, "note")))
+        .map(|mut doc| {
+            doc.system = json!({ "blob": blob });
+            doc
+        });
+    t.make(docs.collect()).await;
+
+    let report = t.restore(RestoreOf::World(saved)).await.unwrap();
+
+    assert_eq!(report.removed, 24);
+    assert_eq!(t.all().await, before);
+}
+
 /// The five settings rows of the world, `None` for one that is absent.
 async fn settings_rows(t: &Table) -> Vec<Option<String>> {
     let mut rows = Vec::new();

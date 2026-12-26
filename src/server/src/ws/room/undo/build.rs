@@ -7,7 +7,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::fields::{put_back, Found};
-use super::left_fight::LeftFights;
+use super::left_fight::{creature, LeftFights};
 use crate::data::command::{Command, Operation};
 use crate::data::document::Document;
 use crate::data::engine::{
@@ -489,8 +489,9 @@ impl Builder<'_> {
         Ok(out)
     }
 
-    /// Notes that `doc` takes with it what other people had put into it, and each document
-    /// going with it that they had changed. `others` are their changes since the first change.
+    /// Notes that `doc` takes with it what other people or a program had put into it, a token's
+    /// row in a fight included, and each document going with it that they had changed. `others`
+    /// are their changes since the first change.
     fn note_work_of_others(&mut self, doc: &Document, going: &[Document], others: &[&Command]) {
         let ids: HashSet<Uuid> = going.iter().map(|inner| inner.id).collect();
         let put_in = |id: &Uuid, parent: &Option<Uuid>| {
@@ -499,7 +500,10 @@ impl Builder<'_> {
         let ops = || others.iter().flat_map(|command| &command.ops);
         let theirs = ops().any(|op| match op {
             Operation::Create { doc } => {
-                put_in(&doc.id, &doc.parent_id) || put_in(&doc.id, &token_actor_link(doc))
+                put_in(&doc.id, &doc.parent_id)
+                    || put_in(&doc.id, &token_actor_link(doc))
+                    // Deleting a creature takes its row out of the fight.
+                    || creature(doc).is_some_and(|creature| ids.contains(&creature))
             }
             Operation::Move {
                 doc_id, parent_id, ..
@@ -592,18 +596,24 @@ impl Builder<'_> {
         for doc in &there {
             contents_of.push(self.with_contents(doc, &created).await?);
         }
-        let ids: Vec<Uuid> = contents_of
-            .iter()
-            .flatten()
-            .map(|inner| inner.id)
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
+        let mut ids: HashSet<Uuid> = contents_of.iter().flatten().map(|inner| inner.id).collect();
         let command = &change.stored.command;
         let since = if ids.is_empty() {
             Vec::new()
         } else {
             let world = command.world_id;
+            // A creature's row in a fight lies in the encounter, so it is asked for by name.
+            let rows = self
+                .repo
+                .query_documents_by_types(world, &[COMBATANT_DOC_TYPE])
+                .await?;
+            let rows: Vec<Uuid> = rows
+                .iter()
+                .filter(|row| creature(row).is_some_and(|creature| ids.contains(&creature)))
+                .map(|row| row.id)
+                .collect();
+            ids.extend(rows);
+            let ids: Vec<Uuid> = ids.into_iter().collect();
             self.repo.changes_touching(world, change.root, &ids).await?
         };
         let made_since: HashSet<Uuid> = since
@@ -614,10 +624,18 @@ impl Builder<'_> {
                 _ => None,
             })
             .collect();
-        let others: Vec<&Command> = since
-            .iter()
-            .filter(|later| later.author != command.author)
-            .collect();
+        // The work of others: of another person, or of a program with the person's own key.
+        let mut others: Vec<&Command> = Vec::new();
+        for later in &since {
+            let theirs = later.author != command.author || {
+                let world = command.world_id;
+                let stored = self.repo.stored_command(world, later.seq).await?;
+                stored.is_some_and(|stored| stored.by_program)
+            };
+            if theirs {
+                others.push(later);
+            }
+        }
 
         let mut going: HashSet<Uuid> = HashSet::new();
         let mut taken: Vec<Document> = Vec::new();

@@ -292,7 +292,7 @@ fn keep(then: &mut serde_json::Map<String, Value>, now: &Value, key: &str) {
 /// The order: what turns a combat off, since a scene has one active combat; then what is made and
 /// moved, parents first; then the updates, children first, so that the walls of a scene are written
 /// before the scene's change rewrites their roles in a later command; then the deletions, combatants
-/// first and otherwise children first.
+/// first and otherwise children first, with a scene after the others of its depth.
 fn plan(whole: bool, mut saved: Vec<Document>, current: &[Document]) -> Result<Plan, DataError> {
     let now: HashMap<Uuid, &Document> = current.iter().map(|doc| (doc.id, doc)).collect();
     // A type that exists once per world is matched by its type: the world has its own id for it.
@@ -393,11 +393,13 @@ fn plan(whole: bool, mut saved: Vec<Document>, current: &[Document]) -> Result<P
         .iter()
         .filter(|doc| whole && !by_id.contains_key(&doc.id))
         .collect();
-    // A combatant, which holds nothing, goes ahead of its token or actor: deleting the creature
-    // takes the combatant along, and a later command could not delete it again.
+    // A delete takes more along than what lies in the document, and a later command could not
+    // delete that again. So a combatant, which holds nothing, goes ahead of its token or actor,
+    // and a scene goes after its encounter, which lies at the same depth.
     gone.sort_by_cached_key(|doc| {
         let creature_may_take_it = doc.doc_type == COMBATANT_DOC_TYPE;
-        (!creature_may_take_it, Reverse(depth(doc.id, &current_tree)))
+        let level = Reverse(depth(doc.id, &current_tree));
+        (!creature_may_take_it, level, doc.doc_type == "scene")
     });
     placed.sort_by_key(|(level, _)| *level);
     updates.sort_by_key(|(level, _)| Reverse(*level));

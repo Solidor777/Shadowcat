@@ -13,6 +13,7 @@ use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
 use crate::auth::role::ServerRole;
+use crate::commands::call::current_call;
 use crate::data::command::{
     apply_field_change, Command, FieldChange, Operation, UnsequencedCommand, WriteOrigin,
 };
@@ -1434,6 +1435,7 @@ impl Repository for SqliteRepository {
                 world_gm_at_commit,
             },
             intent_id: None,
+            by_program: false,
             undo: None,
         };
 
@@ -2827,6 +2829,7 @@ impl Repository for SqliteRepository {
                 world_gm_at_commit,
             },
             intent_id: tag.intent_id,
+            by_program: current_call().is_some(),
             undo,
         };
         docs.flush().await?;

@@ -294,3 +294,17 @@ async fn putting_a_change_back_springs_no_trap_but_a_delete_does() {
     p.delete(&p.gm, TOKEN_B).await;
     assert_eq!(messages(&p).await, 1);
 }
+
+#[tokio::test]
+async fn undoing_a_token_someone_else_put_into_the_fight_says_its_row_leaves() {
+    let p = fight(three, &[A, B, C], A).await;
+    let made = p.make(&p.gm, vec![token(&p, 0x44, None)]).await;
+    let row = fighter(&p, 0x34, creature(Some(0x44), None));
+    p.make(&p.other, vec![row]).await;
+    let (_, notes) = p.back(&p.gm, made).await;
+    assert_eq!(
+        notes,
+        [(UndoWarningKind::RemovedInside, test_uuid(0x44), None)]
+    );
+    assert!(p.find(0x34).await.is_none());
+}

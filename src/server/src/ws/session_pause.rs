@@ -6,7 +6,7 @@
 //! Every refusal path reads this module's one rule, so the paths cannot disagree: the
 //! `ws::handlers::documents::intent` handler asks `intent_refusal` and the HTTP document routes ask
 //! `writes_refused` (token position writes and combat-family documents, classified by
-//! `class_of`), and the typed requests (`MoveRequest`, an accepting `ChoosePortal` and the ten
+//! `class_of`), and the typed requests (`MoveRequest`, an accepting `ChoosePortal` and the
 //! combat intents) ask `msg_refusal` (classified by `blocks_msg`). A new engine document type
 //! must be added to `DOC_TYPE_CLASSES`; a test fails until it is.
 //!

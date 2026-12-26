@@ -135,7 +135,7 @@ async fn still_stands(
 }
 
 /// The token a combatant names, or without one the actor.
-fn creature(doc: &Document) -> Option<Uuid> {
+pub(super) fn creature(doc: &Document) -> Option<Uuid> {
     if doc.doc_type != COMBATANT_DOC_TYPE {
         return None;
     }
