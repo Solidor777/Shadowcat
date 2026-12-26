@@ -10,13 +10,35 @@ param(
 )
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$byProcess = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcId)
+# The process's windows are found by handle: a search from the desktop's root element asks every
+# program with a window, and one that is busy holds the answer back for many seconds.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class ProcessWindows {
+  private delegate bool Visit(IntPtr window, IntPtr unused);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(Visit visit, IntPtr unused);
+  [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  public static IntPtr[] Of(int wanted) {
+    var found = new List<IntPtr>();
+    EnumWindows((window, unused) => {
+      uint process;
+      GetWindowThreadProcessId(window, out process);
+      if (process == (uint)wanted && IsWindowVisible(window)) found.Add(window);
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
+  }
+}
+'@
 $byName = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $ButtonName)
 $isButton = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
 $match = New-Object System.Windows.Automation.AndCondition($byName, $isButton)
-$windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $byProcess)
-foreach ($window in $windows) {
+$handles = [ProcessWindows]::Of($ProcId)
+foreach ($handle in $handles) {
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $match)
   if ($null -ne $button) {
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -25,5 +47,5 @@ foreach ($window in $windows) {
   }
 }
 # Standard error carries the report the caller shows when the button never appears.
-[Console]::Error.WriteLine("no button named '$ButtonName' in process $ProcId, which has $($windows.Count) window(s)")
+[Console]::Error.WriteLine("no button named '$ButtonName' in process $ProcId, which has $($handles.Count) window(s)")
 exit 3
