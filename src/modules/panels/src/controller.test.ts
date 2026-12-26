@@ -1557,7 +1557,21 @@ test("place floats, docks and minimizes a panel, and position says where it is",
   ctrl.place("a:panel", { state: "floating", rect: { y: 60 } });
   expect(ctrl.position("a:panel")).toMatchObject({ state: "floating", rect: { x: 40, y: 60, w: 320 } });
   ctrl.place("a:panel", { state: "docked", zone: "left", size: 260 });
-  expect(ctrl.position("a:panel")).toEqual({ state: "docked", zone: "left", size: 260 });
+  expect(ctrl.position("a:panel")).toEqual({ state: "docked", zone: "left", size: 260, tabs: ["a:panel"], share: 1, collapsed: false });
   ctrl.place("a:panel", { state: "minimized" });
   expect(ctrl.position("a:panel")).toEqual({ state: "minimized" });
+});
+
+test("place puts a tab beside a panel, shares a stacked zone and folds the bottom zone", () => {
+  const ctrl = sharedGroupController();
+  ctrl.place("a:panel", { state: "docked", zone: "bottom", share: 0.5 });
+  // Alone in the zone, so there is nothing to share it with.
+  expect(ctrl.position("a:panel")).toMatchObject({ tabs: ["a:panel"], share: 1 });
+  ctrl.place("b:panel", { state: "docked", zone: "bottom", share: 0.75 });
+  expect(ctrl.position("b:panel")).toMatchObject({ zone: "bottom", share: 0.75 });
+  expect(ctrl.position("a:panel")).toMatchObject({ share: 0.25 });
+  ctrl.place("b:panel", { state: "tab", beside: "a:panel" });
+  expect(ctrl.position("a:panel")).toMatchObject({ tabs: ["a:panel", "b:panel"], share: 1 });
+  ctrl.place("a:panel", { state: "docked", zone: "bottom", collapsed: true });
+  expect(ctrl.position("b:panel")).toMatchObject({ collapsed: true });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContributionRegistry, getAssetMeta, listWorldBackups, TabToolRegistry, type UndoResult, type WireDocument } from "@shadowcat/core";
 import { registerSetting } from "@shadowcat/module-settings";
-import { __APP_CONTEXT_KEY__, theme, type AppContext } from "@shadowcat/ui-kit";
+import { __APP_CONTEXT_KEY__, buildSettingsFile, theme, type AppContext } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { registerCoreTabTools } from "./coreTabTools";
 
@@ -9,6 +9,7 @@ vi.mock("@shadowcat/core", async (importActual) => ({
   ...(await importActual<typeof import("@shadowcat/core")>()),
   getAssetMeta: vi.fn(),
   listWorldBackups: vi.fn(),
+  getUiState: vi.fn(async () => ({ modules: {} })),
 }));
 
 /** A document with only what the tools read. */
@@ -45,6 +46,7 @@ function setup(over: Partial<AppContext> = {}) {
     replay: vi.fn(() => true),
     listenAs: vi.fn(),
     rebind: vi.fn(),
+    resetLayout: vi.fn(),
   };
   const saved: string[] = [];
   const panelIds = ["chat:panel", "game-settings:panel", "backup-browser:panel", "settings:panel"];
@@ -63,7 +65,7 @@ function setup(over: Partial<AppContext> = {}) {
       focus: calls.focus,
       place: calls.place,
       position: () => ({ state: "closed" }),
-      resetLayout: () => {},
+      resetLayout: calls.resetLayout,
       layouts: {
         list: () => saved,
         save: (name: string) => {
@@ -147,6 +149,8 @@ const rows: [string, unknown, (s: Setup, value: unknown) => void, unknown, strin
     { performance: { noSuch: true } },
     "invalid",
   ],
+  ["settings_export", {}, (_, v) => expect(v).toMatchObject({ scope: "user" }), { page: "keys" }, "invalid"],
+  ["settings_reset", { page: "all" }, (s) => expect(s.calls.resetLayout).toHaveBeenCalled(), { page: "no" }, "not_found"],
   ["mixer_set", { channel: "music", patch: { gain: 0.3 } }, (s) => expect(s.calls.setChannel).toHaveBeenCalledWith("music", { gain: 0.3 }), { channel: "no", patch: {} }, "not_found"],
   ["sound_preview", { asset: "snd" }, (s) => expect(s.calls.playOneShot).toHaveBeenCalledWith("snd", { preview: true }), { asset: "no" }, "not_found"],
   ["tour_replay", { tour: "core:welcome" }, (s) => expect(s.calls.replay).toHaveBeenCalledWith("core:welcome"), { tour: "no" }, "not_found"],
@@ -250,6 +254,8 @@ describe("registerCoreTabTools", () => {
     for (const [bad, reason] of [
       [{ theme: "slate-dark", language: "xx" }, "not_found"],
       [{ theme: "slate-dark", shortcut: { binding: "core:undo", combo: "ctrl" } }, "invalid"],
+      // A letter is no key code: the press reports "keyk", so this would never fire.
+      [{ theme: "slate-dark", shortcut: { binding: "core:undo", combo: "ctrl+shift+k" } }, "invalid"],
       [{ theme: "slate-dark", module_setting: { id: "demo:loud", value: "yes" } }, "invalid"],
       [{ save_theme: { ...own, tokens: { accent: "red" } } }, "invalid"],
     ] as const) {
@@ -267,9 +273,41 @@ describe("registerCoreTabTools", () => {
     expect(s.tools.list().map((t) => t.name)).not.toContain("audio_listen_as");
   });
 
+  it("imports a settings file and reloads the tab only after it has answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup();
+      const file = buildSettingsFile("user", { keybindings: { "core:undo": "ctrl+keyu" } }, {});
+      expect(await s.tools.call("settings_import", { file })).toMatchObject({ ok: true, value: { skipped: [] } });
+      expect(s.calls.rebind).toHaveBeenCalledWith("core", "undo", "ctrl+keyu");
+      expect(vi.getTimerCount()).toBe(1);
+      expect(await s.tools.call("settings_import", { file: { core: {} } })).toMatchObject({ ok: false, reason: "invalid" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts a panel as a tab beside a docked one, and shares only a stacked zone", async () => {
+    const s = setup();
+    s.context.panels.position = (id) =>
+      id === "settings:panel" ? { state: "docked", zone: "right", size: 300, tabs: [id], share: 1, collapsed: false } : { state: "closed" };
+    expect(await s.tools.call("panel_set", { panel: "chat:panel", state: "tab", beside: "settings:panel" })).toMatchObject({ ok: true });
+    expect(s.calls.place).toHaveBeenLastCalledWith("chat:panel", { state: "tab", beside: "settings:panel" });
+    expect(await s.tools.call("panel_set", { panel: "chat:panel", state: "docked", zone: "right", share: 0.7 })).toMatchObject({ ok: true });
+    expect(s.calls.place).toHaveBeenLastCalledWith("chat:panel", { state: "docked", zone: "right", share: 0.7 });
+    for (const bad of [
+      { panel: "chat:panel", state: "tab" },
+      { panel: "chat:panel", state: "tab", beside: "game-settings:panel" },
+      { panel: "settings:panel", state: "docked", zone: "right", share: 0.7 },
+      { panel: "chat:panel", state: "docked", zone: "right", collapsed: true },
+    ]) {
+      expect(await s.tools.call("panel_set", bad)).toMatchObject({ ok: false, reason: "invalid" });
+    }
+  });
+
   it("takes its tools out again", async () => {
     const s = setup();
-    expect(s.tools.list()).toHaveLength(20);
+    expect(s.tools.list()).toHaveLength(23);
     s.withdraw();
     expect(s.tools.list()).toEqual([]);
     expect(await s.tools.call("audio_listen_as", { token: null })).toMatchObject({ ok: false, reason: "not_found" });

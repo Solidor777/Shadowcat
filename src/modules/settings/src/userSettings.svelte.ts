@@ -18,9 +18,7 @@ export interface BuiltinPage {
  * @param serverRole The viewer's role on the server.
  * @returns Every built-in page; a page left without any section is not shown.
  * @example
- * ```ts
- * import { builtinPages } from "@shadowcat/module-settings";
- *
+ * ```
  * builtinPages("player", "user").map((page) => page.id);
  * ```
  */
@@ -45,10 +43,8 @@ export function builtinPages(role: AppContext["role"], serverRole: AppContext["s
  * @param serverRole The viewer's role on the server.
  * @returns The user-scope sections, without the admin-only ones for anyone else.
  * @example
- * ```ts
+ * ```
  * import { ContributionRegistry } from "@shadowcat/core";
- * import { userSections } from "@shadowcat/module-settings";
- *
  * userSections(new ContributionRegistry(), "user"); // []
  * ```
  */
@@ -152,9 +148,7 @@ let writes = $state(0);
 /** The number of writes made so far. Reactive.
  * @returns The count.
  * @example
- * ```ts
- * import { userSettingWrites } from "@shadowcat/module-settings";
- *
+ * ```
  * userSettingWrites();
  * ```
  */

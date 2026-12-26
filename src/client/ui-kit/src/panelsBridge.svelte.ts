@@ -70,6 +70,35 @@ export interface DockedPanelPlacement {
   zone: PanelDockZone;
   /** The zone's width (left and right) or height (bottom) in CSS px; absent keeps it. */
   size?: number;
+  /** The fraction of the zone's height the panel's group takes among the zone's stacked groups,
+   * above 0 and below 1; absent keeps it. A zone with one group gives it everything. */
+  share?: number;
+  /** Folds the bottom zone to its tab strip, or unfolds it; only that zone folds. */
+  collapsed?: boolean;
+}
+
+/** A panel put as a tab beside another, docked one. */
+export interface TabbedPanelPlacement {
+  /** Discriminant. */
+  state: "tab";
+  /** The panel whose tab group it joins. */
+  beside: string;
+}
+
+/** Where a docked panel is. */
+export interface DockedPanelPosition {
+  /** Discriminant. */
+  state: "docked";
+  /** The zone. */
+  zone: PanelDockZone;
+  /** The zone's width (left and right) or height (bottom) in CSS px. */
+  size: number;
+  /** The panels of its tab group, in tab order. */
+  tabs: string[];
+  /** The fraction of the zone's height its group takes. */
+  share: number;
+  /** Whether the zone is folded to its tab strip. */
+  collapsed: boolean;
 }
 
 /** A panel floating over the layout. */
@@ -88,11 +117,11 @@ export interface MinimizedPanelPlacement {
 
 /** Where the panel menu and a drag can put a panel. Popping out needs a click in the browser and
  * is not among them. */
-export type PanelPlacement = DockedPanelPlacement | FloatingPanelPlacement | MinimizedPanelPlacement;
+export type PanelPlacement = DockedPanelPlacement | TabbedPanelPlacement | FloatingPanelPlacement | MinimizedPanelPlacement;
 
 /** Where a panel is now. */
 export type PanelPosition =
-  | Required<DockedPanelPlacement>
+  | DockedPanelPosition
   | Required<FloatingPanelPlacement<PanelRect>>
   | MinimizedPanelPlacement
   | OffScreenPanelPosition;
@@ -105,8 +134,9 @@ export interface OffScreenPanelPosition {
 
 /** Imperative panel-host control by panel id. */
 export interface PanelsApi {
-  /** Put panel `id` where the panel menu or a drag would: minimized, floating (moved and sized) or
-   * docked (with the zone's size). A panel that is closed is opened there.
+  /** Put panel `id` where the panel menu or a drag would: minimized, floating (moved and sized),
+   * docked (with the zone's size, its share of the zone and the zone's fold) or a tab beside a
+   * docked panel. A panel that is closed is opened there.
    * @param id - The panel id.
    * @param placement - Where it goes. */
   place(id: string, placement: PanelPlacement): void;

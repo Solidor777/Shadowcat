@@ -1,6 +1,7 @@
 import { SETTINGS_SECTION_CONTRACT, STAGE_OVERLAY_CONTRACT, type Module } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
 import DiceAppearance from "./DiceAppearance.svelte";
+import { dice3dTransfer } from "./settings";
 
 /** 3D dice overlay module: contributes the `<DiceOverlay>` component
  * into `STAGE_OVERLAY_CONTRACT`, rendered by `Stage.svelte`'s `<Surface>`, and a per-device
@@ -21,7 +22,7 @@ export const dice3d: Module = {
       id: "dice3d:appearance",
       contract: SETTINGS_SECTION_CONTRACT,
       component: DiceAppearance,
-      settingsSection: { labelKey: "dice3d.sectionTitle", category: "appearance" },
+      settingsSection: { labelKey: "dice3d.sectionTitle", category: "appearance", transfer: dice3dTransfer },
     });
   },
 };

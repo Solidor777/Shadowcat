@@ -672,7 +672,9 @@
   $effect(() => {
     // Reading the choice makes this effect run when it changes; no document commit does then.
     void ctx.stageView.otherLevels;
-    engineRef?.reconcileNow();
+    const engine = engineRef;
+    // Untracked, or everything the reconcile reads would run it a second time on each change.
+    untrack(() => engine?.reconcileNow());
   });
 
   /** Theme-swap recolor: `activeTheme()` is the ui-kit theme controller's

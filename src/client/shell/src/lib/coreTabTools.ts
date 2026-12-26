@@ -22,6 +22,9 @@ import {
   colorThemeTokenNames,
   i18n,
   isValidLayoutName,
+  parseSettingsFile,
+  SettingsFileError,
+  type SettingsFile,
   locales,
   MAX_NAMED_LAYOUTS,
   theme,
@@ -35,7 +38,7 @@ import {
   type StageVision,
 } from "@shadowcat/ui-kit";
 import { PAGE_KEYS } from "@shadowcat/module-game-settings";
-import { fieldAccepts, userPageIds, userSettingRows, writeUserSetting, type UserSettingRow } from "@shadowcat/module-settings";
+import { createUserSettingsTransfer, fieldAccepts, userPageIds, userSettingRows, writeUserSetting, type UserSettingRow } from "@shadowcat/module-settings";
 import type { SnapMode } from "@shadowcat/render";
 
 /** The panel that shows the world settings. */
@@ -96,6 +99,12 @@ interface PanelFields {
   rect?: Record<string, unknown>;
   /** The zone's size, with `docked`. */
   size?: number;
+  /** The group's fraction of the zone's height, with `docked`. */
+  share?: number;
+  /** Whether the bottom zone is folded, with `docked`. */
+  collapsed?: boolean;
+  /** The panel to become a tab beside, with `tab`. */
+  beside?: string;
 }
 
 /** A custom theme as `preference_set` takes it. */
@@ -132,8 +141,11 @@ interface ListenAsFields {
   token?: string | null;
 }
 
-/** A key with its modifiers, in the order the bindings are stored in. */
-const COMBO = /^(ctrl\+)?(shift\+)?(alt\+)?(meta\+)?(?!ctrl$|shift$|alt$|meta$)[a-z0-9]+$/;
+/** A key with its modifiers, in the order the bindings are stored in. The key is a
+ * `KeyboardEvent.code` value in lower case, which is what a binding is compared with; a modifier's
+ * own code is no key. Source: W3C "UI Events KeyboardEvent code Values". */
+const COMBO =
+  /^(ctrl\+)?(shift\+)?(alt\+)?(meta\+)?(key[a-z]|digit[0-9]|f([1-9]|1[0-9]|2[0-4])|numpad([0-9]|add|subtract|multiply|divide|decimal|enter|equal|comma)|arrow(up|down|left|right)|enter|escape|space|tab|backspace|delete|insert|home|end|pageup|pagedown|minus|equal|bracketleft|bracketright|backslash|semicolon|quote|comma|period|slash|backquote|intlbackslash|intlro|intlyen|contextmenu|printscreen|scrolllock|pause|capslock|numlock)$/;
 /** The only color form a theme's color input takes. */
 const COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -286,6 +298,9 @@ export function registerCoreTabTools(
   toolIds: () => string[],
   keybindings: Pick<KeybindingsController, "allBindings" | "rebind">,
 ): () => void {
+  // The settings window's own export, import and reset.
+  const settings = createUserSettingsTransfer(ctx, keybindings);
+
   /** The document `id`, which has to be of the type `docType`.
    * @param id The id given.
    * @param docType The type it has to be.
@@ -333,9 +348,16 @@ export function registerCoreTabTools(
    * readPlacement({ panel: "chat:panel", state: "minimized" });
    */
   function readPlacement(fields: PanelFields): PanelPlacement | null {
-    const { state, zone, rect, size } = fields;
+    const { state, zone, rect, size, share, collapsed, beside } = fields;
     if (rect !== undefined && state !== "floating") throw invalid("rect goes with floating.");
-    if ((zone !== undefined || size !== undefined) && state !== "docked") throw invalid("zone and size go with docked.");
+    if ([zone, size, share, collapsed].some((v) => v !== undefined) && state !== "docked") throw invalid("zone, size, share and collapsed go with docked.");
+    if (beside !== undefined && state !== "tab") throw invalid("beside goes with tab.");
+    if (state === "tab") {
+      if (beside === undefined || beside === fields.panel) throw invalid("tab needs beside: another panel.");
+      needPanel(beside);
+      if (ctx.panels.position(beside).state !== "docked") throw invalid(`The panel ${beside} is not docked.`);
+      return { state, beside };
+    }
     if (state === "minimized") return { state };
     if (state === "floating") {
       const bad = Object.entries(rect ?? {}).some(([key, v]) => !["x", "y", "w", "h"].includes(key) || typeof v !== "number" || !Number.isFinite(v) || ((key === "w" || key === "h") && v <= 0));
@@ -345,7 +367,19 @@ export function registerCoreTabTools(
     if (state === "docked") {
       if (zone === undefined) throw invalid("docked needs a zone: left, right or bottom.");
       if (size !== undefined && size <= 0) throw invalid("size is above 0.");
-      return { state, zone, ...(size === undefined ? {} : { size }) };
+      if (share !== undefined) {
+        if (share <= 0 || share >= 1) throw invalid("share is above 0 and below 1.");
+        // Docking into a zone makes a new group, so any other panel there is stacked with it.
+        const at = ctx.panels.position(fields.panel);
+        const own = at.state === "docked" && at.zone === zone ? at.tabs : [fields.panel];
+        const stacked = [...ctx.panels.metaMap.keys()].some((id) => {
+          const other = ctx.panels.position(id);
+          return other.state === "docked" && other.zone === zone && !own.includes(id);
+        });
+        if (!stacked) throw invalid(`No panel is stacked with ${fields.panel} in the ${zone} zone, so it has all of it.`);
+      }
+      if (collapsed !== undefined && zone !== "bottom") throw invalid("Only the bottom zone folds.");
+      return { state, zone, ...(size === undefined ? {} : { size }), ...(share === undefined ? {} : { share }), ...(collapsed === undefined ? {} : { collapsed }) };
     }
     return null;
   }
@@ -485,7 +519,7 @@ export function registerCoreTabTools(
     const combo = typeof sent.combo === "string" ? canonicalizeCombo(sent.combo) : sent.combo;
     // Canonicalizing drops no key, so two keys or none fail the pattern.
     if (combo !== null && (typeof combo !== "string" || !COMBO.test(combo))) {
-      throw invalid('shortcut.combo is one key with its modifiers, such as "ctrl+shift+keyk", or null for none.');
+      throw invalid('shortcut.combo is one key code with its modifiers, such as "ctrl+shift+keyk", "digit1" or "f2", or null for none.');
     }
     return () => keybindings.rebind(bound.moduleId, bound.bindingId, combo);
   }
@@ -579,13 +613,17 @@ export function registerCoreTabTools(
     },
     {
       name: "panel_set",
-      description: 'Opens, closes, brings forward, minimizes, floats or docks a panel. With floating, rect {x, y, w, h} moves and sizes it (give any of them); with docked, zone says where and size is the width of a side zone or the height of the bottom one. All in CSS px. tab_state shows where each panel is. Popping a panel out into its own window needs a click in the browser.',
+      description:
+        'Opens, closes, brings forward, minimizes, floats or docks a panel, or puts it as a tab beside a docked one (tab, with beside). With floating, rect {x, y, w, h} moves and sizes it (give any of them). With docked, zone says where; size is the width of a side zone or the height of the bottom one; share (above 0, below 1) is the fraction of the zone its group takes from the panels stacked with it (a group never shows lower than 100 px); collapsed folds or unfolds the bottom zone. Lengths are CSS px. tab_state shows where each panel is, its tabs, share and fold. A place shows in the wide layout only: a narrow screen shows one panel at a time. Popping a panel out into its own window needs a click in the browser.',
       fields: {
         panel: text,
-        state: { enum: ["open", "closed", "focused", "minimized", "floating", "docked"] },
+        state: { enum: ["open", "closed", "focused", "minimized", "floating", "docked", "tab"] },
         zone: { enum: ["left", "right", "bottom"] },
         rect: { type: "object" },
         size: num,
+        share: num,
+        collapsed: flag,
+        beside: text,
       },
       required: ["panel", "state"],
       changes: true,
@@ -743,7 +781,7 @@ export function registerCoreTabTools(
     {
       name: "preference_set",
       description:
-        "Changes this person's own choices: grid snapping, sharing the ruler, the performance settings (performance takes the fields tab_state shows under performance.current), the language, the theme, their own themes (save_theme {id, label, base, tokens} saves and picks one; delete_theme takes its id), one keyboard shortcut (shortcut {binding, combo}) and one module setting (module_setting {id, value}).",
+        "Changes this person's own choices: grid snapping, sharing the ruler, the performance settings (performance takes the fields tab_state shows under performance.current), the language, the theme, their own themes (save_theme {id, label, base, tokens} saves and picks one; delete_theme takes its id), one keyboard shortcut (shortcut {binding, combo}; combo is the modifiers ctrl, shift, alt, meta and one key code, the browser's KeyboardEvent.code in lower case, such as \"ctrl+shift+keyk\", \"digit1\", \"f2\" or \"arrowup\", or null for none) and one module setting (module_setting {id, value}; a value with fields may hold any of those tab_state shows; the 3D dice look is {color, labelColor, material}, colors as #rrggbb or \"\" for automatic, material plastic, metal or glass).",
       fields: {
         snap_mode: { enum: ["center", "vertex", "edge"] },
         share_ruler: flag,
@@ -795,6 +833,50 @@ export function registerCoreTabTools(
         if (input.performance_preset !== undefined) ctx.performance.setPreset(input.performance_preset as PerformancePreset);
         if (patch) ctx.performance.set(patch);
         if (input.show_stats !== undefined) ctx.performance.setShowStats(input.show_stats as boolean);
+        return { ...preferences(), ...ownChoices() };
+      },
+    },
+    {
+      name: "settings_export",
+      description: "This person's settings as the file the settings window's Export saves.",
+      fields: {},
+      changes: false,
+      run: () => settings.exportFile(),
+    },
+    {
+      name: "settings_import",
+      description: "Imports a settings file (file, as settings_export answers it) as the settings window's Import does: only what it holds is replaced, and the tab then reloads. The answer says what was applied, kept unused and skipped.",
+      fields: { file: { type: "object" } },
+      required: ["file"],
+      changes: true,
+      run: async (input) => {
+        let file: SettingsFile;
+        try {
+          file = parseSettingsFile(JSON.stringify(input.file), "user");
+        } catch (error) {
+          if (!(error instanceof SettingsFileError)) throw error;
+          throw invalid("file is no settings file of a person, as settings_export answers one.");
+        }
+        const plan = await settings.importFile(file);
+        // After the answer has gone out: every module reads the imported values on load.
+        setTimeout(() => window.location.reload(), 0);
+        return plan;
+      },
+    },
+    {
+      name: "settings_reset",
+      description: "Returns this person's settings to their defaults, as the settings window's Reset does: all of them (page \"all\"), or one page's (a page of settings_pages.mine in tab_state).",
+      fields: { page: text },
+      required: ["page"],
+      changes: true,
+      run: async (input) => {
+        const page = input.page as string;
+        if (page === "all") await settings.resetAll();
+        else {
+          const pages = userPageIds(ctx.contributions, ctx.role, ctx.serverRole).filter((id) => settings.canResetSection(id));
+          if (!pages.includes(page)) throw missing(`There is no page ${page} to reset. The pages are: all, ${pages.join(", ")}.`);
+          await settings.resetSection(page);
+        }
         return { ...preferences(), ...ownChoices() };
       },
     },

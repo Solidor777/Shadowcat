@@ -8,8 +8,9 @@
   const { t } = getAppContext();
   const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
-  /** The device's stored look; every edit writes it back to `localStorage` at once. */
-  let settings = $state<Dice3DDeviceSettings>(readDice3DSettings());
+  /** The device's stored look; every edit writes it back to `localStorage` at once, and a write made
+   * elsewhere (a settings import or reset, a tool) shows here. */
+  const settings = $derived(readDice3DSettings());
 
   const materialOptions: SelectOption[] = [
     { value: "plastic", label: t("dice3d.material.plastic") },
@@ -27,8 +28,7 @@
    * ```
    */
   function update(patch: Partial<Dice3DDeviceSettings>): void {
-    settings = { ...settings, ...patch };
-    writeDice3DSettings(settings);
+    writeDice3DSettings({ ...settings, ...patch });
     saved?.mark();
   }
 </script>

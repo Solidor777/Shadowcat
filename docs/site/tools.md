@@ -76,7 +76,7 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 | Tool | What it does |
 | --- | --- |
 | `tab_state` | Tells what the tab shows and what can be set in it. |
-| `panel_set` | Opens, closes, raises, minimizes, floats or docks a panel. Popping a panel out needs a click in the browser. |
+| `panel_set` | Opens, closes, raises, minimizes, floats or docks a panel, puts it as a tab beside another, shares out stacked panels and folds the bottom drawer. A place shows in the wide layout only. Popping a panel out needs a click in the browser. |
 | `panel_layout` | Saves, loads, removes or resets named panel arrangements. |
 | `settings_open` | Opens the world settings or your own settings at a page. |
 | `sheet_open` | Opens the sheet of a document or a token. |
@@ -86,7 +86,10 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 | `selection_set` | Selects tokens, an actor or a scene. |
 | `token_badges` | Tells the badges a token shows. |
 | `speaker_set` | Sets who you speak as in chat. |
-| `preference_set` | Changes your own choices, such as language, theme, snapping or one shortcut. |
+| `preference_set` | Changes your own choices, such as language, theme, snapping, one shortcut or the look of your 3D dice. |
+| `settings_export` | Gives your settings as the file the settings window's Export saves. |
+| `settings_import` | Imports such a file and reloads the tab. |
+| `settings_reset` | Returns your settings, all or one page, to their defaults. |
 | `mixer_set` | Changes your sound volumes. |
 | `sound_preview` | Plays a sound to you alone. |
 | `audio_listen_as` | Makes the tab hear the scene from where a token stands. |

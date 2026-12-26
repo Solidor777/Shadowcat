@@ -98,7 +98,7 @@ export type { SizeClass } from "./sizeClass.svelte";
 export { deviceClass } from "./deviceClass.svelte";
 export type { DeviceClass } from "./deviceClass.svelte";
 export { PanelsBridge, MAX_NAMED_LAYOUTS, MAX_LAYOUT_NAME_CHARS, isValidLayoutName } from "./panelsBridge.svelte";
-export type { PanelCloseEvents, PanelDockZone, PanelLayoutsApi, PanelPlacement, PanelPosition, PanelRect, PanelsApi, PanelsChipsView, DockedPanelPlacement, FloatingPanelPlacement, MinimizedPanelPlacement, OffScreenPanelPosition } from "./panelsBridge.svelte";
+export type { PanelCloseEvents, PanelDockZone, PanelLayoutsApi, PanelPlacement, PanelPosition, PanelRect, PanelsApi, PanelsChipsView, DockedPanelPlacement, DockedPanelPosition, TabbedPanelPlacement, FloatingPanelPlacement, MinimizedPanelPlacement, OffScreenPanelPosition } from "./panelsBridge.svelte";
 export { panelName } from "./panelName";
 export { createPanelNames } from "./panelNames.svelte";
 export { createAssetMeta, type AssetMetaReader } from "./assetMeta.svelte";

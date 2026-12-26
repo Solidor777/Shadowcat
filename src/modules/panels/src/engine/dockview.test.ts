@@ -2985,6 +2985,27 @@ test("apply() sizes a new zone's groups to the tree's fractions and leaves a dra
   expect(sized).toEqual([]);
 });
 
+test("apply() re-sizes stacked groups when the tree changes their fractions", () => {
+  const eng = engineOnHost(["chat", "assets"], 1366, 600);
+  const sized: Array<{ id: string; height?: number }> = [];
+  const addGroup = state.api!.addGroup.bind(state.api!);
+  vi.spyOn(state.api!, "addGroup").mockImplementation((options) => {
+    const group = addGroup(options);
+    vi.spyOn(group.api, "height", "get").mockReturnValue(300);
+    vi.spyOn(group.api, "setSize").mockImplementation((size) => void sized.push({ id: group.id, height: size.height }));
+    return group;
+  });
+  let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets" }]);
+  layout = applyOp(layout, { op: "dock", id: "assets", zone: "right", group: "new" });
+  eng.apply(layout.expanded, new Map());
+  sized.length = 0;
+
+  layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 0, size: 0.75 });
+  layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 1, size: 0.25 });
+  eng.apply(layout.expanded, new Map());
+  expect(sized).toEqual([{ id: "sc-group:chat", height: 450 }]);
+});
+
 test("apply() re-sizes an existing zone group when the tree changes the zone size", () => {
   const eng = engineOnHost(["chat"], 1366, 768);
   const first = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {

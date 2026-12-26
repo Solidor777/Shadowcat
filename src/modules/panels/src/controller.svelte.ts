@@ -637,7 +637,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
 
   // --- PanelsApi ---
 
-  /** Puts panel `id` where `placement` says: minimized, floating at a box or docked in a zone.
+  /** Puts panel `id` where `placement` says: minimized, floating at a box, docked in a zone or a
+   * tab beside a docked panel.
    * @param id The panel.
    * @param placement Where it goes; an absent box field or zone size stays as it is.
    * @example
@@ -658,6 +659,13 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
       return;
     }
     const where = locate(this.#layout, id);
+    if (placement.state === "tab") {
+      // The op a drop onto the other panel's tab strip makes.
+      const to = locate(this.#layout, placement.beside);
+      if (to.where !== "docked" || (where.where === "docked" && where.zone === to.zone && where.group === to.group)) return;
+      this.dispatch({ op: "dock", id, zone: to.zone, group: to.group });
+      return;
+    }
     if (placement.state === "floating") {
       const current = where.where === "floating" ? this.#layout.expanded.floating[where.index].rect : null;
       const rect = { ...(current ?? MENU_FLOAT_RECT), ...placement.rect };
@@ -669,6 +677,29 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
       this.#dispatchMenu(zone === "left" ? "dockLeft" : zone === "bottom" ? "dockBottom" : "dockRight", id);
     }
     if (placement.size !== undefined) this.dispatch({ op: "resizeZone", zone, size: placement.size });
+    if (placement.share !== undefined) this.#shareZone(id, placement.share);
+    if (placement.collapsed !== undefined) this.dispatch({ op: "collapseZone", zone, collapsed: placement.collapsed });
+  }
+
+  /** Gives the group of the docked panel `id` the fraction `share` of its zone; the zone's other
+   * groups keep their proportions in the rest. A zone with one group is left alone.
+   * @param id The panel.
+   * @param share The fraction, above 0 and below 1.
+   * @example
+   * ```
+   * // private method
+   * this.#shareZone("chat:panel", 0.7);
+   * ```
+   */
+  #shareZone(id: string, share: number): void {
+    const at = locate(this.#layout, id);
+    if (at.where !== "docked") return;
+    const { groups } = this.#layout.expanded.zones[at.zone];
+    const others = groups.reduce((sum, group, i) => (i === at.group ? sum : sum + group.size), 0);
+    if (groups.length < 2) return;
+    groups.forEach((group, i) => {
+      this.dispatch({ op: "resizeGroup", zone: at.zone, group: i, size: i === at.group ? share : ((1 - share) * group.size) / others });
+    });
   }
 
   /** Dispatches what the panel menu's `command` does to panel `id`; the stage is no subject.
@@ -687,7 +718,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
 
   /** Where panel `id` is now.
    * @param id The panel.
-   * @returns Its zone and the zone's size, its floating box, or the state it is in.
+   * @returns Its zone, tab group and share of the zone, its floating box, or the state it is in.
    * @example
    * ```ts
    * import { PanelsController } from "@shadowcat/module-panels";
@@ -700,7 +731,11 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   position(id: string): PanelPosition {
     const where = locate(this.#layout, id);
-    if (where.where === "docked") return { state: "docked", zone: where.zone, size: this.#layout.expanded.zones[where.zone].size };
+    if (where.where === "docked") {
+      const zone = this.#layout.expanded.zones[where.zone];
+      const group = zone.groups[where.group];
+      return { state: "docked", zone: where.zone, size: zone.size, tabs: [...group.tabs], share: group.size, collapsed: zone.collapsed === true };
+    }
     if (where.where === "floating") return { state: "floating", rect: { ...this.#layout.expanded.floating[where.index].rect } };
     return { state: where.where };
   }

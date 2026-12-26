@@ -42,12 +42,12 @@ function isKeybindingRecord(value: unknown): value is Record<string, string | nu
 /**
  * Builds the user-settings transfer: export, import and reset over the settings the Settings panel shows plus the panel layouts.
  * @param ctx The app context.
- * @param keybindings The settings module's own keybindings slice; it offers `allBindings` and `rebind` only.
+ * @param keybindings Every module's bindings, to read and rebind.
  * @returns The transfer.
  * @example
  * const transfer = createUserSettingsTransfer(ctx, keybindings);
  */
-export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleContext["keybindings"]): SettingsTransfer {
+export function createUserSettingsTransfer(ctx: AppContext, keybindings: Pick<ModuleContext["keybindings"], "allBindings" | "rebind">): SettingsTransfer {
   /**
    * The modules active in this session as the import planner sees them, plus modules that failed to activate.
    * @returns The known modules.

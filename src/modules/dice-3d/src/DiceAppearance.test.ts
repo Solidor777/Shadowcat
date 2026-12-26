@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/svelte";
+import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DEFAULT_THEME_ID, theme } from "@shadowcat/ui-kit";
 import DiceAppearance from "./DiceAppearance.svelte";
-import { readDice3DSettings, writeDice3DSettings } from "./settings";
+import { dice3dTransfer, readDice3DSettings, writeDice3DSettings } from "./settings";
 
 describe("DiceAppearance", () => {
   beforeEach(() => localStorage.clear());
@@ -62,6 +62,17 @@ describe("DiceAppearance", () => {
     render(DiceAppearance, { context: setAppContextForTest({}) });
     await fireEvent.click(screen.getByRole("button", { name: "dice3d.useTheme" }));
     expect(readDice3DSettings()).toEqual({ color: "", labelColor: "#445566", material: "plastic" });
+  });
+
+  it("a write made outside the section shows in it, and only a valid look is taken", async () => {
+    render(DiceAppearance, { context: setAppContextForTest({}) });
+    for (const bad of [{ material: "wood" }, { color: "red" }, { size: 2 }, "metal"]) expect(dice3dTransfer.accepts(bad)).toBe(false);
+    expect(dice3dTransfer.accepts({ color: "#112233" })).toBe(true);
+    dice3dTransfer.write({ color: "#112233" });
+    await waitFor(() => expect((screen.getByLabelText("dice3d.color") as HTMLInputElement).value).toBe("#112233"));
+    expect(dice3dTransfer.read()).toEqual({ color: "#112233", labelColor: "", material: "plastic" });
+    dice3dTransfer.reset();
+    expect(dice3dTransfer.read()).toEqual({ color: "", labelColor: "", material: "plastic" });
   });
 
   it("choosing a material stores it and keeps the colors", async () => {

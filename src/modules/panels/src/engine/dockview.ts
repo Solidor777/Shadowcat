@@ -810,6 +810,8 @@ export class DockviewEngine implements EngineAdapter {
    * pushed only when the tree changed it (a reset, a restored arrangement) and never fights a
    * sash drag that the tree is merely following. */
   #lastTreeZoneSize = new Map<ZoneId, number>();
+  /** The group fractions of each zone the last `apply()` reconciled, in stack order. */
+  #lastTreeShares = new Map<ZoneId, number[]>();
 
   /** dockview group id -> our (zone, index) for that group, as of the last `apply()`. Used
    * to translate a drop event's target group back into our vocabulary; rebuilt fresh on
@@ -2474,6 +2476,7 @@ export class DockviewEngine implements EngineAdapter {
       }
       this.#syncZoneSizes(api, expanded);
       this.#syncDrawerCollapse(api, expanded);
+      this.#syncGroupShares(api, expanded);
       this.#markDrawerSash(api);
       this.#markStageSashes(api);
     } finally {
@@ -2504,6 +2507,38 @@ export class DockviewEngine implements EngineAdapter {
     const extent = zone === "bottom" ? clampZoneSize(zone, zonePx, { width: host.w, height: host.h }) : host.h;
     for (const { group, fraction } of stacked.slice(0, -1)) {
       group.api.setSize({ height: Math.round(extent * fraction) });
+    }
+  }
+
+  /** Sizes a zone's stacked groups again when the tree's fractions change for the same number of
+   * groups (a tool's share, a loaded layout). A fraction the screen already shows is the user's own
+   * sash drag, which the tree followed, and is left alone. A collapsed zone keeps its new fractions
+   * until it expands. A pass that changes the number of groups is sized where the group is created.
+   * @param api The dockview API.
+   * @param expanded The tree this `apply()` reconciled.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from apply()
+   * declare const api: import("dockview-core").DockviewApi;
+   * declare const expanded: import("../layout/tree").ExpandedLayout;
+   * this.#syncGroupShares(api, expanded);
+   * ```
+   */
+  #syncGroupShares(api: DockviewApi, expanded: ExpandedLayout): void {
+    for (const zone of ZONE_IDS) {
+      const zoneNode = expanded.zones[zone];
+      if (zoneNode.collapsed === true) continue;
+      const shares = zoneNode.groups.map((group) => group.size);
+      const previous = this.#lastTreeShares.get(zone);
+      this.#lastTreeShares.set(zone, shares);
+      if (previous?.length !== shares.length || previous.every((share, i) => share === shares[i])) continue;
+      const stacked = [...this.#zoneOfGroup]
+        .filter(([, info]) => info.zone === zone)
+        .sort(([, a], [, b]) => a.index - b.index)
+        .flatMap(([id]) => api.getGroup(id) ?? []);
+      const extent = stacked.reduce((sum, group) => sum + group.api.height, 0);
+      if (stacked.every((group, i) => Math.abs(group.api.height - extent * shares[i]) < 1)) continue;
+      stacked.slice(0, -1).forEach((group, i) => group.api.setSize({ height: Math.round(extent * shares[i]) }));
     }
   }
 
