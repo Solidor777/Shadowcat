@@ -185,6 +185,52 @@ async function chooseFromLauncher(
 }
 
 /**
+ * Opens one page of an open settings window, as a user does: a wide window lists its pages beside
+ * the settings, and a narrow one lists them behind its section button, which takes a tap of its own.
+ * @param session The walk session.
+ * @param panel The settings panel's root.
+ * @param pageId The page's `data-category` value, such as `backups`.
+ * @param title The page's heading, which shows once the page is open.
+ * @param stepName The name of the step that taps the page; the narrow window's first step is named
+ * `<stepName>-list`.
+ * @param after The steps that brought the window up; the page's steps are skipped when one of them
+ * did not happen.
+ * @returns `after` and the names of the steps that ran, for a later step's `dependsOn`.
+ * @example
+ * ```ts
+ * declare const session: import("./session").WalkSession;
+ * declare const panel: import("@playwright/test").Locator;
+ * const deps = await openSettingsPageSteps(session, panel, "backups", "Backups", "open-backups", []);
+ * ```
+ */
+export async function openSettingsPageSteps(
+  session: WalkSession,
+  panel: Locator,
+  pageId: string,
+  title: string,
+  stepName: string,
+  after: string[],
+): Promise<string[]> {
+  const page = session.page;
+  const sectionButton = panel.getByTestId("settings-section-button");
+  const narrow = await sectionButton.isVisible();
+  const list = narrow ? page.getByTestId("settings-section-popover") : panel;
+  const category = list.locator(`[data-category="${pageId}"]`);
+  const listStep = `${stepName}-list`;
+  if (narrow) await session.step(listStep, (io) => io.tap(sectionButton), category, { dependsOn: after });
+  const before = narrow ? [...after, listStep] : after;
+  await session.step(
+    stepName,
+    (io) => io.tap(category),
+    async () => {
+      await expect(panel.locator(".sc-settings-page-title")).toHaveText(title);
+    },
+    { dependsOn: before },
+  );
+  return [...before, stepName];
+}
+
+/**
  * Taps a list row's actions button, then the named item of the menu it opens, as a user picks a
  * row action.
  * @param io The step's input.
