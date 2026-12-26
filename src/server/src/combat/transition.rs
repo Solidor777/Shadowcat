@@ -1875,8 +1875,8 @@ pub fn pause(snap: &CombatSnapshot) -> Result<Vec<Operation>, CombatError> {
 /// `rewind_restore` is set (skipped entirely, moving only the clock,
 /// when it is not); always writes the combat's `/engine/round` and
 /// `/engine/turn` back to the target record's own. When `rewind_restore` is
-/// set, `/engine/order` is also rebuilt (via `rebuild_order`) from the
-/// post-restore combatant set (`history::resulting_combatants`) — a
+/// set, `/engine/order` is written by `history::order_after`: the present
+/// sequence, or a sort by initiative when the restored numbers differ. A
 /// combatant `restore` re-`Create`s (an exhausted `Event`, deleted since the
 /// target record was captured) would otherwise stay live but absent from
 /// `order`, unreachable by any future turn walk. `now` stamps any combatant
@@ -2095,10 +2095,7 @@ fn rewind_to_cursor(
     // documents `history::restore` will re-`Create`, so without that restore there is nothing
     // for a re-added entry to name.
     let new_order = if snap.engine.rewind_restore {
-        rebuild_order(
-            &history::resulting_combatants(snap, target),
-            &snap.engine.order,
-        )
+        history::order_after(snap, target)
     } else {
         snap.engine.order.clone()
     };
@@ -3113,13 +3110,35 @@ fn reconcile_membership(combatants: &[Combatant], existing: &[Uuid]) -> Vec<Uuid
     ids
 }
 
+/// The turn order that keeps a sequence: `existing` as it stands,
+/// less the departed, plus each combatant of `combatants` it lacks, placed just
+/// behind the one that `rebuild_order` ranks above it (first when none is).
+/// `history::order_after` first places what turn history can place; initiative
+/// decides only for the rest, and everyone else keeps their place.
+pub(crate) fn keep_order(combatants: &[Combatant], existing: &[Uuid]) -> Vec<Uuid> {
+    let mut order = drop_departed(combatants, existing);
+    let mut above = None;
+    for id in rebuild_order(combatants, existing) {
+        if !order.contains(&id) {
+            let at = order
+                .iter()
+                .position(|&other| Some(other) == above)
+                .map_or(0, |i| i + 1);
+            order.insert(at, id);
+        }
+        above = Some(id);
+    }
+    order
+}
+
 /// Reconciles membership (`reconcile_membership`), then stable-sorts by
 /// initiative descending (`None` last), then `tiebreak` descending, then —
 /// for a full tie — the reconciled list's own relative order (the sort's
 /// stability). Every caller of this function is an EXPLICIT resort
-/// (`sort`, `roll` after assigning fresh initiatives, a restoring
-/// `rewind`) — see `heal_order` for the membership-only reconciliation
-/// every transition applies unconditionally.
+/// (`sort`, `roll` after assigning fresh initiatives, a history restore that
+/// crosses a roll), and `keep_order` reads its ranking to place a new arrival —
+/// see `heal_order` for the membership-only reconciliation every transition
+/// applies unconditionally.
 ///
 /// # Examples
 ///

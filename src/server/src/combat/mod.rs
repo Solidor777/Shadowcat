@@ -124,13 +124,13 @@ pub enum CombatError {
     UnknownChannel,
     /// `CombatSetTurn` named a combatant that is not in the order of the combat. These three
     /// wordings are safe: only a GM reaches them.
-    #[error("that combatant is not in this combat")]
+    #[error("that combatant is not in the turn order")]
     NotInCombat,
     /// `CombatSetTurn` named an event entry, which resolves by itself and never holds a set turn.
     #[error("an event cannot take a turn")]
     EventTurn,
     /// `CombatSetOrder` did not list the ids of the present order, each once.
-    #[error("the order must list each combatant of this combat once")]
+    #[error("the order must list each combatant in the turn order once")]
     BadOrder,
     /// The caller's per-minute combat-intent flood budget is exhausted.
     /// Distinct wording (never leaks combat/hidden state, same class as

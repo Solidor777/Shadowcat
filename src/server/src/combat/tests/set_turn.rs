@@ -71,7 +71,11 @@ fn the_outgoing_and_the_chosen_get_their_steps_and_nobody_between() {
 
 /// A running encounter of four with the history that Start writes.
 fn started() -> (CombatSnapshot, [Uuid; 4]) {
-    let (mut snap, ids) = four();
+    start_from(four())
+}
+
+/// The combatants of `four`, started.
+fn start_from((mut snap, ids): (CombatSnapshot, [Uuid; 4])) -> (CombatSnapshot, [Uuid; 4]) {
     snap.engine = combat_engine(ids.to_vec(), None, 0, false);
     snap.combat.engine = Some(serde_json::to_value(&snap.engine).unwrap());
     let ops = start(&snap, 0, WORLD, Uuid::nil()).unwrap();
@@ -176,5 +180,143 @@ fn an_order_that_misses_repeats_or_adds_an_id_is_refused() {
             set_order(&snap, order),
             Err(CombatError::BadOrder)
         ));
+    }
+}
+
+/// `started` with initiatives rolled before Start, ranking the combatants A, B, C, D.
+fn rolled() -> (CombatSnapshot, [Uuid; 4]) {
+    let (mut snap, ids) = four();
+    for (c, initiative) in snap.combatants.iter_mut().zip([40.0, 30.0, 20.0, 10.0]) {
+        c.engine.initiative = Some(initiative);
+        c.doc.engine = Some(serde_json::to_value(&c.engine).unwrap());
+    }
+    start_from((snap, ids))
+}
+
+/// `snap` after `order` is written as the turn order.
+fn ordered(snap: &CombatSnapshot, order: Vec<Uuid>) -> CombatSnapshot {
+    after(snap, &set_order(snap, order).unwrap())
+}
+
+/// `snap` after one Next.
+fn next(snap: &CombatSnapshot) -> CombatSnapshot {
+    after(snap, &advance(snap, WORLD, Uuid::nil(), 0).unwrap())
+}
+
+#[test]
+fn a_rewind_keeps_a_hand_set_order() {
+    let (snap, [a, b, c, d]) = rolled();
+    let on_c = next(&ordered(&snap, vec![a, c, b, d]));
+    let back = after(&on_c, &rewind(&on_c, 0).unwrap());
+    assert_eq!(
+        (back.engine.turn, back.engine.order.clone()),
+        (Some(a), vec![a, c, b, d])
+    );
+    assert_eq!(next(&back).engine.turn, Some(c));
+}
+
+#[test]
+fn a_next_after_a_rewind_follows_a_hand_set_order() {
+    let (mut snap, [a, b, c, d]) = rolled();
+    snap.engine.forward_restore = true;
+    snap.combat.engine = Some(serde_json::to_value(&snap.engine).unwrap());
+    let on_b = next(&snap);
+    let back = after(&on_b, &rewind(&on_b, 0).unwrap());
+
+    // The recorded turn is still the one that follows: it is replayed.
+    let replayed = next(&ordered(&back, vec![a, b, d, c]));
+    assert_eq!(
+        (replayed.engine.turn, replayed.engine.order.clone()),
+        (Some(b), vec![a, b, d, c])
+    );
+    assert_eq!(next(&replayed).engine.turn, Some(d));
+
+    // Another one follows now: the clock goes to it, not to the recorded turn.
+    let walked = next(&ordered(&back, vec![a, c, b, d]));
+    assert_eq!(
+        (walked.engine.turn, walked.engine.order.clone()),
+        (Some(c), vec![a, c, b, d])
+    );
+}
+
+#[test]
+fn a_combatant_a_rewind_brings_back_returns_behind_the_one_it_followed() {
+    let (mut snap, [a, b, c, d]) = rolled();
+    let mut event = event_combatant(14, snap.combat.id, Some(1), None);
+    event.engine.initiative = Some(35.0);
+    event.doc.engine = Some(serde_json::to_value(&event.engine).unwrap());
+    let id = event.doc.id;
+    snap.engine.order.insert(1, id);
+    snap.combat.engine = Some(serde_json::to_value(&snap.engine).unwrap());
+    snap.combatants.push(event);
+    // The event resolves on the way to B and is deleted.
+    let on_b = next(&snap);
+    let written = ordered(&on_b, vec![a, b, d, c]);
+    let back = after(&written, &rewind(&written, 0).unwrap());
+    assert_eq!(back.engine.order, vec![a, id, b, d, c]);
+}
+
+/// `snap` after its combatants roll `initiatives` anew, which sorts the order by them.
+fn rerolled(snap: &CombatSnapshot, initiatives: [f64; 4]) -> CombatSnapshot {
+    let mut next = after(snap, &[]);
+    for (number, initiative) in (10..).zip(initiatives) {
+        let id = crate::test_ids::test_uuid(number);
+        let c = next.combatants.iter_mut().find(|c| c.doc.id == id);
+        let c = c.expect("combatant of `four`");
+        c.engine.initiative = Some(initiative);
+        c.doc.engine = Some(serde_json::to_value(&c.engine).unwrap());
+    }
+    after(&next, &sort(&next).unwrap())
+}
+
+#[test]
+fn a_rewind_and_a_replay_past_a_roll_sort_by_the_numbers_they_bring_back() {
+    let (mut snap, [a, b, c, d]) = rolled();
+    snap.engine.forward_restore = true;
+    snap.combat.engine = Some(serde_json::to_value(&snap.engine).unwrap());
+    let round_two = next(&next(&next(&next(&snap))));
+    let on_d = next(&rerolled(&round_two, [40.0, 10.0, 20.0, 30.0]));
+    assert_eq!((on_d.engine.round, on_d.engine.turn), (2, Some(d)));
+
+    let mut back = after(&on_d, &rewind(&on_d, 0).unwrap());
+    back = after(&back, &rewind(&back, 0).unwrap());
+    assert_eq!(
+        (back.engine.turn, back.engine.order.clone()),
+        (Some(d), vec![a, b, c, d])
+    );
+
+    let replayed = next(&next(&back));
+    assert_eq!(
+        (replayed.engine.turn, replayed.engine.order.clone()),
+        (Some(d), vec![a, d, c, b])
+    );
+}
+
+#[test]
+fn a_replay_stops_on_an_entry_that_resolves_by_itself() {
+    let defeated: fn(&mut CombatSnapshot) = |snap| {
+        snap.combatants[1].engine.defeated = true;
+        snap.combatants[1].doc.engine =
+            Some(serde_json::to_value(&snap.combatants[1].engine).unwrap());
+    };
+    let hidden: fn(&mut CombatSnapshot) =
+        |snap| snap.combatants[1].doc.permissions.default = DocRole::None;
+    let event: fn(&mut CombatSnapshot) =
+        |snap| snap.combatants[1] = event_combatant(11, snap.combat.id, Some(1), None);
+    for change in [defeated, hidden, event] {
+        let (mut snap, ids) = four();
+        change(&mut snap);
+        let (mut snap, [a, b, c, _]) = start_from((snap, ids));
+        snap.engine.forward_restore = true;
+        snap.combat.engine = Some(serde_json::to_value(&snap.engine).unwrap());
+        let on_c = next(&snap);
+        assert_eq!(on_c.engine.turn, Some(c));
+        let on_b = after(&on_c, &rewind(&on_c, 0).unwrap());
+        let on_a = after(&on_b, &rewind(&on_b, 0).unwrap());
+        assert_eq!(on_a.engine.turn, Some(a));
+        // A Next that walked the live clock would pass B and land on C.
+        let replayed = next(&on_a);
+        assert_eq!(replayed.engine.turn, Some(b));
+        assert_eq!(next(&replayed).engine.turn, Some(c));
     }
 }

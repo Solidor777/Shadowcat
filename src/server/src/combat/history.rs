@@ -32,7 +32,7 @@ use crate::data::DataError;
 
 use super::effects::{collect_all_effects, set_effect_field};
 use super::ops::{set_engine, whole_engine_replace};
-use super::transition::rebuild_order;
+use super::transition::{keep_order, rebuild_order};
 use super::{CombatError, CombatSnapshot, Combatant};
 
 /// Applies `changes` to `doc` in place — the same field-path mutation
@@ -538,7 +538,7 @@ pub(crate) fn live_equals(snap: &CombatSnapshot, record: &TurnRecord) -> bool {
 /// post-restore engine), plus any LIVE combatant `snap` carries that
 /// `record` never captured — untouched by `restore`, since there is nothing
 /// to write back for a combatant that did not exist at the record's own
-/// turn boundary. Feeds `transition::rebuild_order`, so a combatant
+/// turn boundary. Feeds `order_after`, so a combatant
 /// `restore` re-`Create`s (an `Event` deleted since the record was
 /// captured) does not stay absent from `/engine/order`.
 pub(crate) fn resulting_combatants(snap: &CombatSnapshot, record: &TurnRecord) -> Vec<Combatant> {
@@ -547,7 +547,7 @@ pub(crate) fn resulting_combatants(snap: &CombatSnapshot, record: &TurnRecord) -
         .iter()
         .filter(|captured| returns(snap, captured))
         .map(|captured| Combatant {
-            // `rebuild_order` reads only `doc.id` plus the engine's
+            // `keep_order` reads only `doc.id` plus the engine's
             // `initiative`/`tiebreak`; `now` never reaches a stored row from
             // here, since a document `restore` genuinely re-`Create`s is
             // built by `restore`'s own call with its own `now`.
@@ -566,8 +566,49 @@ pub(crate) fn resulting_combatants(snap: &CombatSnapshot, record: &TurnRecord) -
     out
 }
 
+/// The turn order that restoring `record` leaves. When an initiative or tiebreak
+/// it brings back differs from the live one (a roll lies between), the order is
+/// sorted by those numbers (`rebuild_order`). Otherwise the present order stands
+/// (`keep_order`), and a combatant it lacks goes back behind the one whose turn
+/// preceded its own latest turn in history (first when that turn opened a
+/// round); one with no such turn is placed by initiative.
+pub(crate) fn order_after(snap: &CombatSnapshot, record: &TurnRecord) -> Vec<Uuid> {
+    let resulting = resulting_combatants(snap, record);
+    let rerolled = record.combatants.iter().any(|captured| {
+        snap.combatants.iter().any(|live| {
+            live.doc.id == captured.id
+                && (live.engine.initiative, live.engine.tiebreak)
+                    != (captured.engine.initiative, captured.engine.tiebreak)
+        })
+    });
+    if rerolled {
+        return rebuild_order(&resulting, &snap.engine.order);
+    }
+    let mut order = snap.engine.order.clone();
+    let records = snap.history.as_ref().map_or(&[][..], |(_, h)| &h.records);
+    let mut missing: Vec<(usize, Uuid)> = resulting
+        .iter()
+        .map(|c| c.doc.id)
+        .filter(|id| !order.contains(id))
+        .filter_map(|id| Some((records.iter().rposition(|r| r.turn == id)?, id)))
+        .collect();
+    // Oldest first, so one that followed another brought back finds it placed.
+    missing.sort_unstable();
+    for (index, id) in missing {
+        if records[index].round_start {
+            order.insert(0, id);
+        } else if let Some(before) = index
+            .checked_sub(1)
+            .and_then(|i| order.iter().position(|&other| other == records[i].turn))
+        {
+            order.insert(before + 1, id);
+        }
+    }
+    keep_order(&resulting, &order)
+}
+
 /// Fast-forwards a redo when history already carries the exact next-turn
-/// state: only when `forward_restore` is set, the combat is `active`, a
+/// state and its turn is the one the turn order reaches next: only when `forward_restore` is set, the combat is `active`, a
 /// history record exists at BOTH the current cursor and one past it, and
 /// `live_equals` confirms nothing has diverged from the record at the
 /// current cursor since it was captured — in that case replaying the
@@ -598,13 +639,22 @@ pub(crate) fn fast_forward(
         return Ok(None);
     }
 
+    // A record holds no order, and the order may have been written since it was captured:
+    // a recorded turn is replayed only when it still follows the current one.
+    let new_order = order_after(snap, next);
+    let follows = new_order
+        .iter()
+        .position(|&id| id == current.turn)
+        .is_some_and(|i| new_order[(i + 1) % new_order.len()] == next.turn);
+    if !follows {
+        return Ok(None);
+    }
+
     let mut ops = restore(snap, next, now)?;
     let mut combat_changes = vec![
         set_engine(&snap.combat, "/engine/round", json!(next.round))?,
         set_engine(&snap.combat, "/engine/turn", json!(next.turn))?,
     ];
-    let resulting = resulting_combatants(snap, next);
-    let new_order = rebuild_order(&resulting, &snap.engine.order);
     if new_order != snap.engine.order {
         combat_changes.push(set_engine(&snap.combat, "/engine/order", json!(new_order))?);
     }
