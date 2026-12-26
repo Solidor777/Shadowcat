@@ -810,7 +810,8 @@ export class DockviewEngine implements EngineAdapter {
    * pushed only when the tree changed it (a reset, a restored arrangement) and never fights a
    * sash drag that the tree is merely following. */
   #lastTreeZoneSize = new Map<ZoneId, number>();
-  /** The group fractions of each zone the last `apply()` reconciled, in stack order. */
+  /** The group fractions of each zone the screen already follows, in stack order: what the last
+   * `apply()` reconciled, updated by each fraction a group resize reports. */
   #lastTreeShares = new Map<ZoneId, number[]>();
 
   /** dockview group id -> our (zone, index) for that group, as of the last `apply()`. Used
@@ -2510,10 +2511,11 @@ export class DockviewEngine implements EngineAdapter {
     }
   }
 
-  /** Sizes a zone's stacked groups again when the tree's fractions change for the same number of
-   * groups (a tool's share, a loaded layout). A fraction the screen already shows is the user's own
-   * sash drag, which the tree followed, and is left alone. A collapsed zone keeps its new fractions
-   * until it expands. A pass that changes the number of groups is sized where the group is created.
+  /** Sizes a zone's stacked groups again when code changes the tree's fractions for the same number
+   * of groups (a tool's share, a loaded layout). A fraction this engine reported is never pushed
+   * back: stacked groups report one at a time, so a fraction from the middle of a divider drag or a
+   * window resize is inexact, and pushing it would move the divider. A collapsed zone keeps its new
+   * fractions until it expands. A pass that changes the number of groups is sized where the group is created.
    * @param api The dockview API.
    * @param expanded The tree this `apply()` reconciled.
    * @example
@@ -2706,6 +2708,8 @@ export class DockviewEngine implements EngineAdapter {
     if (lastGroupPx === undefined || Math.abs(lastGroupPx - group.api.height) >= 1) {
       this.#lastGroupPx.set(groupId, group.api.height);
       const fraction = Math.min(1, Math.max(Number.EPSILON, group.api.height / sumHeights));
+      const shares = this.#lastTreeShares.get(zoneInfo.zone);
+      if (shares) shares[zoneInfo.index] = fraction;
       for (const cb of this.#opListeners) {
         cb({ op: "resizeGroup", zone: zoneInfo.zone, group: zoneInfo.index, size: fraction });
       }

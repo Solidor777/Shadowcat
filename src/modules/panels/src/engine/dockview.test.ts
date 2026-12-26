@@ -3006,6 +3006,36 @@ test("apply() re-sizes stacked groups when the tree changes their fractions", ()
   expect(sized).toEqual([{ id: "sc-group:chat", height: 450 }]);
 });
 
+test("apply() does not push back the fractions that a dragged divider reports one group at a time", () => {
+  const eng = engineOnHost(["chat", "assets"], 1366, 600);
+  const sized: string[] = [];
+  const heights = new Map<string, number>();
+  const addGroup = state.api!.addGroup.bind(state.api!);
+  vi.spyOn(state.api!, "addGroup").mockImplementation((options) => {
+    const group = addGroup(options);
+    vi.spyOn(group.api, "height", "get").mockImplementation(() => heights.get(group.id) ?? 300);
+    vi.spyOn(group.api, "setSize").mockImplementation(() => void sized.push(group.id));
+    return group;
+  });
+  let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets" }]);
+  layout = applyOp(layout, { op: "dock", id: "assets", zone: "right", group: "new" });
+  eng.apply(layout.expanded, new Map());
+  sized.length = 0;
+  eng.onOp((op) => {
+    layout = applyOp(layout, op);
+  });
+
+  // The divider moves down 100px. The top group reports while the lower one still has its old height.
+  heights.set("sc-group:chat", 400);
+  apiOf(state.api!.getPanel("chat")!.group)._onDidDimensionChange.fire({ width: 320, height: 400 });
+  eng.apply(layout.expanded, new Map());
+  heights.set("sc-group:assets", 200);
+  apiOf(state.api!.getPanel("assets")!.group)._onDidDimensionChange.fire({ width: 320, height: 200 });
+  eng.apply(layout.expanded, new Map());
+
+  expect(sized).toEqual([]);
+});
+
 test("apply() re-sizes an existing zone group when the tree changes the zone size", () => {
   const eng = engineOnHost(["chat"], 1366, 768);
   const first = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {
