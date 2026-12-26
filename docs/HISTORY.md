@@ -4033,7 +4033,7 @@ once, at the end of the campaign; the items that only CI or a device can confirm
 - Backups: single backups and checkpoints of documents, settings backups and server backups, kept
   as files, browsed in a Backups panel and restored into the running world. They replace the full
   copy of the server.
-- Deletion: every document has Delete in its menu, undoable. Deleting an actor deletes its linked
+- Deletion: every document has Delete in its menu, undoable except for asset folders. Deleting an actor deletes its linked
   tokens, a deleted creature leaves its encounter with the turn passing on, and a deleted scene
   takes its encounters.
 - Combat: a GM or a program can set whose turn it is and the turn order.
