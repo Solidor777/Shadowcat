@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::{entry, DryRun, Refusal, RunsOn};
 
 /// What a caller is told when the call needs a browser tab and none is open.
-const NO_TAB: &str = "Open this world in a browser tab first";
+const NO_TAB: &str = "Open this world in a browser tab first, then read the tool list again.";
 
 /// The most characters of an entry's name.
 const NAME_CHARS: usize = 64;
@@ -116,9 +116,33 @@ pub struct RuntimeCall {
 /// ```
 pub trait CommandProvider: Send + Sync {
     /// Whether `user` in `world` may see and call the provider's commands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::commands::runtime::CommandProvider;
+    ///
+    /// fn for_nobody(by: &dyn CommandProvider) -> bool {
+    ///     !by.serves(uuid::Uuid::nil(), uuid::Uuid::nil())
+    /// }
+    /// ```
     fn serves(&self, user: Uuid, world: Uuid) -> bool;
 
     /// Carries out one call of one of its commands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::commands::runtime::{CommandProvider, RuntimeCall};
+    /// use shadowcat::commands::Refusal;
+    ///
+    /// async fn run(
+    ///     by: &dyn CommandProvider,
+    ///     call: RuntimeCall,
+    /// ) -> Result<serde_json::Value, Refusal> {
+    ///     by.call(call).await
+    /// }
+    /// ```
     fn call(
         &self,
         call: RuntimeCall,
@@ -127,12 +151,32 @@ pub trait CommandProvider: Send + Sync {
     /// For a browser tab, when it last had focus; `None` for any other provider. Every tab also
     /// carries the built-in commands that run in a tab, and of several tabs the latest one is
     /// called.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::commands::runtime::CommandProvider;
+    ///
+    /// fn is_a_tab(by: &dyn CommandProvider) -> bool {
+    ///     by.focused_at().is_some()
+    /// }
+    /// ```
     fn focused_at(&self) -> Option<i64> {
         None
     }
 }
 
 /// One provider with what it declared.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::runtime::Provided;
+///
+/// fn names(provided: &Provided) -> Vec<&str> {
+///     provided.entries.iter().map(|e| e.name.as_str()).collect()
+/// }
+/// ```
 #[derive(Clone)]
 pub struct Provided {
     /// The provider's id; for a tab, the tab's.
@@ -161,8 +205,8 @@ pub struct RuntimeCommands {
 
 impl RuntimeCommands {
     /// Sets the commands of `provider`, in place of those it declared before. An entry with a name
-    /// that is not `[a-z0-9_-]{1,64}`, that a built-in entry has or that stands twice is left out;
-    /// the others are registered.
+    /// that is not `[a-z0-9_-]{1,64}` or that a built-in entry has is left out; the others are
+    /// registered.
     ///
     /// # Errors
     ///
@@ -192,8 +236,6 @@ impl RuntimeCommands {
                 Some("is no name of lower-case letters, digits, _ and -, at most 64")
             } else if entry(name).is_some() {
                 Some("is the name of a built-in command")
-            } else if kept.iter().any(|k| k.name == *name) {
-                Some("stands twice")
             } else {
                 None
             };
@@ -296,10 +338,21 @@ impl RuntimeCommands {
             let why = format!("There is no tool called {}.", call.name);
             refused("unknown_tool", &why)
         };
+        // A name the server does not know may be a tab's own tool or a misspelling; with no tab
+        // open the two cannot be told apart.
+        let unoffered = || {
+            let why = format!(
+                "There is no tool called {} here. A tab's tools are offered only while this world \
+                 is open in a browser tab: open it, then read the tool list again.",
+                call.name
+            );
+            refused("no_tab", &why)
+        };
         let Some(first) = first else {
             return Err(match any_tab {
                 true => unknown(),
-                false => refused("no_tab", NO_TAB),
+                false if entry(&call.name).is_some() => refused("no_tab", NO_TAB),
+                false => unoffered(),
             });
         };
         if first.by.focused_at().is_none() {

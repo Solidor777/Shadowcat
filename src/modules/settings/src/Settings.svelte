@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { SETTINGS_SECTION_CONTRACT, type ModuleContext } from "@shadowcat/core";
+  import type { ModuleContext } from "@shadowcat/core";
   import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
   import { i18n, locale, locales } from "@shadowcat/ui-kit";
   import {
@@ -26,6 +26,7 @@
   import ThemeEditor from "./ThemeEditor.svelte";
   import PerformanceEditor from "./PerformanceEditor.svelte";
   import { createUserSettingsTransfer } from "./userSettingsTransfer";
+  import { builtinPages, userSections } from "./userSettings.svelte";
 
   let {
     keybindings,
@@ -49,99 +50,46 @@
   });
   const sections = $derived.by(() => {
     subscribeSections();
-    return contributions
-      .entriesFor(SETTINGS_SECTION_CONTRACT)
-      .filter(({ contribution }) => (contribution.settingsSection?.scope ?? "user") === "user")
-      .filter(({ contribution }) => !contribution.settingsSection?.serverAdminOnly || serverRole === "admin");
+    return userSections(contributions, serverRole);
   });
+
+  /** A section the window draws itself. */
+  interface DrawnSection {
+    /** The i18n key of its heading. */
+    labelKey: string;
+    /** Its body. */
+    render: Snippet;
+  }
+
+  /** The heading and body of each section the window draws itself, by the id `builtinPages`
+   * names it with. */
+  const drawn: Record<string, DrawnSection> = {
+    language: { labelKey: "settings.language", render: languageSection },
+    session: { labelKey: "settings.session", render: sessionSection },
+    theme: { labelKey: "settings.theme.label", render: themeSection },
+    performance: { labelKey: "performance.title", render: performanceSection },
+    profile: { labelKey: "settings.profile.title", render: profileSection },
+    password: { labelKey: "settings.account.title", render: passwordSection },
+    invites: { labelKey: "settings.invites.title", render: invitesSection },
+    agents: { labelKey: "settings.agents.title", render: agentsSection },
+    world: { labelKey: "settings.backups.world", render: worldBackupSection },
+    settings: { labelKey: "settings.backups.settings", render: settingsBackupSection },
+    server: { labelKey: "settings.backups.server", render: serverBackupSection },
+    users: { labelKey: "settings.users.title", render: usersSection },
+    trash: { labelKey: "settings.trash.title", render: trashSection },
+  };
 
   /** The built-in categories. A category with no section is dropped from the layout, so the
    * GM-only and admin-only pages are absent for other viewers. */
-  const builtins: SettingsCategory[] = $derived([
-    {
-      id: "general",
-      label: t("settings.category.general"),
-      description: t("settings.category.generalDescription"),
+  const builtins: SettingsCategory[] = $derived(
+    builtinPages(role, serverRole).map((page) => ({
+      id: page.id,
+      label: t(`settings.category.${page.id}`),
+      description: t(`settings.category.${page.id}Description`),
       group: "core",
-      sections: [
-        { id: "language", label: t("settings.language"), render: languageSection },
-        { id: "session", label: t("settings.session"), render: sessionSection },
-      ],
-    },
-    {
-      id: "appearance",
-      label: t("settings.category.appearance"),
-      description: t("settings.category.appearanceDescription"),
-      group: "core",
-      sections: [{ id: "theme", label: t("settings.theme.label"), render: themeSection }],
-    },
-    {
-      id: "performance",
-      label: t("settings.category.performance"),
-      description: t("settings.category.performanceDescription"),
-      group: "core",
-      sections: [{ id: "performance", label: t("performance.title"), render: performanceSection }],
-    },
-    {
-      id: "account",
-      label: t("settings.category.account"),
-      description: t("settings.category.accountDescription"),
-      group: "core",
-      sections: [
-        { id: "profile", label: t("settings.profile.title"), render: profileSection },
-        { id: "password", label: t("settings.account.title"), render: passwordSection },
-      ],
-    },
-    {
-      id: "keys",
-      label: t("settings.category.keys"),
-      description: t("settings.category.keysDescription"),
-      group: "core",
-      sections: [],
-    },
-    {
-      id: "invites",
-      label: t("settings.category.invites"),
-      description: t("settings.category.invitesDescription"),
-      group: "core",
-      sections: role === "gm" ? [{ id: "invites", label: t("settings.invites.title"), render: invitesSection }] : [],
-    },
-    {
-      id: "agents",
-      label: t("settings.category.agents"),
-      description: t("settings.category.agentsDescription"),
-      group: "core",
-      sections: role === "gm" ? [{ id: "agents", label: t("settings.agents.title"), render: agentsSection }] : [],
-    },
-    {
-      id: "backups",
-      label: t("settings.category.backups"),
-      description: t("settings.category.backupsDescription"),
-      group: "core",
-      sections: [
-        ...(role === "gm"
-          ? [
-              { id: "world", label: t("settings.backups.world"), render: worldBackupSection },
-              { id: "settings", label: t("settings.backups.settings"), render: settingsBackupSection },
-            ]
-          : []),
-        ...(serverRole === "admin" ? [{ id: "server", label: t("settings.backups.server"), render: serverBackupSection }] : []),
-      ],
-    },
-    {
-      id: "server",
-      label: t("settings.category.server"),
-      description: t("settings.category.serverDescription"),
-      group: "core",
-      sections:
-        serverRole === "admin"
-          ? [
-              { id: "users", label: t("settings.users.title"), render: usersSection },
-              { id: "trash", label: t("settings.trash.title"), render: trashSection },
-            ]
-          : [],
-    },
-  ]);
+      sections: page.sections.map((id) => ({ id, label: t(drawn[id]!.labelKey), render: drawn[id]!.render })),
+    })),
+  );
   const categories = $derived(
     groupSections(sections, builtins, moduleName, (key) => t(key)).filter((category) => category.sections.length > 0),
   );
@@ -158,6 +106,9 @@
   function moduleName(moduleId: string): string {
     return activeModuleManifests().find((manifest) => manifest.id === moduleId)?.name ?? moduleId;
   }
+  /** This panel's contribution id; the key `AppContext.settingsNav` holds page requests under. */
+  const PANEL_ID = "settings:panel";
+
   const groups = $derived([
     { id: "core", label: t("settings.group.core") },
     { id: "modules", label: t("settings.group.modules") },
@@ -248,7 +199,15 @@
 </script>
 
 <section class="panel" data-tour="settings.panel">
-  <SettingsLayout title={t("settings.title")} {groups} {categories} {transfer} bind:saved />
+  <SettingsLayout
+    title={t("settings.title")}
+    {groups}
+    {categories}
+    requestedCategory={ctx.settingsNav.pending(PANEL_ID)}
+    onCategoryShown={() => ctx.settingsNav.consume(PANEL_ID)}
+    {transfer}
+    bind:saved
+  />
 </section>
 
 {#snippet languageSection()}

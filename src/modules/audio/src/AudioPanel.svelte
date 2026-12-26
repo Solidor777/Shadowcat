@@ -30,8 +30,6 @@
   // document store (the sheets-skill invariant — a plain read establishes no dependency).
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
 
-  /** The token the GM listens as; "" follows the GM's own token. */
-  let listenAsChoice = $state("");
 
   const CHANNELS: AudioChannelId[] = ["master", "music", "ambience", "sfx", "ui"];
   const CHANNEL_LABEL: Record<AudioChannelId, string> = {
@@ -309,11 +307,8 @@
       <Select
         label={t("audio.listenAs")}
         options={[{ value: "", label: t("audio.listenAsOwn") }, ...sceneTokens.map((tok, i) => ({ value: tok.id, label: tokenLabel(tok, i) }))]}
-        value={listenAsChoice}
-        onchange={(picked) => {
-        listenAsChoice = picked;
-        ctx.audio.listenAs(picked || null);
-        }}
+        value={ctx.audio.listeningAs ?? ""}
+        onchange={(picked) => ctx.audio.listenAs(picked || null)}
         testid="audio-listen-as"
       />
     </label>

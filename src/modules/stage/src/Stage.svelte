@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, backupMenuItems, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
-  import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
+  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, viewAsCandidates, type StageVision, backupMenuItems, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
     createPixiBackend,
@@ -110,9 +110,6 @@
   /** Whether the engine is holding the scene content hidden while its pictures load; drives the
    * spinner. Starts `true` so the spinner shows from mount, before the backend exists. */
   let loading = $state(true);
-  /** GM vision mode: "all" (no fog), "fog" (client-only full-fog preview), or "as:<userId>"
-   * (see-as-player: re-subscribe vision as that user — server-gated to GMs). */
-  let gmView = $state("all");
   /** Candidate see-as targets: distinct effective token owners (the token's own override, else its
    * linked actor's owner). Each is labelled from `members`, falling back to a short id. */
   let playerOptions = $state<string[]>([]);
@@ -124,12 +121,6 @@
       .sort((a, b) => compare(a.name, b.name) || compare(a.owner, b.owner))
       .map(({ owner, name }) => ({ value: `as:${owner}`, label: t("stage.gmView.seeAs", { name }) })),
   );
-  /** GM-only ghost-other-levels toggle (`ghost-other-levels` control below): forwarded into
-   * `RenderEngineOpts.ghostOtherLevels`, read fresh via the getter so flipping it re-renders
-   * immediately without a manual reconcile call. Gated to GM-only at the control itself — this
-   * flag carries no server round-trip and is never read for a non-GM (the control never mounts). */
-  let ghostOtherLevels = $state(false);
-
   /** Writes a `data-*` observability marker on the stage host only when its value differs: a
    * dataset write is a DOM attribute mutation even when the value is unchanged, and the walls
    * and regions markers are recomputed on every document commit.
@@ -145,12 +136,12 @@
     if (host.dataset[key] !== value) host.dataset[key] = value;
   }
 
-  /** Applies the current `gmView` selection to the live engine. `"all"` and `"fog"` are
+  /** Applies the GM's chosen vision (`ctx.stageView.vision`) to the live engine. `"all"` and `"fog"` are
    * client-only — `"fog"` layers a local full-fog preview overlay, no server round-trip —
    * while `"as:<userId>"` re-subscribes the vision channel as that user and is a
    * server-gated operation: `egress_loop`'s `SceneSubscribe` arm rejects an `as_user`
    * from a non-GM connection outright. Called again after an `$effect` re-run (below,
-   * `if (gmView !== "all") applyGmView()`) so a non-default view survives teardown/re-init.
+   * `if (ctx.stageView.vision !== "all") applyGmView()`) so a non-default view survives teardown/re-init.
    * @example
    * ```
    * // private function; not part of the public API — invoked from the GM-view Select's
@@ -159,7 +150,7 @@
    * ```
    */
   function applyGmView(): void {
-    const v = gmView;
+    const v = ctx.stageView.vision;
     if (v.startsWith("as:")) {
       engineRef?.setFogPreview(false);
       engineRef?.setViewAsUser(v.slice(3));
@@ -245,7 +236,7 @@
         bars: () => ctx.bars,
         nameplateFallbackLabel: () => ctx.t("token.nameplateFallback"),
         selectedTokens: () => ctx.tokenSelection.ids,
-        ghostOtherLevels: () => ghostOtherLevels,
+        ghostOtherLevels: () => ctx.stageView.otherLevels,
         ownedTokenIds: () => ownedTokenIds(documents, ctx.selfId, ctx.viewedSceneId),
         // A GM is never fogged, so its first fit cannot wait on a vision frame.
         fitWaitsForVision: role !== "gm",
@@ -347,7 +338,7 @@
       detachScene = scene.attach(e);
       detachReveal = ctx.stageView.attachReveal((id, at) => e.isTokenRevealed(id, at));
       engineRef = e;
-      if (gmView !== "all") applyGmView(); // survive an $effect re-run with a non-default view
+      if (ctx.stageView.vision !== "all") applyGmView(); // survive an $effect re-run with a non-default view
       // Survive an $effect re-run with a non-center snap mode (same window as the gmView
       // line above): the watcher below also pushes the preference, but its first run is
       // async, so a fresh engine gets the session's mode synchronously at attach.
@@ -561,10 +552,11 @@
         host.dataset.background = (vsid ? viewedBackground(documents, vsid, ctx.viewedLevel) : null) ?? "";
         // See-as-player candidates: distinct effective token owners (the token's own override, else
         // its linked actor's owner), so a linked token without an override still lists its player.
-        playerOptions = [...new Set(documents.query("token").map((t) => effectiveOwner(t, documents)).filter((o): o is string => !!o))];
+        playerOptions = viewAsCandidates(documents);
         // If the selected see-as target's token left, fall back to "See all" (drops the stale sub).
-        if (gmView.startsWith("as:") && !playerOptions.includes(gmView.slice(3))) {
-          gmView = "all";
+        const vision = ctx.stageView.vision;
+        if (vision.startsWith("as:") && !playerOptions.includes(vision.slice(3))) {
+          ctx.stageView.vision = "all";
           applyGmView();
         }
       };
@@ -640,7 +632,7 @@
         e.setViewport(host.clientWidth, host.clientHeight);
       });
       observer.observe(host);
-      host.dataset.gmView = gmView;
+      host.dataset.gmView = ctx.stageView.vision;
       host.dataset.renderReady = "true";
     })().catch((e) => {
       // Pixi init failed (e.g. no WebGL context). Log through the project logger so
@@ -669,6 +661,18 @@
       observer?.disconnect();
       engine?.destroy();
     };
+  });
+
+  // The vision and the other-levels choice also change from outside this component (an agent's
+  // tool call), so the engine follows the shared state, not the controls.
+  $effect(() => {
+    const vision = ctx.stageView.vision;
+    if (engineRef && host.dataset.gmView !== vision) untrack(applyGmView);
+  });
+  $effect(() => {
+    // Reading the choice makes this effect run when it changes; no document commit does then.
+    void ctx.stageView.otherLevels;
+    engineRef?.reconcileNow();
   });
 
   /** Theme-swap recolor: `activeTheme()` is the ui-kit theme controller's
@@ -831,7 +835,7 @@
       <div class="stage-controls" role="group" aria-labelledby={viewCaptionId} bind:this={controlsEl}>
         <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
         <label class="ghost-toggle">
-          <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
+          <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ctx.stageView.otherLevels} />
           {t("levels.ghostOtherLevels")}
         </label>
         <span class="gm-view" data-tour="stage.gm-view">
@@ -843,11 +847,8 @@
               { value: "fog", label: t("stage.gmView.fog") },
               ...seeAsOptions,
             ]}
-            value={gmView}
-            onchange={(next) => {
-              gmView = next;
-              applyGmView();
-            }}
+            value={ctx.stageView.vision}
+            onchange={(next) => (ctx.stageView.vision = next as StageVision)}
           />
         </span>
       </div>

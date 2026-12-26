@@ -149,8 +149,9 @@ The UX audit, its decisions and the final verification walk are done (see [`HIST
   campaign marker: when a release milestone declares live customer databases, flip this entry
   and start authoring real incremental migrations from that point on.
 - Desync-convergence test (M4): maintained throughout.
-- Backups: the basic backup + snapshot-restore deliverable (M12.5) satisfies the dogfood gate;
-  the in-app list, restore, delete and retention are built. Phase 4 adds scheduling / automation.
+- Backups: checkpoints of a world's documents and settings, and server backups of every world's
+  documents, are built; a copy of the whole server is the operator's own, as the hosting guide
+  describes. Phase 4 adds scheduling / automation.
 - Rate limiting on WS / upload: introduced with the surfaces it protects, not only at hardening.
 - Account model: self-host, admin-provisioned accounts (admin-only `POST`/`GET /api/users`) plus a
   GM-minted world invite the invitee redeems from their own session. Deliberately no

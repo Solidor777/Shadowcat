@@ -2,6 +2,18 @@
 
 /**
  * The permission settings a checkpoint of the settings holds.
+ *
+ * # Examples
+ *
+ * ```
+ * use shadowcat::http::world_backups::SavedPermissions;
+ *
+ * let saved = SavedPermissions {
+ *     defaults: serde_json::json!({}),
+ *     requirements: serde_json::json!({}),
+ * };
+ * assert!(saved.defaults.is_object());
+ * ```
  */
 export type SavedPermissions = { 
 /**

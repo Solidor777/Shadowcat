@@ -20,3 +20,12 @@ test("call answers with the handler's value, its throw, or not_found", async () 
   expect(await tools.call("boom", {})).toEqual({ ok: false, reason: "failed", detail: "no stage yet" });
   expect(await tools.call("absent", {})).toMatchObject({ ok: false, reason: "not_found" });
 });
+
+test("an answer that cannot be written as JSON is a failure that says why", async () => {
+  const tools = new TabToolRegistry();
+  tools.register("my-module", tool("big", () => ({ n: 1n })));
+  tools.register("my-module", tool("fn", () => () => 1));
+
+  expect(await tools.call("my-module__big", {})).toMatchObject({ ok: false, reason: "failed", detail: expect.stringContaining("BigInt") });
+  expect(await tools.call("my-module__fn", {})).toMatchObject({ ok: false, reason: "failed" });
+});

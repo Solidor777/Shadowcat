@@ -104,20 +104,18 @@ capability already exists — but are deferred as out-of-scope-for-now work.
   through any UI affordance. Orthogonal to the width-containment fix (`docs/CLOSED_BUGS.md`):
   giving `FakeEngine` its own menu is future work if a bespoke-fallback caller needs it.
 
-## Next body of work — MCP commands
-- TODO: Every operation a user or a GM can do can also be done through tools and interfaces, for
-  scripting, modding and MCP tools for agents. Needs a design before any build.
-- TODO: As part of that work, compile test-only code out of shipping builds, unless it is an
-  interface system and module authors use for their own tests. The tests may be able to reuse the
-  new interfaces in place of what they call today. Known items:
-  - Server, with no caller found outside tests and the test server: `TlsRuntime::disabled`,
-    `PortMapRuntime::disabled`, `RoomRegistry::with_capacity`, `WsState::with_broadcast_capacity`,
-    `SniffListener::in_flight` and `LoadedCert`'s `certified_key`. The integration tests link the
-    library without `cfg(test)`, so that attribute alone would hide these from them.
-  - Client, present in the built bundle: `DockviewEngine`'s `debugApi`, `debugPoppedOutGroupPanels`
-    and `debugPoppedOutOriginGroups`, and `badgesForTest`, which `Stage` calls to fill the
-    `data-token-badges` attribute an e2e spec reads.
-  - Client, exported but absent from the built bundle: `MockBackend` and `flushSessionState`.
+## Next body of work — after the command list and the agent door
+- TODO: A server home for module JavaScript: hooks and module commands, in a separate isolated
+  JavaScript server that the Rust program starts and watches. Needs its own design.
+- TODO: Open-ups and moves: combat opened with hooks, effects split between Rust and module code,
+  seeded conditions and factions moved to a default module, hard-coded rule words turned into
+  settings. Needs its own design.
+
+## Actionable now — slow paths with many items
+- TODO: Deleting many files is slow: the file search table `assets_fts` is looked up by asset id
+  without an index.
+- TODO: Saving actors that have a random picture pool looks through every token once per such actor
+  (`redraw_linked_token_art`).
 
 ## Security — remaining gaps in removing a member's live access
 - TODO: Close the windows in which a removed, demoted or password-reset user's connection can still act
@@ -369,7 +367,7 @@ so they wait for a ruling rather than shipping with the uncontested batch.
   Android check that tapping a disabled control shows its reason and long-press shows tool names.
 
 - TODO: Confirm on the three-OS CI matrix: the real cross-device trash move (`Trash::discard`), the
-  unix symlink case in the backup catalog resolver, directory-open-for-write behaviour in the TLS
+  directory-open-for-write behaviour in the TLS
   key temp file discard on Linux and macOS, the `egress_stall` and `egress_stall_h2` timings after
   the last-progress measurement, the WebKit-on-Linux `https-trust` allowance for a cancelled
   navigation, the `ducking` end-to-end spec, the light-cone `light-midwalk` end-to-end project, the

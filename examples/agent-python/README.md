@@ -28,7 +28,7 @@ do there, creates a note, and finds the note again.
 It prints this; the number of tools depends on the server's version:
 
 ```text
-The world offers 36 tools.
+The world offers 82 tools.
 Created: A note from Python
 ```
 

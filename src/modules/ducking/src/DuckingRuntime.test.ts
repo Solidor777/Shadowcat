@@ -37,7 +37,7 @@ function audioFixture() {
     playOneShot: () => {},
     serverNow: () => 0,
     transport: () => {},
-    listenAs: () => {},
+    listenAs: () => {}, listeningAs: null,
     preload: () => {},
     sounds: {},
     setSound: () => {},

@@ -202,8 +202,9 @@ When the page is opened over plain HTTP from a non-loopback address and HTTPS is
 login screen offers the `https://` address in a dismissible notice (the dismissal is remembered per
 address). It never blocks the login.
 
-**Plain HTTP is unencrypted.** The login cookie, the password typed into the login form and all
-game traffic cross the network in the clear. On a home network you trust that is usually
+**Plain HTTP is unencrypted.** The login cookie, the password typed into the login form, an
+[agent key](/guides/agents) and all game traffic cross the network in the clear, so others on the
+network can read them. On a home network you trust that is usually
 acceptable; for play over the internet, use HTTPS.
 
 The certificate fingerprints (the served certificate's and the self-signed fallback's) are logged at
@@ -401,7 +402,7 @@ Everything lives beside the database file unless configured elsewhere:
 ├── modules/         installed community modules (one folder per module)
 ├── tls/             the self-signed certificate and its private key (created on first start)
 ├── trash/           files the server deleted, kept until the retention window ends
-└── backups/         backups and checkpoints of the worlds
+└── backups/         backups and checkpoints of the worlds (in backups/worlds/)
 ```
 
 All paths are OS-portable; on Windows the same layout appears wherever you point
@@ -410,7 +411,31 @@ installed".
 
 ## Backup and restore
 
-To be safe against a dead disk, keep a copy of the whole server:
+The program makes backups of documents: scenes, actors, notes, settings and everything else that
+is edited in a world. There are three kinds.
+
+| Kind | Made where | Holds | Does not hold |
+|---|---|---|---|
+| World | **Settings > Backups > World**, or "Back up" on a document, by a GM | The whole world, one type of document, or the documents picked | Settings |
+| Settings | **Settings > Backups > Settings**, by a GM | The world's settings, its enabled modules and its permission settings; port forwarding too when an admin who signed in with a password makes it | Other documents |
+| Server | **Settings > Backups > Server**, by an admin who signed in with a password | One checkpoint of the documents of every world | Settings |
+
+None of them holds accounts, passwords, members, invites, agent keys or uploaded files.
+
+The **Backups** panel lists a world's backups and restores, renames, tags and deletes them. A
+restore takes effect in open browsers without a reload, and saves what it is about to write over
+first. A server restore changes only documents and the chat: in each world of the backup they go back to
+how they were, so what was made since is removed. It leaves newer worlds alone, and names any
+world it could not restore while the others are restored. The server also saves a checkpoint by itself
+before a single change of more than 100 documents. It keeps the newest 20 of each kind it made
+itself; renaming or tagging one keeps it for good.
+
+They are files in `backups/worlds/` beside the database (`backups_dir` moves the `backups` folder).
+A deleted backup goes to the [trash](#trash): to get it back, stop the server and move it to where
+its `manifest.json` says. Deleting a world moves its backups there too.
+
+These backups are not enough when the disk fails: they lie on the same disk and leave the files
+and accounts out. To be safe against that, keep a copy of the whole server somewhere else:
 
 1. Stop the server.
 2. Copy the folder that holds the database, and any folder the config file puts elsewhere.

@@ -44,6 +44,7 @@ function bridgeWith(
     },
     isOpen: (id) => openIds.has(id),
     restore: () => {},
+    place: () => {}, position: () => ({ state: "closed" as const }),
     resetLayout: () => resets.push(resets.length),
     onResized: () => () => {},
     layouts: {
@@ -211,6 +212,7 @@ function reactiveBridgeWith(meta: [string, PanelMeta][]): { bridge: PanelsBridge
     toggle: () => {},
     isOpen: () => false,
     restore: () => {},
+    place: () => {}, position: () => ({ state: "closed" as const }),
     resetLayout: () => {},
     onResized: () => () => {},
     layouts: { list: () => [], save: () => {}, load: () => {}, remove: () => {}, subscribe: () => () => {} },

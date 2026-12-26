@@ -60,6 +60,8 @@ export class TabToolRegistry {
       tool: TabTool;
     }
   >();
+  /** How this tab answers the built-in commands the server passes to it, by command name. */
+  #answers = new Map<string, TabTool["handler"]>();
   /** Told of every change to the list. */
   #listeners = new Set<() => void>();
 
@@ -93,6 +95,27 @@ export class TabToolRegistry {
       if (this.#tools.get(name) !== entry) return;
       this.#tools.delete(name);
       this.#emit();
+    };
+  }
+
+  /**
+   * Answers a built-in command that runs in a tab. The server already offers it under this name,
+   * so it is not among the tools this tab declares.
+   * @param command The command's name.
+   * @param handler Carries out one call, as a tool's handler does.
+   * @returns A dispose function that withdraws the answer.
+   * @example
+   * ```ts
+   * import { TabToolRegistry } from "@shadowcat/core";
+   *
+   * const stop = new TabToolRegistry().answer("audio_listen_as", () => null);
+   * stop();
+   * ```
+   */
+  answer(command: string, handler: TabTool["handler"]): () => void {
+    this.#answers.set(command, handler);
+    return () => {
+      if (this.#answers.get(command) === handler) this.#answers.delete(command);
     };
   }
 
@@ -148,10 +171,15 @@ export class TabToolRegistry {
    * ```
    */
   async call(name: string, input: unknown): Promise<TabToolResult> {
-    const entry = this.#tools.get(name);
-    if (!entry) return { ok: false, reason: "not_found", detail: `no tool named ${name}` };
+    const tool = this.#tools.get(name)?.tool;
+    const handler = tool ? tool.handler.bind(tool) : this.#answers.get(name);
+    if (!handler) return { ok: false, reason: "not_found", detail: `no tool named ${name}` };
     try {
-      return { ok: true, value: (await entry.tool.handler(input)) ?? null };
+      const value = (await handler(input)) ?? null;
+      // The answer goes back as JSON. A value that cannot be written so (a cycle, a BigInt, a
+      // function) fails here, where the caller can still be told why.
+      if (JSON.stringify(value) === undefined) throw new Error("the answer cannot be written as JSON");
+      return { ok: true, value };
     } catch (e) {
       if (e instanceof TabToolRefusal) return { ok: false, reason: e.reason, detail: e.detail ?? undefined };
       return { ok: false, reason: "failed", detail: e instanceof Error ? e.message : String(e) };

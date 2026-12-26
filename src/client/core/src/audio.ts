@@ -211,4 +211,7 @@ export interface AudioApi {
    * GM does not already see).
    * @param token The token to listen as, or `null` to clear the override. */
   listenAs(token: string | null): void;
+  /** The token last passed to `listenAs`, whoever called it; `null` for the usual listening place.
+   * Reactive, so a control showing the choice follows a change made elsewhere. */
+  readonly listeningAs: string | null;
 }

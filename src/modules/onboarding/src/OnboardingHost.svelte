@@ -3,6 +3,7 @@
   import { getAppContext } from "@shadowcat/ui-kit";
   import type { TourController } from "./controller.svelte";
   import { appEnvironment } from "./environment";
+  import { replayableTours, replayTour } from "./replay";
   import TourHint from "./TourHint.svelte";
   import TourOffer from "./TourOffer.svelte";
   import TourOverlay from "./TourOverlay.svelte";
@@ -18,6 +19,15 @@
 
   // Tells the rest of the app whether the tour engine holds the screen, so the invite card waits.
   $effect(() => ctx.tours.report(controller.busy()));
+  $effect(() =>
+    ctx.tours.bind({
+      list: () => replayableTours(ctx).map(({ id, labelKey }) => ({ id, labelKey })),
+      replay: (id) => {
+        const tour = replayableTours(ctx).find((t) => t.id === id);
+        return tour !== undefined && replayTour(ctx, controller, tour);
+      },
+    }),
+  );
 
   // The offer is decided once the surfaces are mounted (so step targets exist) and again whenever
   // a module contributes or removes a tour; the controller makes at most one offer per session.

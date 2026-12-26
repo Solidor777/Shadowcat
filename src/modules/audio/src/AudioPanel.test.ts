@@ -89,7 +89,7 @@ function audioFixture(over: Partial<AudioApi> = {}): AudioApi {
     playOneShot: vi.fn(),
     serverNow: () => 10_000,
     transport: vi.fn(),
-    listenAs: vi.fn(),
+    listenAs: vi.fn(), listeningAs: null,
     ...over,
   } as unknown as AudioApi;
 }

@@ -7,7 +7,8 @@
 // round-trip, so it is usable and testable without mounting any component.
 import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
-import type { PanelLayoutsApi, PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
+import type { PanelLayoutsApi, PanelPlacement, PanelPosition, PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
+import { opForMenuCommand, MENU_FLOAT_RECT, type MenuCommand } from "./engine/policy";
 import { createSubscriber } from "svelte/reactivity";
 import {
   applyOp,
@@ -635,6 +636,74 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   }
 
   // --- PanelsApi ---
+
+  /** Puts panel `id` where `placement` says: minimized, floating at a box or docked in a zone.
+   * @param id The panel.
+   * @param placement Where it goes; an absent box field or zone size stays as it is.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.place("chat:panel", { state: "docked", zone: "left", size: 340 });
+   * ```
+   */
+  place(id: string, placement: PanelPlacement): void {
+    // The same ops the panel menu dispatches, so a tool and the menu cannot place a panel
+    // differently; a drag's own frame and zone size are the two resize ops.
+    if (placement.state === "minimized") {
+      this.#dispatchMenu("minimize", id);
+      return;
+    }
+    const where = locate(this.#layout, id);
+    if (placement.state === "floating") {
+      const current = where.where === "floating" ? this.#layout.expanded.floating[where.index].rect : null;
+      const rect = { ...(current ?? MENU_FLOAT_RECT), ...placement.rect };
+      this.dispatch(current ? { op: "resizeFloating", id, rect } : { op: "float", id, rect });
+      return;
+    }
+    const zone = placement.zone;
+    if (where.where !== "docked" || where.zone !== zone) {
+      this.#dispatchMenu(zone === "left" ? "dockLeft" : zone === "bottom" ? "dockBottom" : "dockRight", id);
+    }
+    if (placement.size !== undefined) this.dispatch({ op: "resizeZone", zone, size: placement.size });
+  }
+
+  /** Dispatches what the panel menu's `command` does to panel `id`; the stage is no subject.
+   * @param command The menu command.
+   * @param id The panel.
+   * @example
+   * ```
+   * // private method
+   * this.#dispatchMenu("minimize", "chat:panel");
+   * ```
+   */
+  #dispatchMenu(command: Exclude<MenuCommand, "popOut">, id: string): void {
+    const op = opForMenuCommand(command, id);
+    if (!("veto" in op)) this.dispatch(op);
+  }
+
+  /** Where panel `id` is now.
+   * @param id The panel.
+   * @returns Its zone and the zone's size, its floating box, or the state it is in.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * const { state } = controller.position("chat:panel");
+   * ```
+   */
+  position(id: string): PanelPosition {
+    const where = locate(this.#layout, id);
+    if (where.where === "docked") return { state: "docked", zone: where.zone, size: this.#layout.expanded.zones[where.zone].size };
+    if (where.where === "floating") return { state: "floating", rect: { ...this.#layout.expanded.floating[where.index].rect } };
+    return { state: where.where };
+  }
 
   /** Surfaces a panel using its OWN `PanelMeta.defaultPlacement` — the same
    * placement `defaultLayout` would have used at first launch (a panel declaring none docks in

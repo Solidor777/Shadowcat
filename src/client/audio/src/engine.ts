@@ -191,6 +191,8 @@ export const DEFAULT_LATE_SOUND_WAIT_SECS = 5;
  * `AudioContext` created lazily on `unlock()`. Implements `AudioApi` — this IS the concrete
  * class the shell wraps in a reactive adapter for `AppContext.audio`. */
 export class AudioEngine implements AudioApi {
+  /** The token listened as; see `AudioApi.listeningAs`. */
+  #listeningAs: string | null = null;
   /** The constructor options. */
   #opts: AudioEngineOpts;
   /** The lazily-constructed context (`null` until `unlock()`). */
@@ -593,6 +595,17 @@ export class AudioEngine implements AudioApi {
     this.#opts.transport(op);
   }
 
+  /** The token last given to `listenAs`.
+   * @returns The token, or `null` for the usual place.
+   * @example
+   * ```ts
+   * // implements `AudioApi.listeningAs` — see that interface's own doc
+   * ```
+   */
+  get listeningAs(): string | null {
+    return this.#listeningAs;
+  }
+
   /** Set (or clear) the spatial-audio listening override (thin forwarder to
    * `AudioEngineOpts.listenAs`; a no-op when the host wired none).
    * @param token The token to listen as, or `null` to clear the override.
@@ -602,7 +615,9 @@ export class AudioEngine implements AudioApi {
    * ```
    */
   listenAs(token: string | null): void {
+    this.#listeningAs = token;
     this.#opts.listenAs?.(token);
+    this.notifyAudioChanged();
   }
 
   /** Adjust one channel's device gain and/or mute state; omitted fields are unchanged. A live

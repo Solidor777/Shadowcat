@@ -166,7 +166,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
       playOneShot: () => {},
       serverNow: () => 0,
       transport: () => {},
-      listenAs: () => {},
+      listenAs: () => {}, listeningAs: null,
       preload: () => {},
     },
     vfx: over.vfx ?? { play: () => {}, onVfx: () => () => {} },

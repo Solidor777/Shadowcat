@@ -1,11 +1,9 @@
 <script lang="ts">
-  import { flushSync } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import type { TourMeta } from "@shadowcat/core";
   import { getAppContext } from "@shadowcat/ui-kit";
   import type { TourController } from "./controller.svelte";
-  import { matchesAudience } from "./eligibility";
-  import { registeredTours, viewerOf } from "./environment";
+  import { replayableTours, replayTour } from "./replay";
 
   let {
     controller,
@@ -22,11 +20,10 @@
   const subscribeTours = createSubscriber((update) => ctx.contributions.subscribe(update));
   const tours = $derived.by(() => {
     subscribeTours();
-    const viewer = viewerOf(ctx);
-    return registeredTours(ctx.contributions).filter((tour) => matchesAudience(tour.audience, viewer));
+    return replayableTours(ctx);
   });
 
-  /** Opens the tour's panel when it names one, then starts `tour`; tells the user when none of its steps is on screen.
+  /** Replays `tour`; tells the user when none of its steps is on screen.
    * @param tour The tour to replay.
    * @example
    * ```
@@ -34,11 +31,7 @@
    * ```
    */
   function replay(tour: TourMeta): void {
-    if (tour.panel) {
-      ctx.panels.open(tour.panel);
-      flushSync();
-    }
-    if (!controller.start(tour)) ctx.notify(t("onboarding.replay.unavailable"), "info");
+    if (!replayTour(ctx, controller, tour)) ctx.notify(t("onboarding.replay.unavailable"), "info");
   }
 </script>
 

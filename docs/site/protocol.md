@@ -14,7 +14,8 @@ validates every inbound frame against these Zod schemas.
 
 1. **Login over HTTP** — `POST /api/login` sets a signed session cookie
    (rate-limited per identity and per IP).
-2. **WebSocket** — the client opens `/ws` (cookie carries auth) and sends
+2. **WebSocket** — the client opens `/ws` (cookie carries auth; a program sends
+   [an agent key](#a-key-on-the-live-stream) instead) and sends
    `hello` naming the world and its last-applied sequence number (or `null` for
    a cold start).
 3. **`welcome`** — the server answers with the world id, `current_seq`, server
@@ -69,7 +70,7 @@ Every `ServerMsg` variant:
 
 | Frame | Purpose |
 |---|---|
-| `welcome` | Session bootstrap: world, `current_seq`, versions, grants, role, `role_capabilities`, contract/schema declarations, and `online_users` (the members with a live connection in the world, your own included) |
+| `welcome` | Session bootstrap: world, `current_seq`, versions, grants, role, `role_capabilities`, contract/schema declarations, `online_users` (the members with a live connection in the world, your own included) and `agent_users` (the members who have a program at work) |
 | `event` | One sequenced, per-recipient-filtered command (ops batch). `author` says whose command it is. Its `intent_id` is the causing intent's id for the author and null for everyone else |
 | `reject` | Your intent was refused; carries `intent_id` + reason — roll back the prediction |
 | `resync_begin` | Replay window opens; `from_seq` is the first seq replayed |
@@ -97,6 +98,12 @@ Every `ServerMsg` variant:
 | `merge_result` | Outcome of a `merge_pull`/`merge_push`/`merge_revert` with this `request_id`: applied, or the conflict set to resolve |
 | `merge_error` | A merge intent was rejected (not found, not an instance, forbidden, or stale/unknown/unresolvable resolutions carrying the fresh outcome) |
 | `audio_error` | An `audio_transport` op was refused (not GM, unknown id, over cap, invalid gain) — connection-local, never broadcast |
+| `undo_result` | Answer to your `undo_change`: `now` (the change that puts it back in its turn, or `null` when there was nothing to write) and `warnings`. See [Undo and redo](#undo-and-redo) |
+| `undo_error` | Your `undo_change` was refused and nothing was written: `reason` and `detail` |
+| `tab_registered` | Answer to `tab_register`: this connection's `tab_id` |
+| `tab_call` | A program calls a tool of this tab (`call_id`, `tool`, `input`); answer with `tab_result` |
+| `call_command_result` | Outcome of your `call_command` (`request_id`, `result`) |
+| `agent_presence` | Out-of-band: a member's first program came (`connected: true`) or their last one left (`user`) |
 | `presence` | Out-of-band: a member's live-connection count crossed zero (`user`, `online`); transitions only, the starting snapshot is `welcome.online_users` |
 | `member_profile` | Out-of-band: a member's roster row (`user`, `username`, `colour`, `pronouns`, `has_avatar`), sent when they change their colour, pronouns or avatar (to every world they are seated in) and when they are seated in a world (to that world's live connections). A client adds a member it has not listed and updates one it has; avatar bytes come from the avatar route |
 | `modules_changed` | Out-of-band, no payload: a GM changed the world's enabled-module set; every connection re-fetches the set and reconciles its loaded modules |
@@ -118,6 +125,11 @@ Every `ClientMsg` variant:
 | `hello` | Join a world with `last_seq` watermark (`null` = full sync) |
 | `intent` | Optimistic ops batch under an `intent_id` |
 | `resync_request` | Ask for replay from a sequence number |
+| `undo_change` | Put one of your own changes back, or do it again (`request_id`, `seq`, `change`) — see [Undo and redo](#undo-and-redo) |
+| `tab_register` | Offer this tab's tools (`tools`, `focused_ms_ago`); the list replaces the one sent before |
+| `tab_focus` | This tab has focus now |
+| `tab_result` | Answer a `tab_call` (`call_id`, `result`) |
+| `call_command` | Call a command that was added while the server runs (`request_id`, `name`, `input`) — see [Calling a command](#calling-a-command) |
 | `time_ping` | Clock-offset probe, sent after each resync and each server `ping`; the client takes half the round trip off the offset and keeps the best round trip of the connection |
 | `pong` | Liveness answer |
 | `search` | Opens a live full-text search (`limit`); `doc_types` narrows to the listed types (≤16, refused above the cap) |
@@ -148,6 +160,8 @@ Every `ClientMsg` variant:
 | `combat_sort` | Rebuild the turn order from current initiatives |
 | `combat_roll` | Roll initiative for named combatants, posting the result to a chat channel |
 | `combat_resource` | Adjust one combatant's tracked resource (delta or set) |
+| `combat_set_turn` | GM only: give the turn to a named combatant of a running combat (`combat_id`, `combatant_id`), hidden and defeated ones too; the current turn ends, the round and the order stay |
+| `combat_set_order` | GM only: set the turn order (`combat_id`, `order`: every combatant of the present order once); the current turn does not move |
 | `merge_pull` | Merge an instance's template into it — the server computes the 3-way merge and, when conflict-free, commits it |
 | `merge_push` | Merge a template into every same-world instance visible to the sender |
 | `merge_revert` | Reset an instance's mergeable bands to its template's current state (never conflicts) |
@@ -180,7 +194,7 @@ never the provider's own embed HTML) rather than a raw hotlink.
 ## Document routes over HTTP
 
 Five REST routes read and write documents without a socket. They need a logged-in
-session; with none, every one answers 401. They are for tools and scripts: a screen
+session or an [agent key](#agent-keys); with neither, every one answers 401. They are for tools and scripts: a screen
 should send an `intent` instead, because the client predicts the change at once and
 rolls it back on a reject, and a plain HTTP request does neither. The handlers answer
 errors as JSON, `{ "error": "..." }`; a request the web framework refuses before a
@@ -399,6 +413,166 @@ emitter on a token the recipient cannot whole-document read is OMITTED from the 
 entirely (the same identity-disclosure gate `RecipientSight::sensed` applies to creature-sense
 perception) — unlike a standalone light, which discloses no emitting-token identity and is
 never gated this way.
+
+## Undo and redo
+
+The server keeps what each change replaced, so a person can put their own change back.
+`undo_change` names the change twice: `seq`, its number in the world's event stream, and
+`change`, the `intent_id` of the request that made it. Both must match, and the change must be
+the sender's own.
+
+The answer goes to the sender alone. What the undo wrote reaches everyone, the sender included,
+as an ordinary `event` whose `intent_id` is the `request_id`; the two can arrive in either
+order. Redo is the same message, naming the change that `undo_result` returned as `now`.
+
+- An undo is an ordinary write: it sets off no region trigger and rolls nothing at random.
+- A change someone else has made to the same thing since does not stop it. The old value goes
+  back and a warning says so. A player's token move is the exception: it goes back only to where
+  that player's own move began, and not at all once someone else has moved the token.
+- A warning is `{ kind, document, doc_type, field }`. The kinds are `changed_since`, `gone`,
+  `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid` and
+  `link_gone` (what went back points at something that is not there). A player is warned only
+  about what they may see.
+- A refusal's `reason` is `invalid` (this change can never be put back), `forbidden`,
+  `conflict` (blocked for now) or `paused` (a paused session refuses a player's undo, not a
+  GM's).
+
+Which changes can be undone is the tab's own list: the last 100 the person made there. A new
+change discards what could be redone. The list survives a reconnect and is empty after a reload,
+leaving the world or a change of role.
+
+## Calling a command
+
+The server has one list of operations. The browser's frames, the HTTP routes and the
+[agent door](#the-agent-door) reach each through the same function; [Tools](/tools) lists them.
+Commands can also be added while the server runs, today by browser tabs alone. `call_command`
+calls one of the sender's own, and `call_command_result` answers with
+`{ "ok": true, "value": ... }` or `{ "ok": false, "reason": "...", "detail": "..." }`. The input
+may name one of the sender's tabs in `tab`.
+
+## The agent door
+
+`POST /api/worlds/{id}/mcp` speaks the Model Context Protocol over streamable HTTP, answering
+JSON. It keeps no protocol session, so each request stands alone. Every request needs
+`Authorization: Bearer <agent key>`; a login cookie does not count. The tool list holds the
+server's commands, the [tab tools](#tab-tools) while a tab is open, and four of the door's own:
+`describe_shapes` (what a document or a command looks like), `events_wait`, `read_rest` and
+`tab_list`.
+
+### Agent keys
+
+A GM makes a key under **Settings > Agents**. It reads `sck_<id>_<secret>`, is shown once, and
+the server stores only a hash of the secret. A key acts as the person who made it and works in
+every world where they are GM.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/me/agent-keys` | Your keys, with when each was last used |
+| `POST /api/me/agent-keys` | Make one, with a name of up to 64 characters |
+| `DELETE /api/me/agent-keys/{id}` | Revoke one; its connections end at once |
+
+These three routes, like every account and admin route, take a login cookie only. A key is
+accepted by the door, `/ws`, the document, snapshot, asset, member, invite, backup,
+capability, contract, schema and enabled-module routes. A wrong, revoked or unknown key gets one
+answer, `401`; a key for a world where its owner is not GM gets `403`. Failed attempts are
+rate-limited like logins (`429`).
+
+### Results and errors
+
+A call that was carried out answers with:
+
+| Field | Holds |
+|---|---|
+| `call_id` | The call's own id |
+| `commands` | Every change the call saved, its own first and then what followed from it, as its GM may see it |
+| `reply` | The frame that answers the request, when the command has one |
+| `data` | What one of the door's own tools read |
+| `dry_run` | What the call would do, for a dry run |
+
+An answer longer than 60,000 bytes is cut. Its last line names `read_rest` with the `call_id`
+and the `offset` to read on from; the last four cut answers are kept.
+
+A refused call is a tool error holding `{ "reason": "...", "detail": "..." }`. Reasons include
+`not_found`, `forbidden`, `conflict`, `invalid`, `paused`, `rate_limited`, `unavailable`,
+`unknown_tool` and `internal`, and from a tab tool `impossible` and `failed`. A refusal never
+says whether a key, a document or a world exists elsewhere.
+
+### Dry run
+
+A command that supports it takes `dry_run: true`. It makes every check, saves nothing and
+answers `dry_run`: `applies` (false means nothing was checked), `would_change` (the operations
+of each change), `would_send` (kinds of message that are not saved changes), `follow_on` (what
+the server would do next) and `notes` (how the real call can differ). For a tab tool or a
+module's tool only its existence is checked, and `applies` is false.
+
+### Agent sessions
+
+The first call of a key in a world starts a session, kept in memory. It ends when the key is
+revoked, when its owner loses the GM role or is removed, or after 10 minutes without a call. A
+connection on the live stream keeps it alive. The calls of one key run one after another, and
+the world stays loaded while a session is in it. Members see a mark beside the owner while a
+program is at work. A program does not count as the owner being online.
+
+## Events
+
+`events_wait` follows a world without a socket. It takes `after_seq` (the number of the last
+change you know), `wait_ms` (up to 30,000) and `limit` (up to 200), and answers
+`{ events, current_seq, gap }`. `gap` true means the changes do not follow on from your number:
+read the documents again. Only saved changes are listed, with what the caller may see at the
+time of the call.
+
+## A key on the live stream
+
+A program opens `/ws?world=<world id>` with `Authorization: Bearer <agent key>` and then speaks
+the same frames as a browser, from `hello` on. The connection closes when its session ends.
+Browsers cannot set this header.
+
+## Tab tools
+
+A browser tab offers tools for what only exists there. It sends `tab_register`, reports
+`tab_focus`, receives `tab_call` and answers `tab_result` with
+`{ "ok": true, "value": ... }` or `{ "ok": false, "reason": "...", "detail": "..." }`.
+
+A program sees these tools only for the tabs of its key's owner, and only for a tab that has had
+focus. A call goes to the tab focused last, or to the one named in `tab`. The call fails when no
+tab is open, when the tab closes, or when it stays silent for 10 seconds. A tab offers at most
+200 tools and 64 KiB of declarations; a name is up to 64 lower-case letters, digits, `_` and
+`-`. A module's tool is named `<module id>__<name>` and goes when the module is switched off.
+
+## Backups
+
+A backup holds the data of one document. A checkpoint is a named, tagged list of backups. The
+server also makes one by itself before a single call that changes more than 100 existing
+documents (the call is refused when that fails), and before a restore that writes over
+documents. It keeps the newest 20 of each kind it made; renaming or tagging one keeps it.
+
+| Kind | Holds | Who |
+|---|---|---|
+| World, one type, or named documents | Those documents and what sits under them. No settings | A GM |
+| Settings | The world's settings documents, its enabled modules, its permission settings and, for an admin signed in with a password, the port forwarding setting | A GM |
+| Server | One checkpoint of every world's documents | An admin signed in with a password |
+
+No backup holds accounts, passwords, members, invites, agent keys or uploaded files.
+
+| Route | Purpose |
+|---|---|
+| `GET`, `POST /api/worlds/{id}/backups` | List, or make one |
+| `GET /api/worlds/{id}/backup-types` | The document types there are backups of |
+| `PATCH`, `DELETE /api/worlds/{id}/backups/{item}` | Rename or tag; move to the server's trash |
+| `GET /api/worlds/{id}/backups/{item}/documents` | What a checkpoint holds |
+| `GET /api/worlds/{id}/backups/{item}/documents/{document}` | One saved document |
+| `POST /api/worlds/{id}/backups/{item}/restore` | Put it back |
+| `GET`, `POST /api/admin/backups` | List or make server backups |
+| `DELETE /api/admin/backups/{id}`, `POST /api/admin/backups/{id}/restore` | Delete or restore one |
+
+### Restore
+
+A restore writes through the open world, so no one reloads: it reaches every client as ordinary
+`event` frames, in several commands when it is large. A large one is checked as a whole before
+the first part is written; if a fault stops it between parts, what was written stays and
+restoring again finishes it. A refusal names the document and changes nothing. A restore sets
+off no region trigger and rolls no dice. Restoring settings leaves the active scene and the
+session pause as they are, and leaves out, by name, a module that is missing or does not fit.
 
 ## Local audio-monitor protocol
 

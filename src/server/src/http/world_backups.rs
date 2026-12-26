@@ -45,6 +45,22 @@ use crate::ws::time::now_millis;
 const NO_STORE_RETRY_SECS: u64 = 60;
 
 /// What a checkpoint of the settings holds besides its documents.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::world_backups::{SavedPermissions, SavedSettingsView};
+///
+/// let view = SavedSettingsView {
+///     modules: vec![],
+///     permissions: SavedPermissions {
+///         defaults: serde_json::json!({}),
+///         requirements: serde_json::json!({}),
+///     },
+///     port_forwarding: None,
+/// };
+/// assert!(view.modules.is_empty());
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct SavedSettingsView {
@@ -58,6 +74,18 @@ pub struct SavedSettingsView {
 }
 
 /// The permission settings a checkpoint of the settings holds.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::world_backups::SavedPermissions;
+///
+/// let saved = SavedPermissions {
+///     defaults: serde_json::json!({}),
+///     requirements: serde_json::json!({}),
+/// };
+/// assert!(saved.defaults.is_object());
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct SavedPermissions {

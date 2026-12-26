@@ -95,6 +95,28 @@ inferred. Deferrals belong in `TODO.md`, not here.
   running on a room the registry no longer holds. `evict_member` and `evict_user` reach only the
   registry's room, so a later removal, demotion or password reset never reaches that connection,. Needs a player with two tabs timing a join against a close.
 
+## Modules — switching modules on and off in an open tab
+
+- [Low, INFERRED from one picture and the code] After a change in the module manager the GM's tab can reload
+  its modules twice at once and show "Module X failed to load: already added".
+- [Low, READ in the code, not reproduced] A module that was switched off and never loaded keeps its old
+  "failed to load" status entry until the page is reloaded.
+
+## Panels — docking on the left
+
+- [Medium, SEEN in a browser at 1280 px wide] Docking a panel on the left, by its menu or by a tool, squeezes the panels
+  docked on the right to 100 px, so the chat cannot be read until the edge is dragged back.
+
+## Audio — listening as a token
+
+- [Low, READ in the code, not reproduced] The token chosen in "Listen as" is not sent again after the connection drops and
+  comes back.
+
+## Dice — the dismiss button after a roll during a touch drag
+
+- [Low, SEEN once in a browser test, cause unknown] When a roll landed while a token was being dragged by
+  touch, the dice dismiss button was missing after the dice had settled.
+
 ## Audio — scene background sounds
 
 - [Low, READ in the code, not reproduced] A soundboard that is on the background list of two scenes is treated as playing while

@@ -63,7 +63,7 @@ function audioFixture(depth = 0.7, setDepth = vi.fn()) {
     playOneShot: () => {},
     serverNow: () => 0,
     transport: () => {},
-    listenAs: () => {},
+    listenAs: () => {}, listeningAs: null,
     preload: () => {},
     sounds: {},
     setSound: () => {},
