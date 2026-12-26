@@ -1,4 +1,4 @@
-import { SETTINGS_SECTION_CONTRACT, getUiState, putUiState, type Contribution, type ModuleContext, type PerformancePreset, type SettingsSectionTransfer } from "@shadowcat/core";
+import { getUiState, putUiState, type ModuleContext, type PerformancePreset } from "@shadowcat/core";
 import {
   DEFAULT_THEME_ID,
   i18n,
@@ -12,39 +12,10 @@ import {
   type SettingsFile,
   type SettingsTransfer,
 } from "@shadowcat/ui-kit";
-import type { SettingField } from "./registerSetting";
-
-/** The built-in category page ids a row's `settingsSection.category` may name; any other row joins its module's own page. */
-const BUILTIN_CATEGORIES: ReadonlySet<string> = new Set(["general", "appearance", "performance", "account", "keys", "invites", "agents", "backups", "server"]);
+import { fieldAccepts, userSettingRows, writeUserSetting, type UserSettingRow } from "./userSettings.svelte";
 
 /** The performance presets a file may name. */
 const PERFORMANCE_PRESETS: readonly PerformancePreset[] = ["auto", "mobile", "balanced", "quality", "custom"];
-
-/** One registered user-scope row or transfer-carrying section. */
-interface TransferEntry {
-  /** The registering module's id. */
-  moduleId: string;
-  /** The contribution id, which is the entry's key in a file. */
-  id: string;
-  /** The category page the entry sits on, resolved as the settings layout resolves it. */
-  category: string;
-  /** The row's value binding, when the entry is a row. */
-  field?: SettingField;
-  /** The section's transfer, when the entry draws its own controls. */
-  transfer?: SettingsSectionTransfer;
-}
-
-/**
- * Whether a contribution prop is a settings row's value binding.
- * @param value The `props.field` value.
- * @returns `true` when it is a `SettingField`.
- * @example
- * isField({ kind: "toggle", get: () => true, set: () => {} });
- */
-function isField(value: unknown): value is SettingField {
-  const field = value as Partial<Record<"kind" | "get" | "set", unknown>> | null;
-  return typeof field === "object" && field !== null && typeof field.get === "function" && typeof field.set === "function" && ["toggle", "select", "text"].includes(field.kind as string);
-}
 
 /**
  * Whether a value is a plain object.
@@ -55,20 +26,6 @@ function isField(value: unknown): value is SettingField {
  */
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Whether a registered field accepts a value.
- * @param field The field.
- * @param value The candidate value.
- * @returns `true` for a boolean on a toggle, one of the options on a select, a string on a text field.
- * @example
- * fieldAccepts({ kind: "toggle", get: () => true, set: () => {} }, false);
- */
-function fieldAccepts(field: SettingField, value: unknown): boolean {
-  if (field.kind === "toggle") return typeof value === "boolean";
-  if (field.kind === "select") return field.options.some((option) => option.value === value);
-  return typeof value === "string";
 }
 
 /**
@@ -91,27 +48,6 @@ function isKeybindingRecord(value: unknown): value is Record<string, string | nu
  * const transfer = createUserSettingsTransfer(ctx, keybindings);
  */
 export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleContext["keybindings"]): SettingsTransfer {
-  /**
-   * Lists the registered user-scope rows and transfer-carrying sections.
-   * @returns The entries in display order.
-   * @example
-   * entries();
-   */
-  const entries = (): TransferEntry[] => {
-    const result: TransferEntry[] = [];
-    for (const { contribution, module } of ctx.contributions.entriesFor(SETTINGS_SECTION_CONTRACT)) {
-      const meta = (contribution as Contribution).settingsSection;
-      if ((meta?.scope ?? "user") !== "user") continue;
-      const field = (contribution.props as Partial<Record<"field", unknown>> | undefined)?.field;
-      const transfer = meta?.transfer;
-      if (!isField(field) && transfer === undefined) continue;
-      const moduleId = module ?? "";
-      const category = meta?.category !== undefined && BUILTIN_CATEGORIES.has(meta.category) ? meta.category : "module:" + moduleId;
-      result.push({ moduleId, id: contribution.id, category, ...(isField(field) ? { field } : {}), ...(transfer === undefined ? {} : { transfer }) });
-    }
-    return result;
-  };
-
   /**
    * The modules active in this session as the import planner sees them, plus modules that failed to activate.
    * @returns The known modules.
@@ -151,7 +87,7 @@ export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleC
           return false;
       }
     }
-    const entry = entries().find((candidate) => candidate.moduleId === moduleId && candidate.id === key);
+    const entry = userSettingRows(ctx.contributions).find((candidate) => candidate.moduleId === moduleId && candidate.id === key);
     if (entry === undefined) return false;
     if (entry.field !== undefined) return fieldAccepts(entry.field, value);
     return entry.transfer?.accepts(value) ?? false;
@@ -205,10 +141,10 @@ export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleC
    * @example
    * resetEntries(() => true);
    */
-  const resetEntries = (include: (entry: TransferEntry) => boolean): void => {
-    for (const entry of entries().filter(include)) {
+  const resetEntries = (include: (entry: UserSettingRow) => boolean): void => {
+    for (const entry of userSettingRows(ctx.contributions).filter(include)) {
       if (entry.transfer !== undefined) entry.transfer.reset();
-      else if (entry.field?.default !== undefined) (entry.field.set as (value: boolean | string) => void)(entry.field.default);
+      else if (entry.field?.default !== undefined) writeUserSetting(entry, entry.field.default);
     }
   };
 
@@ -239,7 +175,7 @@ export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleC
    * @example
    * isResettable(entry);
    */
-  const isResettable = (entry: TransferEntry): boolean => entry.transfer !== undefined || entry.field?.default !== undefined;
+  const isResettable = (entry: UserSettingRow): boolean => entry.transfer !== undefined || entry.field?.default !== undefined;
 
   return {
     scope: "user",
@@ -256,7 +192,7 @@ export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleC
       };
       const versions = new Map(ctx.activeModuleManifests().map((manifest) => [manifest.id, manifest.version]));
       const modules: SettingsFile["modules"] = {};
-      for (const entry of entries()) {
+      for (const entry of userSettingRows(ctx.contributions)) {
         const slot = (modules[entry.moduleId] ??= { version: versions.get(entry.moduleId) ?? null, values: {} });
         slot.values[entry.id] = entry.transfer !== undefined ? entry.transfer.read() : entry.field!.get();
       }
@@ -290,9 +226,8 @@ export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleC
           continue;
         }
         for (const [key, value] of Object.entries(values)) {
-          const entry = entries().find((candidate) => candidate.moduleId === moduleId && candidate.id === key);
-          if (entry?.transfer !== undefined) entry.transfer.write(value);
-          else if (entry?.field !== undefined) (entry.field.set as (value: unknown) => void)(value);
+          const entry = userSettingRows(ctx.contributions).find((candidate) => candidate.moduleId === moduleId && candidate.id === key);
+          if (entry !== undefined) writeUserSetting(entry, value);
         }
       }
       if (Object.keys(stash).length > 0) await putUiState({ modules: stash });
@@ -318,7 +253,7 @@ export function createUserSettingsTransfer(ctx: AppContext, keybindings: ModuleC
 
     canResetSection(categoryId: string): boolean {
       if (["general", "appearance", "performance", "keys"].includes(categoryId)) return true;
-      return entries().some((entry) => entry.category === categoryId && isResettable(entry));
+      return userSettingRows(ctx.contributions).some((entry) => entry.category === categoryId && isResettable(entry));
     },
   };
 }

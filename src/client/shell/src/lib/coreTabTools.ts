@@ -1,11 +1,14 @@
 import {
   getAssetMeta,
   listWorldBackups,
+  canonicalizeCombo,
   parsePersisted,
   resolveDocRef,
+  resolveViewedScene,
   TabToolRefusal,
   SETTINGS_SECTION_CONTRACT,
   type JsonSchema,
+  type KeybindingsController,
   type PerformancePreset,
   type PerformanceSettings,
   type SheetRef,
@@ -13,12 +16,32 @@ import {
   type UndoResult,
   type WireDocument,
 } from "@shadowcat/core";
-import { BACKUP_PANEL, isValidLayoutName, MAX_NAMED_LAYOUTS, type AppContext, type BackupNavTarget } from "@shadowcat/ui-kit";
+import {
+  BACKUP_PANEL,
+  BUILTIN_THEMES,
+  colorThemeTokenNames,
+  i18n,
+  isValidLayoutName,
+  locales,
+  MAX_NAMED_LAYOUTS,
+  theme,
+  viewAsCandidates,
+  type AppContext,
+  type BackupNavTarget,
+  type CustomTheme,
+  type PanelDockZone,
+  type PanelPlacement,
+  type PanelRect,
+  type StageVision,
+} from "@shadowcat/ui-kit";
 import { PAGE_KEYS } from "@shadowcat/module-game-settings";
+import { fieldAccepts, userPageIds, userSettingRows, writeUserSetting, type UserSettingRow } from "@shadowcat/module-settings";
 import type { SnapMode } from "@shadowcat/render";
 
 /** The panel that shows the world settings. */
 const SETTINGS_PANEL = "game-settings:panel";
+/** The panel that shows the person's own settings. */
+const USER_SETTINGS_PANEL = "settings:panel";
 
 /** The fields a tool was called with, checked against its schema. */
 type Fields = Record<string, unknown>;
@@ -53,9 +76,66 @@ interface SchemaShape {
 interface SceneViewFields {
   /** The scene; `null` follows the active one. */
   scene?: string | null;
-  /** The level; `null` is the ground. */
+  /** The level; `null` is the first one. */
   level?: string | null;
+  /** What the GM looks at the scene as. */
+  vision?: string;
+  /** Whether the tokens of other levels show, faded. */
+  other_levels?: boolean;
 }
+
+/** What `panel_set` takes. */
+interface PanelFields {
+  /** The panel. */
+  panel: string;
+  /** What to do with it. */
+  state: string;
+  /** The dock zone, with `docked`. */
+  zone?: PanelDockZone;
+  /** The frame or parts of it, with `floating`. */
+  rect?: Record<string, unknown>;
+  /** The zone's size, with `docked`. */
+  size?: number;
+}
+
+/** A custom theme as `preference_set` takes it. */
+interface SentTheme {
+  /** Its id; a saved theme of this id is replaced. */
+  id?: unknown;
+  /** Its name. */
+  label?: unknown;
+  /** The built-in theme it starts from. */
+  base?: unknown;
+  /** The colors it changes, by name. */
+  tokens?: unknown;
+}
+
+/** A shortcut change as `preference_set` takes it. */
+interface SentShortcut {
+  /** The binding, as `tab_state` names it. */
+  binding?: unknown;
+  /** The keys, or `null` for none. */
+  combo?: unknown;
+}
+
+/** A module setting change as `preference_set` takes it. */
+interface SentSetting {
+  /** The setting's id, as `tab_state` names it. */
+  id?: unknown;
+  /** Its new value. */
+  value?: unknown;
+}
+
+/** What `audio_listen_as` takes. */
+interface ListenAsFields {
+  /** The token to listen as; absent or `null` for the usual place. */
+  token?: string | null;
+}
+
+/** A key with its modifiers, in the order the bindings are stored in. */
+const COMBO = /^(ctrl\+)?(shift\+)?(alt\+)?(meta\+)?(?!ctrl$|shift$|alt$|meta$)[a-z0-9]+$/;
+/** The only color form a theme's color input takes. */
+const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** The part of a scene's body that lists its levels. */
 interface SceneLevels {
@@ -187,18 +267,25 @@ function oneOf(fields: Fields, forms: readonly string[]): string {
 }
 
 /** Registers the tools a tab offers for what the person at it can do: panels, scene, selection,
- * settings, sound, undo and the badges on the stage. Each changes this tab only, except `undo`,
+ * settings, the person's own choices, sound, tours, undo and the badges on the stage. Each changes this tab only, except `undo`,
  * `redo` and `history` with `go_to`, which save to the server as the person's own undo does.
  * @param ctx The context the in-world UI runs on.
  * @param tools The tab's tool list.
  * @param toolIds The names of the canvas tools.
+ * @param keybindings The session's keyboard shortcuts.
  * @returns Takes the tools out again.
  * @example
  * declare const ctx: AppContext;
  * declare const tools: TabToolRegistry;
- * const withdraw = registerCoreTabTools(ctx, tools, () => ["select"]);
+ * declare const keybindings: KeybindingsController;
+ * const withdraw = registerCoreTabTools(ctx, tools, () => ["select"], keybindings);
  */
-export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, toolIds: () => string[]): () => void {
+export function registerCoreTabTools(
+  ctx: AppContext,
+  tools: TabToolRegistry,
+  toolIds: () => string[],
+  keybindings: Pick<KeybindingsController, "allBindings" | "rebind">,
+): () => void {
   /** The document `id`, which has to be of the type `docType`.
    * @param id The id given.
    * @param docType The type it has to be.
@@ -224,14 +311,43 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
     return token;
   }
 
-  /** Which panels show.
-   * @returns The open panels, the minimized ones and all there are.
+  /** Which panels show, and where.
+   * @returns The open panels, the minimized ones, all there are and where each is.
    * @example
    * panels();
    */
   function panels() {
     const known = [...ctx.panels.metaMap.keys()];
-    return { open: known.filter((id) => ctx.panels.isOpen(id)), minimized: [...ctx.panels.minimized], known };
+    return {
+      open: known.filter((id) => ctx.panels.isOpen(id)),
+      minimized: [...ctx.panels.minimized],
+      known,
+      positions: Object.fromEntries(known.map((id) => [id, ctx.panels.position(id)])),
+    };
+  }
+
+  /** Where `panel_set` is asked to put a panel.
+   * @param fields The fields given.
+   * @returns The placement, or `null` for a state that only opens or closes.
+   * @example
+   * readPlacement({ panel: "chat:panel", state: "minimized" });
+   */
+  function readPlacement(fields: PanelFields): PanelPlacement | null {
+    const { state, zone, rect, size } = fields;
+    if (rect !== undefined && state !== "floating") throw invalid("rect goes with floating.");
+    if ((zone !== undefined || size !== undefined) && state !== "docked") throw invalid("zone and size go with docked.");
+    if (state === "minimized") return { state };
+    if (state === "floating") {
+      const bad = Object.entries(rect ?? {}).some(([key, v]) => !["x", "y", "w", "h"].includes(key) || typeof v !== "number" || !Number.isFinite(v) || ((key === "w" || key === "h") && v <= 0));
+      if (bad) throw invalid("rect is {x, y, w, h} in numbers, w and h above 0.");
+      return { state, ...(rect ? { rect: rect as Partial<PanelRect> } : {}) };
+    }
+    if (state === "docked") {
+      if (zone === undefined) throw invalid("docked needs a zone: left, right or bottom.");
+      if (size !== undefined && size <= 0) throw invalid("size is above 0.");
+      return { state, zone, ...(size === undefined ? {} : { size }) };
+    }
+    return null;
   }
 
   /** What is selected.
@@ -295,6 +411,99 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
     throw new TabToolRefusal(result.reason, result.detail);
   }
 
+  /** What the GM can look at the scene as.
+   * @returns The vision chosen, the other-levels choice and the players to look through.
+   * @example
+   * view();
+   */
+  function view() {
+    const { vision, otherLevels } = ctx.stageView;
+    const see_as = viewAsCandidates(ctx.documents).map((user) => ({ vision: `as:${user}`, name: ctx.members.get(user) ?? null }));
+    return { vision, other_levels: otherLevels, see_as };
+  }
+
+  /** The person's language, theme, shortcuts and module settings, as `preference_set` writes them.
+   * @returns The current choices and what can be chosen.
+   * @example
+   * ownChoices();
+   */
+  function ownChoices() {
+    return {
+      language: { current: i18n.locale, available: locales() },
+      theme: {
+        current: theme.active,
+        built_in: BUILTIN_THEMES.map((builtin) => builtin.id),
+        custom: theme.customThemes,
+        color_names: colorThemeTokenNames(),
+      },
+      shortcuts: keybindings.allBindings().map((b) => ({ binding: `${b.moduleId}:${b.bindingId}`, name: ctx.t(b.labelKey), combo: b.combo, default_combo: b.defaultCombo })),
+      module_settings: userSettingRows(ctx.contributions).map((row) => ({
+        id: row.id,
+        module: row.moduleId,
+        name: ctx.t(row.labelKey),
+        value: row.transfer ? row.transfer.read() : row.field!.get(),
+        ...(row.field?.kind === "select" ? { options: row.field.options.map((option) => option.value) } : {}),
+      })),
+    };
+  }
+
+  /** A theme of the person's own, with the id it is saved under. */
+  interface NamedTheme {
+    /** The theme's id. */
+    id: string;
+    /** The theme. */
+    custom: CustomTheme;
+  }
+
+  /** The checked custom theme of `preference_set`'s `save_theme`.
+   * @param sent What the caller sent.
+   * @returns The theme and its id.
+   * @example
+   * readTheme({ id: "mine", label: "Mine", base: "slate-dark", tokens: {} });
+   */
+  function readTheme(sent: SentTheme): NamedTheme {
+    const { id, label, base, tokens } = sent;
+    if (typeof id !== "string" || !id || typeof label !== "string" || !label.trim()) throw invalid("save_theme needs an id and a label.");
+    if (!BUILTIN_THEMES.some((builtin) => builtin.id === base)) throw invalid(`save_theme.base is one of: ${BUILTIN_THEMES.map((b) => b.id).join(", ")}.`);
+    const names = new Set<string>(colorThemeTokenNames());
+    const colors = typeof tokens === "object" && tokens !== null && !Array.isArray(tokens) ? Object.entries(tokens) : null;
+    if (!colors || colors.some(([name, value]) => !names.has(name) || typeof value !== "string" || !COLOR.test(value))) {
+      throw invalid("save_theme.tokens is color names from tab_state, each with a value like #1a2b3c.");
+    }
+    return { id, custom: { label: label.trim(), base: base as string, tokens: Object.fromEntries(colors) as CustomTheme["tokens"] } };
+  }
+
+  /** The checked change of `preference_set`'s `shortcut`.
+   * @param sent What the caller sent.
+   * @returns Applies it.
+   * @example
+   * readShortcut({ binding: "core:undo", combo: null });
+   */
+  function readShortcut(sent: SentShortcut): () => void {
+    const bound = keybindings.allBindings().find((b) => `${b.moduleId}:${b.bindingId}` === sent.binding);
+    if (!bound) throw missing(`There is no shortcut ${String(sent.binding)}. tab_state lists them.`);
+    const combo = typeof sent.combo === "string" ? canonicalizeCombo(sent.combo) : sent.combo;
+    // Canonicalizing drops no key, so two keys or none fail the pattern.
+    if (combo !== null && (typeof combo !== "string" || !COMBO.test(combo))) {
+      throw invalid('shortcut.combo is one key with its modifiers, such as "ctrl+shift+keyk", or null for none.');
+    }
+    return () => keybindings.rebind(bound.moduleId, bound.bindingId, combo);
+  }
+
+  /** The checked change of `preference_set`'s `module_setting`.
+   * @param sent What the caller sent.
+   * @returns Applies it.
+   * @example
+   * readSetting({ id: "example:setting", value: true });
+   */
+  function readSetting(sent: SentSetting): () => void {
+    const row: UserSettingRow | undefined = userSettingRows(ctx.contributions).find((r) => r.id === sent.id);
+    if (!row) throw missing(`There is no module setting ${String(sent.id)}. tab_state lists them.`);
+    const fits = row.transfer ? row.transfer.accepts(sent.value) : fieldAccepts(row.field!, sent.value);
+    if (!fits) throw invalid(`The setting ${row.id} does not take that value.`);
+    return () => writeUserSetting(row, sent.value);
+  }
+
   /** The pages of the world settings: the built-in ones and one per module that adds its own.
    * @returns Their ids.
    * @example
@@ -322,19 +531,24 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
   const core: CoreTool[] = [
     {
       name: "tab_state",
-      description: "What this browser tab shows: scene, level, view, selections, panels, speaker, preferences, sound mix and module problems.",
+      description: "What this browser tab shows and what can be set in it: scene, level, view, selections, panels, settings pages, speaker, preferences, language, theme, shortcuts, module settings, sound mix, tours and module problems.",
       fields: {},
       changes: false,
       run: () => ({
         viewed_scene: ctx.viewedSceneId,
         viewed_level: ctx.viewedLevel,
         transform: ctx.stageView.transform,
+        ...(ctx.role === "gm" ? view() : {}),
         selections: selections(),
         speaker: speaker(),
         panels: panels(),
         layouts: ctx.panels.layouts.list(),
+        settings_pages: { world: settingsPages(), mine: userPageIds(ctx.contributions, ctx.role, ctx.serverRole) },
         ...preferences(),
+        ...ownChoices(),
         audio: mixer(),
+        listening_as: ctx.audio.listeningAs,
+        tours: ctx.tours.list().map((tour) => ({ tour: tour.id, name: ctx.t(tour.labelKey) })),
         module_status: Object.fromEntries(ctx.moduleStatus),
       }),
     },
@@ -365,14 +579,23 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
     },
     {
       name: "panel_set",
-      description: "Opens, closes or brings forward a panel. tab_state lists the panels.",
-      fields: { panel: text, state: { enum: ["open", "closed", "focused"] } },
+      description: 'Opens, closes, brings forward, minimizes, floats or docks a panel. With floating, rect {x, y, w, h} moves and sizes it (give any of them); with docked, zone says where and size is the width of a side zone or the height of the bottom one. All in CSS px. tab_state shows where each panel is. Popping a panel out into its own window needs a click in the browser.',
+      fields: {
+        panel: text,
+        state: { enum: ["open", "closed", "focused", "minimized", "floating", "docked"] },
+        zone: { enum: ["left", "right", "bottom"] },
+        rect: { type: "object" },
+        size: num,
+      },
       required: ["panel", "state"],
       changes: true,
-      run: ({ panel, state }) => {
-        const id = panel as string;
+      run: (input) => {
+        const fields = input as unknown as PanelFields;
+        const { panel: id, state } = fields;
         if (!ctx.panels.metaMap.has(id)) throw missing(`There is no panel ${id}. The panels are: ${panels().known.join(", ")}.`);
-        if (state === "closed") ctx.panels.close(id);
+        const placement = readPlacement(fields);
+        if (placement) ctx.panels.place(id, placement);
+        else if (state === "closed") ctx.panels.close(id);
         else ctx.panels.open(id);
         if (state === "focused") ctx.panels.focus(id);
         return { panels: panels() };
@@ -405,37 +628,46 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
     },
     {
       name: "settings_open",
-      description: "Opens the world settings at one page.",
-      fields: { category: text },
+      description: "Opens the world settings, or with window \"mine\" this person's own settings, at one page. tab_state lists the pages of both.",
+      fields: { category: text, window: { enum: ["world", "mine"] } },
       required: ["category"],
       changes: true,
-      run: ({ category }) => {
-        needPanel(SETTINGS_PANEL);
-        const pages = settingsPages();
+      run: ({ category, window }) => {
+        const mine = window === "mine";
+        const panel = mine ? USER_SETTINGS_PANEL : SETTINGS_PANEL;
+        needPanel(panel);
+        const pages = mine ? userPageIds(ctx.contributions, ctx.role, ctx.serverRole) : settingsPages();
         if (!pages.includes(category as string)) throw missing(`There is no settings page ${category as string}. The pages are: ${pages.join(", ")}.`);
-        ctx.settingsNav.open(SETTINGS_PANEL, category as string);
-        ctx.panels.open(SETTINGS_PANEL);
+        ctx.settingsNav.open(panel, category as string);
+        ctx.panels.open(panel);
         return { panels: panels() };
       },
     },
     {
       name: "scene_view",
-      description: "Changes the scene and level this tab looks at; players keep their view. scene null follows the world's active scene, level null the ground.",
-      fields: { scene: textOrNull, level: textOrNull },
+      description:
+        'Changes what this tab looks at; players keep their view. scene null follows the world\'s active scene, level null the first level. vision is "all" (everything), "fog" (a preview of the players\' fog) or one of the see_as values of tab_state (that player\'s vision). other_levels true also shows the tokens of other levels, faded.',
+      fields: { scene: textOrNull, level: textOrNull, vision: text, other_levels: flag },
       changes: true,
       run: (input) => {
-        const { scene, level } = input as SceneViewFields;
-        if (scene === undefined && level === undefined) throw invalid("Give a scene, a level or both.");
-        if (ctx.role !== "gm") throw new TabToolRefusal("forbidden", "Only the GM picks the viewed scene and level.");
+        const { scene, level, vision, other_levels } = input as SceneViewFields;
+        if (Object.keys(input).length === 0) throw invalid("Give a scene, a level, a vision or other_levels.");
+        if (ctx.role !== "gm") throw new TabToolRefusal("forbidden", "Only the GM picks what is viewed.");
         if (typeof scene === "string") existing(scene, "scene");
         if (typeof level === "string") {
-          const id = scene ?? ctx.viewedSceneId;
+          // The scene the tab will show: `null` goes to the world's active one.
+          const id = scene === undefined ? ctx.viewedSceneId : (scene ?? resolveViewedScene(ctx.documents, { gmViewedScene: null }));
           const engine = id === null ? undefined : (existing(id, "scene").engine as SceneLevels | undefined);
           if (!engine?.levels?.some((l) => l.id === level)) throw missing(`The scene has no level ${level}.`);
         }
+        if (vision !== undefined && vision !== "all" && vision !== "fog" && !view().see_as.some((c) => c.vision === vision)) {
+          throw missing(`There is no vision ${vision}. Use all, fog or a see_as value of tab_state.`);
+        }
         if (scene !== undefined) ctx.setGmViewedScene(scene);
         if (level !== undefined) ctx.setViewedLevel(level);
-        return { viewed_scene: ctx.viewedSceneId, viewed_level: ctx.viewedLevel };
+        if (vision !== undefined) ctx.stageView.vision = vision as StageVision;
+        if (other_levels !== undefined) ctx.stageView.otherLevels = other_levels;
+        return { viewed_scene: ctx.viewedSceneId, viewed_level: ctx.viewedLevel, vision: ctx.stageView.vision, other_levels: ctx.stageView.otherLevels };
       },
     },
     {
@@ -510,13 +742,20 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
     },
     {
       name: "preference_set",
-      description: "Changes this person's own choices: grid snapping, sharing the ruler and the performance settings. performance takes the fields tab_state shows under performance.current.",
+      description:
+        "Changes this person's own choices: grid snapping, sharing the ruler, the performance settings (performance takes the fields tab_state shows under performance.current), the language, the theme, their own themes (save_theme {id, label, base, tokens} saves and picks one; delete_theme takes its id), one keyboard shortcut (shortcut {binding, combo}) and one module setting (module_setting {id, value}).",
       fields: {
         snap_mode: { enum: ["center", "vertex", "edge"] },
         share_ruler: flag,
         performance_preset: { enum: ["auto", "mobile", "balanced", "quality", "custom"] },
         performance: { type: "object" },
         show_stats: flag,
+        language: text,
+        theme: text,
+        save_theme: { type: "object" },
+        delete_theme: text,
+        shortcut: { type: "object" },
+        module_setting: { type: "object" },
       },
       changes: true,
       run: (input) => {
@@ -527,12 +766,36 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
           const bad = Object.entries(patch).find(([key, value]) => JSON.stringify(read[key]) !== JSON.stringify(value));
           if (bad) throw invalid(`${bad[0]} is no performance setting, or the value does not fit it.`);
         }
+        // Everything is checked before anything changes, so a refused call leaves no half.
+        const saved = input.save_theme === undefined ? undefined : readTheme(input.save_theme as SentTheme);
+        const dropped = input.delete_theme as string | undefined;
+        if (dropped !== undefined && !Object.hasOwn(theme.customThemes, dropped)) throw missing(`There is no theme of your own ${dropped}.`);
+        const picked = input.theme as string | undefined;
+        if (picked !== undefined) {
+          const own = Object.keys(theme.customThemes).filter((id) => id !== dropped);
+          if (saved) own.push(saved.id);
+          const themes = [...BUILTIN_THEMES.map((b) => b.id), ...own.map((id) => `custom:${id}`)];
+          if (!themes.includes(picked)) throw missing(`There is no theme ${picked}. The themes are: ${themes.join(", ")}.`);
+        }
+        const language = input.language as string | undefined;
+        if (language !== undefined && !locales().includes(language)) throw missing(`There is no language ${language}. The languages are: ${locales().join(", ")}.`);
+        const shortcut = input.shortcut === undefined ? undefined : readShortcut(input.shortcut as SentShortcut);
+        const setting = input.module_setting === undefined ? undefined : readSetting(input.module_setting as SentSetting);
+        if (dropped !== undefined) theme.deleteCustom(dropped);
+        if (saved) {
+          theme.saveCustom(saved.id, saved.custom);
+          theme.setActive(`custom:${saved.id}`);
+        }
+        if (picked !== undefined) theme.setActive(picked);
+        if (language !== undefined) i18n.setLocale(language);
+        shortcut?.();
+        setting?.();
         if (input.snap_mode !== undefined) ctx.snapModePreference.set(input.snap_mode as SnapMode);
         if (input.share_ruler !== undefined) ctx.shareRuler.set(input.share_ruler as boolean);
         if (input.performance_preset !== undefined) ctx.performance.setPreset(input.performance_preset as PerformancePreset);
         if (patch) ctx.performance.set(patch);
         if (input.show_stats !== undefined) ctx.performance.setShowStats(input.show_stats as boolean);
-        return preferences();
+        return { ...preferences(), ...ownChoices() };
       },
     },
     {
@@ -589,6 +852,19 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
       },
     },
     {
+      name: "tour_replay",
+      description: "Replays one of the guided tours in this tab. tab_state lists them.",
+      fields: { tour: text },
+      required: ["tour"],
+      changes: true,
+      run: ({ tour }) => {
+        const known = ctx.tours.list().map((t) => t.id);
+        if (!known.includes(tour as string)) throw missing(`There is no tour ${tour as string}. The tours are: ${known.join(", ")}.`);
+        if (!ctx.tours.replay(tour as string)) throw new TabToolRefusal("impossible", "None of the tour's steps is on screen.");
+        return { tour };
+      },
+    },
+    {
       name: "backup_browse",
       description: "Opens the backup browser on one document's saved versions (document), the saved copies holding one type (doc_type), or the backups of the world or its settings (scope).",
       fields: { document: text, doc_type: text, scope: { enum: ["world", "settings"] } },
@@ -620,21 +896,21 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
     },
     {
       name: "undo",
-      description: "Puts your newest change back, as your own undo does.",
+      description: "Puts back the newest change the person made in this tab, as their own undo does. What an agent changed through other tools is not among it.",
       fields: {},
       changes: true,
       run: async () => outcome(await ctx.undo.undo()),
     },
     {
       name: "redo",
-      description: "Does your newest undone change again.",
+      description: "Does again the newest change undone in this tab, as the person's own redo does. What an agent changed through other tools is not among it.",
       fields: {},
       changes: true,
       run: async () => outcome(await ctx.undo.redo()),
     },
     {
       name: "history",
-      description: "Your changes that can be undone, oldest first, and how many are applied. With go_to it first undoes or redoes until that many are applied.",
+      description: "The changes the person made in this tab that can be undone, oldest first, and how many are applied. With go_to it first undoes or redoes until that many are applied. What an agent changed through other tools is not among them.",
       fields: { go_to: { type: "integer" } },
       changes: true,
       run: async (input) => {
@@ -655,6 +931,13 @@ export function registerCoreTabTools(ctx: AppContext, tools: TabToolRegistry, to
       input: { type: "object", properties: tool.fields, required: tool.required ?? [], additionalProperties: false },
       changes: tool.changes,
       handler: async (input) => await tool.run(checked(tool, input)),
+    }),
+  );
+  // The built-in command the server passes to a tab; the server has checked its input.
+  withdraw.push(
+    tools.answer("audio_listen_as", (input) => {
+      ctx.audio.listenAs((input as ListenAsFields).token ?? null);
+      return null;
     }),
   );
   return () => withdraw.forEach((dispose) => dispose());

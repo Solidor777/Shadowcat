@@ -1295,7 +1295,7 @@ export class RenderEngine implements SceneToolHost {
 
   /** The badge chips the token view last projected for `id` (delegates to
    * `TokenView.tokenBadges`), or `null` when the token is untracked. Read-only observability
-   * seam for the host stage's debug surface and tests.
+   * seam, reached through the UI's scene interaction by the `token_badges` tool of a tab.
    * @param id The token document id to read badges for.
    * @returns The current badge chip texts, or `null` when the token is untracked.
    * @example

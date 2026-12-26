@@ -119,7 +119,12 @@ impl Tab {
 
     /// Sends the call to the tab and waits for its answer.
     async fn relay(&self, call: RuntimeCall) -> Result<Value, Refusal> {
-        let closed = || refused("tab_closed", "The tab closed before it answered.");
+        let closed = || {
+            refused(
+                "tab_closed",
+                "The tab closed before it answered. The work may have been done.",
+            )
+        };
         let (answer, answered) = oneshot::channel();
         self.waiting()
             .as_mut()
@@ -138,7 +143,12 @@ impl Tab {
         if let Some(waiting) = self.waiting().as_mut() {
             waiting.remove(&call.call_id);
         }
-        let late = || refused("tab_timeout", "The tab did not answer in 10 seconds.");
+        let late = || {
+            refused(
+                "tab_timeout",
+                "The tab did not answer in 10 seconds. The work may have been done.",
+            )
+        };
         match result.map_err(|_| late())?? {
             TabToolResult::Done { value, .. } => Ok(value),
             TabToolResult::Refused { reason, detail, .. } => Err(Refusal { reason, detail }),
@@ -291,7 +301,9 @@ pub(crate) fn register(
         let why = match object_shape(tool.input) {
             _ if entries.len() >= MAX_TOOLS => Err("is past the 200 tools of a tab"),
             _ if size > MAX_DECLARED_BYTES - bytes => Err("is past the 64 KiB of a tab's tools"),
-            None => Err("has an input that is no schema of an object without a field `tab`"),
+            None => Err(
+                "has an input that is no schema of an object without a field `tab` or `dry_run`",
+            ),
             Some(input) => Ok(input),
         };
         match why {
@@ -320,14 +332,17 @@ pub(crate) fn register(
 }
 
 /// `schema` as the schema of an object, which a tool list needs. `None` when it is something else,
-/// or has a field `tab`, which the list adds to name a tab.
+/// its `properties` are no object, or it has a field `tab` or `dry_run`, which the list adds.
 fn object_shape(schema: Value) -> Option<Map<String, Value>> {
     let Value::Object(mut schema) = schema else {
         return None;
     };
     let kind = schema.entry("type").or_insert_with(|| "object".into());
-    let taken = |p: &Value| p.get("tab").is_some();
-    let fits = *kind == "object" && !schema.get("properties").is_some_and(taken);
+    let free = |p: &Value| {
+        p.as_object()
+            .is_some_and(|p| !p.contains_key("tab") && !p.contains_key("dry_run"))
+    };
+    let fits = *kind == "object" && schema.get("properties").is_none_or(free);
     fits.then_some(schema)
 }
 

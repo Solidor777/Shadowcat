@@ -1,4 +1,20 @@
+import { effectiveOwner, type ReadableDocuments } from "@shadowcat/core";
 import type { CameraTransform, Point } from "@shadowcat/render";
+
+/** What a GM looks at the scene as: everything (`"all"`), the players' fog as a preview
+ * (`"fog"`), or one player's vision (`"as:<userId>"`). */
+export type StageVision = "all" | "fog" | `as:${string}`;
+
+/** The users whose vision a GM can look through: the distinct effective owners of the tokens (the
+ * token's own override, else its linked actor's owner).
+ * @param documents The documents to read.
+ * @returns The user ids, each once.
+ * @example viewAsCandidates(ctx.documents);
+ */
+export function viewAsCandidates(documents: ReadableDocuments): string[] {
+  const owners = documents.query("token").map((t) => effectiveOwner(t, documents));
+  return [...new Set(owners.filter((owner): owner is string => !!owner))];
+}
 
 /** Answers whether the fog the canvas currently paints reveals a token's position. */
 type RevealProbe = (tokenId: string, at: Point) => boolean;
@@ -20,10 +36,42 @@ type RevealProbe = (tokenId: string, at: Point) => boolean;
 export class StageView {
   /** Backing store for {@link StageView.transform}. */
   #transform = $state<CameraTransform>({ x: 0, y: 0, scale: 1 });
+  /** Backing store for {@link StageView.vision}. */
+  #vision = $state<StageVision>("all");
+  /** Backing store for {@link StageView.otherLevels}. */
+  #otherLevels = $state(false);
   /** Bumped on every applied fog mask so a reader of `isTokenRevealed` re-runs. */
   #maskRevision = $state(0);
   /** The attached engine's fog probe, or `null` when no engine is mounted. */
   #probe: RevealProbe | null = null;
+
+  /** What the GM looks at the scene as. Only a GM's stage offers it.
+   * @returns The chosen vision; `"all"` until one is chosen. */
+  get vision(): StageVision {
+    return this.#vision;
+  }
+
+  /** Choose what the GM looks at the scene as.
+   * @param vision The vision to show.
+   * @example stageView.vision = "fog";
+   */
+  set vision(vision: StageVision) {
+    this.#vision = vision;
+  }
+
+  /** Whether the GM also sees the tokens of the scene's other levels, faded.
+   * @returns `false` until switched on. */
+  get otherLevels(): boolean {
+    return this.#otherLevels;
+  }
+
+  /** Show or hide the tokens of the scene's other levels.
+   * @param shown Whether they are shown.
+   * @example stageView.otherLevels = true;
+   */
+  set otherLevels(shown: boolean) {
+    this.#otherLevels = shown;
+  }
 
   /** The last camera transform `Stage` applied; the identity before the first one.
    * @returns The current `{x, y, scale}` offset/scale pair. */

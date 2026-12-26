@@ -44,6 +44,7 @@ function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[]; emitResize
     minimized: ["a"],
     metaMap: meta,
     restore: (id) => calls.push(`restore:${id}`),
+    place: () => {}, position: () => ({ state: "closed" as const }),
     resetLayout: () => calls.push("resetLayout"),
     revealAnchor: (anchor) => {
       calls.push(`revealAnchor:${anchor}`);

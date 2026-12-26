@@ -1304,7 +1304,7 @@ test("a relayed vfx notice plays a one-shot through the engine; data-vfx-count b
         playOneShot,
         serverNow: () => 0,
         transport: () => {},
-        listenAs: () => {},
+        listenAs: () => {}, listeningAs: null,
         preload: () => {},
     sounds: {},
     setSound: () => {},

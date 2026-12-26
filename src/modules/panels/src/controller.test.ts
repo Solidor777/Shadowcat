@@ -1548,3 +1548,16 @@ test("a startClosed panel is listed but not in the default layout, and open dock
   expect(locate(ctrl.layout, "inspector:panel").where).toBe("docked");
   expect(ctrl.layout.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["a:panel"], ["inspector:panel"]]);
 });
+
+test("place floats, docks and minimizes a panel, and position says where it is", () => {
+  const ctrl = sharedGroupController();
+
+  ctrl.place("a:panel", { state: "floating", rect: { x: 40, w: 320 } });
+  expect(ctrl.position("a:panel")).toMatchObject({ state: "floating", rect: { x: 40, w: 320 } });
+  ctrl.place("a:panel", { state: "floating", rect: { y: 60 } });
+  expect(ctrl.position("a:panel")).toMatchObject({ state: "floating", rect: { x: 40, y: 60, w: 320 } });
+  ctrl.place("a:panel", { state: "docked", zone: "left", size: 260 });
+  expect(ctrl.position("a:panel")).toEqual({ state: "docked", zone: "left", size: 260 });
+  ctrl.place("a:panel", { state: "minimized" });
+  expect(ctrl.position("a:panel")).toEqual({ state: "minimized" });
+});

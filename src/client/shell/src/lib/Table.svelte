@@ -281,7 +281,7 @@
     },
   };
   setAppContext(context);
-  onDestroy(registerCoreTabTools(context, session.tabTools, () => [...TOOL_IDS]));
+  onDestroy(registerCoreTabTools(context, session.tabTools, () => [...TOOL_IDS], session.keybindings));
 </script>
 
 <Surface contract="shadowcat.surface:root" />

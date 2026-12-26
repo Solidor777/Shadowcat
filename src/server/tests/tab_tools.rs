@@ -146,11 +146,46 @@ async fn a_named_tab_gets_the_call() {
 async fn no_tab_is_an_error() {
     let h = common::spawn().await;
     let key = key_of(&h, &h.cookie).await;
-    for name in [ECHO, "audio_listen_as"] {
+    for (name, says) in [
+        (ECHO, "There is no tool called probe__echo here."),
+        ("audio_listen_as", "Open this world in a browser tab first"),
+    ] {
         let refused = refusal(&h, &key, name, json!({})).await;
         assert_eq!(refused["reason"], "no_tab", "{name}");
-        assert_eq!(refused["detail"], "Open this world in a browser tab first");
+        let detail = refused["detail"].as_str().unwrap();
+        assert!(detail.starts_with(says), "{detail}");
+        assert!(detail.ends_with("read the tool list again."), "{detail}");
     }
+}
+
+/// A tool whose input the tool list cannot take is left out, and the tab is told.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_with_a_broken_input_is_refused() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let mut tab = h.connect_as(&h.cookie).await;
+    let tools: Vec<Value> = [
+        ("list_props", json!([])),
+        ("own_dry_run", json!({ "dry_run": { "type": "boolean" } })),
+        ("fine", json!({})),
+    ]
+    .into_iter()
+    .map(|(name, properties)| {
+        let input = json!({ "type": "object", "properties": properties });
+        json!({ "name": name, "description": "x", "input": input, "changes": true })
+    })
+    .collect();
+    send(&mut tab, json!({ "type": "tab_register", "tools": tools })).await;
+    let error = until(&mut tab, "error").await;
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("`list_props`"), "{message}");
+    assert!(message.contains("`own_dry_run`"), "{message}");
+    assert!(message.contains("`tab` or `dry_run`"), "{message}");
+    let names = offered(&h, &key).await;
+    assert!(names.iter().any(|n| n == "fine"), "{names:?}");
+    assert!(!names
+        .iter()
+        .any(|n| n == "list_props" || n == "own_dry_run"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -177,6 +212,8 @@ async fn timed_a_silent_tab_runs_out_of_time_and_the_room_goes_on() {
     };
     let ((refused, ended), arrived) = tokio::join!(waiting, chatting);
     assert_eq!(refused["reason"], "tab_timeout");
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(detail.ends_with("The work may have been done."), "{detail}");
     assert!(arrived < ended);
 }
 
@@ -191,6 +228,8 @@ async fn a_tab_that_closes_ends_the_call() {
     };
     let (refused, ()) = tokio::join!(refusal(&h, &key, ECHO, json!({})), closing);
     assert_eq!(refused["reason"], "tab_closed");
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(detail.ends_with("The work may have been done."), "{detail}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

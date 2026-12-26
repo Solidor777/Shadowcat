@@ -6,6 +6,7 @@ import KeybindingsSection from "./KeybindingsSection.svelte";
 import WorldTransfer from "./WorldTransfer.svelte";
 import PortForwardSection from "./PortForwardSection.svelte";
 
+export { builtinPages, fieldAccepts, userPageIds, userSections, userSettingRows, userSettingWrites, writeUserSetting, type BuiltinPage, type UserSettingRow } from "./userSettings.svelte";
 export { registerSetting, type SettingField, type SettingSelectOption, type RegisterSettingOptions } from "./registerSetting";
 export { default as SettingRow } from "./SettingRow.svelte";
 

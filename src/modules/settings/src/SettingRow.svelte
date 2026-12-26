@@ -2,6 +2,7 @@
   import { getContext } from "svelte";
   import { getAppContext, Select, SettingsRow, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
   import type { SettingField } from "./registerSetting";
+  import { userSettingWrites, writeUserSetting } from "./userSettings.svelte";
 
   let {
     field,
@@ -19,14 +20,12 @@
   /** The id tying the row label to a toggle or text input. */
   const controlId = $props.id();
 
-  /** Bumped after every write so `value` re-reads `field.get()` even when the getter reads no
-   * reactive state of its own. */
-  let revision = $state(0);
+  // A write through `writeUserSetting` (this row's, or a tool's) re-reads the getter, which
+  // need read no reactive state of its own.
   const value = $derived.by(() => {
-    revision;
+    userSettingWrites();
     return field.get();
   });
-
 </script>
 
 <SettingsRow label={t(labelKey)} controlId={field.kind === "select" ? undefined : controlId}>
@@ -37,8 +36,7 @@
       aria-label={t(labelKey)}
       checked={value as boolean}
       onchange={(e) => {
-        field.set(e.currentTarget.checked);
-        revision += 1;
+        writeUserSetting({ field }, e.currentTarget.checked);
         saved?.mark();
       }}
     />
@@ -48,8 +46,7 @@
       options={field.options.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
       value={value as string}
       onchange={(next) => {
-        field.set(next);
-        revision += 1;
+        writeUserSetting({ field }, next);
         saved?.mark();
       }}
     />
@@ -61,8 +58,7 @@
       placeholder={field.placeholder}
       value={value as string}
       onchange={(e) => {
-        field.set(e.currentTarget.value);
-        revision += 1;
+        writeUserSetting({ field }, e.currentTarget.value);
         saved?.mark();
       }}
     />

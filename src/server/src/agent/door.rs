@@ -36,6 +36,8 @@ new one; the server refuses it with `conflict` when someone has changed the fiel
 last number you know to follow what others do.
 - Before risky work made of many calls, make a checkpoint with backup_create, and put it back with \
 backup_restore when the work went wrong.
+- A browser tab's tools are offered only while this world is open in that tab. The list changes without \
+notice: after you open the world, or switch a module on, read the tool list again.
 - A long answer is cut. Its last line says how to read the rest with read_rest.";
 
 /// Serves the protocol for every world. It holds nothing between two requests: the program behind a

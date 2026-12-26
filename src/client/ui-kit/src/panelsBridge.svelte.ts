@@ -47,8 +47,73 @@ export interface PanelLayoutsApi {
   subscribe(cb: () => void): () => void;
 }
 
+/** A dock zone of the panel layout. */
+export type PanelDockZone = "left" | "right" | "bottom";
+
+/** A floating panel's frame, in CSS px from the panel area's top-left corner. */
+export interface PanelRect {
+  /** Left edge. */
+  x: number;
+  /** Top edge. */
+  y: number;
+  /** Width. */
+  w: number;
+  /** Height. */
+  h: number;
+}
+
+/** A panel put into a docked zone. */
+export interface DockedPanelPlacement {
+  /** Discriminant. */
+  state: "docked";
+  /** The zone. */
+  zone: PanelDockZone;
+  /** The zone's width (left and right) or height (bottom) in CSS px; absent keeps it. */
+  size?: number;
+}
+
+/** A panel floating over the layout. */
+export interface FloatingPanelPlacement<Frame = Partial<PanelRect>> {
+  /** Discriminant. */
+  state: "floating";
+  /** The parts of the frame to set; the others keep their value, or take the Float menu entry's. */
+  rect?: Frame;
+}
+
+/** A panel minimized to its chip. */
+export interface MinimizedPanelPlacement {
+  /** Discriminant. */
+  state: "minimized";
+}
+
+/** Where the panel menu and a drag can put a panel. Popping out needs a click in the browser and
+ * is not among them. */
+export type PanelPlacement = DockedPanelPlacement | FloatingPanelPlacement | MinimizedPanelPlacement;
+
+/** Where a panel is now. */
+export type PanelPosition =
+  | Required<DockedPanelPlacement>
+  | Required<FloatingPanelPlacement<PanelRect>>
+  | MinimizedPanelPlacement
+  | OffScreenPanelPosition;
+
+/** A panel in its own window, or closed. */
+export interface OffScreenPanelPosition {
+  /** Discriminant. */
+  state: "popped-out" | "closed";
+}
+
 /** Imperative panel-host control by panel id. */
 export interface PanelsApi {
+  /** Put panel `id` where the panel menu or a drag would: minimized, floating (moved and sized) or
+   * docked (with the zone's size). A panel that is closed is opened there.
+   * @param id - The panel id.
+   * @param placement - Where it goes. */
+  place(id: string, placement: PanelPlacement): void;
+  /** Where panel `id` is.
+   * @param id - The panel id to query.
+   * @returns Its position; `closed` for a panel that is nowhere. */
+  position(id: string): PanelPosition;
   /** The account's named layouts. */
   readonly layouts: PanelLayoutsApi;
   /** Open (docking/floating per the panel's persisted layout) the panel `id`.
@@ -222,6 +287,26 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvent
    */
   notifyClosed(id: string): void {
     for (const listener of [...this.#closedListeners]) listener(id);
+  }
+
+  /** Forward to the bound host; warns once and no-ops before `bind()`.
+   * @param id - The panel id.
+   * @param placement - Where it goes.
+   * @example panelsBridge.place("chat:panel", { state: "floating", rect: { x: 40, y: 40 } });
+   */
+  place(id: string, placement: PanelPlacement): void {
+    if (this.#impl) this.#impl.place(id, placement);
+    else this.#warnOnce();
+  }
+
+  /** Forward to the bound host; `closed` and silent before `bind()`, like
+   * {@link PanelsBridge.isOpen}.
+   * @param id - The panel id to query.
+   * @returns Where the panel is.
+   * @example panelsBridge.position("chat:panel");
+   */
+  position(id: string): PanelPosition {
+    return this.#impl?.position(id) ?? { state: "closed" };
   }
 
   /** Forward to the bound host; warns once (see `#warnOnce`) and no-ops

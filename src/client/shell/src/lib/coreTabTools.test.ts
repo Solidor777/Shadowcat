@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getAssetMeta, listWorldBackups, TabToolRegistry, type UndoResult, type WireDocument } from "@shadowcat/core";
-import { __APP_CONTEXT_KEY__, type AppContext } from "@shadowcat/ui-kit";
+import { ContributionRegistry, getAssetMeta, listWorldBackups, TabToolRegistry, type UndoResult, type WireDocument } from "@shadowcat/core";
+import { registerSetting } from "@shadowcat/module-settings";
+import { __APP_CONTEXT_KEY__, theme, type AppContext } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { registerCoreTabTools } from "./coreTabTools";
 
@@ -40,9 +41,13 @@ function setup(over: Partial<AppContext> = {}) {
     requestTool: vi.fn((id: string) => id === "measure"),
     playOneShot: vi.fn(),
     setChannel: vi.fn(),
+    place: vi.fn(),
+    replay: vi.fn(() => true),
+    listenAs: vi.fn(),
+    rebind: vi.fn(),
   };
   const saved: string[] = [];
-  const panelIds = ["chat:panel", "game-settings:panel", "backup-browser:panel"];
+  const panelIds = ["chat:panel", "game-settings:panel", "backup-browser:panel", "settings:panel"];
   const context = setAppContextForTest({
     documents: {
       get: (id: string) => docs.get(id),
@@ -56,6 +61,8 @@ function setup(over: Partial<AppContext> = {}) {
       open: calls.open,
       close: calls.close,
       focus: calls.focus,
+      place: calls.place,
+      position: () => ({ state: "closed" }),
       resetLayout: () => {},
       layouts: {
         list: () => saved,
@@ -71,6 +78,7 @@ function setup(over: Partial<AppContext> = {}) {
     setViewedLevel: calls.setViewedLevel,
     openDocument: calls.openDocument,
     leaveWorld: calls.leaveWorld,
+    tours: { list: () => [{ id: "core:welcome", labelKey: "welcome" }], replay: calls.replay } as unknown as AppContext["tours"],
     ...over,
   }).get(__APP_CONTEXT_KEY__) as AppContext;
   context.scene.attach({
@@ -79,9 +87,11 @@ function setup(over: Partial<AppContext> = {}) {
     tokenBadges: (id: string) => (id === "t1" ? ["↑3"] : null),
   });
   context.scene.onToolRequest(calls.requestTool);
-  Object.assign(context.audio, { playOneShot: calls.playOneShot, setChannel: calls.setChannel });
+  Object.assign(context.audio, { playOneShot: calls.playOneShot, setChannel: calls.setChannel, listenAs: calls.listenAs });
   const tools = new TabToolRegistry();
-  const withdraw = registerCoreTabTools(context, tools, () => ["select", "measure"]);
+  const bound = [{ moduleId: "core", bindingId: "undo", labelKey: "undo", combo: "ctrl+keyz", defaultCombo: "ctrl+keyz" }];
+  const keybindings = { allBindings: () => bound, rebind: calls.rebind };
+  const withdraw = registerCoreTabTools(context, tools, () => ["select", "measure"], keybindings);
   return { context, tools, calls, withdraw };
 }
 
@@ -139,6 +149,7 @@ const rows: [string, unknown, (s: Setup, value: unknown) => void, unknown, strin
   ],
   ["mixer_set", { channel: "music", patch: { gain: 0.3 } }, (s) => expect(s.calls.setChannel).toHaveBeenCalledWith("music", { gain: 0.3 }), { channel: "no", patch: {} }, "not_found"],
   ["sound_preview", { asset: "snd" }, (s) => expect(s.calls.playOneShot).toHaveBeenCalledWith("snd", { preview: true }), { asset: "no" }, "not_found"],
+  ["tour_replay", { tour: "core:welcome" }, (s) => expect(s.calls.replay).toHaveBeenCalledWith("core:welcome"), { tour: "no" }, "not_found"],
   ["world_leave", {}, () => {}, { world: "w1" }, "invalid"],
   [
     "backup_browse",
@@ -181,10 +192,86 @@ describe("registerCoreTabTools", () => {
     expect(step).toHaveBeenCalledTimes(2);
   });
 
-  it("takes its tools out again", () => {
+  it("floats, docks and minimizes a panel, and refuses fields of another state", async () => {
     const s = setup();
-    expect(s.tools.list()).toHaveLength(19);
+    for (const [input, placement] of [
+      [{ state: "floating", rect: { x: 10, w: 300 } }, { state: "floating", rect: { x: 10, w: 300 } }],
+      [{ state: "docked", zone: "left", size: 250 }, { state: "docked", zone: "left", size: 250 }],
+      [{ state: "minimized" }, { state: "minimized" }],
+    ]) {
+      expect(await s.tools.call("panel_set", { panel: "chat:panel", ...input })).toMatchObject({ ok: true });
+      expect(s.calls.place).toHaveBeenLastCalledWith("chat:panel", placement);
+    }
+    for (const bad of [{ state: "docked" }, { state: "open", zone: "left" }, { state: "floating", rect: { w: 0 } }]) {
+      expect(await s.tools.call("panel_set", { panel: "chat:panel", ...bad })).toMatchObject({ ok: false, reason: "invalid" });
+    }
+    expect(s.calls.place).toHaveBeenCalledTimes(3);
+  });
+
+  it("opens a page of the person's own settings", async () => {
+    const s = setup();
+    expect(await s.tools.call("settings_open", { window: "mine", category: "appearance" })).toMatchObject({ ok: true });
+    expect(s.calls.open).toHaveBeenCalledWith("settings:panel");
+    expect(s.context.settingsNav.pending("settings:panel")).toBe("appearance");
+  });
+
+  it("sets what the GM sees the scene as, and checks a level against the scene it goes to", async () => {
+    const world = doc("w1", "world-settings", null, { activeScene: "s2" });
+    const all = [...docs.values(), world];
+    const s = setup({
+      documents: {
+        get: (id: string) => all.find((d) => d.id === id),
+        query: (type: string) => all.filter((d) => d.doc_type === type),
+      } as unknown as AppContext["documents"],
+    });
+    expect(await s.tools.call("scene_view", { vision: "fog", other_levels: true })).toMatchObject({ ok: true });
+    expect(s.context.stageView).toMatchObject({ vision: "fog", otherLevels: true });
+    expect(await s.tools.call("scene_view", { vision: "as:nobody" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(await s.tools.call("scene_view", { scene: null, level: "cellar" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(s.calls.setGmViewedScene).not.toHaveBeenCalled();
+  });
+
+  it("sets the theme, a theme of one's own, a shortcut and a module's setting, or nothing", async () => {
+    const contributions = new ContributionRegistry();
+    const set = vi.fn();
+    registerSetting({ contributions }, { id: "demo:loud", labelKey: "loud", field: { kind: "toggle", get: () => false, set } });
+    const s = setup({ contributions });
+    const own = { id: "mine", label: "Mine", base: "slate-dark", tokens: { accent: "#112233" } };
+
+    expect(await s.tools.call("preference_set", { save_theme: own })).toMatchObject({ ok: true });
+    expect(theme.active).toBe("custom:mine");
+    expect(await s.tools.call("preference_set", { theme: "slate-light", delete_theme: "mine" })).toMatchObject({ ok: true });
+    expect(theme.active).toBe("slate-light");
+    expect(theme.customThemes).toEqual({});
+    expect(await s.tools.call("preference_set", { shortcut: { binding: "core:undo", combo: "Ctrl+KeyU" }, module_setting: { id: "demo:loud", value: true } })).toMatchObject({ ok: true });
+    expect(s.calls.rebind).toHaveBeenCalledWith("core", "undo", "ctrl+keyu");
+    expect(set).toHaveBeenCalledWith(true);
+
+    for (const [bad, reason] of [
+      [{ theme: "slate-dark", language: "xx" }, "not_found"],
+      [{ theme: "slate-dark", shortcut: { binding: "core:undo", combo: "ctrl" } }, "invalid"],
+      [{ theme: "slate-dark", module_setting: { id: "demo:loud", value: "yes" } }, "invalid"],
+      [{ save_theme: { ...own, tokens: { accent: "red" } } }, "invalid"],
+    ] as const) {
+      expect(await s.tools.call("preference_set", bad)).toMatchObject({ ok: false, reason });
+    }
+    expect(theme.active).toBe("slate-light");
+  });
+
+  it("answers audio_listen_as without declaring it", async () => {
+    const s = setup();
+    expect(await s.tools.call("audio_listen_as", { token: "t1" })).toEqual({ ok: true, value: null });
+    expect(s.calls.listenAs).toHaveBeenCalledWith("t1");
+    await s.tools.call("audio_listen_as", { token: null });
+    expect(s.calls.listenAs).toHaveBeenLastCalledWith(null);
+    expect(s.tools.list().map((t) => t.name)).not.toContain("audio_listen_as");
+  });
+
+  it("takes its tools out again", async () => {
+    const s = setup();
+    expect(s.tools.list()).toHaveLength(20);
     s.withdraw();
     expect(s.tools.list()).toEqual([]);
+    expect(await s.tools.call("audio_listen_as", { token: null })).toMatchObject({ ok: false, reason: "not_found" });
   });
 });

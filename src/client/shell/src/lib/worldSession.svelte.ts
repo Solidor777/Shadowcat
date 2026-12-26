@@ -707,8 +707,22 @@ export class WorldSession {
       serverNow: () => engine.serverNow(),
       transport: (op) => engine.transport(op),
       listenAs: (token) => engine.listenAs(token),
+      get listeningAs() {
+        subscribeAudio();
+        return engine.listeningAs;
+      },
       preload: (asset) => engine.preload(asset),
     };
+  }
+
+  /** The session's keyboard shortcuts, for the tools a tab offers to read and change.
+   * @returns The list and the rebind of the session's keybindings controller.
+   * @example
+   * declare const session: WorldSession;
+   * const bound = session.keybindings.allBindings();
+   */
+  get keybindings(): Pick<KeybindingsController, "allBindings" | "rebind"> {
+    return this.#keybindings;
   }
 
   /** The component-facing hook-emission seam (`AppContext.hooks`) — a thin forwarder onto the
