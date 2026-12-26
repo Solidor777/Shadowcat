@@ -1567,14 +1567,8 @@ export const ACKNOWLEDGED_NON_SYMBOLS = new Set([
   // Test-framework API: a Vitest matcher and a Playwright locator method, named while describing
   // what a test can and cannot observe.
   "toBe",
-  // JSON-Schema keywords cited beside each other while describing what a validator accepts:
-  // `enum` is a validation keyword, `anyOf`/`oneOf` are combinators. The schema vocabulary is the
-  // standard's, not a declaration in this tree.
-  "enum", "anyOf", "oneOf",
   // URL grammar terms from the standard the SSRF guard parses against.
   "userinfo",
-  // A filesystem copy command named while explaining what this repo's code does NOT shell out to.
-  "xcopy", "robocopy",
   // A transitive dependency this repo never names in its own manifest, and two cargo FEATURES of
   // `polyanya` that its dependency declaration turns off - declared in the dependency graph and in
   // that crate's manifest, not in this tree.
@@ -1613,10 +1607,10 @@ export const ACKNOWLEDGED_NON_SYMBOLS = new Set([
 // whole token.
 export const ACKNOWLEDGED_EXTERNAL_PREFIX = new Set([
   // Crates this repo depends on, named as the owner of whatever they expose.
-  "tokio", "clap", "serde_json", "ammonia", "polyanya",
+  "tokio", "clap", "serde_json", "polyanya",
   // Rust primitive and std types.
   "f64", "i128", "Vec", "Option", "Some", "Result", "HashSet", "BTreeMap",
-  "Uuid", "Arc", "Mutex", "Rc", "RefCell", "Sync", "Display", "PartialEq", "Path", "PathBuf",
+  "Uuid", "Arc", "Mutex", "Rc", "RefCell", "Sync", "Display", "PartialEq", "Path",
   "SqlitePoolOptions", "SyntaxError", "Sink", "ConnectInfo", "JoinSet",
   // TS/JS standard and Web globals, and the `crypto` global whose members this repo calls.
   "undefined", "Map", "Window", "IntersectionObserver", "structuredClone",
