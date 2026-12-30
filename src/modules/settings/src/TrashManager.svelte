@@ -193,7 +193,7 @@
         {#each entries as entry (entry.id)}
           <li>
             <span class="item">
-              <span class="path">{entry.original_path}</span>
+              <span class="path" data-private>{entry.original_path}</span>
               <span class="meta">
                 {entry.kind === "dir" ? t("settings.trash.itemKindDir") : t("settings.trash.itemKindFile")}
                 · {fmtBytes(entry.size_bytes)}

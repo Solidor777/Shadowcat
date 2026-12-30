@@ -195,7 +195,6 @@ export {
   getAssetMeta,
   uploadAsset,
   replaceAsset,
-  deleteAsset,
   deleteAssets,
   queryAssets,
   patchAsset,

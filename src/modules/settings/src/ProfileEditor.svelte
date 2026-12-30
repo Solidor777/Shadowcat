@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, SavedNote } from "@shadowcat/ui-kit";
+  import { escapeSave, getAppContext, SavedNote } from "@shadowcat/ui-kit";
   import { avatarUrl, updateProfile, uploadAvatar, deleteAvatar } from "@shadowcat/core";
 
   // Self-service display profile: colour accent, pronouns and avatar, shown to every signed-in
@@ -25,6 +25,7 @@
   const colour = $derived(colourDraft === undefined ? stored.colour : colourDraft);
   const pronouns = $derived(pronounsDraft === undefined ? (stored.pronouns ?? "") : pronounsDraft);
 
+  let form = $state<HTMLFormElement>();
   let busy = $state(false);
   /** True from a successful colour-and-pronouns save until the next edit or save attempt; drives the "Saved" note. */
   let saved = $state(false);
@@ -148,7 +149,7 @@
       <button type="button" disabled={busy} onclick={removeAvatar}>{t("settings.profile.avatarRemove")}</button>
     {/if}
   </div>
-  <form onsubmit={save}>
+  <form bind:this={form} onsubmit={save}>
     <div class="colour-row">
       <label>
         {t("settings.profile.colour")}
@@ -175,6 +176,9 @@
         type="text"
         maxlength={MAX_PRONOUNS_CHARS}
         value={pronouns}
+        use:escapeSave={() => {
+          if (pronounsDraft !== undefined) form?.requestSubmit();
+        }}
         oninput={(e) => {
           pronounsDraft = e.currentTarget.value;
           saved = false;

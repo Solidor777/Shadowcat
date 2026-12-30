@@ -56,6 +56,14 @@ describe("MovementTagsEditor", () => {
     expect(onCommit).toHaveBeenCalledWith(["flying", "swimming"]);
   });
 
+  it("adds a typed tag on Escape", async () => {
+    const onCommit = setup(["flying"]);
+    const input = screen.getByTestId("movement-input");
+    await fireEvent.input(input, { target: { value: "swimming" } });
+    await fireEvent.keyDown(input, { key: "Escape" });
+    expect(onCommit).toHaveBeenCalledWith(["flying", "swimming"]);
+  });
+
   it("refuses empty and duplicate drafts (fail-closed, no commit)", async () => {
     const onCommit = setup(["flying"]);
     const input = screen.getByTestId("movement-input");

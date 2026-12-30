@@ -14,6 +14,8 @@ const MOST_DATA = 880_000;
 const SHRINKS = 6;
 /** How many characters of its text a listed match shows. */
 const EXCERPT = 60;
+/** What is said of a panel or element that does not show. */
+const NOT_SHOWN = "It does not show on the screen. A panel is opened with panel_set.";
 
 /** Which element to draw. */
 export interface PictureRequest {
@@ -134,7 +136,11 @@ interface MatchList {
 export async function elementPicture(asked: PictureRequest, documents: Document[]): Promise<TabToolImage | MatchList> {
   const selector = asked.panel === undefined ? (asked.selector as string) : `[data-panel="${asked.panel}"]`;
   const all = found(selector, documents);
-  if (all.length === 0) throw new TabToolRefusal("not_found", "Nothing on this tab matches that.");
+  if (all.length === 0) {
+    // A closed panel, or one behind another tab, has no element in the page.
+    if (asked.panel !== undefined) throw new TabToolRefusal("hidden", NOT_SHOWN);
+    throw new TabToolRefusal("not_found", "Nothing on this tab matches that.");
+  }
   const open = all.filter((el) => !el.closest(PRIVATE));
   if (open.length === 0) throw new TabToolRefusal("private", "That holds personal information and is never drawn.");
   if (asked.match === undefined && open.length > 1) return { matches: open.map(described) };
@@ -142,7 +148,7 @@ export async function elementPicture(asked: PictureRequest, documents: Document[
   if (!element) throw new TabToolRefusal("not_found", `match is from 0 to ${open.length - 1}.`);
   const box = element.getBoundingClientRect();
   if (box.width === 0 || box.height === 0 || element.ownerDocument.defaultView?.getComputedStyle(element).visibility === "hidden") {
-    throw new TabToolRefusal("hidden", "It does not show on the screen. A panel is opened with panel_set.");
+    throw new TabToolRefusal("hidden", NOT_SHOWN);
   }
   const scale = Math.min(1, LONGEST / Math.max(box.width, box.height));
   const canvas = await domToCanvas(element, {

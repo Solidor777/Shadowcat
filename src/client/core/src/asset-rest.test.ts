@@ -43,11 +43,6 @@ test("listAssets GETs the per-world list", async () => {
   expect(await api.listAssets("w1")).toHaveLength(1);
 });
 
-test("deleteAsset throws on a non-ok status", async () => {
-  mockFetch(403);
-  await expect(api.deleteAsset("a1")).rejects.toThrow();
-});
-
 test("queryAssets encodes every filter and always selects the page form", async () => {
   const f = mockFetch(200, { items: [], next_cursor: null });
   await api.queryAssets("w1", {

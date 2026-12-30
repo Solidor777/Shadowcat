@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetResolver } from "./assets";
 import {
   bulkPatchAssets,
-  deleteAsset,
   getAssetMeta,
   listAssets,
   originalUrl,
@@ -95,7 +94,6 @@ describe("every same-origin REST wrapper applies the route prefix", () => {
     ["listAssets", () => listAssets(WORLD)],
     ["getAssetMeta", () => getAssetMeta("a1")],
     ["replaceAsset", () => replaceAsset("a1", file)],
-    ["deleteAsset", () => deleteAsset("a1")],
     ["queryAssets", () => queryAssets(WORLD, {})],
     ["patchAsset", () => patchAsset("a1", {})],
     ["bulkPatchAssets", () => bulkPatchAssets(WORLD, { ids: [], action: "delete" } as never)],

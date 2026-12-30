@@ -76,6 +76,15 @@ test("adding a tag patches the FULL replacement explicit set", async () => {
   await waitFor(() => expect(patch).toHaveBeenCalledWith("a1", { tags: ["hero", "boss"] }));
 });
 
+test("a typed tag is added on Escape", async () => {
+  const patch = vi.spyOn(api, "patchAsset").mockResolvedValue(asset() as never);
+  pane(asset());
+  const input = screen.getByTestId("preview-tag-input");
+  await fireEvent.input(input, { target: { value: "boss" } });
+  await fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("a1", { tags: ["hero", "boss"] }));
+});
+
 test("removing a tag patches the remaining set; derived tags carry no remover", async () => {
   const patch = vi.spyOn(api, "patchAsset").mockResolvedValue(asset() as never);
   pane(asset());

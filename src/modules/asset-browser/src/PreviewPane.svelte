@@ -243,6 +243,7 @@
         type="text"
         placeholder={t("assetBrowser.addTag")}
         bind:value={tagDraft}
+        use:escapeSave={commitTag}
         onkeydown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();

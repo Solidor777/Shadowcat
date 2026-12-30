@@ -5,6 +5,7 @@
   // around it and owns the dispatch, so the raw-`old` OCC pre-image read stays at the call
   // site that knows the document path.
   import { getAppContext } from "./appContext";
+  import { escapeSave } from "./escapeCoordinator";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -107,6 +108,7 @@
       placeholder={t("actors.movementTag")}
       data-testid="movement-input"
       bind:value={draft}
+      use:escapeSave={addDraft}
       {disabled}
       onkeydown={(e) => {
         // Enter inside a hosting form (the actor create form) must add the tag, not submit.

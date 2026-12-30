@@ -260,7 +260,7 @@
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.create")}</button>
     </form>
     {#if created}
-      <p class="ok" bind:this={createdEl}>{t("settings.users.created", { username: created })}</p>
+      <p class="ok" data-private bind:this={createdEl}>{t("settings.users.created", { username: created })}</p>
     {/if}
     {#if error}
       <p class="error">{t("settings.users.error", { message: error })}</p>

@@ -4,6 +4,8 @@
   // own), so the asset browser's filter bar and the random-variant pool editor reuse one control
   // with their own wording and test ids.
 
+  import { escapeSave } from "./escapeCoordinator";
+
   let {
     tags,
     onChange,
@@ -59,6 +61,7 @@
   {placeholder}
   aria-label={placeholder}
   bind:value={draft}
+  use:escapeSave={commitDraft}
   onkeydown={(e) => {
     if (e.key === "Enter") {
       e.preventDefault();

@@ -314,6 +314,7 @@ describe("registerCoreTabTools", () => {
       [{ selector: "#gone" }, "hidden"],
       [{ selector: ".row[" }, "invalid"],
       [{ panel: "no" }, "forbidden"],
+      [{ panel: "chat:panel" }, "hidden"],
       [{}, "invalid"],
     ] as const) {
       expect(await s.tools.call("element_picture", input)).toMatchObject({ ok: false, reason });

@@ -4038,3 +4038,20 @@ once, at the end of the campaign; the items that only CI or a device can confirm
   takes its encounters.
 - Combat: a GM or a program can set whose turn it is and the turn order.
 - Clean-up: the dock's test readers are no longer in the shipped client.
+
+## One change per action, combat turns, Escape and element pictures ✅
+
+- Deleted files follow the trash settings; undo brings back what the trash still holds.
+- One action is one change: a drag of several tokens, a push of a template to its copies, a condition
+  switched on several tokens, a new combat group with its members, and a settings import. A player's
+  request holds 16 documents and a GM's 500; a larger condition switch is several changes.
+- Agents take back and repeat the changes made with their own key.
+- Combat: "Set turn" in a combatant's menu, "Next round" gives a turn only to those still owed one,
+  and the turn hooks carry both initiatives.
+- "Effect timing" decides what happens to effects elsewhere that count a removed creature's turns:
+  they go with it, or count down at its initiative.
+- Escape saves a field and leaves it; pressed again it closes the sheet, dialog or window. It never
+  sends a chat message, a password or a create form, and docked panels other than sheets stay open.
+- Docking or closing a panel on one side takes width from and gives it to the map, through a patch to
+  the docking library.
+- `element_picture` gives an agent a picture of one panel or element, without personal information.

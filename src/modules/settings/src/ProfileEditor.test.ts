@@ -45,6 +45,19 @@ describe("ProfileEditor", () => {
     );
   });
 
+  it("saves edited pronouns on Escape, and nothing when they were not edited", async () => {
+    const { updateProfile } = await import("@shadowcat/core");
+    setup();
+    const field = screen.getByLabelText("settings.profile.pronouns");
+    field.focus();
+    await fireEvent.keyDown(field, { key: "Escape" });
+    expect(vi.mocked(updateProfile)).not.toHaveBeenCalled();
+    field.focus();
+    await fireEvent.input(field, { target: { value: "xe/xem" } });
+    await fireEvent.keyDown(field, { key: "Escape" });
+    await vi.waitFor(() => expect(vi.mocked(updateProfile)).toHaveBeenCalledWith({ colour: null, pronouns: "xe/xem" }));
+  });
+
   it("shows a saved note after a successful save and drops it on the next edit", async () => {
     setup();
     expect(screen.queryByText("ui.saved")).toBeNull();

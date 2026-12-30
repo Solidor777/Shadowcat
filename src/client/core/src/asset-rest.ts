@@ -106,24 +106,6 @@ export async function replaceAsset(uuid: string, file: File): Promise<Asset> {
   return (await res.json()) as Asset;
 }
 
-/** Delete an asset: removes its record and its on-disk file, and broadcasts an
- * out-of-band `AssetChanged` to every connection in the asset's world.
- * GM-only, scoped to the asset's own world (`require_gm`,
- * `http::assets::delete`); an unknown `uuid` is a 404. A file already missing
- * from disk is not fatal — the record deletion still succeeds.
- * @param uuid The asset's stable id.
- * @example
- * ```ts
- * import { deleteAsset } from "@shadowcat/core";
- *
- * await deleteAsset("00000000-0000-0000-0000-000000000001");
- * ```
- */
-export async function deleteAsset(uuid: string): Promise<void> {
-  const res = await fetch(apiPath(`/api/assets/${uuid}`), { method: "DELETE" });
-  if (!res.ok) throw new Error(`delete failed: ${res.status}`);
-}
-
 /** Deletes several assets of one world as one change (`http::assets::delete_many`). GM-only.
  * @param world - The world the assets belong to.
  * @param ids - The assets to delete; at least one.

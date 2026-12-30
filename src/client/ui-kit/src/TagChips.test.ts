@@ -38,6 +38,14 @@ describe("TagChips", () => {
     expect(input.value).toBe("");
   });
 
+  it("commits a typed tag on Escape", async () => {
+    const onChange = setup(["a"]);
+    const input = screen.getByTestId("tag-input");
+    await fireEvent.input(input, { target: { value: "b" } });
+    await fireEvent.keyDown(input, { key: "Escape" });
+    expect(onChange).toHaveBeenCalledWith(["a", "b"]);
+  });
+
   it("refuses an empty or duplicate draft", async () => {
     const onChange = setup(["a"]);
     const input = screen.getByTestId("tag-input");
