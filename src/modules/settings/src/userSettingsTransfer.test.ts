@@ -268,7 +268,7 @@ describe("userSettingsTransfer import", () => {
     expect(rig.setters.flag).toHaveBeenCalledWith(true);
     expect(rig.setters.mode).toHaveBeenCalledWith("y");
     expect(rig.setters.look).not.toHaveBeenCalled();
-    expect(plan.appliedCount).toBe(2);
+    expect(plan?.appliedCount).toBe(2);
     rig.controller.dispose();
   });
 
@@ -279,7 +279,7 @@ describe("userSettingsTransfer import", () => {
     expect(rig.setters.flag).not.toHaveBeenCalled();
     expect(rig.setters.mode).not.toHaveBeenCalled();
     expect(rig.setters.look).toHaveBeenCalledWith(true);
-    expect(plan.skipped).toEqual([
+    expect(plan?.skipped).toEqual([
       { moduleId: "mod-a", key: "mod-a:flag", reason: "invalid" },
       { moduleId: "mod-a", key: "mod-a:mode", reason: "invalid" },
     ]);
@@ -291,7 +291,7 @@ describe("userSettingsTransfer import", () => {
     const file = buildSettingsFile("user", {}, { "mod-gone": { version: "3.0.0", values: { "mod-gone:flag": true } } });
     const plan = await rig.transfer.importFile(file);
     expect(putUiState).toHaveBeenCalledWith({ modules: { "mod-gone": { unusedSettings: { version: "3.0.0", values: { "mod-gone:flag": true } } } } });
-    expect(plan.unused).toEqual([{ moduleId: "mod-gone", version: "3.0.0", reason: "not-installed" }]);
+    expect(plan?.unused).toEqual([{ moduleId: "mod-gone", version: "3.0.0", reason: "not-installed" }]);
     rig.controller.dispose();
   });
 

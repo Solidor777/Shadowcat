@@ -1629,6 +1629,7 @@ export const en: Messages = {
   "ui.settingsSummarySkipped": "Skipped: no longer valid",
   "ui.settingsSummaryClose": "Done",
   "ui.settingsImportError": "This file cannot be imported here",
+  "ui.settingsImportFailed": "Nothing was imported",
   "notes.tab": "Notes",
   "notes.open": "Open",
   "notes.search": "Search notes",

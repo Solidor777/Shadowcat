@@ -43,10 +43,8 @@
     // field holds a non-null value (mirrors GameSettingsPanel's `set` helper fix).
     const eng = registry.engine as ConditionRegistryEngine;
     const current = eng.conditions[id] as Partial<Condition> | undefined;
-    for (const [k, v] of Object.entries(patch)) {
-      const old = current?.[k as keyof Condition] ?? null;
-      ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/conditions/${id}/${k}`, old, value: v }])]);
-    }
+    const changes = Object.entries(patch).map(([k, v]) => ({ path: `/engine/conditions/${id}/${k}`, old: current?.[k as keyof Condition] ?? null, value: v }));
+    ctx.dispatchIntent([buildUpdate(registry.id, changes)]);
   }
   /** GM registry editor: sets or clears ONE field of a condition's authored fx, dispatching a
    * whole-fx `update` op (the fx payload replaces wholesale — writing per-sub-field paths would

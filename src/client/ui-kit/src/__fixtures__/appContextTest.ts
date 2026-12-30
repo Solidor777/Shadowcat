@@ -103,6 +103,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
     onAssetChanged: over.onAssetChanged ?? (() => () => {}),
     subscribeScene: over.subscribeScene ?? (() => ({ unsubscribe() {} })),
     dispatchIntent: over.dispatchIntent ?? (() => {}),
+    commitIntent: over.commitIntent ?? (() => Promise.resolve(true)),
     scene: over.scene ?? new SceneInteractionBridge(),
     actorSelection: over.actorSelection ?? new ActorSelection(),
     tokenSelection: over.tokenSelection ?? new TokenSelection(),

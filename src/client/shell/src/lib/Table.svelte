@@ -184,6 +184,7 @@
     onAssetChanged: (cb) => session.onAssetChanged(cb),
     subscribeScene: (c, cb, opts) => session.subscribeScene(c, cb, opts),
     dispatchIntent: (ops) => session.dispatchIntent(ops),
+    commitIntent: (ops) => session.commitIntent(ops),
     scene: session.sceneInteraction,
     actorSelection: session.actorSelection,
     tokenSelection: session.tokenSelection,

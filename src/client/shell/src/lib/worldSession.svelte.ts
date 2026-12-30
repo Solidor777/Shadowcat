@@ -566,6 +566,8 @@ export class WorldSession {
   });
   /** Changes waiting for their event, keyed by intent or request id. */
   #awaited = new Map<string, AwaitedChange>();
+  /** Those waiting in `commitIntent` for the server's answer, keyed by intent id. */
+  #commits = new Map<string, (saved: boolean | null) => void>();
   /** Ids of the moves, doors, placed effects and portals that are sent and not yet answered. */
   #underWay = new Set<string>();
   /** Requests to put a change back with no answer yet, keyed by request id. */
@@ -1214,6 +1216,50 @@ export class WorldSession {
    * ```
    */
   dispatchIntent(ops: WireOperation[]): boolean {
+    return this.#dispatch(ops) !== null;
+  }
+
+  /** `dispatchIntent` that answers what the server did with the change (`AppContext.commitIntent`).
+   * @param ops The operations to predict + transmit as one intent.
+   * @returns Resolves `true` once saved, `false` when refused or dropped unsent, `null` when the
+   * connection or session was lost before the answer.
+   * @example
+   * ```
+   * declare const session: WorldSession;
+   * declare const ops: Parameters<WorldSession["commitIntent"]>[0];
+   * const saved = await session.commitIntent(ops);
+   * ```
+   */
+  commitIntent(ops: WireOperation[]): Promise<boolean | null> {
+    const intentId = this.#dispatch(ops);
+    if (intentId === null) return Promise.resolve(false);
+    return new Promise((resolve) => this.#commits.set(intentId, resolve));
+  }
+
+  /** Answers the `commitIntent` call waiting for an intent, if one does.
+   * @param intentId The intent's id.
+   * @param saved What happened to it, as `commitIntent` resolves.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#answerCommit("intent-1", true);
+   * ```
+   */
+  #answerCommit(intentId: string, saved: boolean | null): void {
+    this.#commits.get(intentId)?.(saved);
+    this.#commits.delete(intentId);
+  }
+
+  /** Names, predicts and sends one intent.
+   * @param ops The operations.
+   * @returns The intent's id, or `null` when it was dropped.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#dispatch([]);
+   * ```
+   */
+  #dispatch(ops: WireOperation[]): string | null {
     const intentId = randomUuid();
     // Named before it is predicted, from the documents as they were; a document that an earlier
     // unconfirmed change made is only in the predicted view.
@@ -1224,9 +1270,9 @@ export class WorldSession {
       });
       this.#awaited.set(intentId, { label, playerMoveOf: null });
     }
-    const sent = this.#sendIntent(ops, intentId);
-    if (!sent) this.#awaited.delete(intentId);
-    return sent;
+    if (this.#sendIntent(ops, intentId)) return intentId;
+    this.#awaited.delete(intentId);
+    return null;
   }
 
   /** Predicts and sends one intent as `dispatchIntent` describes, and puts nothing on the undo
@@ -1302,6 +1348,7 @@ export class WorldSession {
    */
   #noteCommand(cmd: WireCommand, intentId: string | null): void {
     if (intentId !== null) {
+      this.#answerCommit(intentId, true);
       const awaited = this.#awaited.get(intentId);
       if (awaited) {
         this.#awaited.delete(intentId);
@@ -1519,6 +1566,7 @@ export class WorldSession {
       if (!stillPending.has(id)) continue;
       this.#optimistic.reject(id);
       this.#awaited.delete(id);
+      this.#answerCommit(id, null);
       lost = true;
     }
     this.#sentWhenDropped.clear();
@@ -1539,6 +1587,7 @@ export class WorldSession {
     this.#retired = true;
     const queued = this.#queuedIntentIds();
     const pending = this.#optimistic.pendingIntents();
+    for (const id of pending) this.#answerCommit(id, queued.has(id) ? false : null);
     if (pending.some((id) => queued.has(id))) this.opts.onIntentsLost?.(false);
     if (pending.some((id) => !queued.has(id))) this.opts.onIntentsLost?.(true);
   }
@@ -1604,6 +1653,7 @@ export class WorldSession {
           if (queued.has(id)) continue;
           this.#optimistic.reject(id);
           this.#awaited.delete(id);
+          this.#answerCommit(id, null);
           if (this.#sentWhenDropped.has(id)) dropped = true;
         }
         if (dropped) this.opts.onIntentsLost?.(true);
@@ -2438,6 +2488,7 @@ export class WorldSession {
         onReject: (id, reason, detail) => {
           this.#optimistic.reject(id);
           this.#awaited.delete(id);
+          this.#answerCommit(id, false);
           this.#checkSettled();
           this.opts.onReject?.(reason, detail);
         },
@@ -3187,6 +3238,7 @@ export class WorldSession {
     this.#ws?.stop();
     this.#ws = null;
     this.#awaited.clear();
+    for (const id of [...this.#commits.keys()]) this.#answerCommit(id, null);
     for (const putBack of [...this.#putBacks.values()]) putBack.settle({ ok: false, reason: "lost", detail: null });
     this.#checkSettled();
     this.state = "closed";

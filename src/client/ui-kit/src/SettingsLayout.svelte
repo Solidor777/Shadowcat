@@ -203,7 +203,9 @@
       return;
     }
     if (!(await confirm("ui.settingsImportConfirm", false))) return;
-    await settingsSummaryDialog({ t }, await transfer.importFile(file));
+    const plan = await transfer.importFile(file);
+    if (plan === null) return;
+    await settingsSummaryDialog({ t }, plan);
     if (transfer.scope === "user") window.location.reload();
   }
 

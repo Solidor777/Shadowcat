@@ -109,16 +109,25 @@ function setup() {
     { module: "mod-a" },
   );
   const dispatchIntent = vi.fn();
+  // An import waits for the server's answer; the spy records it beside the fire-and-forget writes.
+  const commitIntent = vi.fn(async (ops: WireOperation[]): Promise<boolean | null> => {
+    dispatchIntent(ops);
+    return true;
+  });
+  const notify = vi.fn(() => ({ dismiss: () => {} }));
   const map = setAppContextForTest({
     role: "gm",
     world: "w1",
     documents,
     dispatchIntent,
+    commitIntent,
+    notify,
+    t: (key: string) => key,
     contributions,
     activeModuleManifests: () => [manifest("mod-a", "1.2.0")],
   });
   const ctx = map.get(__APP_CONTEXT_KEY__) as AppContext;
-  return { ctx, dispatchIntent, docs: { dice, chat, registry, gradation, modes }, transfer: createWorldSettingsTransfer(ctx) };
+  return { ctx, dispatchIntent, commitIntent, notify, docs: { dice, chat, registry, gradation, modes }, transfer: createWorldSettingsTransfer(ctx) };
 }
 
 /** Builds a world settings file around the given contents.
@@ -249,6 +258,18 @@ describe("world settings import", () => {
     expect(changesTo(dispatchIntent, "chat1")).toEqual([{ path: "/engine/hyperlinks", old: true, new: false }]);
   });
 
+  it("sends the whole import as one change, and reports a refused one instead of its summary", async () => {
+    const { transfer, commitIntent, notify } = setup();
+    const file = fileOf({ "scene.fog": false, "chat-settings": { hyperlinks: false } });
+    expect(await transfer.importFile(file)).not.toBeNull();
+    expect(commitIntent).toHaveBeenCalledTimes(1);
+    expect(commitIntent.mock.calls[0][0]).toHaveLength(2);
+    expect(notify).not.toHaveBeenCalled();
+    commitIntent.mockResolvedValueOnce(false);
+    expect(await transfer.importFile(file)).toBeNull();
+    expect(notify).toHaveBeenCalledWith("ui.settingsImportFailed", "error");
+  });
+
   it("writes each leaf at the pointer its editor uses", async () => {
     const { transfer, dispatchIntent } = setup();
     await transfer.importFile(
@@ -306,14 +327,14 @@ describe("world settings import", () => {
   it("lists a scene this world lacks as unused with reason not-present and writes nothing for it", async () => {
     const { transfer, dispatchIntent } = setup();
     const plan = await transfer.importFile(fileOf({ scenes: { "scene-elsewhere": { padding: 2 } } }));
-    expect(plan.unused).toContainEqual(expect.objectContaining({ moduleId: "scene:scene-elsewhere", reason: "not-present" }));
+    expect(plan?.unused).toContainEqual(expect.objectContaining({ moduleId: "scene:scene-elsewhere", reason: "not-present" }));
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 
   it("skips a value whose type does not match the stored setting", async () => {
     const { transfer, dispatchIntent } = setup();
     const plan = await transfer.importFile(fileOf({ "animation.speedCellsPerSec": "fast" }));
-    expect(plan.skipped).toContainEqual({ moduleId: "core", key: "animation.speedCellsPerSec", reason: "invalid" });
+    expect(plan?.skipped).toContainEqual({ moduleId: "core", key: "animation.speedCellsPerSec", reason: "invalid" });
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 
@@ -327,7 +348,7 @@ describe("world settings import", () => {
   it("keeps a module slice of a module that is not active unused and writes its slice as it is", async () => {
     const { transfer, dispatchIntent } = setup();
     const plan = await transfer.importFile(fileOf({}, { "mod-y": { version: "2.0.0", values: { x: 1 } } }));
-    expect(plan.unused).toContainEqual(expect.objectContaining({ moduleId: "mod-y", reason: "not-installed" }));
+    expect(plan?.unused).toContainEqual(expect.objectContaining({ moduleId: "mod-y", reason: "not-installed" }));
     expect(changesTo(dispatchIntent, "ms1")).toEqual([{ path: "/system/mod-y", old: null, new: { x: 1 } }]);
   });
 });

@@ -487,6 +487,18 @@ describe("CombatController document helpers", () => {
     expect(op.doc.id).toBe(id);
     expect(op.doc.engine).toEqual({ name: "Wolves", color: "#112233" });
   });
+
+  it("createGroup with members creates the group and its combatants in one intent", () => {
+    const { store, combatId } = seedStore();
+    const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
+    const combat = new CombatController(makeDeps(store, { dispatchIntent }));
+    const id = combat.createGroup(combatId, "Wolves", "#112233", [{ tokenId: "tok-1" }]);
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
+    expect(ops.map((o) => o.op)).toEqual(["create", "create", "update"]);
+    const member = ops[1] as Extract<WireOperation, { op: "create" }>;
+    expect((member.doc.engine as { group: string }).group).toBe(id);
+  });
 });
 
 describe("CombatController.canAct", () => {

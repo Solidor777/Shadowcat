@@ -74,7 +74,7 @@
   /**
    * Adds every currently-selected, not-yet-added token as a combatant of `combatId`, each
    * hidden per the `hiddenOnAdd` toggle and joined to the picked group. The `"new"` choice
-   * creates the group first (a blank name is refused) so every added combatant shares it.
+   * creates the group and its combatants in one change (a blank name is refused).
    * @example
    * ```
    * // private function; not part of the public API — invoked from the "add selected" button
@@ -82,20 +82,16 @@
    * ```
    */
   function addSelected(): void {
-    let group: string | undefined;
+    const members = selectableTokenIds.map((tokenId) => ({ tokenId, hidden: hiddenOnAdd }));
     if (groupChoice === "new") {
       const name = newGroupName.trim();
       if (!name) return;
-      group = ctx.combat.createGroup(combatId, name, newGroupColor);
-      groupChoice = group;
+      groupChoice = ctx.combat.createGroup(combatId, name, newGroupColor, members);
       newGroupName = "";
-    } else if (liveGroupChoice !== "") {
-      group = liveGroupChoice;
+      return;
     }
-    ctx.combat.addCombatants(
-      combatId,
-      selectableTokenIds.map((tokenId) => ({ tokenId, hidden: hiddenOnAdd, group })),
-    );
+    const group = liveGroupChoice === "" ? undefined : liveGroupChoice;
+    ctx.combat.addCombatants(combatId, members.map((member) => ({ ...member, group })));
   }
 
   let showEventForm = $state(false);

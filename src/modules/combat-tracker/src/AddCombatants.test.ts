@@ -92,8 +92,9 @@ describe("AddCombatants", () => {
     await pickOption(getByTestId("combat-tracker:group-picker"), { value: "new" });
     await fireEvent.input(getByLabelText("combatTracker.groupName"), { target: { value: "Wolves" } });
     await fireEvent.click(getByTestId("combat-tracker:add-selected"));
-    expect(combat.calls.createGroup?.[0].slice(0, 2)).toEqual(["combat-1", "Wolves"]);
-    expect(combat.calls.addCombatants).toEqual([["combat-1", [{ tokenId: "token-1", hidden: false, group: "new-group" }]]]);
+    // One call makes the group and its combatants, so they are one change.
+    expect(combat.calls.createGroup).toEqual([["combat-1", "Wolves", "#888888", [{ tokenId: "token-1", hidden: false }]]]);
+    expect(combat.calls.addCombatants).toBeUndefined();
   });
 
   it("the new-group choice with a blank name adds nothing", async () => {

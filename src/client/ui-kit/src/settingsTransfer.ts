@@ -82,8 +82,9 @@ export interface SettingsTransfer {
   exportFile(): Promise<SettingsFile>;
   /** Applies a parsed file, replacing only what it holds.
    * @param file The parsed file.
-   * @returns What was applied, kept unused and skipped. */
-  importFile(file: SettingsFile): Promise<ImportPlan>;
+   * @returns What was applied, kept unused and skipped; `null` when it was not stored, in which
+   * case the transfer has said so itself and no summary is shown. */
+  importFile(file: SettingsFile): Promise<ImportPlan | null>;
   /** Returns every setting of the window to its default.
    * @returns Resolves once the defaults are applied. */
   resetAll(): Promise<void>;
