@@ -530,7 +530,8 @@ command_list! {
                 also after the server restarts. A value that someone else has changed since goes back all \
                 the same, with a warning. A change that can't go back, for example because its \
                 document has been deleted since, is passed over with a warning and the one before it \
-                is taken. Refused when nothing is left to take back."
+                is taken. Turns in combat and edits of a stored file's name, tags or folder are not \
+                in it. Refused when nothing is left to take back."
     }
     ChangeRedo(ChangeStepInput) = "change_redo" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: UndoResultReply,
@@ -783,21 +784,23 @@ route_list! {
     "asset_delete" (AssetIdInput) {
         changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/assets/{uuid}"],
         about: "Deletes a stored file. What uses it, such as a scene or a token, then shows no \
-                picture or plays no sound. The file goes to the server's trash. A dry run does \
-                not apply, undo does not cover a tool call, and a backup does not hold the file."
+                picture or plays no sound. The file goes to the server's trash; change_undo \
+                brings it back while the trash holds it. A dry run does not apply, and a backup \
+                does not hold the file."
     }
     "asset_delete_many" (DeleteAssetsRequest) {
         changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{world}/assets/delete"],
         about: "Deletes many stored files as one change, all of them or none, as asset_delete \
-                deletes one. A dry run does not apply, undo does not cover a tool call, and a \
-                backup does not hold the files."
+                deletes one. change_undo brings them back while the server's trash holds them. A \
+                dry run does not apply, and a backup does not hold the files."
     }
     "asset_folder_delete" (FolderDeleteInput) {
         changes: true, dry_run: Supported, routes: ["DELETE" "/api/asset-folders/{id}"],
         about: "Deletes a folder of stored files with the folders in it. The files move out of \
                 every folder, or are deleted too when `assets` is `delete`; those go to the server's \
-                trash. The answer lists the change that was saved. Undo does not cover a tool \
-                call, and a backup brings back the folder and never a deleted file."
+                trash. The answer lists the change that was saved. change_undo takes it back, \
+                with the deleted files while the trash holds them. A backup brings back the folder \
+                and never a deleted file."
     }
     "member_add" (AddMemberRequest) {
         changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{id}/members"],

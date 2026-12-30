@@ -262,6 +262,13 @@ describe("tool asset_delete_many", () => {
     expect(refused.reason).toBe("not_found");
     expect((await w.fetch(`/api/assets/${id}`)).status).toBe(200);
   });
+
+  it("refuses: a selection holding an id there is not, and deletes none", async () => {
+    const { id } = await w.upload("m4.png", PIXEL, "image/png");
+    const refused = await w.agent.refuse("asset_delete_many", { ids: [id, randomUuid()] });
+    expect(refused.reason).toBe("not_found");
+    expect((await w.fetch(`/api/assets/${id}`)).status).toBe(200);
+  });
 });
 
 describe("tool asset_folder_delete", () => {

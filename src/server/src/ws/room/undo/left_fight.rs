@@ -3,12 +3,14 @@
 //!
 //! The server made those writes, so they need no right of the person's. The clock is only put back
 //! when no write of it since still stands: then the deleted combatant returns at its old place in the
-//! order and everything else of the encounter stays as it is.
+//! order and everything else of the encounter stays as it is. An effect that was removed because it
+//! counted the turns of the deleted combatant goes back in every case.
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
 use std::collections::{HashMap, HashSet};
 
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::build::Change;
@@ -18,7 +20,7 @@ use crate::data::engine::combat::{CombatantEngine, CombatantKind};
 use crate::data::engine::{COMBATANT_DOC_TYPE, COMBAT_DOC_TYPE};
 use crate::data::permission::paths_overlap;
 use crate::data::repository::Repository;
-use crate::data::undo_record::UndoKind;
+use crate::data::undo_record::{FieldTrace, UndoKind};
 use crate::data::DataError;
 
 /// What a change did to encounters.
@@ -27,6 +29,8 @@ pub(super) struct LeftFights {
     pub(super) combats: HashSet<Uuid>,
     /// Whether a later write of the turn, round or running state of one of them still stands.
     pub(super) moved_on: bool,
+    /// The deleted combatants of those encounters.
+    gone: HashSet<Uuid>,
     /// The combatants the change made along with their creature. Taking the creature away takes
     /// them out by itself, so they are not deleted by name.
     pub(super) rejoined: HashSet<Uuid>,
@@ -47,6 +51,7 @@ impl LeftFights {
             .collect();
         let mut combats = HashSet::new();
         let mut rejoined = HashSet::new();
+        let mut gone = HashSet::new();
         let deleted: HashSet<Uuid> = command
             .ops
             .iter()
@@ -59,7 +64,10 @@ impl LeftFights {
             match op {
                 Operation::Delete { doc } if doc.doc_type == COMBATANT_DOC_TYPE => {
                     let stayed = doc.parent_id.filter(|id| !deleted.contains(id));
-                    combats.extend(stayed.filter(|id| by_server.contains(id)));
+                    if let Some(combat) = stayed.filter(|id| by_server.contains(id)) {
+                        combats.insert(combat);
+                        gone.insert(doc.id);
+                    }
                 }
                 Operation::Create { doc }
                     if creature(doc).is_some_and(|c| created.contains(&c)) =>
@@ -80,6 +88,7 @@ impl LeftFights {
         Ok(Self {
             combats,
             moved_on,
+            gone,
             rejoined,
         })
     }
@@ -87,6 +96,19 @@ impl LeftFights {
     /// Whether the change took a combatant out of an encounter.
     pub(super) fn any(&self) -> bool {
         !self.combats.is_empty()
+    }
+
+    /// Whether `field` is an effect that counted the turns of a deleted combatant and was removed
+    /// along with it. It goes back also when nothing else beside the encounter does.
+    pub(super) fn counted(&self, field: &FieldTrace) -> bool {
+        let anchor = field
+            .before
+            .as_ref()
+            .filter(|_| field.after.is_none())
+            .and_then(|effect| effect.pointer("/engine/duration/anchor"))
+            .and_then(Value::as_str)
+            .and_then(|anchor| Uuid::parse_str(anchor).ok());
+        anchor.is_some_and(|anchor| self.gone.contains(&anchor))
     }
 
     /// Whether `doc` is an encounter's record or notice that stays when the change is taken back.

@@ -358,3 +358,26 @@ async fn one_undo_brings_back_a_deleted_creature_and_the_effects_that_counted_it
     assert!(p.find(B).await.is_some());
     assert_eq!(carried(&p).await, [test_uuid(0x51), test_uuid(0x52)]);
 }
+
+#[tokio::test]
+async fn an_effect_that_counted_a_deleted_one_comes_back_after_the_turn_moved_on() {
+    let p = fight(counting, &[A, B, C], C).await;
+    let deleted = p.delete(&p.gm, TOKEN_B).await;
+    intent(&p, ClientMsg::CombatAdvance).await;
+    p.back(&p.gm, deleted).await;
+    assert_eq!(carried(&p).await, [test_uuid(0x51), test_uuid(0x52)]);
+}
+
+#[tokio::test]
+async fn an_effect_comes_back_to_a_creature_that_someone_else_changed_since() {
+    let p = fight(counting, &[A, B, C], C).await;
+    let deleted = p.delete(&p.gm, TOKEN_B).await;
+    p.set(&p.other, 0x21, "/engine/displayName", json!("Renamed"))
+        .await;
+    p.back(&p.gm, deleted).await;
+    assert_eq!(carried(&p).await, [test_uuid(0x51), test_uuid(0x52)]);
+    assert_eq!(
+        p.value(0x21, "/engine/displayName").await,
+        Some(json!("Renamed"))
+    );
+}

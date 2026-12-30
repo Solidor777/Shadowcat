@@ -615,7 +615,7 @@ pub struct DeleteAssetsRequest {
 }
 
 /// `POST /api/worlds/{world}/assets/delete` — GM-gated delete of several assets as one change
-/// (404 if any id is another world's asset; nothing is deleted then). The files go to the server
+/// (404 if any id is no asset of this world; nothing is deleted then). The files go to the server
 /// trash.
 ///
 /// # Examples
@@ -643,6 +643,10 @@ pub async fn delete_many(
     let ctx = require_gm(&state, &user, world).await?;
     if body.ids.is_empty() {
         return Err(AppError::Unprocessable("ids must not be empty".into()));
+    }
+    // The write skips an asset that is gone, which a folder delete and an undo rely on.
+    for id in &body.ids {
+        state.repo.get_asset(*id).await?.ok_or(AppError::NotFound)?;
     }
     let delete = AssetDelete {
         assets: body.ids,

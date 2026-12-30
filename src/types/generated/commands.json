@@ -298,7 +298,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Deletes a stored file. What uses it, such as a scene or a token, then shows no picture or plays no sound. The file goes to the server's trash. A dry run does not apply, undo does not cover a tool call, and a backup does not hold the file.",
+    "about": "Deletes a stored file. What uses it, such as a scene or a token, then shows no picture or plays no sound. The file goes to the server's trash; change_undo brings it back while the trash holds it. A dry run does not apply, and a backup does not hold the file.",
     "changes": true,
     "dry_run": "not_applicable",
     "input": {
@@ -328,7 +328,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Deletes many stored files as one change, all of them or none, as asset_delete deletes one. A dry run does not apply, undo does not cover a tool call, and a backup does not hold the files.",
+    "about": "Deletes many stored files as one change, all of them or none, as asset_delete deletes one. change_undo brings them back while the server's trash holds them. A dry run does not apply, and a backup does not hold the files.",
     "changes": true,
     "dry_run": "not_applicable",
     "input": {
@@ -369,7 +369,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Deletes a folder of stored files with the folders in it. The files move out of every folder, or are deleted too when `assets` is `delete`; those go to the server's trash. The answer lists the change that was saved. Undo does not cover a tool call, and a backup brings back the folder and never a deleted file.",
+    "about": "Deletes a folder of stored files with the folders in it. The files move out of every folder, or are deleted too when `assets` is `delete`; those go to the server's trash. The answer lists the change that was saved. change_undo takes it back, with the deleted files while the trash holds them. A backup brings back the folder and never a deleted file.",
     "changes": true,
     "dry_run": "supported",
     "input": {
@@ -6038,7 +6038,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Takes back the newest change made with your key that is in force, and leaves every change of anyone else as it is. Up to 100 changes can be taken back, one a call, also after the server restarts. A value that someone else has changed since goes back all the same, with a warning. A change that can't go back, for example because its document has been deleted since, is passed over with a warning and the one before it is taken. Refused when nothing is left to take back.",
+    "about": "Takes back the newest change made with your key that is in force, and leaves every change of anyone else as it is. Up to 100 changes can be taken back, one a call, also after the server restarts. A value that someone else has changed since goes back all the same, with a warning. A change that can't go back, for example because its document has been deleted since, is passed over with a warning and the one before it is taken. Turns in combat and edits of a stored file's name, tags or folder are not in it. Refused when nothing is left to take back.",
     "changes": true,
     "dry_run": "supported",
     "input": {
@@ -12909,11 +12909,40 @@
           "description": "The `ok` of a tool that did its work: `true`.",
           "type": "boolean"
         },
+        "TabImage": {
+          "description": "A picture that comes with a tool's answer. An agent is sent it as a picture of its own, not as\npart of the answer's text.",
+          "properties": {
+            "data": {
+              "description": "Its bytes in base64.",
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Its media type, such as `image/png`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mime_type",
+            "data"
+          ],
+          "type": "object"
+        },
         "TabToolResult": {
           "anyOf": [
             {
               "description": "It did its work.",
               "properties": {
+                "image": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TabImage"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The picture it made, when it made one."
+                },
                 "ok": {
                   "$ref": "#/$defs/Succeeded",
                   "description": "Always `true`."

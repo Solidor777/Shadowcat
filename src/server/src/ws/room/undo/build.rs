@@ -404,9 +404,15 @@ impl Builder<'_> {
             let encounter = self.left.combats.contains(id);
             // What the server wrote beside the encounter while moving it on: the history and
             // what a turn's start or end changed. It goes back only while the clock stands where
-            // the change left it and nobody else has written it.
+            // the change left it and nobody else has written it, save the effects that counted
+            // the turns of a deleted combatant.
             let beside = self.left.any() && !encounter && change.record.by_server.contains(id);
-            if beside && (self.left.moved_on || !change.by_server.contains(id)) {
+            let stopped = beside && (self.left.moved_on || !change.by_server.contains(id));
+            let fields: Vec<_> = fields
+                .iter()
+                .filter(|field| !stopped || self.left.counted(field))
+                .collect();
+            if fields.is_empty() {
                 continue;
             }
             let Some(doc) = self.repo.get_document(*id).await? else {
@@ -417,7 +423,7 @@ impl Builder<'_> {
             let present = serde_json::to_value(&doc)?;
             let mut wanted = present.clone();
             let (added, others): (Vec<_>, Vec<_>) =
-                fields.iter().partition(|field| field.before.is_none());
+                fields.into_iter().partition(|field| field.before.is_none());
             for field in added.into_iter().chain(others) {
                 if encounter && self.left.moved_on && field.path != "/engine/order" {
                     continue;
@@ -440,7 +446,7 @@ impl Builder<'_> {
             if changes.is_empty() {
                 continue;
             }
-            if !encounter && !change.by_server.contains(id) {
+            if !encounter && !beside && !change.by_server.contains(id) {
                 self.need(RightToCheck::Update {
                     doc: *id,
                     changes: changes.clone(),

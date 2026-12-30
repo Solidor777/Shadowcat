@@ -79,8 +79,9 @@ Before risky work made of many steps, have the program save a checkpoint:
 
 The same checkpoints show in the **Backups** panel in the browser. The server also saves one by
 itself before a single call that changes more than 100 documents. A checkpoint does not hold
-uploaded files, so deleting a file cannot be taken back this way; see
-[Hosting a server](/guides/hosting#backup-and-restore).
+uploaded files, so a deleted file does not come back this way; see
+[Hosting a server](/guides/hosting#backup-and-restore). `change_undo` brings a deleted file back
+while the server's trash still holds it.
 
 ## A script in Python
 
