@@ -26,6 +26,8 @@
   };
   /** Shape of `CombatEngine`'s `turn` field, narrowed for the current-row highlight. */
   type CombatTurnShape = {
+    /** Whether the combat's clock is running. */
+    active: boolean;
     /** The combatant id whose turn is current, or `null` outside an active turn. */
     turn: string | null;
   };
@@ -409,7 +411,7 @@
       <div class="rows" class:compact bind:this={listEl}>
         {#each rows as row, i (row.doc.id)}
           <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
-            <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />
+            <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} running={(selectedCombat.engine as CombatTurnShape).active} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />
           </div>
         {/each}
       </div>

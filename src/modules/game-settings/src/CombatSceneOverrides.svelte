@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
-  import { resolveSettingProvenance, type WireDocument, type SceneEngine, type CombatDefaults, type ExpiryNotice, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
+  import { resolveSettingProvenance, type WireDocument, type SceneEngine, type CombatDefaults, type ExpiryNotice, type EffectLink, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
   import { coerceFormula } from "@shadowcat/formula";
 
   /** CombatSceneOverrides props. */
@@ -33,6 +33,7 @@
   const ENFORCEMENT = ["none", "warn", "hard"] as const;
   const TURN_CONTROL = ["owner_may_end", "gm_only"] as const;
   const EXPIRY_NOTICE = ["visible", "gm_only"] as const;
+  const EFFECT_LINK = ["turn", "initiative"] as const;
 
   /** Reads the `combat.<leaf>` chain resolved AT this scene — `resolveSettingProvenance`
    * already re-roots to the scene tier when a real scene (not `undefined`) is passed, so this
@@ -199,8 +200,10 @@
   }[],
   /** Called with the chosen option's value. */
   onpick: (picked: string) => void,
+  /** The translated explanation of the setting, for the ones whose name does not say it. */
+  tooltip?: string,
 )}
-  <SettingsRow label={ctx.t(labelKey)} changed={ssys?.combat?.[key] !== undefined} onreset={() => leafRemove(key)}>
+  <SettingsRow label={ctx.t(labelKey)} {tooltip} changed={ssys?.combat?.[key] !== undefined} onreset={() => leafRemove(key)}>
     <Select
       label={ctx.t(labelKey)}
       options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...options]}
@@ -232,6 +235,7 @@
   </SettingsRow>
 {/each}
 {@render selectRow("expiryNotice", "gameSettings.combat.scene.expiryNotice", EXPIRY_NOTICE.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.expiryNotice." + v) })), (v) => leafSet("expiryNotice", v as ExpiryNotice))}
+{@render selectRow("effectLink", "gameSettings.combat.scene.effectLink", EFFECT_LINK.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.effectLink." + v) })), (v) => leafSet("effectLink", v as EffectLink), ctx.t("gameSettings.combat.effectLink.tooltip"))}
 
 <h4 class="group-title">{ctx.t("gameSettings.combat.lifecycle")}</h4>
 {#each LIFECYCLE_LEAVES as leaf (leaf)}

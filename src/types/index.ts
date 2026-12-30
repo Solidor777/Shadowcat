@@ -261,6 +261,8 @@ export type { Formula } from "./generated/engine/Formula";
 export type { EffectEngine } from "./generated/engine/EffectEngine";
 export type { EffectOrigin } from "./generated/engine/EffectOrigin";
 export type { ExpiryNotice } from "./generated/engine/ExpiryNotice";
+export type { EffectLink } from "./generated/engine/EffectLink";
+export type { InitiativeCount } from "./generated/engine/InitiativeCount";
 export type { Duration } from "./generated/engine/Duration";
 export type { DurationUnit } from "./generated/engine/DurationUnit";
 export type { ExpiryPoint } from "./generated/engine/ExpiryPoint";

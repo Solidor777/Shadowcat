@@ -186,6 +186,29 @@ sends a roll for `attributes.str`'s modifier via
 custom chat content. See the [wire protocol](/protocol) page for the frame-level
 picture.
 
+## Following combat turns
+
+The client raises `combat:turn-end` and `combat:turn-start` on `ctx.hooks` as the turn
+moves. Both carry `combatId`, `round`, `combatantId`, `kind` and `initiative`. A turn
+start also carries `previous`: the `combatantId` and `initiative` of the turn that just
+ended, or `null` when none did. An initiative is `null` when the combatant has none or the
+viewer may not see it.
+
+The GM can give the turn to any combatant, so the next turn is not always the next one down
+the order. That is still a turn change: it raises the same two hooks, also when the chosen
+combatant stands earlier. Only a step back (previous turn, previous round, undo) raises
+`combat:rewind` instead. A system that counts by initiative compares the two numbers:
+
+```ts
+ctx.hooks.on("combat:turn-start", (payload) => {
+  const turn = payload as CoreHooks["combat:turn-start"];
+  const from = turn.previous?.initiative ?? null;
+  if (from !== null && turn.initiative !== null && turn.initiative > from) {
+    // The count went back up: a new round, or a turn given out of order.
+  }
+});
+```
+
 ## The full-scale shape
 
 `examples/system-minimal/` fits in one package because it is small enough to. A

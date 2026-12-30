@@ -77,6 +77,15 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     ]);
   });
 
+  it("the Effect timing override writes the chosen link onto the scene", async () => {
+    const dispatchIntent = vi.fn();
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene()), dispatchIntent }) });
+    await pickOption(screen.getByLabelText(/^gameSettings\.combat\.scene\.effectLink(: .*)?$/), { value: "initiative" });
+    expect(dispatchIntent).toHaveBeenLastCalledWith([
+      { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: null, new: { effectLink: "initiative" } }] },
+    ]);
+  });
+
   it("the movement-resource select lists the resource registry's keys", async () => {
     const store = storeWith(ws(), scene(), buildResourceRegistryDoc("w1", { gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } }));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });

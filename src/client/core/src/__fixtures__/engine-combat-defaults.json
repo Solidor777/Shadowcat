@@ -7,5 +7,6 @@
   "effectLifecycle": { "onCombatEnd": null, "onTurnEnd": null, "onAdvance": null },
   "rewindRestore": true,
   "forwardRestore": false,
-  "expiryNotice": "visible"
+  "expiryNotice": "visible",
+  "effectLink": "turn"
 }

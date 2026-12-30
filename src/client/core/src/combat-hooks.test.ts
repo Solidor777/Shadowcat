@@ -28,6 +28,8 @@ function combat(overrides: Partial<CombatEngine>, id = "combat-1"): WireDocument
     effect_cleanup: true,
     rewind_restore: true,
     forward_restore: false,
+    turns_taken: 0,
+    effect_link: "turn",
     effect_lifecycle: { onCombatEnd: null, onTurnEnd: null, onAdvance: null },
     ...overrides,
   };
@@ -122,7 +124,7 @@ describe("deriveCombatHookEvents", () => {
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
       { name: "combat:start", payload: { combatId: "combat-1", sceneId: "scene-1", round: 1, resumed: false } },
       { name: "combat:round-start", payload: { combatId: "combat-1", round: 1 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10, previous: null } },
     ]);
   });
 
@@ -141,8 +143,8 @@ describe("deriveCombatHookEvents", () => {
     const b = actorCombatant("B");
     const { before, cmd, after } = transition([c, a, b], [updateEngine(c, { turn: "B" })]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor", initiative: 10, previous: { combatantId: "A", initiative: 10 } } },
     ]);
   });
 
@@ -152,10 +154,10 @@ describe("deriveCombatHookEvents", () => {
     const b = actorCombatant("B");
     const { before, cmd, after } = transition([c, a, b], [updateEngine(c, { turn: "A", round: 2 })]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor", initiative: 10 } },
       { name: "combat:round-end", payload: { combatId: "combat-1", round: 1 } },
       { name: "combat:round-start", payload: { combatId: "combat-1", round: 2 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 2, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 2, combatantId: "A", kind: "actor", initiative: 10, previous: { combatantId: "B", initiative: 10 } } },
     ]);
   });
 
@@ -176,10 +178,10 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(1, "A"), record(1, "E"), record(1, "C")]),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0, previous: { combatantId: "A", initiative: 10 } } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor", initiative: 10, previous: { combatantId: "E", initiative: 0 } } },
     ]);
   });
 
@@ -198,8 +200,8 @@ describe("deriveCombatHookEvents", () => {
       },
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor", initiative: 10, previous: { combatantId: "A", initiative: 10 } } },
     ]);
   });
 
@@ -214,10 +216,10 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(1, "A"), record(1, "E"), record(1, "C")]),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0, previous: { combatantId: "A", initiative: 10 } } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor", initiative: 10, previous: { combatantId: "E", initiative: 0 } } },
     ]);
   });
 
@@ -232,12 +234,12 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(1, "A"), record(1, "E"), record(2, "A")]),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0, previous: { combatantId: "A", initiative: 10 } } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0 } },
       { name: "combat:round-end", payload: { combatId: "combat-1", round: 1 } },
       { name: "combat:round-start", payload: { combatId: "combat-1", round: 2 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 2, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 2, combatantId: "A", kind: "actor", initiative: 10, previous: { combatantId: "E", initiative: 0 } } },
     ]);
   });
 
@@ -249,10 +251,10 @@ describe("deriveCombatHookEvents", () => {
       { op: "update", doc_id: c.id, changes: [{ path: "/engine/round", old: 1, new: 2 }, { path: "/engine/turn", old: "A", new: "A" }] },
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
       { name: "combat:round-end", payload: { combatId: "combat-1", round: 1 } },
       { name: "combat:round-start", payload: { combatId: "combat-1", round: 2 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 2, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 2, combatantId: "A", kind: "actor", initiative: 10, previous: { combatantId: "A", initiative: 10 } } },
     ]);
   });
 
@@ -268,10 +270,10 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(1, "A"), record(1, "E"), record(1, "C")]),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0, previous: { combatantId: "A", initiative: 10 } } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor", initiative: 10, previous: { combatantId: "E", initiative: 0 } } },
     ]);
   });
 
@@ -285,10 +287,10 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(1, "A"), record(1, "ghost"), record(1, "C")]),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "ghost", kind: null } },
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "ghost", kind: null } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "ghost", kind: null, initiative: null, previous: { combatantId: "A", initiative: 10 } } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "ghost", kind: null, initiative: null } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "C", kind: "actor", initiative: 10, previous: { combatantId: "ghost", initiative: null } } },
     ]);
   });
 
@@ -303,9 +305,9 @@ describe("deriveCombatHookEvents", () => {
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
       { name: "combat:start", payload: { combatId: "combat-1", sceneId: "scene-1", round: 1, resumed: false } },
       { name: "combat:round-start", payload: { combatId: "combat-1", round: 1 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0, previous: null } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "E", kind: "event", initiative: 0 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10, previous: { combatantId: "E", initiative: 0 } } },
     ]);
   });
 
@@ -320,8 +322,8 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(1, "A"), record(1, "B")], 1),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor", initiative: 10, previous: { combatantId: "A", initiative: 10 } } },
     ]);
   });
 
@@ -337,10 +339,10 @@ describe("deriveCombatHookEvents", () => {
       updateHistory(h, [record(2, "B"), record(3, "A"), record(3, "B"), record(4, "A")]),
     ]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 3, combatantId: "B", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 3, combatantId: "B", kind: "actor", initiative: 10 } },
       { name: "combat:round-end", payload: { combatId: "combat-1", round: 3 } },
       { name: "combat:round-start", payload: { combatId: "combat-1", round: 4 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 4, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 4, combatantId: "A", kind: "actor", initiative: 10, previous: { combatantId: "B", initiative: 10 } } },
     ]);
   });
 
@@ -349,8 +351,8 @@ describe("deriveCombatHookEvents", () => {
     const a = actorCombatant("A");
     const { before, cmd, after } = transition([c, a], [updateEngine(c, { turn: "ghost" })]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
-      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "ghost", kind: null } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "ghost", kind: null, initiative: null, previous: { combatantId: "A", initiative: 10 } } },
     ]);
   });
 
@@ -368,29 +370,40 @@ describe("deriveCombatHookEvents", () => {
     const a = actorCombatant("A");
     const { before, cmd, after } = transition([c, a], [{ op: "delete", doc: c }]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
-      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor" } },
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10 } },
       { name: "combat:end", payload: { combatId: "combat-1", sceneId: "scene-1", round: 1, reason: "ended" } },
     ]);
   });
 
   it("rewind across a round", () => {
-    const c = combat({ active: true, round: 2, turn: "B", order: ["A", "B"] });
+    const c = combat({ active: true, round: 2, turn: "B", order: ["A", "B"], turns_taken: 3 });
     const a = actorCombatant("A");
     const b = actorCombatant("B");
-    const { before, cmd, after } = transition([c, a, b], [updateEngine(c, { round: 1, turn: "A" })]);
+    const { before, cmd, after } = transition([c, a, b], [updateEngine(c, { round: 1, turn: "A", turns_taken: 2 })]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
       { name: "combat:rewind", payload: { combatId: "combat-1", round: 1, turn: "A" } },
     ]);
   });
 
-  it("rewind within a round: turn moves backward in order without a round change", () => {
-    const c = combat({ active: true, round: 1, turn: "B", order: ["A", "B", "C"] });
+  it("rewind within a round: fewer turns taken, the round unchanged", () => {
+    const c = combat({ active: true, round: 1, turn: "B", order: ["A", "B", "C"], turns_taken: 2 });
     const a = actorCombatant("A");
     const b = actorCombatant("B");
     const cc = actorCombatant("C");
-    const { before, cmd, after } = transition([c, a, b, cc], [updateEngine(c, { turn: "A" })]);
+    const { before, cmd, after } = transition([c, a, b, cc], [updateEngine(c, { turn: "A", turns_taken: 1 })]);
     expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
       { name: "combat:rewind", payload: { combatId: "combat-1", round: 1, turn: "A" } },
+    ]);
+  });
+
+  it("a turn given to someone earlier in the order is a turn change with both initiatives, not a rewind", () => {
+    const c = combat({ active: true, round: 1, turn: "B", order: ["A", "B"], turns_taken: 2 });
+    const a = actorCombatant("A");
+    const b = actorCombatant("B");
+    const { before, cmd, after } = transition([c, a, b], [updateEngine(c, { turn: "A", turns_taken: 3 })]);
+    expect(deriveCombatHookEvents(before, cmd, after)).toEqual<CombatHookEvent[]>([
+      { name: "combat:turn-end", payload: { combatId: "combat-1", round: 1, combatantId: "B", kind: "actor", initiative: 10 } },
+      { name: "combat:turn-start", payload: { combatId: "combat-1", round: 1, combatantId: "A", kind: "actor", initiative: 10, previous: { combatantId: "B", initiative: 10 } } },
     ]);
   });
 
@@ -455,7 +468,7 @@ describe("deriveCombatHookEvents", () => {
       { name: "combat:end", payload: { combatId: "combat-old", sceneId: "scene-1", round: 3, reason: "paused" } },
       { name: "combat:start", payload: { combatId: "combat-new", sceneId: "scene-1", round: 1, resumed: false } },
       { name: "combat:round-start", payload: { combatId: "combat-new", round: 1 } },
-      { name: "combat:turn-start", payload: { combatId: "combat-new", round: 1, combatantId: "B", kind: "actor" } },
+      { name: "combat:turn-start", payload: { combatId: "combat-new", round: 1, combatantId: "B", kind: "actor", initiative: 10, previous: null } },
     ]);
   });
 });

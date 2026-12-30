@@ -75,6 +75,19 @@
     "expect": { "value": "gm_only", "source": "scene" }
   },
   {
+    "name": "effectLink engine fallback",
+    "path": "combat.effectLink",
+    "expect": { "value": "turn", "source": "engine" }
+  },
+  {
+    "name": "effectLink overridden by the scene layer over world and system",
+    "system": { "effectLink": "initiative" },
+    "world": { "effectLink": "initiative" },
+    "scene": { "effectLink": "turn" },
+    "path": "combat.effectLink",
+    "expect": { "value": "turn", "source": "scene" }
+  },
+  {
     "name": "effectLifecycle.onCombatEnd engine fallback (null means built-in behaviour)",
     "path": "combat.effectLifecycle.onCombatEnd",
     "expect": { "value": null, "source": "engine" }

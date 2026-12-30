@@ -23,14 +23,14 @@ use crate::data::command::{apply_field_change, FieldChange, Operation};
 use crate::data::document::{DocRole, Document, PermissionSet};
 use crate::data::engine::combat::{
     CapturedCombatant, CombatEngine, CombatHistoryEngine, CombatantEngine, CombatantKind,
-    EffectSnapshot, TurnRecord, MAX_TURN_HISTORY,
+    EffectEngine, EffectSnapshot, TurnRecord, MAX_TURN_HISTORY,
 };
 use crate::data::engine::{COMBATANT_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE};
 use crate::data::migrate::CURRENT_SCHEMA_VERSION;
 use crate::data::validation::MAX_SYSTEM_BYTES;
 use crate::data::DataError;
 
-use super::effects::{collect_all_effects, set_effect_field};
+use super::effects::{collect_all_effects, effect_path, set_effect_field};
 use super::ops::{set_engine, whole_engine_replace};
 use super::transition::{drop_departed, keep_order, rebuild_order};
 use super::{CombatError, CombatSnapshot, Combatant};
@@ -170,6 +170,7 @@ fn capture(post: &CombatSnapshot) -> TurnRecord {
         .filter(|r| seen.insert((r.host, r.path.clone())))
         .map(|r| EffectSnapshot {
             host: r.host,
+            id: r.id,
             path: r.path,
             engine: r.engine,
         })
@@ -440,6 +441,30 @@ pub(crate) fn turn_returns(snap: &CombatSnapshot, record: &TurnRecord) -> bool {
         .is_none_or(|c| returns(snap, c))
 }
 
+/// Where the effect `captured` sits in `host` now, its engine band there, and the band a
+/// restore would write: the captured one, keeping the live `Duration::count`, which says whose
+/// clock moves the effect and is no part of a turn's state. `None` when the effect is gone.
+fn effect_now(
+    host: &Document,
+    captured: &EffectSnapshot,
+) -> Result<Option<(String, serde_json::Value, serde_json::Value)>, CombatError> {
+    let Some(path) = effect_path(host, captured.id) else {
+        return Ok(None);
+    };
+    let value = serde_json::to_value(host).map_err(DataError::from)?;
+    let Some(live) = value.pointer(&format!("{path}/engine")).cloned() else {
+        return Ok(None);
+    };
+    let mut engine = captured.engine.clone();
+    if let Some(duration) = &mut engine.duration {
+        duration.count = serde_json::from_value::<EffectEngine>(live.clone())
+            .ok()
+            .and_then(|e| e.duration?.count);
+    }
+    let engine = serde_json::to_value(&engine).map_err(DataError::from)?;
+    Ok(Some((path, live, engine)))
+}
+
 /// Builds the ops that snap every live document `record` describes back to
 /// its captured state: per combatant, an `Update` replacing `/engine` and
 /// `/system` (pre-imaged against the LIVE document) when either differs, or
@@ -448,8 +473,9 @@ pub(crate) fn turn_returns(snap: &CombatSnapshot, record: &TurnRecord) -> bool {
 /// with `now` rather than the stale `created_at`/`updated_at` `capture`
 /// recorded, since a re-`Create`d document is genuinely new to the store at
 /// this instant; per effect, an `Update` replacing `<path>/engine`
-/// (pre-imaged against the live host) when it differs — skipped outright
-/// when the host document or the effect's own slot no longer exists live,
+/// (pre-imaged against the live host) when it differs, the effect found by its
+/// id wherever it now sits — skipped outright
+/// when the host document or the effect no longer exists live,
 /// since there is nothing to write back to. A live document already
 /// matching its capture emits no op for it at all.
 pub(crate) fn restore(
@@ -488,16 +514,13 @@ pub(crate) fn restore(
         let Some(host) = snap.hosts.get(&effect.host) else {
             continue;
         };
-        let host_value = serde_json::to_value(host).map_err(DataError::from)?;
-        let pointer = format!("{}/engine", effect.path);
-        let Some(live_value) = host_value.pointer(&pointer).cloned() else {
+        let Some((path, live, captured_value)) = effect_now(host, effect)? else {
             continue;
         };
-        let captured_value = serde_json::to_value(&effect.engine).map_err(DataError::from)?;
-        if live_value == captured_value {
+        if live == captured_value {
             continue;
         }
-        let change = set_effect_field(host, &effect.path, "/engine", captured_value)?;
+        let change = set_effect_field(host, &path, "/engine", captured_value)?;
         ops.push(Operation::Update {
             doc_id: effect.host,
             changes: vec![change],
@@ -527,16 +550,10 @@ pub(crate) fn live_equals(snap: &CombatSnapshot, record: &TurnRecord) -> bool {
         let Some(host) = snap.hosts.get(&effect.host) else {
             return false;
         };
-        let Ok(host_value) = serde_json::to_value(host) else {
+        let Ok(Some((_, live, captured_value))) = effect_now(host, effect) else {
             return false;
         };
-        let Some(live_value) = host_value.pointer(&format!("{}/engine", effect.path)) else {
-            return false;
-        };
-        let Ok(captured_value) = serde_json::to_value(&effect.engine) else {
-            return false;
-        };
-        if *live_value != captured_value {
+        if live != captured_value {
             return false;
         }
     }
@@ -669,6 +686,11 @@ pub(crate) fn fast_forward(
     let mut combat_changes = vec![
         set_engine(&snap.combat, "/engine/round", json!(next.round))?,
         set_engine(&snap.combat, "/engine/turn", json!(next.turn))?,
+        set_engine(
+            &snap.combat,
+            "/engine/turns_taken",
+            json!(snap.engine.turns_taken.saturating_add(1)),
+        )?,
     ];
     if new_order != snap.engine.order {
         combat_changes.push(set_engine(&snap.combat, "/engine/order", json!(new_order))?);

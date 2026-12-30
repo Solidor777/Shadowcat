@@ -144,8 +144,10 @@ pub struct CombatantGroup {
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat = Document {
@@ -286,8 +288,10 @@ impl SnapshotSource for Stored<'_> {
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_id = Uuid::new_v4();

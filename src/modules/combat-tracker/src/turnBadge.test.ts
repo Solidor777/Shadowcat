@@ -3,7 +3,7 @@ import { TurnBadge } from "./turnBadge";
 import type { CombatTurnEvent } from "@shadowcat/core";
 
 function turnEvent(combatantId: string): CombatTurnEvent {
-  return { combatId: "combat-1", round: 1, combatantId, kind: "actor" };
+  return { combatId: "combat-1", round: 1, combatantId, kind: "actor", initiative: null };
 }
 
 describe("TurnBadge", () => {

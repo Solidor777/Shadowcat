@@ -12,6 +12,7 @@ import type { EffectEngine } from "./EffectEngine";
  *
  * let snapshot = EffectSnapshot {
  *     host: Uuid::new_v4(),
+ *     id: Uuid::new_v4(),
  *     path: "/embedded/effect/0".to_string(),
  *     engine: EffectEngine {
  *         active: true,
@@ -30,7 +31,13 @@ export type EffectSnapshot = {
  */
 host: string, 
 /**
- * JSON pointer of the effect document inside `host` (e.g. `/embedded/effect/0`).
+ * The effect document's id, which is what a restore finds it by: a delete from the same
+ * collection moves the later entries.
+ */
+id: string, 
+/**
+ * JSON pointer of the effect document inside `host` (e.g. `/embedded/effect/0`) at the
+ * boundary.
  */
 path: string, 
 /**

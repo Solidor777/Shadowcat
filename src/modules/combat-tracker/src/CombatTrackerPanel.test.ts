@@ -121,7 +121,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1" }) }],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor", initiative: null });
     expect(badge.get()).toBe(1);
     expect(notify).toHaveBeenCalledTimes(1);
   });
@@ -147,7 +147,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
         { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1", name: null }) },
       ],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor", initiative: null });
     expect(notify).toHaveBeenCalledWith('combatTracker.yourTurnNamed{"name":"Aria"}', "info");
   });
 
@@ -165,7 +165,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1", name: null }) }],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor", initiative: null });
     expect(notify).toHaveBeenCalledWith("combatTracker.yourTurn", "info");
   });
 
@@ -187,9 +187,9 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
         { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "other-combatant", owner: "player-2" }) },
       ],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor", initiative: null });
     expect(handle.dismiss).not.toHaveBeenCalled();
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "other-combatant", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "other-combatant", kind: "actor", initiative: null });
     expect(handle.dismiss).toHaveBeenCalledTimes(1);
   });
 
@@ -217,8 +217,8 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
         { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-b", owner: "player-1" }) },
       ],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-a", kind: "actor" });
-    badge.onTurnStart({ combatId: "c1", round: 2, combatantId: "own-b", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-a", kind: "actor", initiative: null });
+    badge.onTurnStart({ combatId: "c1", round: 2, combatantId: "own-b", kind: "actor", initiative: null });
     expect(notify).toHaveBeenCalledTimes(2);
     expect(first.dismiss).toHaveBeenCalledTimes(1);
     expect(order.indexOf("dismiss-first")).toBeLessThan(order.lastIndexOf("notify"));
@@ -238,7 +238,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "someone-elses-combatant", owner: "player-2" }) }],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "someone-elses-combatant", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "someone-elses-combatant", kind: "actor", initiative: null });
     expect(badge.get()).toBe(0);
     expect(notify).not.toHaveBeenCalled();
   });
@@ -257,7 +257,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "gm-owned", owner: "gm-1" }) }],
     });
-    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "gm-owned", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "gm-owned", kind: "actor", initiative: null });
     expect(badge.get()).toBe(0);
     expect(notify).not.toHaveBeenCalled();
   });
@@ -641,7 +641,7 @@ describe("CombatTrackerPanel row menu", () => {
       // Control: a hold on the row's surface (not the grip) opens the menu through the same wiring.
       await fireEvent.pointerDown(row, touch);
       await vi.advanceTimersByTimeAsync(600);
-      expect(queryAllByRole("menuitem").length).toBe(6);
+      expect(queryAllByRole("menuitem").length).toBe(7);
       await fireEvent.pointerUp(row, touch);
       cleanup();
 
@@ -658,7 +658,7 @@ describe("CombatTrackerPanel row menu", () => {
   it("right-click on a row opens the one panel menu", async () => {
     const { getByTestId, getAllByRole } = mountPanel(oneCombatant());
     await fireEvent.contextMenu(getByTestId("combat-tracker:row-a"), { clientX: 10, clientY: 10 });
-    expect(getAllByRole("menuitem").length).toBe(6);
+    expect(getAllByRole("menuitem").length).toBe(7);
   });
 });
 

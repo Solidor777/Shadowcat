@@ -62,6 +62,7 @@ const COMBAT_KEYS: readonly string[] = [
   "rewindRestore",
   "forwardRestore",
   "expiryNotice",
+  "effectLink",
   "effectLifecycle",
 ];
 

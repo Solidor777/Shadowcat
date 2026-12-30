@@ -38,6 +38,8 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+mod counted;
+
 use std::collections::{HashMap, HashSet};
 
 use serde_json::json;
@@ -348,6 +350,8 @@ struct Working {
     /// `advance_with_trigger_plan` hand the room alongside the ops. Recording
     /// is all this module does with region triggers; firing is room-side.
     trigger_plan: Vec<TurnRoundBoundary>,
+    /// Where the order stands for the effects that count an initiative.
+    clock: counted::Clock,
     /// Total `settle_turn` loop iterations taken. Test-only instrumentation
     /// for asserting the step budget stays linear in `order`'s initial
     /// length (see `settle_turn`'s own doc comment) — never read outside a
@@ -378,6 +382,7 @@ impl Working {
             eval_failures: Vec::new(),
             expired: Vec::new(),
             trigger_plan: Vec::new(),
+            clock: counted::Clock::of(snap.engine.turn, &snap.combatants),
             #[cfg(test)]
             settle_turn_steps: 0,
         };
@@ -1016,6 +1021,10 @@ fn enter_turn(
 ) -> Result<(), CombatError> {
     run_turn_start(w, id)?;
     w.set_turn(id)?;
+    let taken = w.engine.turns_taken.saturating_add(1);
+    let change = set_engine(&w.combat, "/engine/turns_taken", json!(taken))?;
+    w.commit_combat(vec![change])?;
+    counted::pass(w, id)?;
     history::append_record(snap, &mut w.ops, now, picked_in);
     Ok(())
 }
@@ -1035,6 +1044,8 @@ fn round_wrap(w: &mut Working) -> Result<(), CombatError> {
     w.commit_combat(vec![change])?;
     w.record_round_boundary(Phase::RoundEnd);
     w.record_round_boundary(Phase::RoundStart);
+    w.clock.wrap();
+    counted::round(w)?;
     let mut end_seen = HashSet::new();
     let mut start_seen = HashSet::new();
     for id in w.engine.order.clone() {
@@ -1151,6 +1162,96 @@ fn resolve_event(
     }
 }
 
+/// Runs the rest of a turn nobody holds the clock on: an `Event` resolves (and
+/// gets `run_turn_end` unless that deleted it), anyone else just gets
+/// `run_turn_end`. Returns whether the entry was deleted.
+///
+/// # Examples
+///
+/// ```text
+/// enter_turn(&mut w, &snap, id, now, None)?;
+/// let removed = finish_unheld_turn(&mut w, id, is_event, world, author, now)?;
+/// ```
+fn finish_unheld_turn(
+    w: &mut Working,
+    id: Uuid,
+    is_event: bool,
+    world: Uuid,
+    author: Uuid,
+    now: i64,
+) -> Result<bool, CombatError> {
+    let removed = is_event && resolve_event(w, id, world, author, now)?;
+    if !removed {
+        run_turn_end(w, id)?;
+    }
+    Ok(removed)
+}
+
+/// The entries of `order` that still get a turn before the round ends, in the
+/// order they get it: those after `current` and, when a turn of this round was
+/// picked by hand, those before it too, each only if history holds no turn of
+/// theirs in this round. A round walked in order owes nothing to the entries
+/// behind the current one.
+///
+/// # Examples
+///
+/// ```text
+/// // C was picked from A in the order A, B, C, D.
+/// assert_eq!(owed_turns(&snap, &[a, b, c, d], 2), vec![d, b]);
+/// ```
+fn owed_turns(snap: &CombatSnapshot, order: &[Uuid], current: usize) -> Vec<Uuid> {
+    let records = snap
+        .history
+        .as_ref()
+        .and_then(|(_, h)| h.records.get(..=h.cursor as usize))
+        .unwrap_or_default();
+    let this_round = || records.iter().filter(|r| r.round == snap.engine.round);
+    let had: HashSet<Uuid> = this_round().map(|r| r.turn).collect();
+    let behind = if this_round().any(|r| r.picked_in.is_some()) {
+        &order[..current]
+    } else {
+        &[]
+    };
+    order[current + 1..]
+        .iter()
+        .chain(behind)
+        .copied()
+        .filter(|id| !had.contains(id))
+        .collect()
+}
+
+/// Gives every entry `owed` its whole turn, opens the next round and settles
+/// its first turn.
+///
+/// # Examples
+///
+/// ```text
+/// finish_round(&mut w, &snap, owed_turns(&snap, &order, at), world, author, now)?;
+/// ```
+fn finish_round(
+    w: &mut Working,
+    snap: &CombatSnapshot,
+    owed: Vec<Uuid>,
+    world: Uuid,
+    author: Uuid,
+    now: i64,
+) -> Result<(), CombatError> {
+    w.clock.held = true;
+    for id in owed {
+        let is_event = w
+            .combatants
+            .iter()
+            .find(|c| c.doc.id == id)
+            .map(|c| matches!(c.engine.kind, CombatantKind::Event { .. }))
+            .ok_or(CombatError::NotFound)?;
+        enter_turn(w, snap, id, now, None)?;
+        finish_unheld_turn(w, id, is_event, world, author, now)?;
+    }
+    w.clock.held = false;
+    round_wrap(w)?;
+    settle_turn(w, snap, 0, world, author, now)
+}
+
 /// Whether a combatant's turn resolves on its own instead of stopping the clock:
 /// an `Event`, a defeated combatant (it has no turn to take, so under every
 /// `TurnControl`) or a hidden one under `TurnControl::OwnerMayEnd` (where the
@@ -1225,16 +1326,7 @@ fn settle_turn(
             return Ok(());
         }
 
-        let removed = if is_event {
-            let removed = resolve_event(w, entry_id, world, author, now)?;
-            if !removed {
-                run_turn_end(w, entry_id)?;
-            }
-            removed
-        } else {
-            run_turn_end(w, entry_id)?;
-            false
-        };
+        let removed = finish_unheld_turn(w, entry_id, is_event, world, author, now)?;
 
         steps += 1;
         #[cfg(test)]
@@ -1330,8 +1422,10 @@ fn settle_turn(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -1429,6 +1523,11 @@ pub(crate) fn start_with_trigger_plan(
             )?,
             set_engine(
                 &w.combat,
+                "/engine/effect_link",
+                json!(resolved.effect_link),
+            )?,
+            set_engine(
+                &w.combat,
                 "/engine/rewind_restore",
                 json!(resolved.rewind_restore),
             )?,
@@ -1496,6 +1595,7 @@ pub(crate) fn leave(
         w.ops
             .retain(|op| !matches!(op, Operation::Update { doc_id, .. } if gone.contains(doc_id)));
     }
+    let doomed = counted::release(&mut w, gone)?;
     let remaining: Vec<Uuid> = order
         .iter()
         .copied()
@@ -1535,6 +1635,7 @@ pub(crate) fn leave(
             w.set_turn(remaining[next % remaining.len()])?;
         }
     }
+    counted::delete(&mut w, snap, &doomed)?;
     w.flush_eval_notices(world, author, now);
     // A hidden creature that just left still keeps its effects' names from the players.
     w.combatants.extend(leavers);
@@ -1572,9 +1673,9 @@ fn advance_impl(
 }
 
 /// The walk behind `advance` and `advance_round`: ends the current turn and
-/// settles the next one. With `whole_round` set it repeats that step, inside
-/// the same `Working` and so the same command, until `round` has increased,
-/// which lands on the first turn of the next round. Every step writes the
+/// settles the next one. With `whole_round` set it gives every entry still owed
+/// a turn (`owed_turns`) its whole turn, inside the same `Working` and so the
+/// same command, and lands on the first turn of the next round. Every step writes the
 /// per-boundary history records and trigger-plan entries `advance` writes, and
 /// the history redo shortcut (`history::fast_forward`) applies to the
 /// single-turn form only: a round step always walks the live clock.
@@ -1597,21 +1698,20 @@ fn advance_walk(
         return Err(CombatError::Empty);
     }
     let mut w = Working::from_snapshot(snap)?;
-    let start_round = w.engine.round;
-    loop {
-        let current_id = w.engine.turn.ok_or(CombatError::Empty)?;
-        let start_idx = w
-            .engine
-            .order
-            .iter()
-            .position(|&id| id == current_id)
-            .ok_or(CombatError::NotFound)?;
-        run_turn_end(&mut w, current_id)?;
-        let next_idx = advance_from(&mut w, start_idx, false)?;
+    let current_id = w.engine.turn.ok_or(CombatError::Empty)?;
+    let current_idx = w
+        .engine
+        .order
+        .iter()
+        .position(|&id| id == current_id)
+        .ok_or(CombatError::NotFound)?;
+    run_turn_end(&mut w, current_id)?;
+    if whole_round {
+        let owed = owed_turns(snap, &w.engine.order, current_idx);
+        finish_round(&mut w, snap, owed, world, author, now)?;
+    } else {
+        let next_idx = advance_from(&mut w, current_idx, false)?;
         settle_turn(&mut w, snap, next_idx, world, author, now)?;
-        if !whole_round || w.engine.round > start_round {
-            break;
-        }
     }
     w.flush_eval_notices(world, author, now);
     w.flush_expiry_notices(expiry_mode(snap), world, author, now);
@@ -1687,8 +1787,10 @@ fn advance_walk(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -1753,9 +1855,10 @@ pub(crate) fn advance_with_trigger_plan(
 }
 
 /// Ends turns until the clock reaches the first turn of the next round, as ONE
-/// command: the `advance` step repeated inside one `Working`, so the ops,
-/// history records (one per boundary crossed) and trigger plan are those the
-/// same number of `advance` calls would produce on the live clock. It always
+/// command. In a round walked in order the ops, history records (one per
+/// boundary crossed) and trigger plan are those the same number of `advance`
+/// calls would produce on the live clock; after picked turns only the entries
+/// without a turn in this round get one (`owed_turns`). It always
 /// walks the live clock: where `advance` would replay cached redo records
 /// (`history::fast_forward`, `forward_restore`), this step instead appends
 /// fresh records and discards the redo tail.
@@ -1815,8 +1918,10 @@ pub(crate) fn advance_with_step_count(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -1924,8 +2029,10 @@ pub fn pause(snap: &CombatSnapshot) -> Result<Vec<Operation>, CombatError> {
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -2115,9 +2222,15 @@ fn rewind_to_cursor(
         Vec::new()
     };
 
+    let stepped_back = history_engine.cursor.saturating_sub(new_cursor);
     let mut combat_changes = vec![
         set_engine(&snap.combat, "/engine/round", json!(target.round))?,
         set_engine(&snap.combat, "/engine/turn", json!(target.turn))?,
+        set_engine(
+            &snap.combat,
+            "/engine/turns_taken",
+            json!(snap.engine.turns_taken.saturating_sub(stepped_back)),
+        )?,
     ];
     if new_order != snap.engine.order {
         combat_changes.push(set_engine(&snap.combat, "/engine/order", json!(new_order))?);
@@ -2181,8 +2294,10 @@ fn rewind_to_cursor(
 ///     },
 ///     // No effect cleanup: `end` skips the effect-expiry pass entirely.
 ///     effect_cleanup: false,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -2344,8 +2459,10 @@ pub fn end(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -2496,8 +2613,10 @@ pub fn roll(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let mut combat = doc(combat_id, "combat", serde_json::to_value(&combat_engine).unwrap());
@@ -2786,8 +2905,10 @@ pub fn roll_with_groups(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -2952,8 +3073,10 @@ pub fn resource(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {

@@ -57,6 +57,8 @@ pub(super) fn combat_engine(
         effect_cleanup: true,
         rewind_restore: true,
         forward_restore: false,
+        turns_taken: 0,
+        effect_link: Default::default(),
         effect_lifecycle: EffectLifecycleDefaults::default(),
     }
 }
@@ -160,6 +162,7 @@ pub(super) fn actor_with_effect(
             unit,
             anchor,
             expires,
+            count: None,
         }),
         lifecycle: None,
         origin: None,
@@ -331,6 +334,7 @@ pub(super) fn engine_of<T: serde::de::DeserializeOwned>(
     serde_json::from_value(docs[&id].engine.clone().unwrap()).unwrap()
 }
 
+mod counted;
 mod effects;
 mod expiry;
 mod history;

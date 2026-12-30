@@ -38,6 +38,7 @@ use super::{CombatError, CombatSnapshot, Combatant};
 ///
 /// let effect_ref = EffectRef {
 ///     host: Uuid::new_v4(),
+///     id: Uuid::new_v4(),
 ///     path: "/embedded/effect/0".to_string(),
 ///     engine: EffectEngine {
 ///         active: true,
@@ -56,6 +57,8 @@ use super::{CombatError, CombatSnapshot, Combatant};
 pub struct EffectRef {
     /// The document that embeds the effect (an actor or a token).
     pub host: Uuid,
+    /// The effect document's id.
+    pub id: Uuid,
     /// JSON pointer of the effect document inside `host`.
     pub path: String,
     /// The effect's engine band, as read from `host` at collection time.
@@ -80,6 +83,8 @@ enum AnchorScope {
     OwnHost,
     /// Admit only `anchor == Some(combatant_id)`.
     AnchoredOnly,
+    /// Admit only an effect that counts an initiative in the combat `combatant_id` names.
+    Counted,
 }
 
 /// Walks one embedded `effect` collection at `prefix` (e.g. `/embedded/effect`),
@@ -107,15 +112,22 @@ fn walk_effect_collection(
         if !include_all && !engine.transfer {
             continue;
         }
-        let anchored = match engine.duration.as_ref().and_then(|d| d.anchor) {
-            None => scope == AnchorScope::OwnHost,
-            Some(a) => a == combatant_id,
+        let duration = engine.duration.as_ref();
+        let admitted = match scope {
+            AnchorScope::Counted => duration
+                .and_then(|d| d.count)
+                .is_some_and(|c| c.combat == combatant_id),
+            _ => match duration.and_then(|d| d.anchor) {
+                None => scope == AnchorScope::OwnHost,
+                Some(a) => a == combatant_id,
+            },
         };
-        if !anchored {
+        if !admitted {
             continue;
         }
         out.push(EffectRef {
             host,
+            id: doc.id,
             path: format!("{prefix}/{i}"),
             engine,
             name: doc.name.clone(),
@@ -316,8 +328,10 @@ fn walk_any_host(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -424,8 +438,56 @@ pub fn collect_effects(snap: &CombatSnapshot, combatant: &Combatant) -> Vec<Effe
     out
 }
 
+/// Every effect on `hosts` that counts an initiative in `combat` (`Duration::count`), paired
+/// with the departed combatant its `anchor` names, in host order.
+pub(crate) fn collect_counted(
+    hosts: &HashMap<Uuid, Document>,
+    combat: Uuid,
+) -> Vec<(Uuid, EffectRef)> {
+    let mut ids: Vec<Uuid> = hosts.keys().copied().collect();
+    ids.sort_unstable();
+    let mut found = Vec::new();
+    for id in ids {
+        if let Some(host) = hosts.get(&id) {
+            walk_any_host(host, id, combat, AnchorScope::Counted, &mut found);
+        }
+    }
+    found
+        .into_iter()
+        .filter_map(|r| Some((r.engine.duration.as_ref()?.anchor?, r)))
+        .collect()
+}
+
+/// The JSON pointer of the effect document `id` inside `host` as it stands now, in whichever
+/// of the collections an effect lives in: the host's own, its items', or those of the actor a
+/// token carries.
+pub(crate) fn effect_path(host: &Document, id: Uuid) -> Option<String> {
+    /// The pointer below `doc` of the effect `id`, among its own and its items' effects.
+    fn within(doc: &Document, id: Uuid) -> Option<String> {
+        let position = |d: &Document| d.embedded.get("effect")?.iter().position(|e| e.id == id);
+        if let Some(i) = position(doc) {
+            return Some(format!("/embedded/effect/{i}"));
+        }
+        doc.embedded
+            .get("item")?
+            .iter()
+            .enumerate()
+            .find_map(|(j, item)| {
+                Some(format!(
+                    "/embedded/item/{j}/embedded/effect/{}",
+                    position(item)?
+                ))
+            })
+    }
+    within(host, id).or_else(|| {
+        let actor = host.embedded.get("actor")?.first()?;
+        Some(format!("/embedded/actor/0{}", within(actor, id)?))
+    })
+}
+
 /// `collect_effects` unioned over every combatant in the snapshot, paired
-/// with the combatant it was collected for. Used by `transition::end`, which
+/// with the combatant it was collected for, then the effects counting an initiative
+/// (`collect_counted`). Used by `transition::end`, which
 /// must expire cleanup-eligible effects across the WHOLE combat rather than
 /// one combatant's turn.
 ///
@@ -536,8 +598,10 @@ pub fn collect_effects(snap: &CombatSnapshot, combatant: &Combatant) -> Vec<Effe
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -586,6 +650,7 @@ pub fn collect_all_effects(snap: &CombatSnapshot) -> Vec<(Uuid, EffectRef)> {
                 .into_iter()
                 .map(move |r| (c.doc.id, r))
         })
+        .chain(collect_counted(&snap.hosts, snap.combat.id))
         .collect()
 }
 

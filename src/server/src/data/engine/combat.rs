@@ -118,6 +118,57 @@ pub enum ExpiryNotice {
     GmOnly,
 }
 
+/// What becomes of the effects that count the turns of a creature which leaves its fight: by a
+/// delete of the creature, or by taking its combatant out. An effect stored on a deleted document
+/// goes with it either way; this decides the effects stored elsewhere.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::combat::EffectLink;
+///
+/// assert_eq!(EffectLink::default(), EffectLink::Turn);
+/// assert_eq!(serde_json::to_value(EffectLink::Initiative).unwrap(), "initiative");
+/// ```
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
+#[ts(export, export_to = "../../types/generated/engine/")]
+#[serde(rename_all = "snake_case")]
+pub enum EffectLink {
+    /// They follow the creature's turns, so they are deleted.
+    #[default]
+    Turn,
+    /// They follow the creature's initiative: they stay and count down each time the order
+    /// passes that number. Without an initiative they are deleted.
+    Initiative,
+}
+
+/// The initiative number an effect counts on in one combat, once the creature whose turns it
+/// counted has left that combat under `EffectLink::Initiative`.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::combat::InitiativeCount;
+/// use uuid::Uuid;
+///
+/// let count = InitiativeCount {
+///     combat: Uuid::nil(),
+///     initiative: 12.0,
+/// };
+/// assert_eq!(serde_json::to_value(count).unwrap()["initiative"], 12.0);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "../../types/generated/engine/")]
+#[serde(deny_unknown_fields)]
+pub struct InitiativeCount {
+    /// The combat whose order counts the effect.
+    pub combat: Uuid,
+    /// The initiative the creature had when it left.
+    pub initiative: f64,
+}
+
 /// The movement rules a running combat snapshots at start (mirrors the
 /// client's `MovementRules`).
 ///
@@ -209,6 +260,9 @@ pub struct CombatDefaults {
     /// than snapshotted at combat start: it is a notification preference, not a clock rule.
     #[ts(optional = nullable)]
     pub expiry_notice: Option<ExpiryNotice>,
+    /// Override of `CombatEngine.effect_link`.
+    #[ts(optional = nullable)]
+    pub effect_link: Option<EffectLink>,
 }
 
 impl CombatDefaults {
@@ -239,8 +293,8 @@ where
 ///
 /// ```
 /// use shadowcat::data::engine::combat::{
-///     EffectLifecycleDefaults, Enforcement, ExpiryNotice, Interpretation, MovementRules,
-///     ResolvedCombatRules, TurnControl,
+///     EffectLifecycleDefaults, EffectLink, Enforcement, ExpiryNotice, Interpretation,
+///     MovementRules, ResolvedCombatRules, TurnControl,
 /// };
 ///
 /// let rules = ResolvedCombatRules {
@@ -255,6 +309,7 @@ where
 ///     forward_restore: false,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 ///     expiry_notice: ExpiryNotice::default(),
+///     effect_link: EffectLink::default(),
 /// };
 /// assert_eq!(rules.turn_control, TurnControl::OwnerMayEnd);
 /// assert!(rules.rewind_restore);
@@ -275,6 +330,8 @@ pub struct ResolvedCombatRules {
     pub effect_lifecycle: EffectLifecycleDefaults,
     /// Resolved `CombatDefaults.expiry_notice`.
     pub expiry_notice: ExpiryNotice,
+    /// Resolved `CombatEngine.effect_link`.
+    pub effect_link: EffectLink,
 }
 
 /// Resolve the combat rules for a scene: scene overrides beat world overrides
@@ -352,6 +409,11 @@ pub fn resolve_combat_rules(
         .or_else(|| world.and_then(|d| d.expiry_notice))
         .or_else(|| system.and_then(|d| d.expiry_notice))
         .unwrap_or_default();
+    let effect_link = scene
+        .and_then(|d| d.effect_link)
+        .or_else(|| world.and_then(|d| d.effect_link))
+        .or_else(|| system.and_then(|d| d.effect_link))
+        .unwrap_or_default();
     ResolvedCombatRules {
         movement: MovementRules {
             resource,
@@ -364,6 +426,7 @@ pub fn resolve_combat_rules(
         forward_restore,
         effect_lifecycle,
         expiry_notice,
+        effect_link,
     }
 }
 
@@ -376,8 +439,8 @@ pub fn resolve_combat_rules(
 ///
 /// ```
 /// use shadowcat::data::engine::combat::{
-///     CombatEngine, EffectLifecycleDefaults, Enforcement, Interpretation, MovementRules,
-///     TurnControl,
+///     CombatEngine, EffectLifecycleDefaults, EffectLink, Enforcement, Interpretation,
+///     MovementRules, TurnControl,
 /// };
 /// use uuid::Uuid;
 ///
@@ -397,7 +460,9 @@ pub fn resolve_combat_rules(
 ///     effect_cleanup: true,
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
+///     effect_link: EffectLink::default(),
 /// };
 /// assert_eq!(engine.order, vec![combatant]);
 /// assert_eq!(engine.turn, Some(combatant));
@@ -436,6 +501,15 @@ pub struct CombatEngine {
     /// Default lifecycle formulas new effects inherit when authored ones are absent
     /// (snapshot of the resolved chain at start).
     pub effect_lifecycle: EffectLifecycleDefaults,
+    /// Turns entered since the combat started, less those stepped back over. A
+    /// lower number than before is what tells a step back from a turn given to
+    /// someone earlier in `order`.
+    #[serde(default)]
+    pub turns_taken: u32,
+    /// What becomes of the effects counting the turns of a creature that leaves the fight
+    /// (snapshot of the resolved chain at start).
+    #[serde(default)]
+    pub effect_link: EffectLink,
 }
 
 impl CombatEngine {
@@ -885,6 +959,7 @@ pub enum ExpiryPoint {
 ///     unit: DurationUnit::Rounds,
 ///     anchor: None,
 ///     expires: ExpiryPoint::RoundEnd,
+///     count: None,
 /// };
 /// assert!(duration.remaining.is_none());
 /// assert_eq!(duration.expires, ExpiryPoint::RoundEnd);
@@ -908,6 +983,11 @@ pub struct Duration {
     pub anchor: Option<Uuid>,
     /// The boundary the effect expires on.
     pub expires: ExpiryPoint,
+    /// Server-written: set when the creature whose turns were counted left the fight and the
+    /// effect counts its initiative instead. `anchor` then names a combatant that is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub count: Option<InitiativeCount>,
 }
 
 /// Authored lifecycle policy, evaluated server-side at each boundary. Every
@@ -1141,6 +1221,7 @@ pub const MAX_TURN_HISTORY: usize = 200;
 ///
 /// let snapshot = EffectSnapshot {
 ///     host: Uuid::new_v4(),
+///     id: Uuid::new_v4(),
 ///     path: "/embedded/effect/0".to_string(),
 ///     engine: EffectEngine {
 ///         active: true,
@@ -1158,7 +1239,11 @@ pub const MAX_TURN_HISTORY: usize = 200;
 pub struct EffectSnapshot {
     /// The document that embeds the effect (token or actor).
     pub host: Uuid,
-    /// JSON pointer of the effect document inside `host` (e.g. `/embedded/effect/0`).
+    /// The effect document's id, which is what a restore finds it by: a delete from the same
+    /// collection moves the later entries.
+    pub id: Uuid,
+    /// JSON pointer of the effect document inside `host` (e.g. `/embedded/effect/0`) at the
+    /// boundary.
     pub path: String,
     /// The effect's engine band at the boundary.
     pub engine: EffectEngine,

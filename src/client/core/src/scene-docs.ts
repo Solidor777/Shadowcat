@@ -112,6 +112,8 @@ import type {
   EffectEngine,
   EffectOrigin,
   ExpiryNotice,
+  EffectLink,
+  InitiativeCount,
   Duration,
   DurationUnit,
   ExpiryPoint,
@@ -233,6 +235,8 @@ export type {
   EffectEngine,
   EffectOrigin,
   ExpiryNotice,
+  EffectLink,
+  InitiativeCount,
   Duration,
   DurationUnit,
   ExpiryPoint,
@@ -1768,6 +1772,8 @@ export interface ResolvedCombatDefaults {
   forwardRestore: boolean;
   /** Who reads the chat note posted when effects expire. */
   expiryNotice: ExpiryNotice;
+  /** What becomes of the effects counting the turns of a creature that leaves the fight. */
+  effectLink: EffectLink;
 }
 
 /** The engine-fallback `CombatDefaults` — `resolve_combat_rules(None, None, None)`'s resolved
@@ -1788,6 +1794,7 @@ export const ENGINE_COMBAT_DEFAULTS: ResolvedCombatDefaults = {
   rewindRestore: true,
   forwardRestore: false,
   expiryNotice: "visible",
+  effectLink: "turn",
 };
 
 /** A fresh combat's engine body at `ENGINE_COMBAT_DEFAULTS`, bound to `sceneId`: `active: false`,
@@ -1819,7 +1826,9 @@ export function newCombatEngine(sceneId: string): CombatEngine {
     effect_cleanup: d.effectCleanup,
     rewind_restore: d.rewindRestore,
     forward_restore: d.forwardRestore,
+    turns_taken: 0,
     effect_lifecycle: d.effectLifecycle,
+    effect_link: d.effectLink,
   };
 }
 
@@ -1835,7 +1844,7 @@ export function newCombatEngine(sceneId: string): CombatEngine {
  * const engine: CombatEngine = {
  *   scene_id: "scene-1", active: false, round: 0, turn: null, turn_control: "owner_may_end",
  *   order: [], movement: { resource: null, interpretation: "per_cell", enforcement: "none" },
- *   effect_cleanup: true, rewind_restore: true, forward_restore: false,
+ *   effect_cleanup: true, rewind_restore: true, forward_restore: false, turns_taken: 0, effect_link: "turn",
  *   effect_lifecycle: { onCombatEnd: null, onTurnEnd: null, onAdvance: null },
  * };
  * buildCombatDoc("world-1", engine).doc_type; // "combat"
@@ -1950,7 +1959,7 @@ export type SettingPath =
   | `scene.${keyof WorldSceneDefaults}`
   | "pathfinding.diagonalRule"
   | `animation.${"speedCellsPerSec" | "easing"}`
-  | `combat.${"movementResource" | "interpretation" | "enforcement" | "turnControl" | "effectCleanup" | "rewindRestore" | "forwardRestore" | "expiryNotice"}`
+  | `combat.${"movementResource" | "interpretation" | "enforcement" | "turnControl" | "effectCleanup" | "rewindRestore" | "forwardRestore" | "expiryNotice" | "effectLink"}`
   | `combat.effectLifecycle.${"onCombatEnd" | "onTurnEnd" | "onAdvance"}`;
 
 /** The value/source `resolveSettingProvenance` would report with the scene and world layers
@@ -2105,6 +2114,8 @@ export function resolveSettingProvenance(
       return resolvePick(combat?.forwardRestore, world?.combat?.forwardRestore, system?.combat?.forwardRestore, ENGINE_COMBAT_DEFAULTS.forwardRestore);
     case "combat.expiryNotice":
       return resolvePick(combat?.expiryNotice, world?.combat?.expiryNotice, system?.combat?.expiryNotice, ENGINE_COMBAT_DEFAULTS.expiryNotice);
+    case "combat.effectLink":
+      return resolvePick(combat?.effectLink, world?.combat?.effectLink, system?.combat?.effectLink, ENGINE_COMBAT_DEFAULTS.effectLink);
     case "combat.effectLifecycle.onCombatEnd":
       return resolvePick(combat?.effectLifecycle?.onCombatEnd, world?.combat?.effectLifecycle?.onCombatEnd, system?.combat?.effectLifecycle?.onCombatEnd, ENGINE_COMBAT_DEFAULTS.effectLifecycle.onCombatEnd);
     case "combat.effectLifecycle.onTurnEnd":

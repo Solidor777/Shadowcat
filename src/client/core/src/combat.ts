@@ -211,6 +211,11 @@ export interface CombatApi {
    * @param combatId The combat to advance.
    * @returns Resolves once accepted; rejects with the server's refusal reason. */
   advance(combatId: string): Promise<void>;
+  /** Ends the current turn and gives it to `combatantId`, in the same round (GM only).
+   * @param combatId The combat to change.
+   * @param combatantId The combatant to give the turn.
+   * @returns Resolves once accepted; rejects with the server's refusal reason. */
+  setTurn(combatId: string, combatantId: string): Promise<void>;
   /** Steps back one turn record.
    * @param combatId The combat to rewind.
    * @returns Resolves once accepted; rejects with the server's refusal reason. */
@@ -497,6 +502,10 @@ export class CombatController implements CombatApi {
 
   advance(combatId: string): Promise<void> {
     return this.deps.sendCombat({ type: "combat_advance", request_id: randomUuid(), combat_id: combatId });
+  }
+
+  setTurn(combatId: string, combatantId: string): Promise<void> {
+    return this.deps.sendCombat({ type: "combat_set_turn", request_id: randomUuid(), combat_id: combatId, combatant_id: combatantId });
   }
 
   rewind(combatId: string): Promise<void> {

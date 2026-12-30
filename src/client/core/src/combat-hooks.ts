@@ -53,6 +53,16 @@ export interface CombatTurnEvent extends CombatEventBase {
   /** The combatant's kind, or `null` when the store cannot resolve `combatantId` (a hidden
    * combatant). */
   kind: "actor" | "event" | null;
+  /** The combatant's initiative, or `null` when it has none or the store cannot resolve
+   * `combatantId`. */
+  initiative: number | null;
+}
+
+/** Payload for `combat:turn-start`. */
+export interface CombatTurnStartEvent extends CombatTurnEvent {
+  /** The turn that ended just before, with its initiative as above, or `null` when none did
+   * (the first turn of a combat). */
+  previous: Pick<CombatTurnEvent, "combatantId" | "initiative"> | null;
 }
 
 /** Payload for `combat:rewind`. */
@@ -96,10 +106,10 @@ export interface CombatHooks {
   /** A new round began. */
   "combat:round-start": CombatRoundEvent;
   /** A combatant's (or intermediate event's) turn began. */
-  "combat:turn-start": CombatTurnEvent;
+  "combat:turn-start": CombatTurnStartEvent;
   /** A combatant's (or intermediate event's) turn ended. */
   "combat:turn-end": CombatTurnEvent;
-  /** The GM rewound the clock to an earlier turn record. */
+  /** The clock stepped back: a previous turn or round, or an undo. */
   "combat:rewind": CombatRewindEvent;
   /** An embedded effect's remaining-duration counter decreased (or was newly set). */
   "combat:effect-tick": CombatEffectTickEvent;
@@ -108,7 +118,7 @@ export interface CombatHooks {
 }
 
 /** Semver of the nine `combat:*` hook payload contracts declared above. */
-export const COMBAT_HOOK_VERSION = "1.0.0";
+export const COMBAT_HOOK_VERSION = "1.1.0";
 
 /** One member of the `CombatHookEvent` union: a hook name paired with its declared payload. */
 interface CombatHookEventFor<K extends keyof CoreHooks> {
@@ -377,36 +387,33 @@ function turnWalk(touch: CombatTouch, history: HistoryTouch | undefined): TurnSt
   return moved ? [{ round: a.round, turn: a.turn }] : [];
 }
 
-/** One `combat:turn-start`/`combat:turn-end` event. `kind` resolves against the post-image
- * first, then the pre-image: an exhausted `Event` deleted by the same command is only findable
- * in the delete op's pre-image.
+/** The payload of one turn hook. `kind` and `initiative` resolve against the post-image first,
+ * then the pre-image: an exhausted `Event` deleted by the same command is only findable in the
+ * delete op's pre-image.
  * @param combatId The combat the turn belongs to.
- * @param name Which of the two turn hooks.
  * @param round The round the turn falls in.
  * @param turn The combatant document id.
  * @param before Looks up a document's pre-image by id.
  * @param after The post-command document view.
- * @returns The event, ready to push.
+ * @returns The payload.
  * @example
  * ```ts
  * import { DocumentStore } from "@shadowcat/core";
  *
  * const store = new DocumentStore();
- * turnEvent("combat-1", "combat:turn-start", 1, "combatant-a", (id) => store.get(id), store).name; // "combat:turn-start"
+ * turnEvent("combat-1", 1, "combatant-a", (id) => store.get(id), store).initiative; // null
  * ```
  */
 function turnEvent(
   combatId: string,
-  name: "combat:turn-start" | "combat:turn-end",
   round: number,
   turn: string,
   before: (id: string) => WireDocument | undefined,
   after: ReadableDocuments,
-): CombatHookEvent {
-  return {
-    name,
-    payload: { combatId, round, combatantId: turn, kind: combatantKindOf(after.get(turn) ?? before(turn)) },
-  };
+): CombatTurnEvent {
+  const doc = after.get(turn) ?? before(turn);
+  const initiative = (doc?.engine as CombatantEngine | undefined)?.initiative ?? null;
+  return { combatId, round, combatantId: turn, kind: combatantKindOf(doc), initiative };
 }
 
 /** Pushes the `combat:round-end`/`combat:round-start` pairs for every round boundary between
@@ -460,18 +467,10 @@ function processCombat(
   const { id, b, a } = touch;
   const events: CombatHookEvent[] = [];
 
-  if (a && b) {
-    const roundRewind = a.round < b.round;
-    let turnRewind = false;
-    if (!roundRewind && a.round === b.round && b.turn != null && a.turn != null) {
-      const bi = a.order.indexOf(b.turn);
-      const ai = a.order.indexOf(a.turn);
-      if (bi !== -1 && ai !== -1 && ai < bi) turnRewind = true;
-    }
-    if (roundRewind || turnRewind) {
-      events.push({ name: "combat:rewind", payload: { combatId: id, round: a.round, turn: a.turn } });
-      return events;
-    }
+  // `order` says nothing about direction: a turn set by hand may go to someone earlier in it.
+  if (a && b && a.turns_taken < b.turns_taken) {
+    events.push({ name: "combat:rewind", payload: { combatId: id, round: a.round, turn: a.turn } });
+    return events;
   }
 
   if ((!b || !b.active) && a?.active) {
@@ -482,15 +481,29 @@ function processCombat(
   }
 
   let prev = { round: b?.round ?? 0, turn: (b?.turn ?? null) as string | null };
+  let ended: CombatTurnStartEvent["previous"] = null;
+  /** Pushes the `combat:turn-end` of the turn `prev` holds and remembers it as `ended`.
+   * @example
+   * ```ts
+   * declare const endTurn: () => void;
+   * endTurn();
+   * ``` */
+  const endTurn = (): void => {
+    if (prev.turn == null) return;
+    const payload = turnEvent(id, prev.round, prev.turn, before, after);
+    events.push({ name: "combat:turn-end", payload });
+    ended = { combatantId: payload.combatantId, initiative: payload.initiative };
+  };
   for (const step of turnWalk(touch, collectHistoryTouch(cmd, id, before, after))) {
-    if (prev.turn != null) events.push(turnEvent(id, "combat:turn-end", prev.round, prev.turn, before, after));
+    endTurn();
     pushRounds(events, id, prev.round, step.round);
-    events.push(turnEvent(id, "combat:turn-start", step.round, step.turn, before, after));
+    const payload = turnEvent(id, step.round, step.turn, before, after);
+    events.push({ name: "combat:turn-start", payload: { ...payload, previous: ended } });
     prev = step;
   }
   // The clock stopped holding a turn (the combat was deleted, or `turn` was cleared): the turn
   // it last held ended without a successor.
-  if (a?.turn == null && prev.turn != null) events.push(turnEvent(id, "combat:turn-end", prev.round, prev.turn, before, after));
+  if (a?.turn == null) endTurn();
   if (a) pushRounds(events, id, prev.round, a.round);
 
   if (b?.active && a && !a.active) {

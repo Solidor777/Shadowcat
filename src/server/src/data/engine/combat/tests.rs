@@ -18,6 +18,8 @@ fn combat(order: Vec<Uuid>) -> CombatEngine {
         effect_cleanup: true,
         rewind_restore: true,
         forward_restore: false,
+        turns_taken: 0,
+        effect_link: Default::default(),
         effect_lifecycle: EffectLifecycleDefaults::default(),
     }
 }
@@ -183,6 +185,7 @@ fn effect_duration_amount_must_be_positive() {
             unit: DurationUnit::Rounds,
             anchor: None,
             expires: ExpiryPoint::TurnEnd,
+            count: None,
         }),
         lifecycle: None,
         origin: None,
@@ -201,6 +204,7 @@ fn effect_duration_amount_text_must_parse() {
             unit: DurationUnit::Rounds,
             anchor: None,
             expires: ExpiryPoint::TurnEnd,
+            count: None,
         }),
         lifecycle: None,
         origin: None,
@@ -222,6 +226,7 @@ fn combat_history_validates_every_captured_band() {
             unit: DurationUnit::Rounds,
             anchor: None,
             expires: ExpiryPoint::TurnEnd,
+            count: None,
         }),
         lifecycle: None,
         origin: None,
@@ -240,6 +245,7 @@ fn combat_history_validates_every_captured_band() {
             }],
             effects: vec![EffectSnapshot {
                 host: crate::test_ids::test_uuid(9),
+                id: Uuid::nil(),
                 path: "/embedded/effect/0".into(),
                 engine,
             }],
@@ -295,8 +301,18 @@ fn resolve_combat_rules_scene_overrides_world_overrides_engine() {
             forward_restore: false,
             effect_lifecycle: EffectLifecycleDefaults::default(),
             expiry_notice: ExpiryNotice::Visible,
+            effect_link: EffectLink::Turn,
         }
     );
+    let linked = |of| CombatDefaults {
+        effect_link: Some(of),
+        ..Default::default()
+    };
+    let (by_initiative, by_turn) = (linked(EffectLink::Initiative), linked(EffectLink::Turn));
+    let resolved = resolve_combat_rules(Some(&by_initiative), None, None);
+    assert_eq!(resolved.effect_link, EffectLink::Initiative);
+    let resolved = resolve_combat_rules(Some(&by_initiative), None, Some(&by_turn));
+    assert_eq!(resolved.effect_link, EffectLink::Turn);
     let world = CombatDefaults {
         movement_resource: Some(Some("movement".into())),
         interpretation: Some(Interpretation::Spaces),
@@ -456,6 +472,7 @@ fn an_effect_origin_round_trips_and_an_unknown_origin_key_is_refused() {
 fn a_turn_history_effect_snapshot_round_trips_its_origin() {
     let snapshot = EffectSnapshot {
         host: crate::test_ids::test_uuid(9),
+        id: Uuid::nil(),
         path: "/embedded/effect/0".into(),
         engine: effect_with_origin(Some(EffectOrigin {
             source: None,
@@ -582,6 +599,7 @@ fn engine_combat_defaults_matches_the_shared_fixture() {
         "rewindRestore": r.rewind_restore,
         "forwardRestore": r.forward_restore,
         "expiryNotice": r.expiry_notice,
+        "effectLink": r.effect_link,
     });
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../client/core/src/__fixtures__/engine-combat-defaults.json"
@@ -628,6 +646,7 @@ fn resolve_combat_rules_matches_the_shared_provenance_fixture() {
             "combat.rewindRestore" => json!(r.rewind_restore),
             "combat.forwardRestore" => json!(r.forward_restore),
             "combat.expiryNotice" => json!(r.expiry_notice),
+            "combat.effectLink" => json!(r.effect_link),
             "combat.effectLifecycle.onCombatEnd" => json!(r.effect_lifecycle.on_combat_end),
             "combat.effectLifecycle.onTurnEnd" => json!(r.effect_lifecycle.on_turn_end),
             "combat.effectLifecycle.onAdvance" => json!(r.effect_lifecycle.on_advance),
