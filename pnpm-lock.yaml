@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   dockview-core@7.0.2:
-    hash: vmqhd3jf5xh5f6fajgqkw54t6u
+    hash: o3w4ckowwtdbz57ezajjfnidj4
     path: patches/dockview-core@7.0.2.patch
 
 importers:
@@ -757,7 +757,7 @@ importers:
         version: link:../../client/ui-kit
       dockview-core:
         specifier: 7.0.2
-        version: 7.0.2(patch_hash=vmqhd3jf5xh5f6fajgqkw54t6u)
+        version: 7.0.2(patch_hash=o3w4ckowwtdbz57ezajjfnidj4)
     devDependencies:
       '@testing-library/svelte':
         specifier: ^5.3.1
@@ -4910,7 +4910,7 @@ snapshots:
     dependencies:
       path-type: 3.0.0
 
-  dockview-core@7.0.2(patch_hash=vmqhd3jf5xh5f6fajgqkw54t6u): {}
+  dockview-core@7.0.2(patch_hash=o3w4ckowwtdbz57ezajjfnidj4): {}
 
   dom-accessibility-api@0.5.16: {}
 

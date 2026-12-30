@@ -31,6 +31,18 @@ export interface ToolError {
   detail?: string;
 }
 
+/** One part of a tool's answer: `text` in a text part, `mimeType` and `data` in a picture. */
+interface Part {
+  /** The kind of part. */
+  type: string;
+  /** The text of a text part. */
+  text: string;
+  /** The kind of picture. */
+  mimeType: string;
+  /** The picture's bytes in base64. */
+  data: string;
+}
+
 /** A program that is connected to the agent door as a GM. */
 export interface Agent {
   /** Calls a tool that must succeed.
@@ -53,6 +65,11 @@ export interface Agent {
    * @param input Its input.
    * @returns Its whole answer. */
   whole(name: string, input: object): Promise<CallResult>;
+  /** Calls a tool that must answer with a picture.
+   * @param name The tool.
+   * @param input Its input.
+   * @returns The picture, as a data address. */
+  picture(name: string, input: object): Promise<string>;
   /** Lists the tools the door offers.
    * @returns Their names. */
   tools(): Promise<string[]>;
@@ -113,15 +130,14 @@ export async function connectAgent(
   const headers = { authorization: `Bearer ${key}` };
   await client.connect(new StreamableHTTPClientTransport(door, { requestInit: { headers } }));
 
-  const ask = async (name: string, input: object, refused: boolean): Promise<string> => {
+  const parts = async (name: string, input: object, refused: boolean): Promise<Part[]> => {
     const answer = await client.callTool({ name, arguments: { ...input } }, { timeout: CALL_TIMEOUT_MS });
-    const [first] = answer.content as {
-      /** The text of this part. */
-      text: string;
-    }[];
-    expect(answer.isError ?? false, `${name} answered ${first.text}`).toBe(refused);
-    return first.text;
+    const content = answer.content as Part[];
+    expect(answer.isError ?? false, `${name} answered ${content[0].text}`).toBe(refused);
+    return content;
   };
+  const ask = async (name: string, input: object, refused: boolean): Promise<string> =>
+    (await parts(name, input, refused))[0].text;
   const whole = async (name: string, input: object): Promise<CallResult> => {
     let text = "";
     let part = await ask(name, input, false);
@@ -138,6 +154,11 @@ export async function connectAgent(
     call: async (name, input) => JSON.parse(await ask(name, input, false)) as CallResult,
     refuse: async (name, input) => JSON.parse(await ask(name, input, true)) as ToolError,
     text: (name, input) => ask(name, input, false),
+    picture: async (name, input) => {
+      const image = (await parts(name, input, false)).find((part) => part.type === "image");
+      if (!image) throw new Error(`${name} answered without a picture`);
+      return `data:${image.mimeType};base64,${image.data}`;
+    },
     tools: async () => (await client.listTools()).tools.map((tool) => tool.name),
     close: () => client.close(),
   };

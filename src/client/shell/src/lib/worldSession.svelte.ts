@@ -1544,7 +1544,7 @@ export class WorldSession {
     if (!this.#keepsDeletedFiles) return deleteAssets(world, ids).then(() => this.#undoStack.dropRedos());
     const id = randomUuid();
     const label: UndoLabel = { verb: "deleted", docType: "asset", name, count: ids.length };
-    return this.#track(id, { label, playerMoveOf: null }, () => deleteAssets(world, ids, id));
+    return this.#track(id, { label }, () => deleteAssets(world, ids, id));
   }
 
   /** Deletes an asset folder as one change, which an undo takes back.
@@ -1559,7 +1559,7 @@ export class WorldSession {
    */
   deleteAssetFolder(folderId: string, assets: "reparent" | "delete"): Promise<void> {
     const id = randomUuid();
-    const awaited = { label: this.#requestLabel("deleted", folderId), playerMoveOf: null };
+    const awaited = { label: this.#requestLabel("deleted", [folderId]) };
     return this.#track(id, awaited, () => deleteAssetFolder(folderId, assets, id));
   }
 

@@ -2926,7 +2926,7 @@ test("apply() clamps a persisted zone size to the host it opens on", () => {
   expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ initialWidth: 512, initialHeight: 512 }));
 });
 
-test("a panel docked on the left takes its width from the stage, not from the right dock", () => {
+test("a panel docked on the left takes its width from the stage and gives it back, not the right dock", () => {
   const eng = engineOnHost(["chat", "assets"], 1280, 700);
   state.api!.layout(1280, 700);
   const right = applyOp(
@@ -2939,6 +2939,8 @@ test("a panel docked on the left takes its width from the stage, not from the ri
   expect(state.api!.getPanel("chat")!.group.api.width).toBe(320);
   expect(state.api!.getPanel("assets")!.group.api.width).toBeGreaterThan(100);
   state.api!.layout(1100, 700);
+  expect(state.api!.getPanel("chat")!.group.api.width).toBe(320);
+  eng.apply(right.expanded, new Map());
   expect(state.api!.getPanel("chat")!.group.api.width).toBe(320);
 });
 

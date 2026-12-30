@@ -9,6 +9,31 @@ function actors(page: Page) {
   return page.locator(".actors");
 }
 
+test("an agent gets a picture of the map as it is drawn", async ({ page, account }) => {
+  const worldName = `Tab Picture ${Date.now().toString(36)}`;
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill(worldName);
+  await page.getByRole("button", { name: "Create world" }).click();
+  const stage = page.locator(".stage-host");
+  await expect(stage).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  const agent = await agentFor(page, worldName);
+  await expect.poll(async () => (await agent.tools()).includes("element_picture")).toBe(true);
+
+  const picture = await agent.picture("element_picture", { selector: ".stage-host canvas", match: 0 });
+  const drawn = await page.evaluate(async (address) => {
+    const image = await createImageBitmap(await (await fetch(address)).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const at = canvas.getContext("2d")!;
+    at.drawImage(image, 0, 0);
+    const pixels = new Uint32Array(at.getImageData(0, 0, image.width, image.height).data.buffer);
+    return { width: image.width, colors: new Set(pixels).size };
+  }, picture);
+  const box = (await stage.boundingBox())!;
+  expect(Math.abs(drawn.width - box.width)).toBeLessThanOrEqual(1);
+  // The grid on the background: a canvas read after its frame was shown is one flat color.
+  expect(drawn.colors).toBeGreaterThan(1);
+});
+
 test("an agent opens a panel in the tab in front", async ({ page, account }) => {
   const worldName = `Tab Tools ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
