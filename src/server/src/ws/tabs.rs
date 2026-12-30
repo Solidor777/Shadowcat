@@ -42,9 +42,7 @@ static LAST_FOCUS: AtomicI64 = AtomicI64::new(0);
 fn focus_time() -> i64 {
     let now = now_millis();
     let next = |last: i64| now.max(last + 1);
-    let update = |last| Some(next(last));
-    let last = LAST_FOCUS.fetch_update(Ordering::AcqRel, Ordering::Acquire, update);
-    next(last.unwrap_or_else(|last| last))
+    next(LAST_FOCUS.update(Ordering::AcqRel, Ordering::Acquire, next))
 }
 
 /// Carries the frames of calls to the tab's socket.
