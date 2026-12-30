@@ -175,6 +175,10 @@ export function fakeCombatApi(
       record("advance", [id]);
       return maybeReject("advance") ?? Promise.resolve();
     },
+    setTurn(id, combatantId) {
+      record("setTurn", [id, combatantId]);
+      return maybeReject("setTurn") ?? Promise.resolve();
+    },
     rewind(id) {
       record("rewind", [id]);
       return maybeReject("rewind") ?? Promise.resolve();

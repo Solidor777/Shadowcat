@@ -318,6 +318,7 @@ fn walk_any_host(
 ///     effect_cleanup: true,
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {
@@ -538,6 +539,7 @@ pub fn collect_effects(snap: &CombatSnapshot, combatant: &Combatant) -> Vec<Effe
 ///     effect_cleanup: true,
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// let combat_doc = Document {

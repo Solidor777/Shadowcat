@@ -16,6 +16,8 @@
     registry: [string, Resource][];
     /** Whether this row currently holds the turn. */
     isTurn: boolean;
+    /** Whether the combat's clock is running. */
+    running: boolean;
     /** Advisory UI-gating affordances for the combat. */
     can: CombatAffordances;
     /** Disables every control while an intent is in flight. */
@@ -41,7 +43,7 @@
      * covers the buttons that gate on it; this disables the controls that do not. */
     frozen?: boolean;
   }
-  const { row, combatId, registry, isTurn, can, busy, run, notation, onDragStart, index, onMenu, canOpen, compact = false, frozen = false }: Props = $props();
+  const { row, combatId, registry, isTurn, running, can, busy, run, notation, onDragStart, index, onMenu, canOpen, compact = false, frozen = false }: Props = $props();
 
   const ctx = getAppContext();
   // Reactive bridge: `ctx.documents` is a plain-callback store, not a Svelte rune (mirrors
@@ -150,13 +152,15 @@
 
   const isHidden = $derived(row.doc.permissions.default === "none");
 
+  const turnRefusal = $derived(!running ? ctx.t("combatTracker.setTurnStopped") : isTurn ? ctx.t("combatTracker.setTurnCurrent") : null);
+
   // Every entry but Update writes to the combat, so the panel's busy flag (which includes the
   // session pause) disables them; opening the sheet stays available.
   const menuItems = $derived.by((): ContextMenuItem[] => {
     const items = combatMenuItems(
       row,
-      { gm: can.edit, owner: mayRoll, hasGroups: groupDocs.length > 0 },
-      { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove(), group: openGroupPicker },
+      { gm: can.edit, owner: mayRoll, hasGroups: groupDocs.length > 0, turnRefusal },
+      { setTurn: () => void run(() => ctx.combat.setTurn(combatId, row.doc.id)), update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove(), group: openGroupPicker },
     ).map((item): ContextMenuItem => {
       if (item.id === "update") return item;
       return { ...item, disabled: item.disabled || busy };

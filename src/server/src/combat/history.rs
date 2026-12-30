@@ -669,6 +669,11 @@ pub(crate) fn fast_forward(
     let mut combat_changes = vec![
         set_engine(&snap.combat, "/engine/round", json!(next.round))?,
         set_engine(&snap.combat, "/engine/turn", json!(next.turn))?,
+        set_engine(
+            &snap.combat,
+            "/engine/turns_taken",
+            json!(snap.engine.turns_taken.saturating_add(1)),
+        )?,
     ];
     if new_order != snap.engine.order {
         combat_changes.push(set_engine(&snap.combat, "/engine/order", json!(new_order))?);

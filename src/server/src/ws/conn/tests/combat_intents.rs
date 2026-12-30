@@ -336,6 +336,7 @@ async fn combat_harness() -> Harness {
         effect_cleanup: true,
         rewind_restore: true,
         forward_restore: false,
+        turns_taken: 0,
         effect_lifecycle: EffectLifecycleDefaults::default(),
     };
     combat.engine = Some(serde_json::to_value(&combat_engine).unwrap());

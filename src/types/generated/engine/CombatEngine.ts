@@ -34,6 +34,7 @@ import type { TurnControl } from "./TurnControl";
  *     effect_cleanup: true,
  *     rewind_restore: true,
  *     forward_restore: false,
+ *     turns_taken: 0,
  *     effect_lifecycle: EffectLifecycleDefaults::default(),
  * };
  * assert_eq!(engine.order, vec![combatant]);
@@ -92,4 +93,10 @@ forward_restore: boolean,
  * Default lifecycle formulas new effects inherit when authored ones are absent
  * (snapshot of the resolved chain at start).
  */
-effect_lifecycle: EffectLifecycleDefaults, };
+effect_lifecycle: EffectLifecycleDefaults, 
+/**
+ * Turns entered since the combat started, less those stepped back over. A
+ * lower number than before is what tells a step back from a turn given to
+ * someone earlier in `order`.
+ */
+turns_taken: number, };

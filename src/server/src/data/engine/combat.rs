@@ -397,6 +397,7 @@ pub fn resolve_combat_rules(
 ///     effect_cleanup: true,
 ///     rewind_restore: true,
 ///     forward_restore: false,
+///     turns_taken: 0,
 ///     effect_lifecycle: EffectLifecycleDefaults::default(),
 /// };
 /// assert_eq!(engine.order, vec![combatant]);
@@ -436,6 +437,11 @@ pub struct CombatEngine {
     /// Default lifecycle formulas new effects inherit when authored ones are absent
     /// (snapshot of the resolved chain at start).
     pub effect_lifecycle: EffectLifecycleDefaults,
+    /// Turns entered since the combat started, less those stepped back over. A
+    /// lower number than before is what tells a step back from a turn given to
+    /// someone earlier in `order`.
+    #[serde(default)]
+    pub turns_taken: u32,
 }
 
 impl CombatEngine {

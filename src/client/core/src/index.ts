@@ -271,7 +271,7 @@ export {
   commandTouchesCombat,
   CombatHookEmitter,
 } from "./combat-hooks";
-export type { CombatHookEvent, CombatTurnEvent } from "./combat-hooks";
+export type { CombatHookEvent, CombatTurnEvent, CombatTurnStartEvent } from "./combat-hooks";
 export { CHAT_COMPOSER_HOOK_VERSION, defineChatComposerHooks } from "./chat-hooks";
 export type { ChatComposerSendPayload } from "./chat-hooks";
 export { SHEET_CONTRACT_PREFIX, SHEET_FALLBACK_CONTRACT, sheetContract, resolveDocRef, pickSheetContribution, isDiceNotation } from "./sheets";

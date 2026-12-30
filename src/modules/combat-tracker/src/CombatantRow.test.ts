@@ -53,7 +53,7 @@ function renderRow(row: Row, opts: { can?: Partial<CombatAffordances>; registry?
     ...render(CombatantRow, {
       props: {
         row, combatId: "combat-1", registry: opts.registry ?? [],
-        isTurn: opts.isTurn ?? false, can: { ...FULL_CAN, ...opts.can }, busy: opts.busy ?? false,
+        isTurn: opts.isTurn ?? false, running: true, can: { ...FULL_CAN, ...opts.can }, busy: opts.busy ?? false,
         run: async (fn: () => Promise<void>) => fn(),
         notation: "1d20",
         onDragStart: opts.onDragStart ?? (() => {}),
@@ -71,6 +71,14 @@ describe("CombatantRow", () => {
   it("marks the current-turn row with aria-current", () => {
     const { getByTestId } = renderRow(actorRow("a"), { isTurn: true });
     expect(getByTestId("combat-tracker:row-a").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("gives the combatant the turn from the Set turn entry", async () => {
+    const onMenu = vi.fn<(request: ContextMenuRequest) => void>();
+    const { getByLabelText, combat } = renderRow(actorRow("a"), { onMenu });
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    onMenu.mock.calls[0][0].items.find((item) => item.id === "set-turn")?.action();
+    expect(combat.calls.setTurn).toEqual([["combat-1", "a"]]);
   });
 
   it("holds Back up and Restore above Remove for a GM", async () => {
@@ -137,7 +145,7 @@ describe("CombatantRow", () => {
     const { getByTestId } = render(CombatantRow, {
       props: {
         row: actorRow("a"), combatId: "combat-1", registry: [],
-        isTurn: false, can: FULL_CAN, busy: false,
+        isTurn: false, running: true, can: FULL_CAN, busy: false,
         run: async (fn: () => Promise<void>) => fn(),
         notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {},
       },
@@ -166,7 +174,7 @@ describe("CombatantRow", () => {
     const { queryByTitle } = render(CombatantRow, {
       props: {
         row, combatId: "combat-1", registry: [],
-        isTurn: false, can: FULL_CAN, busy: false,
+        isTurn: false, running: true, can: FULL_CAN, busy: false,
         run: async (fn: () => Promise<void>) => fn(),
         notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {},
       },
@@ -334,7 +342,7 @@ describe("CombatantRow", () => {
     const row = actorRow("a");
     row.art = { tokenId: "token-1" };
     const { getByTestId } = render(CombatantRow, {
-      props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+      props: { row, combatId: "combat-1", registry: [], isTurn: false, running: true, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
       context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store) }),
     });
     const portrait = getByTestId("combat-tracker:row-a").querySelector(".portrait") as HTMLElement;
@@ -364,7 +372,7 @@ describe("CombatantRow", () => {
     store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildChannelRegistryDoc("w1", { general: { name: "General" } }) }] });
     const combat = fakeCombatApi(store);
     const { getByLabelText, getByTestId } = render(CombatantRow, {
-      props: { row: actorRow("a"), combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+      props: { row: actorRow("a"), combatId: "combat-1", registry: [], isTurn: false, running: true, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
       context: setAppContextForTest({ store, documents: store, combat }),
     });
     await typeAndLeave(getByLabelText("combatTracker.initiative"), "17");
@@ -419,7 +427,7 @@ describe("CombatantRow", () => {
       const row = actorRow("a");
       row.art = { tokenId: "token-1" };
       const view = render(CombatantRow, {
-        props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+        props: { row, combatId: "combat-1", registry: [], isTurn: false, running: true, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
         context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store) }),
       });
       const cls = (view.getByTestId("combat-tracker:row-a").querySelector(".portrait") as HTMLElement).className;
@@ -439,7 +447,7 @@ describe("CombatantRow", () => {
     await fireEvent.click(getByLabelText("combatTracker.rowActions"));
     expect(onMenu).toHaveBeenCalledTimes(2);
     const ids = (call: number) => onMenu.mock.calls[call][0].items.map((i: { id: string }) => i.id);
-    expect(ids(0)).toEqual(["update", "clear", "reroll", "back-up", "restore", "remove"]);
+    expect(ids(0)).toEqual(["set-turn", "update", "clear", "reroll", "back-up", "restore", "remove"]);
     expect(ids(1)).toEqual(ids(0));
   });
 
@@ -500,7 +508,7 @@ describe("CombatantRow", () => {
     actor.embedded = { effect: [effect] };
     store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: actor }] });
     const { getByTestId } = render(CombatantRow, {
-      props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+      props: { row, combatId: "combat-1", registry: [], isTurn: false, running: true, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
       context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store), t: (k, p) => (p ? k + ":" + p.origin : k) }),
     });
     expect(getByTestId("effects-list:eff-1").textContent).toContain("effects.origin:Spider Queen");

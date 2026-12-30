@@ -67,7 +67,7 @@ export class TurnBadge implements PanelBadge {
    * @example
    * ```
    * const badge = new TurnBadge();
-   * badge.onTurnStart({ combatId: "c1", combatantId: "cc1", round: 1, kind: "actor" });
+   * badge.onTurnStart({ combatId: "c1", combatantId: "cc1", round: 1, kind: "actor", initiative: 12 });
    * ```
    */
   onTurnStart(p: CombatTurnEvent): void {
@@ -85,7 +85,7 @@ export class TurnBadge implements PanelBadge {
    * @example
    * ```
    * const badge = new TurnBadge();
-   * badge.onTurnEnd({ combatId: "c1", combatantId: "cc1", round: 1, kind: "actor" });
+   * badge.onTurnEnd({ combatId: "c1", combatantId: "cc1", round: 1, kind: "actor", initiative: 12 });
    * ```
    */
   onTurnEnd(_p: CombatTurnEvent): void {

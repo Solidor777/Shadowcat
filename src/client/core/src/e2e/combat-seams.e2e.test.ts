@@ -231,23 +231,23 @@ test("combat seams: correlation, identical hook derivation, per-recipient channe
   const gmExpected: CombatHookEvent[] = [
     { name: "combat:start", payload: { combatId, sceneId, round: 1, resumed: false } },
     { name: "combat:round-start", payload: { combatId, round: 1 } },
-    { name: "combat:turn-start", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor" } },
-    { name: "combat:turn-end", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor" } },
-    { name: "combat:turn-start", payload: { combatId, round: 1, combatantId: gmCombatantId, kind: "event" } },
-    { name: "combat:turn-end", payload: { combatId, round: 1, combatantId: gmCombatantId, kind: "event" } },
+    { name: "combat:turn-start", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor", initiative: 10, previous: null } },
+    { name: "combat:turn-end", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor", initiative: 10 } },
+    { name: "combat:turn-start", payload: { combatId, round: 1, combatantId: gmCombatantId, kind: "event", initiative: 5, previous: { combatantId: playerCombatantId, initiative: 10 } } },
+    { name: "combat:turn-end", payload: { combatId, round: 1, combatantId: gmCombatantId, kind: "event", initiative: 5 } },
     { name: "combat:round-end", payload: { combatId, round: 1 } },
     { name: "combat:round-start", payload: { combatId, round: 2 } },
-    { name: "combat:turn-start", payload: { combatId, round: 2, combatantId: playerCombatantId, kind: "actor" } },
+    { name: "combat:turn-start", payload: { combatId, round: 2, combatantId: playerCombatantId, kind: "actor", initiative: 10, previous: { combatantId: gmCombatantId, initiative: 5 } } },
   ];
   expect(gmH.events).toEqual(gmExpected);
   const playerExpected: CombatHookEvent[] = [
     { name: "combat:start", payload: { combatId, sceneId, round: 1, resumed: false } },
     { name: "combat:round-start", payload: { combatId, round: 1 } },
-    { name: "combat:turn-start", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor" } },
-    { name: "combat:turn-end", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor" } },
+    { name: "combat:turn-start", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor", initiative: 10, previous: null } },
+    { name: "combat:turn-end", payload: { combatId, round: 1, combatantId: playerCombatantId, kind: "actor", initiative: 10 } },
     { name: "combat:round-end", payload: { combatId, round: 1 } },
     { name: "combat:round-start", payload: { combatId, round: 2 } },
-    { name: "combat:turn-start", payload: { combatId, round: 2, combatantId: playerCombatantId, kind: "actor" } },
+    { name: "combat:turn-start", payload: { combatId, round: 2, combatantId: playerCombatantId, kind: "actor", initiative: 10, previous: { combatantId: playerCombatantId, initiative: 10 } } },
   ];
   expect(playerH.events).toEqual(playerExpected);
   expect(playerH.events.some((e) => "combatantId" in e.payload && e.payload.combatantId === hiddenCombatantId)).toBe(false);

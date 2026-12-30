@@ -18,6 +18,7 @@ fn combat(order: Vec<Uuid>) -> CombatEngine {
         effect_cleanup: true,
         rewind_restore: true,
         forward_restore: false,
+        turns_taken: 0,
         effect_lifecycle: EffectLifecycleDefaults::default(),
     }
 }

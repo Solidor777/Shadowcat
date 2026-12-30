@@ -1,6 +1,7 @@
 use super::history::rebuild;
 use super::*;
 use crate::data::command::Operation;
+use crate::data::engine::TriggerEvent;
 use serde_json::Value;
 
 /// Four combatants in the order A, B, C, D, each with an effect that ends with its own turn, in a
@@ -115,6 +116,41 @@ fn a_hidden_and_a_defeated_combatant_can_be_chosen() {
 /// The refusal of giving `target` the turn in `snap`.
 fn refusal(snap: &CombatSnapshot, target: Uuid) -> Result<(), CombatError> {
     set_turn_with_trigger_plan(snap, target, WORLD, Uuid::nil(), 0).map(|_| ())
+}
+
+/// The turn starts and ends one Next round step crosses, in crossing order.
+fn turn_steps(snap: &CombatSnapshot) -> Vec<(TriggerEvent, Uuid)> {
+    let (_, plan) = advance_round_with_trigger_plan(snap, WORLD, Uuid::nil(), 0).unwrap();
+    plan.iter()
+        .filter_map(|boundary| Some((boundary.event, boundary.combatant?)))
+        .collect()
+}
+
+#[test]
+fn next_round_after_picked_turns_steps_only_those_without_a_turn() {
+    let (snap, [a, b, c, d]) = started();
+    let on_c = set_to(&snap, c);
+    let both = |id| [(TriggerEvent::TurnStart, id), (TriggerEvent::TurnEnd, id)];
+    let step = |end, unacted: [Uuid; 2]| {
+        let mut steps = vec![(TriggerEvent::TurnEnd, end)];
+        steps.extend(unacted.into_iter().flat_map(both));
+        steps.push((TriggerEvent::TurnStart, a));
+        steps
+    };
+    // B stands before the one who has the turn and has not acted yet.
+    assert_eq!(turn_steps(&on_c), step(c, [d, b]));
+    assert_eq!(turn_steps(&set_to(&on_c, a)), step(a, [b, d]));
+}
+
+#[test]
+fn turns_taken_rises_with_every_turn_and_falls_on_a_step_back() {
+    let (snap, [a, _, c, _]) = started();
+    let on_c = set_to(&snap, c);
+    let on_a = set_to(&on_c, a);
+    let back = after(&on_a, &rewind(&on_a, 0).unwrap());
+    assert!(on_c.engine.turns_taken > snap.engine.turns_taken);
+    assert!(on_a.engine.turns_taken > on_c.engine.turns_taken);
+    assert_eq!(back.engine.turns_taken, on_c.engine.turns_taken);
 }
 
 #[test]
