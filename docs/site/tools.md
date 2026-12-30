@@ -100,6 +100,7 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 
 Undo, redo and history cover what you did yourself in that tab. Changes a program made through the
 server tools are not among them; to put those back, make a checkpoint first and restore it.
+A checkpoint holds no files: assets a tool deletes stay in the server's trash until it is emptied.
 
 <style>
 .tool-index {

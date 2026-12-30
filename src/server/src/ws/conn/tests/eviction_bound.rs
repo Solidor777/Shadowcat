@@ -76,6 +76,7 @@ async fn start(capacity: usize, revoke_before_subscribe: bool) -> Started {
             current_seq,
             modules_dir: std::path::PathBuf::from("nonexistent-modules-dir-for-eviction-test"),
             module_scan_cache: Arc::new(crate::modules::ModuleScanCache::new()),
+            keeps_deleted_files: true,
             shutdown: never_shuts_down(),
             last_activity: fresh_last_activity(),
         },

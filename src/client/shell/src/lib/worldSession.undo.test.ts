@@ -42,6 +42,7 @@ const welcome = (role: "gm" | "player", seq: number) => ({
   current_seq: seq,
   server_time: 0,
   server_version: "0.1.0",
+  keeps_deleted_files: true,
   world_default_grants: { by_role: {}, by_user: {} },
   user_role: role,
   capability_requirements: [],
@@ -267,4 +268,26 @@ test("a pull is one item, and a push is none and drops what was undone", async (
   h.event([moveX("tok1", 0, 7)], "push-1");
   expect(h.items()).toEqual([]);
   expect(h.session.undo.canRedo).toBe(false);
+});
+
+test("a delete of assets is one item, told under the id the request carries", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  const h = await enter("gm");
+  await h.session.deleteAssets(["a1", "a2"], null);
+  const { change } = JSON.parse(String(fetch.mock.calls.at(-1)![1]!.body)) as { change: string };
+  h.event([], change);
+  expect(h.session.undo.history.items.map((i) => i.label)).toEqual([{ verb: "deleted", docType: "asset", name: null, count: 2 }]);
+  fetch.mockRestore();
+});
+
+test("with the trash off a delete of assets is no item", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  const h = await enter("gm");
+  h.push({ ...welcome("gm", 1), keeps_deleted_files: false });
+  await vi.waitFor(() => expect(h.session.keepsDeletedFiles()).toBe(false));
+  await h.session.deleteAssets(["a1"], "forest.png");
+  h.event([], null);
+  expect(h.items()).toEqual([]);
+  expect(String(fetch.mock.calls.at(-1)![1]!.body)).toBe(JSON.stringify({ ids: ["a1"] }));
+  fetch.mockRestore();
 });

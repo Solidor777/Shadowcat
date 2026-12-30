@@ -461,8 +461,9 @@ Work the server starts from a request, such as a world import or a backup, goes 
 
 Every file or folder the server deletes (a deleted asset or world, an upload that
 failed halfway, a leftover staging file) moves into `trash_dir` instead of being
-removed. Players and GMs see no difference: the item is gone from their point of
-view. Each item gets its own folder:
+removed. Players see no difference: the item is gone from their point of view.
+A GM who deletes assets or an asset folder can undo it, which takes the files back
+out of the trash. Each item gets its own folder:
 
 ```
 trash/
@@ -473,7 +474,9 @@ trash/
 
 The server empties the trash itself: an hourly sweep, starting at launch, removes
 entries older than `trash_retention` days. `"never"` turns the sweep off, and
-`"disabled"` turns the trash off, so a delete removes the item at once.
+`"disabled"` turns the trash off, so a delete removes the item at once. Once a
+file is gone (expired, emptied or removed at once), an undo can no longer bring it
+back and says so.
 
 An administrator can see the trash under **Settings → Trash** (or through
 `GET /api/admin/trash`). It lists each item, with a **Delete permanently** button
@@ -482,7 +485,7 @@ per item (`DELETE /api/admin/trash/{entry_id}`) and an **Empty trash** button
 confirmation states how many items are listed. When the list has more pages than are
 loaded, it says "or more", because the count is then a lower bound.
 
-Recovery is manual. Stop the server, then move `item` back to the path in
+Apart from that undo, recovery is manual. Stop the server, then move `item` back to the path in
 `manifest.json`.
 
 ## Serving to your table

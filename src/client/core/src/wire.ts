@@ -71,6 +71,7 @@ export const UndoWarningSchema = z.object({
     "kept",
     "not_valid",
     "link_gone",
+    "file_gone",
   ]),
   document: z.string(),
   doc_type: z.string(),
@@ -918,6 +919,8 @@ export type WireWelcome = {
    * this; delivered here (authenticated, per-session) rather than on public
    * `/api/config` to avoid disclosing the exact build to unauthenticated callers. */
   server_version: string;
+  /** Whether a deleted file goes to the server trash, where an undo takes it back. */
+  keeps_deleted_files: boolean;
   /** The world's default per-document capability grants. */
   world_default_grants: WireCapabilityGrants;
   /** The connecting user's role in this world. */
@@ -1521,6 +1524,7 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     current_seq: int,
     server_time: int,
     server_version: z.string(),
+    keeps_deleted_files: z.boolean(),
     world_default_grants: CapabilityGrantsSchema,
     user_role: WorldRoleSchema,
     capability_requirements: z.array(CapabilityRequirementSchema),

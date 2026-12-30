@@ -225,14 +225,18 @@ use crate::auth::session::AuthUser;
 use crate::commands::call::budget_owner;
 use crate::data::asset::process::audio::{self, AudioContainers};
 use crate::data::asset::process::{derivative_path, write_derivatives, Variant};
+use crate::data::asset::removal::AssetStore;
 use crate::data::asset::tags::{derive, DeriveInput};
 use crate::data::asset::{
-    commit_staged_asset, discard_asset_files, move_asset_files, process_staged_blocking,
-    remove_asset_files, Asset, Provenance,
+    commit_staged_asset, move_asset_files, process_staged_blocking, remove_asset_files, Asset,
+    Provenance,
 };
+use crate::data::command::Command;
+use crate::data::membership::PermissionContext;
 use crate::http::error::AppError;
 use crate::http::{routes::require_gm, AppState};
 use crate::ws::protocol::{AssetOp, ServerMsg};
+use crate::ws::room::AssetDelete;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
@@ -1246,47 +1250,52 @@ pub(super) async fn commit_replacement(
         .map(|a| Asset { version, ..a })
 }
 
-/// Remove asset `id`'s row, its canonical + sibling files, and broadcast
-/// `Deleted` — the single delete tail shared by the `DELETE /api/assets/{uuid}`
-/// route and the folder purge. Holds the read side of the write barrier across the
-/// row-removal + unlink pair: without it the audio sweep could rename a new derivative into
-/// place after the files left, and nothing would ever remove it. Returns `false` when a
-/// racing delete already removed the row (nothing left to unlink or
-/// broadcast — that delete already did both). Authorization is the caller's.
-pub(super) async fn delete_asset_files_and_row(
+/// Deletes what `delete` names as one change (`Room::delete_assets`), holding the read side of
+/// the write barrier across it: the rows and the files go together, and without it the audio sweep
+/// could rename a new derivative into place after the files left. Authorization is the caller's:
+/// `ctx` is a GM's context in `world`.
+pub(super) async fn delete_as_one_change(
     state: &AppState,
-    id: uuid::Uuid,
-) -> Result<bool, AppError> {
-    let _read_permit = state.write_barrier.read().await;
-    let Some(deleted) = state.repo.delete_asset(id).await? else {
-        return Ok(false);
+    ctx: &PermissionContext,
+    world: uuid::Uuid,
+    delete: AssetDelete,
+) -> Result<Command, AppError> {
+    let repo = state.repo.as_ref();
+    let room = state
+        .ws
+        .rooms
+        .get_or_create(repo, world)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let root = state.config.assets_path();
+    let store = AssetStore {
+        root: &root,
+        trash: &state.trash,
     };
-    let path = state.config.assets_path().join(&deleted.storage_key);
-    // Record is gone; a failed move is not fatal. `Trash::discard` treats a missing file
-    // (siblings exist only for some assets) as already gone, so only real failures log.
-    for (file, outcome) in discard_asset_files(&state.trash, &path).await {
-        if let Err(e) = outcome {
-            tracing::warn!(?e, %id, ?file, "asset file trash move failed after record delete");
-        }
-    }
-    if let Some(room) = state.ws.rooms.get(deleted.world_id) {
-        room.broadcast_aux(ServerMsg::AssetChanged {
-            uuid: id,
-            op: AssetOp::Deleted,
-            version: deleted.version,
-        });
-    }
-    Ok(true)
+    let _files = state.write_barrier.read().await;
+    let ts = crate::auth::setup::now_millis();
+    Ok(room.delete_assets(repo, ctx, store, delete, ts).await?)
+}
+
+/// The query of `DELETE /api/assets/{uuid}`.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::assets::DeleteQuery;
+///
+/// let query: DeleteQuery = serde_json::from_str("{}").unwrap();
+/// assert!(query.change.is_none()); // a delete that cannot be undone from a tab
+/// ```
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct DeleteQuery {
+    /// The id the person's tab gave the change; with it the delete can be undone.
+    pub change: Option<uuid::Uuid>,
 }
 
 /// `DELETE /api/assets/{uuid}` — GM-gated (`require_gm`; no owner exception).
-/// Undo-exempt.
-///
-/// `existing` (the pre-delete read) backs only `require_gm`'s authorization and the initial
-/// `NotFound` check: `write_barrier`'s read side excludes the audio sweep's write side, not a racing
-/// `replace` on the same id, so `existing.version` can be stale by the time the row is actually
-/// removed — `delete_asset_files_and_row` reads the row `DELETE ... RETURNING *` actually removed
-/// for every post-delete use, so the broadcast always carries the truly deleted version.
+/// The files go to the server trash, and with `?change=` the delete can be undone while they are
+/// there.
 ///
 /// # Examples
 ///
@@ -1324,6 +1333,7 @@ pub(super) async fn delete_asset_files_and_row(
 ///     axum::extract::State(state),
 ///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
+///     axum::extract::Query(Default::default()),
 /// )
 /// .await;
 /// # }
@@ -1332,10 +1342,16 @@ pub async fn delete(
     State(state): State<AppState>,
     Caller { user, .. }: Caller,
     Path(id): Path<uuid::Uuid>,
+    Query(query): Query<DeleteQuery>,
 ) -> Result<StatusCode, AppError> {
     let existing = state.repo.get_asset(id).await?.ok_or(AppError::NotFound)?;
-    require_gm(&state, &user, existing.world_id).await?;
-    delete_asset_files_and_row(&state, id).await?;
+    let ctx = require_gm(&state, &user, existing.world_id).await?;
+    let delete = AssetDelete {
+        assets: vec![id],
+        folder: None,
+        change: query.change,
+    };
+    delete_as_one_change(&state, &ctx, existing.world_id, delete).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

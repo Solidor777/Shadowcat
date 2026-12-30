@@ -620,6 +620,7 @@ impl Room {
                 preview: dry_run(),
                 ..WriteTag::default()
             },
+            assets: None,
             before_commit,
         };
         let command = self.commit_write_locked(repo, write).await?;
@@ -646,6 +647,7 @@ impl Room {
                 preview: true,
                 ..WriteTag::default()
             },
+            assets: None,
             before_commit: None,
         };
         repo.apply_intent_write(write).await.map(drop)

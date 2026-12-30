@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { test, expect, vi, beforeEach } from "vitest";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore } from "@shadowcat/core";
-import * as api from "@shadowcat/core";
 import FolderTree from "./FolderTree.svelte";
 import { buildFolderDoc } from "./folderOps";
 
@@ -51,8 +50,8 @@ test("the move picker excludes the folder's own subtree", async () => {
 });
 
 test("the delete dialog maps its choice onto the assets policy param", async () => {
-  const del = vi.spyOn(api, "deleteAssetFolder").mockResolvedValue();
-  render(FolderTree, { props: { ...PROPS }, context: treeCtx() });
+  const del = vi.fn(() => Promise.resolve());
+  render(FolderTree, { props: { ...PROPS }, context: treeCtx({ deleteAssetFolder: del }) });
   await fireEvent.click(await screen.findByTestId("folder-delete-fb"));
   await fireEvent.click(screen.getByTestId("folder-delete-purge"));
   await waitFor(() => expect(del).toHaveBeenCalledWith("fb", "delete"));
@@ -63,8 +62,8 @@ test("the delete dialog maps its choice onto the assets policy param", async () 
 });
 
 test("Escape closes the delete dialog without deleting", async () => {
-  const del = vi.spyOn(api, "deleteAssetFolder").mockResolvedValue();
-  render(FolderTree, { props: { ...PROPS }, context: treeCtx() });
+  const del = vi.fn(() => Promise.resolve());
+  render(FolderTree, { props: { ...PROPS }, context: treeCtx({ deleteAssetFolder: del }) });
   await fireEvent.click(await screen.findByTestId("folder-delete-fb"));
   expect(screen.getByRole("alertdialog")).toBeTruthy();
   await fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
@@ -232,8 +231,8 @@ test("the menu's Rename item opens the same inline rename the rename button open
 });
 
 test("the menu's Delete item opens the same delete dialog the delete button opens", async () => {
-  const del = vi.spyOn(api, "deleteAssetFolder").mockResolvedValue();
-  render(FolderTree, { props: { ...PROPS }, context: treeCtx() });
+  const del = vi.fn(() => Promise.resolve());
+  render(FolderTree, { props: { ...PROPS }, context: treeCtx({ deleteAssetFolder: del }) });
   await fireEvent.contextMenu(await screen.findByTestId("folder-node-fb"));
   await fireEvent.click(screen.getByTestId("context-menu-item-delete"));
   await fireEvent.click(screen.getByTestId("folder-delete-purge"));

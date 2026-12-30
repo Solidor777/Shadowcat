@@ -10,16 +10,17 @@ beforeEach(() => vi.restoreAllMocks());
 
 /** Builds the context the bar renders in, with one folder "fa" in the store.
  * @param notify - The notice function the context carries.
+ * @param over - Further context members.
  * @returns The context to pass to `render`.
  * @example
  * ```ts
  * const context = bulkCtx(vi.fn(() => ({ dismiss() {} })));
  * ```
  */
-function bulkCtx(notify: () => { dismiss(): void } = () => ({ dismiss() {} })) {
+function bulkCtx(notify: () => { dismiss(): void } = () => ({ dismiss() {} }), over: Record<string, unknown> = {}) {
   const store = new DocumentStore();
   store.seedDocuments([{ ...buildFolderDoc("w1", "alpha", null), id: "fa" }]);
-  return setAppContextForTest({ store, documents: store, notify } as never);
+  return setAppContextForTest({ store, documents: store, notify, ...over } as never);
 }
 
 const SELECTED = ["a1", "a2"];
@@ -70,19 +71,18 @@ test("bulk tag add/remove sends the tag deltas for every selected id", async () 
   );
 });
 
-test("bulk delete confirms, then deletes every selected id", async () => {
-  const del = vi.spyOn(api, "deleteAsset").mockResolvedValue();
+test("bulk delete confirms, then deletes the selection in one call", async () => {
+  const del = vi.fn(() => Promise.resolve());
   const changed = vi.fn();
   render(BulkBar, {
     props: { selected: SELECTED, onChanged: changed },
-    context: bulkCtx(),
+    context: bulkCtx(undefined, { deleteAssets: del }),
   });
   await fireEvent.click(screen.getByTestId("bulk-delete"));
   expect(del).not.toHaveBeenCalled();
   await fireEvent.click(screen.getByTestId("bulk-delete-confirm"));
-  await waitFor(() => expect(del).toHaveBeenCalledTimes(2));
-  expect(del).toHaveBeenCalledWith("a1");
-  expect(del).toHaveBeenCalledWith("a2");
+  await waitFor(() => expect(del).toHaveBeenCalledWith(SELECTED, null));
+  expect(del).toHaveBeenCalledTimes(1);
   expect(changed).toHaveBeenCalled();
 });
 
@@ -102,9 +102,9 @@ test("a failed bulk tag edit posts an error notice", async () => {
 });
 
 test("a failed bulk delete posts an error notice", async () => {
-  vi.spyOn(api, "deleteAsset").mockRejectedValue(new Error("boom"));
+  const deleteAssets = vi.fn(() => Promise.reject(new Error("boom")));
   const notify = vi.fn(() => ({ dismiss() {} }));
-  render(BulkBar, { props: { selected: SELECTED, onChanged: vi.fn() }, context: bulkCtx(notify) });
+  render(BulkBar, { props: { selected: SELECTED, onChanged: vi.fn() }, context: bulkCtx(notify, { deleteAssets }) });
   await fireEvent.click(screen.getByTestId("bulk-delete"));
   await fireEvent.click(screen.getByTestId("bulk-delete-confirm"));
   await waitFor(() => expect(notify).toHaveBeenCalled());

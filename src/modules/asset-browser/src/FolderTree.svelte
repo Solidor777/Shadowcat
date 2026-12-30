@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { DocFolderTree, Select, getAppContext, type FolderTreeLabels, type FolderDeleteChoice, type SelectOption } from "@shadowcat/ui-kit";
-  import { deleteAssetFolder, type DragTarget, type DropResult, type WireDocument } from "@shadowcat/core";
+  import { type DragTarget, type DropResult, type WireDocument } from "@shadowcat/core";
   import { ASSET_FOLDER_DOC_TYPE, ROOT_DROP_ID, folderChildren, folderPathNames } from "./folderOps";
 
   let {
@@ -41,7 +41,7 @@
     move: "assetBrowser.moveFolder",
     delete: "assetBrowser.deleteFolder",
     moveToRoot: "assetBrowser.moveToRoot",
-    deletePrompt: "assetBrowser.deleteFolderPrompt",
+    deletePrompt: ctx.keepsDeletedFiles() ? "assetBrowser.deleteFolderPrompt" : "assetBrowser.deleteFolderPromptNoTrash",
     cancel: "assetBrowser.pickCancel",
     error: "assetBrowser.error",
   };
@@ -111,7 +111,7 @@
    * ```
    */
   async function deleteFolder(folder: WireDocument, choiceId: string): Promise<void> {
-    await deleteAssetFolder(folder.id, choiceId === "purge" ? "delete" : "reparent");
+    await ctx.deleteAssetFolder(folder.id, choiceId === "purge" ? "delete" : "reparent");
   }
 </script>
 

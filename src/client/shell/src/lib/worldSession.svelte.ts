@@ -15,6 +15,8 @@ import {
   DocumentStore,
   ContributionRegistry,
   AssetResolver,
+  deleteAssetFolder,
+  deleteAssets,
   type AssetChangedNotice,
   type WireEvictionReason,
   ModuleRegistry,
@@ -109,6 +111,7 @@ import { SceneInteractionBridge, Dice3DBridge, ActorSelection, TokenSelection, S
 import type { HooksEmitApi, MemberProfile, UndoApi } from "@shadowcat/ui-kit";
 import { AudioEngine, DEFAULT_DUCK_DEPTH, DEFAULT_LATE_SOUND_WAIT_SECS, setMediaElementFactory } from "@shadowcat/audio";
 import { SvelteMap, SvelteSet, createSubscriber } from "svelte/reactivity";
+import { LiveAssetResolver } from "./liveAssetResolver";
 import { getWorldSnapshot, listWorlds } from "./api";
 import { getAudioChannels, getKeybindings, getSessionState, setAudioChannels, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
 import { readAudioMirror, writeAudioMirror } from "./sessionState.svelte";
@@ -324,7 +327,7 @@ export class WorldSession {
    * into `ModuleRegistry` and exposed to `AppContext`. */
   readonly contributions = new ContributionRegistry();
   /** Resolves asset ids to URLs; bumped on `onAssetChanged`. */
-  readonly assets = new AssetResolver();
+  readonly assets: AssetResolver = new LiveAssetResolver();
   /** Canvas interaction bridge: the Stage attaches the engine; tool components reach
    * it via AppContext. Stable across Stage remount. */
   readonly sceneInteraction = new SceneInteractionBridge();
@@ -1008,6 +1011,8 @@ export class WorldSession {
   /** The connected server's version, captured at Welcome: the engine-compat check of every
    * external-module load reads it. */
   #serverVersion: string | undefined;
+  /** The Welcome's `keeps_deleted_files`; `true` until it arrives. */
+  #keepsDeletedFiles = true;
   /** Settles when every module change queued so far has been carried out; see
    * `#queueModuleChange`. */
   #moduleChanges: Promise<void> = Promise.resolve();
@@ -1453,6 +1458,54 @@ export class WorldSession {
   #answered(id: string): void {
     this.#underWay.delete(id);
     this.#checkSettled();
+  }
+
+  /** Whether a deleted file goes to the server trash, where an undo takes it back.
+   * @returns `false` when the server's trash is off.
+   * @example
+   * ```
+   * declare const session: WorldSession;
+   * const final = !session.keepsDeletedFiles();
+   * ```
+   */
+  keepsDeletedFiles(): boolean {
+    return this.#keepsDeletedFiles;
+  }
+
+  /** Deletes assets as one change, which an undo takes back while the server keeps the files. With
+   * the trash off nothing could be undone, so the history gets no item.
+   * @param ids The assets; at least one.
+   * @param name The asset's name when `ids` holds one, for the history; else `null`.
+   * @returns Resolves once the server has deleted them; rejects with its reason.
+   * @example
+   * ```
+   * declare const session: WorldSession;
+   * await session.deleteAssets(["00000000-0000-0000-0000-000000000001"], "forest.png");
+   * ```
+   */
+  deleteAssets(ids: string[], name: string | null): Promise<void> {
+    const world = this.world;
+    if (!world) return Promise.reject(new NotConnectedError());
+    if (!this.#keepsDeletedFiles) return deleteAssets(world, ids).then(() => this.#undoStack.dropRedos());
+    const id = randomUuid();
+    const label: UndoLabel = { verb: "deleted", docType: "asset", name, count: ids.length };
+    return this.#track(id, { label, playerMoveOf: null }, () => deleteAssets(world, ids, id));
+  }
+
+  /** Deletes an asset folder as one change, which an undo takes back.
+   * @param folderId The `asset_folder` document.
+   * @param assets `"reparent"` keeps the files, moving them to the parent; `"delete"` deletes them.
+   * @returns Resolves once the server has deleted it; rejects with its reason.
+   * @example
+   * ```
+   * declare const session: WorldSession;
+   * await session.deleteAssetFolder("00000000-0000-0000-0000-000000000001", "reparent");
+   * ```
+   */
+  deleteAssetFolder(folderId: string, assets: "reparent" | "delete"): Promise<void> {
+    const id = randomUuid();
+    const awaited = { label: this.#requestLabel("deleted", folderId), playerMoveOf: null };
+    return this.#track(id, awaited, () => deleteAssetFolder(folderId, assets, id));
   }
 
   /** Names a change the server makes from a request, out of the confirmed documents.
@@ -2738,6 +2791,7 @@ export class WorldSession {
       this.#requirements = w.capability_requirements;
       this.#roleCaps = w.role_capabilities;
       this.#serverVersion = w.server_version;
+      this.#keepsDeletedFiles = w.keeps_deleted_files;
       // Replace the presence map with this Welcome's snapshot, synchronously and before any
       // await: a `presence` transition frame arrives after this Welcome in socket order, so it
       // applies on top of the snapshot, and a reconnect drops entries the old connection left.

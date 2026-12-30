@@ -112,6 +112,7 @@ export class MockServer {
         current_seq: this.seq,
         server_time: this.now(),
         server_version: "0.0.0-test",
+        keeps_deleted_files: true,
         world_default_grants: { by_role: {}, by_user: {} },
         user_role: "player",
         capability_requirements: [],

@@ -272,6 +272,7 @@ fn a_failed_source_removal_after_a_finished_copy_keeps_the_copy_as_a_listed_entr
 
     // The removal deletes part of the source and then fails, as a locked file would.
     let result = trash.discard_with(
+        &Trash::reserve(),
         &tree,
         |_, _| Err(io::ErrorKind::CrossesDevices.into()),
         |from, _| {
@@ -552,4 +553,26 @@ async fn timed_the_retention_sweep_removes_an_expired_entry_at_startup() {
         dir.join(fresh).exists(),
         "a current entry survives the sweep"
     );
+}
+
+#[tokio::test]
+async fn a_restore_brings_the_item_back_until_the_trash_is_emptied() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("a.bin");
+    std::fs::write(&file, b"abc").unwrap();
+    let trash = trash_in(tmp.path(), days(30));
+    let id = Trash::reserve();
+
+    // An id whose discard never ran leaves the file where it was: it counts as restored.
+    assert!(trash.restore(&id, &file).await.unwrap());
+
+    trash.discard_as(&id, &file).await.unwrap();
+    assert!(trash.restore(&id, &file).await.unwrap());
+    assert_eq!(std::fs::read(&file).unwrap(), b"abc");
+    assert!(trash.list().unwrap().is_empty(), "the entry is used up");
+
+    trash.discard_as(&id, &file).await.unwrap();
+    trash.empty().unwrap();
+    assert!(!trash.holds(&id, &file));
+    assert!(!trash.restore(&id, &file).await.unwrap());
 }

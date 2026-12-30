@@ -13,6 +13,7 @@ use crate::trash::{Trash, TrashRetention};
 use crate::ws::conn::merge_intents::handle_merge_intent;
 use crate::ws::protocol::{ChangeRef, ClientMsg, MergePushInput, ServerMsg};
 use crate::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
+use crate::ws::test_support::no_assets;
 
 /// A world whose room makes checkpoints.
 struct Big {
@@ -201,7 +202,9 @@ impl Big {
             change,
             ts: 3,
         };
-        let done = self.room.put_back(&self.repo, &self.gm, modules, request);
+        let done = self
+            .room
+            .put_back(&self.repo, &self.gm, modules, no_assets(), request);
         done.await.map(|_| ())
     }
 

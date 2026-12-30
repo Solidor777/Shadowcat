@@ -136,6 +136,7 @@ export type { AudioContainers } from "./generated/AudioContainers";
 export type { AssetPage } from "./generated/AssetPage";
 export type { PatchAssetRequest } from "./generated/PatchAssetRequest";
 export type { BulkAssetRequest } from "./generated/BulkAssetRequest";
+export type { DeleteAssetsRequest } from "./generated/DeleteAssetsRequest";
 export type { CreateUploadRequest } from "./generated/CreateUploadRequest";
 export type { CreateUploadResponse } from "./generated/CreateUploadResponse";
 export type { AgentPresenceMsg } from "./generated/AgentPresenceMsg";

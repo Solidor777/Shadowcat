@@ -551,6 +551,14 @@ impl SqliteRepository {
     /// # }
     /// ```
     pub async fn insert_asset(&self, a: &Asset) -> Result<(), DataError> {
+        Self::insert_asset_row(&mut *self.pool.acquire().await?, a).await
+    }
+
+    /// [`SqliteRepository::insert_asset`] inside a transaction.
+    pub(super) async fn insert_asset_row(
+        tx: &mut sqlx::SqliteConnection,
+        a: &Asset,
+    ) -> Result<(), DataError> {
         sqlx::query(
             "INSERT INTO assets \
              (id, world_id, storage_key, original_name, content_type, byte_size, created_by, \
@@ -592,7 +600,7 @@ impl SqliteRepository {
         )
         .bind(a.meta.sheet.as_ref().map(|s| i64::from(s.width)))
         .bind(a.meta.sheet.as_ref().map(|s| i64::from(s.height)))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         Ok(())
     }
@@ -902,49 +910,15 @@ impl SqliteRepository {
         Ok(())
     }
 
-    /// Remove the record, returning it (so the caller can delete the file).
-    /// Single atomic `DELETE ... RETURNING` so two concurrent deletes can't both
-    /// observe the row and double-fire side effects (file remove + broadcast) —
-    /// only the call that actually removes the row gets `Some`. Tag rows go
-    /// with the `asset_tags` FK cascade; the returned struct carries none.
+    /// Removes an asset's row alone, the state a test needs when a file's row is gone.
     ///
     /// # Examples
     ///
+    /// ```text
+    /// repo.delete_asset(id).await?;
     /// ```
-    /// # #[tokio::main]
-    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
-    /// use shadowcat::data::asset::{Asset, AssetMeta};
-    /// use shadowcat::data::sqlite::SqliteRepository;
-    /// use uuid::Uuid;
-    ///
-    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-    /// let world = repo.create_world("w", 0).await?;
-    /// let id = Uuid::new_v4();
-    /// let asset = Asset {
-    ///     id,
-    ///     world_id: world.id,
-    ///     storage_key: format!("{}/{id}", world.id),
-    ///     original_name: "map.png".into(),
-    ///     content_type: "image/webp".into(),
-    ///     byte_size: 10,
-    ///     created_by: None,
-    ///     modified_at: 0,
-    ///     version: 1,
-    ///     folder_id: None,
-    ///     tags: vec![],
-    ///     derived_tags: vec![],
-    ///     meta: AssetMeta::unprocessed("image/png", 10),
-    /// };
-    /// repo.insert_asset(&asset).await?;
-    /// let deleted = repo.delete_asset(id).await?.unwrap();
-    /// assert_eq!(deleted.id, id);
-    /// assert!(repo.get_asset(id).await?.is_none());
-    /// // A second delete finds nothing left to remove.
-    /// assert!(repo.delete_asset(id).await?.is_none());
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub async fn delete_asset(&self, id: Uuid) -> Result<Option<Asset>, DataError> {
+    #[cfg(test)]
+    pub(crate) async fn delete_asset(&self, id: Uuid) -> Result<Option<Asset>, DataError> {
         let row = sqlx::query("DELETE FROM assets WHERE id = ? RETURNING *")
             .bind(id.to_string())
             .fetch_optional(&self.pool)

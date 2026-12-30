@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::combat::transition::TurnRoundBoundary;
 use crate::combat::CombatSnapshot;
+use crate::data::asset::removal::AssetChanges;
 use crate::data::command::Command;
 use crate::data::document::{PermissionSet, Visibility};
 use crate::data::undo_record::{UndoKind, UndoRecord};
@@ -277,6 +278,8 @@ pub struct Applied {
     /// Whether a token got a picture drawn at random, which another write of the same operations
     /// draws anew.
     pub drew_picture: bool,
+    /// The assets the write deleted and brought back.
+    pub assets: AssetChanges,
 }
 
 #[cfg(test)]

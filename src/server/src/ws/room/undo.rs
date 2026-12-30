@@ -13,8 +13,11 @@ use std::collections::HashSet;
 
 use uuid::Uuid;
 
+use self::assets::{plan_assets, AssetPlan};
+use super::assets::WriteParts;
 use super::Room;
 use crate::commands::call::{dry_run, note_follow_on};
+use crate::data::asset::removal::{AssetStore, AssetWrite};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
@@ -25,6 +28,7 @@ use crate::data::DataError;
 use crate::ws::conn::merge_intents::may_still_merge;
 use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarningKind};
 
+mod assets;
 mod build;
 mod fields;
 mod left_fight;
@@ -305,9 +309,11 @@ impl Room {
     /// # #[tokio::main]
     /// # async fn main() -> Result<(), shadowcat::data::DataError> {
     /// use shadowcat::auth::role::ServerRole;
+    /// use shadowcat::data::asset::removal::AssetStore;
     /// use shadowcat::data::document::WorldRole;
     /// use shadowcat::data::membership::PermissionContext;
     /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::trash::{Trash, TrashRetention};
     /// use shadowcat::ws::protocol::ChangeRef;
     /// use shadowcat::modules::ModuleScanCache;
     /// use shadowcat::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
@@ -326,7 +332,9 @@ impl Room {
     ///     change: ChangeRef { seq: 99, change: Uuid::new_v4() },
     ///     ts: 0,
     /// };
-    /// let refusal = room.put_back(&repo, &ctx, modules, request).await.unwrap_err();
+    /// let trash = Trash::new(dir.join("trash"), TrashRetention::default());
+    /// let store = AssetStore { root: &dir, trash: &trash };
+    /// let refusal = room.put_back(&repo, &ctx, modules, store, request).await.unwrap_err();
     /// assert!(matches!(refusal, UndoRefusal::Impossible(_))); // there is no such change
     /// # Ok(())
     /// # }
@@ -336,6 +344,7 @@ impl Room {
         repo: &dyn Repository,
         ctx: &PermissionContext,
         modules: ModuleSource<'_>,
+        store: AssetStore<'_>,
         req: UndoRequest,
     ) -> Result<PutBack, UndoRefusal> {
         let _guard = self.publish_guard.lock().await;
@@ -397,7 +406,7 @@ impl Room {
             merged: first == UndoKind::Merge,
         };
         let mut spent = None;
-        let plan = match first {
+        let mut plan = match first {
             UndoKind::Move | UndoKind::Portal => {
                 let (groups, notes, moved) =
                     self.moved_plan(repo, ctx, &change, &later, first).await?;
@@ -407,6 +416,7 @@ impl Room {
                     needs: Vec::new(),
                     notes,
                     files: Vec::new(),
+                    assets: AssetPlan::default(),
                 }
             }
             _ => {
@@ -453,7 +463,8 @@ impl Room {
             undone: !change.is_redo(),
             spent,
         };
-        let mut done = self.write_plan(repo, ctx, plan, kind, req).await?;
+        plan_assets(repo, ctx, store, record, &mut plan).await?;
+        let mut done = self.write_plan(repo, ctx, store, plan, kind, req).await?;
         let notes = std::mem::take(&mut done.notes);
         let told = self.warnings(repo, ctx, &stored, done.command.as_ref(), notes);
         // What was written stays written, so a failed read only costs the warnings.
@@ -526,6 +537,7 @@ impl Room {
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
+        store: AssetStore<'_>,
         plan: Plan,
         kind: UndoKind,
         req: UndoRequest,
@@ -534,16 +546,21 @@ impl Room {
             mut groups,
             mut notes,
             files,
+            assets,
             ..
         } = plan;
-        if groups.is_empty() {
+        if groups.is_empty() && assets.is_empty() {
             return Ok(PutBack {
                 command: None,
                 now: None,
                 notes,
             });
         }
-        let command = match self.write_groups(repo, ctx, &groups, kind, req).await {
+        let part = assets.write(store);
+        let command = match self
+            .write_groups(repo, ctx, &groups, part.clone(), kind, req)
+            .await
+        {
             Ok(command) => command,
             Err(error) if at_fault(&error) => {
                 groups = self
@@ -552,7 +569,7 @@ impl Room {
                 if groups.is_empty() {
                     return Err(impossible());
                 }
-                self.write_groups(repo, ctx, &groups, kind, req)
+                self.write_groups(repo, ctx, &groups, part, kind, req)
                     .await
                     .map_err(not_now)?
             }
@@ -575,6 +592,7 @@ impl Room {
         repo: &dyn Repository,
         ctx: &PermissionContext,
         groups: &[Group],
+        assets: Option<AssetWrite<'_>>,
         kind: UndoKind,
         req: UndoRequest,
     ) -> Result<Command, DataError> {
@@ -586,7 +604,14 @@ impl Room {
             undo: Some(kind),
         };
         let command = self
-            .commit_ops_locked(repo, ctx, ops, req.ts, WriteOrigin::Undo, tag)
+            .commit_asset_ops_locked(
+                repo,
+                ctx,
+                WriteParts { ops, assets },
+                req.ts,
+                WriteOrigin::Undo,
+                tag,
+            )
             .await?;
         self.settle_put_back(&command).await;
         self.after_write(repo, ctx, before, req.ts).await;

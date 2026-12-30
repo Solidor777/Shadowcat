@@ -14,7 +14,9 @@
 //!
 //! An entry is built under a `.staging-<uuid>` name nothing else reads and renamed into its final
 //! name as the last step, so [`Trash::list`], [`Trash::sweep`] and [`Trash::empty`] never see a
-//! half-built entry. Recovery is manual: move `item` back to the manifest's `original_path`.
+//! half-built entry. The server takes back the files of an asset delete that it records
+//! ([`Trash::restore`], by an id it reserved with [`Trash::reserve`]); every other entry is
+//! recovered by hand: move `item` back to the manifest's `original_path`.
 
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
@@ -542,13 +544,144 @@ impl Trash {
     /// assert_eq!(trash.list().unwrap()[0].size_bytes, 3);
     /// ```
     pub fn discard_sync(&self, path: &Path) -> io::Result<()> {
-        self.discard_with(path, |from, to| std::fs::rename(from, to), remove_path)
+        self.discard_with(
+            &Self::reserve(),
+            path,
+            |from, to| std::fs::rename(from, to),
+            remove_path,
+        )
+    }
+
+    /// Whether a discard keeps the item: `false` under [`TrashRetention::Disabled`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::trash::{Trash, TrashRetention};
+    ///
+    /// let off = Trash::new(std::path::PathBuf::from("trash"), TrashRetention::Disabled);
+    /// assert!(!off.keeps());
+    /// ```
+    pub fn keeps(&self) -> bool {
+        self.retention != TrashRetention::Disabled
+    }
+
+    /// An id for an entry that [`Trash::discard_as`] makes later, for a caller that records where
+    /// the item goes before it moves it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::trash::{EntryId, Trash};
+    ///
+    /// let id = Trash::reserve();
+    /// assert!(id.as_str().parse::<EntryId>().is_ok());
+    /// ```
+    pub fn reserve() -> EntryId {
+        EntryId(format!("{}-{}", now_ms(), uuid::Uuid::new_v4()))
+    }
+
+    /// [`Trash::discard`] into the entry `id`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::trash::{Trash, TrashRetention};
+    ///
+    /// # #[tokio::main] async fn main() {
+    /// let dir = tempfile::tempdir().unwrap();
+    /// let file = dir.path().join("a.bin");
+    /// std::fs::write(&file, b"x").unwrap();
+    /// let trash = Trash::new(dir.path().join("trash"), TrashRetention::default());
+    /// let id = Trash::reserve();
+    /// trash.discard_as(&id, &file).await.unwrap();
+    /// assert_eq!(trash.list().unwrap()[0].id, id.as_str());
+    /// # }
+    /// ```
+    pub async fn discard_as(&self, id: &EntryId, path: &Path) -> io::Result<()> {
+        let (this, id, path) = (self.clone(), id.clone(), path.to_path_buf());
+        tokio::task::spawn_blocking(move || {
+            this.discard_with(
+                &id,
+                &path,
+                |from, to| std::fs::rename(from, to),
+                remove_path,
+            )
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    /// Whether [`Trash::restore`] would leave an item at `to`: the entry `id` still holds one, or
+    /// one is already there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::trash::{Trash, TrashRetention};
+    ///
+    /// let dir = tempfile::tempdir().unwrap();
+    /// let trash = Trash::new(dir.path().join("trash"), TrashRetention::default());
+    /// assert!(!trash.holds(&Trash::reserve(), &dir.path().join("gone.bin")));
+    /// ```
+    pub fn holds(&self, id: &EntryId, to: &Path) -> bool {
+        self.dir.join(id.as_str()).join(ITEM_NAME).exists() || to.exists()
+    }
+
+    /// Moves the item of the entry `id` back to `to` and removes the entry. `Ok(true)` when an
+    /// item is then at `to`. A missing entry with an item already at `to` counts: the move into the
+    /// trash that the id was reserved for did not run. `Ok(false)` when the item is gone.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::trash::{Trash, TrashRetention};
+    ///
+    /// # #[tokio::main] async fn main() {
+    /// let dir = tempfile::tempdir().unwrap();
+    /// let file = dir.path().join("a.bin");
+    /// std::fs::write(&file, b"x").unwrap();
+    /// let trash = Trash::new(dir.path().join("trash"), TrashRetention::default());
+    /// let id = Trash::reserve();
+    /// trash.discard_as(&id, &file).await.unwrap();
+    /// assert!(trash.restore(&id, &file).await.unwrap());
+    /// assert!(file.exists());
+    /// # }
+    /// ```
+    pub async fn restore(&self, id: &EntryId, to: &Path) -> io::Result<bool> {
+        let entry = self.dir.join(id.as_str());
+        let to = to.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            let item = entry.join(ITEM_NAME);
+            let kind = match std::fs::symlink_metadata(&item) {
+                Ok(m) if m.is_dir() => TrashedKind::Dir,
+                Ok(_) => TrashedKind::File,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return to.try_exists(),
+                Err(e) => return Err(e),
+            };
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            move_item(
+                &item,
+                &to,
+                kind,
+                |from, to| std::fs::rename(from, to),
+                remove_path,
+            )
+            .map_err(|f| f.error)?;
+            remove_path(&entry, TrashedKind::Dir)?;
+            Ok(true)
+        })
+        .await
+        .map_err(io::Error::other)?
     }
 
     /// [`Trash::discard_sync`] with the rename and the source removal injected, so a test can
     /// force the cross-device branch and a partial removal.
     fn discard_with(
         &self,
+        id: &EntryId,
         path: &Path,
         rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
         remove: impl FnOnce(&Path, TrashedKind) -> io::Result<()>,
@@ -586,15 +719,14 @@ impl Trash {
                 Err(f) => Err(f),
             }
         })();
-        let entry_id = || format!("{trashed_at_ms}-{}", uuid::Uuid::new_v4());
         match staged {
-            Ok(true) => std::fs::rename(&staging, self.dir.join(entry_id())),
+            Ok(true) => std::fs::rename(&staging, self.dir.join(id.as_str())),
             Ok(false) => remove_path(&staging, TrashedKind::Dir),
             // The copy finished but the source is only partly removed: the staged copy is the
             // only complete one, so it becomes a listed entry (recoverable, and aged out by the
             // retention sweep) and the removal error is still returned.
             Err(f) if f.copy_complete => {
-                if let Err(e) = std::fs::rename(&staging, self.dir.join(entry_id())) {
+                if let Err(e) = std::fs::rename(&staging, self.dir.join(id.as_str())) {
                     tracing::warn!(error = %e, "a complete trash copy could not be finalised and stays under its staging name");
                 }
                 Err(f.error)

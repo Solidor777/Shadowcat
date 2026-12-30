@@ -15,6 +15,7 @@ use crate::data::undo_record::{Spent, UndoKind, UNDO_KEPT};
 use crate::test_ids::test_uuid;
 use crate::ws::protocol::{AssetOp, ChangeRef, UndoWarningKind};
 use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
+use crate::ws::test_support::no_assets;
 
 mod leave_fight;
 
@@ -164,7 +165,9 @@ impl Play {
             dir: self.modules_dir,
             cache: &self.cache,
         };
-        self.room.put_back(self.repo, who, modules, request).await
+        self.room
+            .put_back(self.repo, who, modules, no_assets(), request)
+            .await
     }
 
     /// Puts `change` back. Returns the new change and what was noted.

@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::auth::role::ServerRole;
 use crate::commands::call::current_call;
+use crate::data::asset::removal::AssetChanges;
 use crate::data::command::{
     apply_field_change, Command, FieldChange, Operation, UnsequencedCommand, WriteOrigin,
 };
@@ -1470,6 +1471,7 @@ impl Repository for SqliteRepository {
             ts,
             origin,
             tag,
+            assets: None,
             before_commit: None,
         })
         .await
@@ -1483,8 +1485,12 @@ impl Repository for SqliteRepository {
             ts,
             origin,
             tag,
+            assets,
             before_commit,
         } = write;
+        if assets.is_some() && ctx.world_role != crate::data::document::WorldRole::Gm {
+            return Err(DataError::Forbidden);
+        }
         // Load world default grants before opening the transaction: the
         // single-writer pool holds one connection, so a settings query mid-tx
         // would deadlock.
@@ -2448,6 +2454,13 @@ impl Repository for SqliteRepository {
             .ok_or(DataError::NotFound)?
             .get("seq");
 
+        // Rows of deleted assets go before the documents do, so that a folder deleted with its
+        // files moves none of them and each keeps its folder in the record.
+        let removed = match &assets {
+            Some(write) => Self::delete_asset_rows(docs.conn().await?, world_id, write).await?,
+            None => Vec::new(),
+        };
+
         let mut sequenced = Command {
             seq,
             world_id,
@@ -2819,6 +2832,20 @@ impl Repository for SqliteRepository {
                 .await?,
             ));
         }
+        // Restored after the operations, which bring back the folders the assets are filed in.
+        let restored = match &assets {
+            Some(write) => {
+                Self::insert_restored_assets(docs.conn().await?, write.store, &write.restore)
+                    .await?
+            }
+            None => Vec::new(),
+        };
+        if let Some(undo) = &mut undo {
+            undo.assets(
+                removed.clone(),
+                restored.iter().map(|(asset, _)| asset.id).collect(),
+            );
+        }
         let undo = undo
             .map(|undo| undo.finish(&sequenced.ops, &post_images))
             .transpose()?;
@@ -2849,12 +2876,30 @@ impl Repository for SqliteRepository {
             if let Some(step) = before_commit {
                 step.await?;
             }
-            tx.commit().await?;
+            match &assets {
+                Some(write) => {
+                    Self::restore_asset_files(write.store, &restored).await?;
+                    if let Err(error) = tx.commit().await {
+                        for (_, back) in &restored {
+                            write.store.remove_files(back).await;
+                        }
+                        return Err(error.into());
+                    }
+                    for gone in &removed {
+                        write.store.remove_files(gone).await;
+                    }
+                }
+                None => tx.commit().await?,
+            }
         }
         Ok(Applied {
             turns_passed,
             stored,
             drew_picture,
+            assets: AssetChanges {
+                removed,
+                restored: restored.into_iter().map(|(asset, _)| asset).collect(),
+            },
         })
     }
 
@@ -3423,6 +3468,7 @@ pub(crate) fn world_settings_keys(world: Uuid) -> [String; 5] {
 }
 
 mod agents;
+mod asset_writes;
 mod assets;
 mod documents;
 mod export_import;

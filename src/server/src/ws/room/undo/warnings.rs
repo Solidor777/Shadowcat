@@ -7,10 +7,11 @@ use std::collections::HashSet;
 
 use uuid::Uuid;
 
+use super::assets::ASSET_NOTE_TYPE;
 use super::Room;
 use crate::combat::transition::find_embedded;
 use crate::data::command::{pointer_tokens, Command, Operation};
-use crate::data::document::{world_of, Document, Scope, Visibility, WorldCapDefaults};
+use crate::data::document::{world_of, Document, Scope, Visibility, WorldCapDefaults, WorldRole};
 use crate::data::links::{links_of, LinkTarget};
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{
@@ -108,6 +109,10 @@ impl Reader<'_> {
         note: &UndoWarning,
         change: &StoredCommand,
     ) -> Result<bool, DataError> {
+        // An asset is no document, and only a GM's undo writes one.
+        if note.doc_type == ASSET_NOTE_TYPE {
+            return Ok(self.ctx.world_role == WorldRole::Gm);
+        }
         let (doc, access, hidden) = match self.repo.get_document(note.document).await? {
             Some(doc) => {
                 let access = self.access(&doc, None).await;

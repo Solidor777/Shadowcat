@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::{data_detail, data_reason};
 use crate::commands::{CallCtx, Outcome};
+use crate::data::asset::removal::AssetStore;
 use crate::data::command::WriteOrigin;
 use crate::data::document::WorldRole;
 use crate::ws::conn::merge_intents::handle_merge_intent;
@@ -109,7 +110,18 @@ pub(crate) async fn undo_change(call: &CallCtx<'_>, input: UndoChangeInput) -> O
         ts: call.now,
     };
     let repo = call.state.repo.as_ref();
-    match call.room.put_back(repo, call.ctx, modules, req).await {
+    let assets_dir = call.state.config.assets_path();
+    let store = AssetStore {
+        root: &assets_dir,
+        trash: &call.state.trash,
+    };
+    // Held across the write, which moves asset files.
+    let _files = call.state.write_barrier.read().await;
+    match call
+        .room
+        .put_back(repo, call.ctx, modules, store, req)
+        .await
+    {
         Ok(done) => Outcome::Done(Some(Box::new(ServerMsg::UndoResult(UndoResultReply {
             request_id: input.request_id,
             now: done.now,

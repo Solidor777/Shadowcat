@@ -947,6 +947,7 @@ fn welcome_carries_caps_role_and_requirements() {
         current_seq: 0,
         server_time: 0,
         server_version: "0.0.0-test".to_string(),
+        keeps_deleted_files: true,
         world_default_grants: CapabilityGrants::default(),
         user_role: WorldRole::Player,
         capability_requirements: Vec::new(),

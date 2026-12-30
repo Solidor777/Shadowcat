@@ -72,7 +72,7 @@ Every `ServerMsg` variant:
 
 | Frame | Purpose |
 |---|---|
-| `welcome` | Session bootstrap: world, `current_seq`, versions, grants, role, `role_capabilities`, contract/schema declarations, `online_users` (the members with a live connection in the world, your own included) and `agent_users` (the members who have a program at work) |
+| `welcome` | Session bootstrap: world, `current_seq`, versions, grants, role, `role_capabilities`, contract/schema declarations, `keeps_deleted_files` (whether a deleted file goes to the server trash), `online_users` (the members with a live connection in the world, your own included) and `agent_users` (the members who have a program at work) |
 | `event` | One sequenced, per-recipient-filtered command (ops batch). `author` says whose command it is. Its `intent_id` is the causing intent's id for the author and null for everyone else |
 | `reject` | Your intent was refused; carries `intent_id` + reason — roll back the prediction |
 | `resync_begin` | Replay window opens; `from_seq` is the first seq replayed |
@@ -85,7 +85,7 @@ Every `ServerMsg` variant:
 | `search_error` | Search request failed |
 | `scene_derived` | One update on a subscribed scene channel (`channel`, `computed_at_seq`, opaque payload) |
 | `scene_error` | Scene subscription failed |
-| `asset_changed` | Out-of-band notice: an asset was `created`, `replaced` (cache-bust signal), `moved` (name/folder/tags; version unchanged), `measured` (a sound's loudness correction was stored; clients only forget their cached correction) or `deleted` |
+| `asset_changed` | Out-of-band notice: an asset was `created` (new, or brought back by an undo), `replaced` (cache-bust signal), `moved` (name/folder/tags; version unchanged), `measured` (a sound's loudness correction was stored; clients only forget their cached correction) or `deleted` |
 | `scene_ping` | A user's transient location ping on a scene (includes your own echo) |
 | `emote` | A user's transient emote glyph over a token (includes your own echo) |
 | `ruler` | A member's shared live ruler: the route they are measuring, relayed unclipped to every connection in the room, the sender's own included. Recipients always see the canonical form: a stop (`active: false`) carries no points and an active frame carries at least one. `from` is stamped by the server; `origin` is the sending connection's token, relayed as given and not verified, and the originating client drops its own frame by it |
@@ -428,12 +428,17 @@ as an ordinary `event` whose `intent_id` is the `request_id`; the two can arrive
 order. Redo is the same message, naming the change that `undo_result` returned as `now`.
 
 - An undo is an ordinary write: it sets off no region trigger and rolls nothing at random.
+- Deleting assets (`DELETE /api/assets/{id}`, `POST /api/worlds/{world}/assets/delete`) or an asset
+  folder (`DELETE /api/asset-folders/{id}`) with `change` set to an id of the sender's choice is one
+  change: its `event` carries that id as `intent_id`, and undoing it takes the files back from the
+  server trash. The Welcome frame's `keeps_deleted_files` is `false` when the trash is off.
 - A change someone else has made to the same thing since does not stop it. The old value goes
   back and a warning says so. A player's token move is the exception: it goes back only to where
   that player's own move began, and not at all once someone else has moved the token.
 - A warning is `{ kind, document, doc_type, field }`. The kinds are `changed_since`, `gone`,
-  `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid` and
-  `link_gone` (what went back points at something that is not there). A player is warned only
+  `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid`,
+  `link_gone` (what went back points at something that is not there) and `file_gone` (a deleted
+  file is no longer in the trash). A player is warned only
   about what they may see.
 - A refusal's `reason` is `invalid` (this change can never be put back), `forbidden`,
   `conflict` (blocked for now) or `paused` (a paused session refuses a player's undo, not a

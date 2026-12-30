@@ -297,6 +297,19 @@ export interface AppContext {
    * @param cb - Called with each notice (the wire shape, see `AssetChangedNotice`).
    * @returns Unsubscribe function. */
   onAssetChanged(cb: (msg: AssetChangedNotice) => void): () => void;
+  /** Whether a deleted file goes to the server trash, where an undo takes it back.
+   * @returns `false` when the server's trash is off. */
+  keepsDeletedFiles(): boolean;
+  /** Deletes assets as one change of the person's undo history. GM-only.
+   * @param ids - The assets; at least one.
+   * @param name - The asset's name when `ids` holds one, else `null`.
+   * @returns Resolves once deleted; rejects with the server's reason. */
+  deleteAssets(ids: string[], name: string | null): Promise<void>;
+  /** Deletes an asset folder as one change of the person's undo history. GM-only.
+   * @param folderId - The `asset_folder` document.
+   * @param assets - `"reparent"` keeps the files, moving them to the parent; `"delete"` deletes them.
+   * @returns Resolves once deleted; rejects with the server's reason. */
+  deleteAssetFolder(folderId: string, assets: "reparent" | "delete"): Promise<void>;
   /** Subscribe to a SceneDerived channel; the session re-establishes it across
    * reconnects. Returns a synchronous unsubscribe handle. `opts.asUser` (GM-only see-as-player)
    * views the channel as that user; the server rejects it for non-GMs.

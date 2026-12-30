@@ -12,4 +12,4 @@
  * assert_eq!(json, "moved_to_top");
  * ```
  */
-export type UndoWarningKind = "changed_since" | "gone" | "already_there" | "no_parent" | "moved_to_top" | "removed_inside" | "kept" | "not_valid" | "link_gone";
+export type UndoWarningKind = "changed_since" | "gone" | "already_there" | "no_parent" | "moved_to_top" | "removed_inside" | "kept" | "not_valid" | "link_gone" | "file_gone";

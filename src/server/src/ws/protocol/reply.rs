@@ -196,6 +196,8 @@ pub enum UndoWarningKind {
     NotValid,
     /// Something the document points to is not there any more.
     LinkGone,
+    /// A deleted file is gone for good, so it did not come back.
+    FileGone,
 }
 
 /// One thing that did not go back as it was.

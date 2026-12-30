@@ -18,7 +18,7 @@ use crate::data::asset::Asset;
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, WorldCapDefaults,
 };
-use crate::http::assets::mutate::BulkAssetRequest;
+use crate::http::assets::mutate::{BulkAssetRequest, DeleteAssetsRequest};
 use crate::http::assets::query::{AssetPage, AssetQuery};
 use crate::http::assets::uploads::CreateUploadRequest;
 use crate::http::module_routes::InstalledModuleInfo;
@@ -764,15 +764,21 @@ route_list! {
     "asset_delete" (AssetIdInput) {
         changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/assets/{uuid}"],
         about: "Deletes a stored file. What uses it, such as a scene or a token, then shows no \
-                picture or plays no sound. A dry run does not apply, undo does not bring the file \
-                back, and a backup does not hold it."
+                picture or plays no sound. The file goes to the server's trash. A dry run does \
+                not apply, undo does not cover a tool call, and a backup does not hold the file."
+    }
+    "asset_delete_many" (DeleteAssetsRequest) {
+        changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{world}/assets/delete"],
+        about: "Deletes many stored files as one change, all of them or none, as asset_delete \
+                deletes one. A dry run does not apply, undo does not cover a tool call, and a \
+                backup does not hold the files."
     }
     "asset_folder_delete" (FolderDeleteInput) {
         changes: true, dry_run: Supported, routes: ["DELETE" "/api/asset-folders/{id}"],
         about: "Deletes a folder of stored files with the folders in it. The files move out of \
-                every folder, or are deleted too when `assets` is `delete`. The answer lists the \
-                change that was saved. Undo and a backup bring back the folder, and never a \
-                deleted file."
+                every folder, or are deleted too when `assets` is `delete`; those go to the server's \
+                trash. The answer lists the change that was saved. Undo does not cover a tool \
+                call, and a backup brings back the folder and never a deleted file."
     }
     "member_add" (AddMemberRequest) {
         changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{id}/members"],

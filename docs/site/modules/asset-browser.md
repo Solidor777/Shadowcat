@@ -44,6 +44,9 @@ the server enforcing placement and cycle rules. Deleting a folder offers a
 choice: keep its assets (re-parented to the deleted folder's parent) or purge
 them.
 
+Deleting one asset, a selection or a folder is one change each, which Undo takes
+back: the files return from the server's trash with their ids, tags and folders.
+
 ## Pick mode
 
 Other modules request an asset with `AppContext.pickAsset(opts)` — the browser

@@ -24,6 +24,7 @@ use crate::ws::protocol::{
 };
 use crate::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
 use crate::ws::room::{Room, RoomRegistry};
+use crate::ws::test_support::no_assets;
 
 /// A GM, a player, and an unrelated bystander in one world, with a live room.
 struct Harness {
@@ -358,7 +359,10 @@ async fn put_back(h: &Harness, ctx: &PermissionContext, seq: i64, request: Uuid)
         },
         ts: 0,
     };
-    let done = h.room.put_back(h.repo.as_ref(), ctx, modules, req).await;
+    let done = h
+        .room
+        .put_back(h.repo.as_ref(), ctx, modules, no_assets(), req)
+        .await;
     done.expect("put back").now.expect("something was written")
 }
 
@@ -545,7 +549,8 @@ async fn undoing_a_pull_is_refused_to_someone_who_could_not_pull_now() {
             },
             ts: 0,
         };
-        h.room.put_back(h.repo.as_ref(), &h.player, modules, req)
+        h.room
+            .put_back(h.repo.as_ref(), &h.player, modules, no_assets(), req)
     };
     let set = |id: Uuid, path: &'static str, old: serde_json::Value, new: serde_json::Value| {
         let op = Operation::Update {

@@ -15,6 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
+use crate::data::asset::removal::RemovedAsset;
 use crate::data::command::{values_semantically_eq, FieldChange, Operation};
 use crate::data::document::Document;
 use crate::data::engine::derived_engine_paths;
@@ -166,6 +167,12 @@ pub struct UndoRecord {
     /// The files that left a deleted folder, in the order the folders were deleted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<MovedFiles>,
+    /// The assets the change deleted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<RemovedAsset>,
+    /// The assets the change brought back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restored: Vec<Uuid>,
 }
 
 /// The files that left one deleted folder.
@@ -677,6 +684,10 @@ pub(crate) struct UndoDraft {
     before: HashMap<Uuid, Value>,
     /// The files that left a deleted folder so far.
     files: Vec<MovedFiles>,
+    /// The assets deleted.
+    removed: Vec<RemovedAsset>,
+    /// The assets brought back.
+    restored: Vec<Uuid>,
 }
 
 impl UndoDraft {
@@ -700,7 +711,21 @@ impl UndoDraft {
             sent,
             before: HashMap::new(),
             files: Vec::new(),
+            removed: Vec::new(),
+            restored: Vec::new(),
         }
+    }
+
+    /// Adds the assets the change deleted and those it brought back.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// draft.assets(removed, restored);
+    /// ```
+    pub(crate) fn assets(&mut self, removed: Vec<RemovedAsset>, restored: Vec<Uuid>) {
+        self.removed = removed;
+        self.restored = restored;
     }
 
     /// Keeps the stored form of a document that is about to be written. Only the first call for a
@@ -802,6 +827,8 @@ impl UndoDraft {
             docs,
             by_server,
             files: self.files,
+            removed: self.removed,
+            restored: self.restored,
         })
     }
 }

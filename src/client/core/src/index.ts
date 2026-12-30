@@ -193,6 +193,7 @@ export {
   uploadAsset,
   replaceAsset,
   deleteAsset,
+  deleteAssets,
   queryAssets,
   patchAsset,
   bulkPatchAssets,

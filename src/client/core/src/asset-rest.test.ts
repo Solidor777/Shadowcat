@@ -127,6 +127,16 @@ test("reconvertAsset POSTs and originalUrl is a plain path", async () => {
   expect(api.originalUrl("a1")).toBe("/api/assets/a1/original");
 });
 
+test("deleteAssets posts the selection once with its change id", async () => {
+  const fetch = mockFetch(204);
+  await api.deleteAssets("w1", ["a1", "a2"], "c1");
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/worlds/w1/assets/delete", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ids: ["a1", "a2"], change: "c1" }),
+  });
+});
+
 test("deleteAssetFolder DELETEs with the assets policy param", async () => {
   const f = mockFetch(204);
   await api.deleteAssetFolder("f1", "delete");

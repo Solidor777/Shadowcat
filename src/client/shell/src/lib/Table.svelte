@@ -182,6 +182,9 @@
         .request(opts ?? {})
         .then((ids) => (opts?.multiple ? ids : (ids?.[0] ?? null)))) as AppContext["pickAsset"],
     onAssetChanged: (cb) => session.onAssetChanged(cb),
+    keepsDeletedFiles: () => session.keepsDeletedFiles(),
+    deleteAssets: (ids, name) => session.deleteAssets(ids, name),
+    deleteAssetFolder: (folderId, assets) => session.deleteAssetFolder(folderId, assets),
     subscribeScene: (c, cb, opts) => session.subscribeScene(c, cb, opts),
     dispatchIntent: (ops) => session.dispatchIntent(ops),
     scene: session.sceneInteraction,

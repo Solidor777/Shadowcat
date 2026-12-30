@@ -32,6 +32,7 @@ use crate::ws::protocol::{EvictionReason, ServerMsg};
 use crate::ws::PingRateLimiter;
 
 mod agents;
+mod assets;
 mod audio_idle;
 mod background_audio;
 mod follow_ups;
@@ -58,6 +59,7 @@ pub(crate) use triggers::CombatTriggerTail;
 use triggers::{TriggerEffectPlan, TriggerReport, TurnRoundDedup};
 mod restore;
 pub mod undo;
+pub use assets::AssetDelete;
 pub use restore::{ForwardingChange, LeftOut, RestoreOf, RestoreReport, RESTORE_COMMAND_BYTES};
 
 /// What a dry run says of a call that makes a checkpoint.
@@ -1164,21 +1166,9 @@ impl Room {
         origin: WriteOrigin,
         tag: WriteTag,
     ) -> Result<Command, DataError> {
-        let tag = WriteTag {
-            preview: dry_run(),
-            undo: tag.undo.filter(|_| current_call().is_none()),
-            ..tag
-        };
-        let write = IntentWrite {
-            ctx,
-            world_id: self.world_id,
-            before_commit: self.checkpoint_step(repo, ctx, &ops, ts, origin).await?,
-            ops,
-            ts,
-            origin,
-            tag,
-        };
-        self.commit_write_locked(repo, write).await
+        let parts = assets::WriteParts { ops, assets: None };
+        self.commit_asset_ops_locked(repo, ctx, parts, ts, origin, tag)
+            .await
     }
 
     /// The part of `commit_ops_locked` that writes: `Repository::apply_intent_write`, then the
@@ -1190,14 +1180,14 @@ impl Room {
         write: IntentWrite<'_>,
     ) -> Result<Command, DataError> {
         let (preview, ctx, ts) = (write.tag.preview, write.ctx, write.ts);
-        let (stored, turns_passed) = match repo.apply_intent_write(write).await {
+        let (stored, turns_passed, assets) = match repo.apply_intent_write(write).await {
             Ok(applied) => {
                 if applied.drew_picture {
                     note_difference(
                         "the real call draws again, so a token may get another picture",
                     );
                 }
-                (applied.stored, applied.turns_passed)
+                (applied.stored, applied.turns_passed, applied.assets)
             }
             Err(e) => {
                 self.disable_at_fault_limit(repo, &e).await;
@@ -1208,6 +1198,7 @@ impl Room {
             if let Some(call) = current_call() {
                 call.note(|report| report.commands.push(stored.command.clone()));
             }
+            self.tell_of_assets(&assets);
             self.fire_passed_turns(repo, ctx, turns_passed, ts).await;
             return Ok(stored.command);
         }
@@ -1233,6 +1224,7 @@ impl Room {
         if let Some(call) = current_call() {
             call.note(|report| report.commands.push(stored.command.clone()));
         }
+        self.tell_of_assets(&assets);
         self.fire_passed_turns(repo, ctx, turns_passed, ts).await;
         Ok(stored.command.clone())
     }

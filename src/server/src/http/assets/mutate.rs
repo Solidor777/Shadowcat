@@ -4,7 +4,7 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, Method};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use serde::{Deserialize, Deserializer};
@@ -16,17 +16,20 @@ use crate::auth::session::AuthUser;
 use crate::commands::call::{dry_run, note_follow_on};
 use crate::data::asset::process::original_path;
 use crate::data::asset::{process_staged_blocking, Asset};
-use crate::data::command::{Command, Operation};
+use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::engine::ASSET_FOLDER_DOC_TYPE;
+use crate::data::permission::filter_for_caller;
 use crate::data::repository::Repository;
 use crate::http::error::AppError;
-use crate::http::{routes::require_gm, routes::write_ops, AppState};
+use crate::http::routes::{require_gm, write_ops};
+use crate::http::AppState;
 use crate::ws::protocol::{AssetOp, ServerMsg};
+use crate::ws::room::AssetDelete;
 
 use super::file_response::{not_modified, serve_file, FileResponse, MissingFile, Validator};
 use super::range::{Disposition, Route};
 use super::uploads::{validate_folder, validate_tags};
-use super::{commit_replacement, delete_asset_files_and_row, detect_audio_type};
+use super::{commit_replacement, delete_as_one_change, detect_audio_type};
 
 /// Tri-state deserializer: a missing key is `None` (leave unchanged), an
 /// explicit `null` is `Some(None)` (set to root), a value is `Some(Some(v))`.
@@ -589,6 +592,67 @@ pub async fn bulk(
     Ok(Json(updated))
 }
 
+/// `POST /api/worlds/{world}/assets/delete` body.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::assets::mutate::DeleteAssetsRequest;
+///
+/// let body: DeleteAssetsRequest =
+///     serde_json::from_str(r#"{"ids":["3fa85f64-5717-4562-b3fc-2c963f66afa6"]}"#).unwrap();
+/// assert!(body.change.is_none());
+/// ```
+#[derive(Debug, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct DeleteAssetsRequest {
+    /// The assets to delete; every one must belong to the world.
+    pub ids: Vec<Uuid>,
+    /// The id the person's tab gave the change; with it the delete can be undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub change: Option<Uuid>,
+}
+
+/// `POST /api/worlds/{world}/assets/delete` — GM-gated delete of several assets as one change
+/// (404 if any id is another world's asset; nothing is deleted then). The files go to the server
+/// trash.
+///
+/// # Examples
+///
+/// ```no_run
+/// # async fn demo(state: shadowcat::http::AppState, caller: shadowcat::agent::auth::Caller) {
+/// use shadowcat::http::assets::mutate::{delete_many, DeleteAssetsRequest};
+///
+/// let body = axum::Json(DeleteAssetsRequest { ids: vec![uuid::Uuid::new_v4()], change: None });
+/// let _ = delete_many(
+///     axum::extract::State(state),
+///     caller,
+///     axum::extract::Path(uuid::Uuid::new_v4()),
+///     body,
+/// )
+/// .await;
+/// # }
+/// ```
+pub async fn delete_many(
+    State(state): State<AppState>,
+    Caller { user, .. }: Caller,
+    Path(world): Path<Uuid>,
+    Json(body): Json<DeleteAssetsRequest>,
+) -> Result<StatusCode, AppError> {
+    let ctx = require_gm(&state, &user, world).await?;
+    if body.ids.is_empty() {
+        return Err(AppError::Unprocessable("ids must not be empty".into()));
+    }
+    let delete = AssetDelete {
+        assets: body.ids,
+        folder: None,
+        change: body.change,
+    };
+    delete_as_one_change(&state, &ctx, world, delete).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `?assets=` on `DELETE /api/asset-folders/{id}`.
 ///
 /// # Examples
@@ -596,23 +660,22 @@ pub async fn bulk(
 /// ```
 /// use shadowcat::http::assets::mutate::FolderDeleteQuery;
 ///
-/// let q = FolderDeleteQuery { assets: Some("delete".into()) };
+/// let q = FolderDeleteQuery { assets: Some("delete".into()), change: None };
 /// assert_eq!(q.assets.as_deref(), Some("delete"));
 /// ```
 #[derive(Debug, Deserialize)]
 pub struct FolderDeleteQuery {
     /// `reparent` (default): contained assets move to the folder's parent;
-    /// `delete`: every asset in the subtree is deleted first.
+    /// `delete`: every asset in the subtree is deleted with the folder.
     pub assets: Option<String>,
+    /// The id the person's tab gave the change; with it the delete can be undone.
+    pub change: Option<Uuid>,
 }
 
-/// `DELETE /api/asset-folders/{id}[?assets=reparent|delete]` — GM-gated
-/// folder delete. The folder document goes through the same `write_ops`
-/// path `routes::delete_document` uses (so the sub-folder cascade and the
-/// `delete_document_tx` reparent hook apply); with `assets=delete` every
-/// asset in the subtree is first removed through the shared asset-delete
-/// tail (files + `Deleted` broadcasts). A failure mid-purge leaves the
-/// already-deleted assets gone and the folder intact — the client re-issues.
+/// `DELETE /api/asset-folders/{id}[?assets=reparent|delete][&change=]` — GM-gated
+/// folder delete, as one change. The sub-folders go with the folder. The assets move to its
+/// parent (`delete_document_tx`), or with `assets=delete` are deleted by the same write, their
+/// files going to the server trash.
 ///
 /// # Examples
 ///
@@ -651,7 +714,10 @@ pub struct FolderDeleteQuery {
 ///     axum::extract::State(state),
 ///     caller,
 ///     axum::extract::Path(Uuid::new_v4()),
-///     axum::extract::Query(FolderDeleteQuery { assets: Some("reparent".into()) }),
+///     axum::extract::Query(FolderDeleteQuery {
+///         assets: Some("reparent".into()),
+///         change: None,
+///     }),
 /// )
 /// .await;
 /// # }
@@ -680,20 +746,39 @@ pub async fn delete_folder(
     let world = crate::data::document::world_of(&doc).ok_or(AppError::NotFound)?;
     // by-id route: a non-GM is 404, not 403 (existence hiding, as the
     // document routes do).
-    require_gm(&state, &user, world)
+    let ctx = require_gm(&state, &user, world)
         .await
         .map_err(|_| AppError::NotFound)?;
-    if purge {
-        let assets = state.repo.assets_in_folder_subtree_of(id).await?;
+    let ops = vec![Operation::Delete { doc }];
+    let repo = state.repo.as_ref();
+    let cmd = if purge {
         if dry_run() {
+            let assets = repo.assets_in_folder_subtree_of(id).await?;
             note_follow_on(&format!("delete {} files", assets.len()));
-        } else {
-            for asset_id in assets {
-                delete_asset_files_and_row(&state, asset_id).await?;
-            }
         }
-    }
-    write_ops(&state, &user, world, vec![Operation::Delete { doc }]).await
+        let delete = AssetDelete {
+            assets: Vec::new(),
+            folder: Some(id),
+            change: q.change,
+        };
+        delete_as_one_change(&state, &ctx, world, delete).await?
+    } else if let Some(change) = q.change {
+        let room = state
+            .ws
+            .rooms
+            .get_or_create(repo, world)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let ts = crate::auth::setup::now_millis();
+        room.publish_intent(repo, &ctx, change, ops, ts, WriteOrigin::Client)
+            .await?
+    } else {
+        return write_ops(&state, &user, world, ops).await;
+    };
+    let room = state.ws.rooms.get(world).ok_or(AppError::NotFound)?;
+    Ok(Json(
+        filter_for_caller(repo, &room, &ctx, &cmd, None).await?,
+    ))
 }
 
 #[cfg(test)]

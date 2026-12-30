@@ -38,7 +38,8 @@ export interface AssetChangedNotice {
   op: AssetOp;
   /** The asset's authoritative version at the time of the mutation: the bumped version for
    * `op: "replaced"`, the version the row held immediately before removal for
-   * `op: "deleted"`, `1` for `op: "created"`, and the unchanged current version for
+   * `op: "deleted"`, the new row's version for `op: "created"` (`1` for a new asset; higher than the
+   * deleted one's for an asset an undo brings back), and the unchanged current version for
    * `op: "moved"` or `op: "measured"` — a real ordering token in every case. */
   version: number;
 }
@@ -186,9 +187,8 @@ export class AssetResolver {
    * ```
    */
   onAssetChanged(msg: AssetChangedNotice): void {
-    // `created` (version 1) and `moved` (unchanged version) never lower the
-    // rev, and `created` clears a stale deleted marker only if the version
-    // is genuinely newer — the same monotonic rule every adoption follows.
+    // `created` and `moved` (unchanged version) never lower the rev, and `created` clears a
+    // deleted marker only if the version is newer (as it is for an asset an undo brings back).
     this.adoptVersion(msg.uuid, msg.version, msg.op === "deleted");
   }
 

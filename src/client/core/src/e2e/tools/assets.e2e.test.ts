@@ -248,6 +248,22 @@ describe("tool asset_delete", () => {
   });
 });
 
+describe("tool asset_delete_many", () => {
+  it("does: deletes a selection as one change", async () => {
+    const files = [await w.upload("m1.png", PIXEL, "image/png"), await w.upload("m2.png", PIXEL, "image/png")];
+    const { commands } = await w.agent.call("asset_delete_many", { ids: files.map((f) => f.id) });
+    expect(commands).toHaveLength(1);
+    for (const { id } of files) expect((await w.fetch(`/api/assets/${id}`)).status).toBe(404);
+  });
+
+  it("refuses: a selection holding a file of another world, and deletes none", async () => {
+    const { id } = await w.upload("m3.png", PIXEL, "image/png");
+    const refused = await w.agent.refuse("asset_delete_many", { ids: [id, elsewhere.asset] });
+    expect(refused.reason).toBe("not_found");
+    expect((await w.fetch(`/api/assets/${id}`)).status).toBe(200);
+  });
+});
+
 describe("tool asset_folder_delete", () => {
   /** Makes a folder with a folder and a file in it. */
   async function filled(name: string): Promise<{ outer: string; file: string }> {

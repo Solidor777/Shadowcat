@@ -461,6 +461,10 @@ pub async fn router(state: AppState) -> Router {
             post(assets::mutate::bulk).layer(agents_in(WorldFrom::PathId)),
         )
         .route(
+            "/api/worlds/{world}/assets/delete",
+            post(assets::mutate::delete_many).layer(agents_in(WorldFrom::PathId)),
+        )
+        .route(
             "/api/asset-folders/{id}",
             delete(assets::mutate::delete_folder).layer(agents_in(WorldFrom::AssetFolder)),
         )

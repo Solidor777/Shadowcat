@@ -630,6 +630,7 @@ pub async fn create_asset_from_bytes(
 pub mod audio_upgrade;
 pub mod process;
 pub mod query;
+pub mod removal;
 pub mod tags;
 
 #[cfg(test)]

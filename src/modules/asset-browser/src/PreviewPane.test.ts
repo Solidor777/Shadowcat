@@ -34,10 +34,10 @@ function asset(over: Record<string, unknown> = {}): Asset {
   } as unknown as Asset;
 }
 
-function pane(a: Asset, onChanged = vi.fn()) {
+function pane(a: Asset, onChanged = vi.fn(), over: Parameters<typeof setAppContextForTest>[0] = {}) {
   render(PreviewPane, {
     props: { asset: a, mutable: true, onChanged },
-    context: setAppContextForTest(),
+    context: setAppContextForTest(over),
   });
   return onChanged;
 }
@@ -183,13 +183,13 @@ test("a tag edit shows no progress notification", async () => {
   expect(notifyProgress).not.toHaveBeenCalled();
 });
 
-test("delete asks for confirmation before calling deleteAsset", async () => {
-  const del = vi.spyOn(api, "deleteAsset").mockResolvedValue();
-  const changed = pane(asset());
+test("delete asks for confirmation before deleting the asset under its name", async () => {
+  const del = vi.fn(() => Promise.resolve());
+  const changed = pane(asset(), vi.fn(), { deleteAssets: del });
   await fireEvent.click(screen.getByTestId("preview-delete"));
   expect(del).not.toHaveBeenCalled();
   await fireEvent.click(screen.getByTestId("preview-delete-confirm"));
-  await waitFor(() => expect(del).toHaveBeenCalledWith("a1"));
+  await waitFor(() => expect(del).toHaveBeenCalledWith(["a1"], "map.png"));
   expect(changed).toHaveBeenCalled();
 });
 
@@ -323,10 +323,10 @@ test("a failed tag edit posts an error notice", async () => {
 
 test("a failed delete posts an error notice", async () => {
   const notify = vi.fn(() => ({ dismiss() {} }));
-  vi.spyOn(api, "deleteAsset").mockRejectedValue(new Error("boom"));
+  const deleteAssets = vi.fn(() => Promise.reject(new Error("boom")));
   render(PreviewPane, {
     props: { asset: asset(), mutable: true, onChanged: vi.fn() },
-    context: setAppContextForTest({ notify }),
+    context: setAppContextForTest({ notify, deleteAssets }),
   });
   await fireEvent.click(screen.getByTestId("preview-delete"));
   await fireEvent.click(screen.getByTestId("preview-delete-confirm"));

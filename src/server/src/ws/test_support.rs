@@ -56,3 +56,14 @@ pub(crate) fn ws_engine(mut system: serde_json::Value) -> serde_json::Value {
 pub(crate) fn token_engine(x: f64, y: f64) -> serde_json::Value {
     serde_json::json!({ "x": x, "y": y, "w": 1.0, "h": 1.0, "rotation": 0.0 })
 }
+
+/// The asset store a test without asset files hands to an undo.
+pub(crate) fn no_assets() -> crate::data::asset::removal::AssetStore<'static> {
+    static TRASH: std::sync::LazyLock<crate::trash::Trash> = std::sync::LazyLock::new(|| {
+        crate::trash::Trash::new(std::env::temp_dir(), crate::trash::TrashRetention::Disabled)
+    });
+    crate::data::asset::removal::AssetStore {
+        root: std::path::Path::new("no-assets"),
+        trash: &TRASH,
+    }
+}

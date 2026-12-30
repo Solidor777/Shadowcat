@@ -17,11 +17,13 @@ import type { UndoResult } from "@shadowcat/core";
  */
 function warningLines(ctx: AppContext, warnings: UndoResult["warnings"]): string[] {
   const groups = new Map<string, Set<string>>();
-  for (const { kind, document, field } of warnings) {
+  for (const { kind, document, doc_type, field } of warnings) {
     let key: string = kind;
     // The document itself is still there when the warning is about a part of it.
     if ((kind === "gone" || kind === "already_there") && field !== null) key = `${kind}Part`;
     else if (kind === "link_gone" && ctx.role === "gm") key = "link_goneGm";
+    // An asset is a file, not a document, so it has its own words.
+    else if (kind === "moved_to_top" && doc_type === "asset") key = "moved_to_topAsset";
     groups.set(key, (groups.get(key) ?? new Set()).add(document));
   }
   return [...groups].map(([key, documents]) => {

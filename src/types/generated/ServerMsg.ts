@@ -59,6 +59,11 @@ server_time: bigint,
  */
 server_version: string, 
 /**
+ * Whether a deleted file goes to the server trash, where an undo takes it back. `false`
+ * when the trash is off: a delete removes files at once.
+ */
+keeps_deleted_files: boolean, 
+/**
  * The world's default per-document capability grants.
  */
 world_default_grants: CapabilityGrants, 
@@ -209,7 +214,7 @@ op: AssetOp,
  * The asset's authoritative version at the time of the mutation: the
  * bumped version for `Replaced` (the value a receiver's cache-bust
  * key must converge to), the version the row held immediately
- * before removal for `Deleted`, `1` for `Created`, and the
+ * before removal for `Deleted`, the new row's version for `Created`, and the
  * unchanged current version for `Moved` and for `Measured` — a real
  * ordering token in every case, letting a receiver compare it against any listing
  * snapshot straddling the mutation.

@@ -36,6 +36,10 @@ Pulling from a template and reverting a copy are changes in the list like any
 other. Pushing to copies is not in the list and cannot be undone; like a new
 change, it drops what you had undone.
 
+Deleting assets or an asset folder is one change. Undo brings the files back from
+the server's trash. Once they are gone for good a notice says so. With the trash
+turned off, deleting files adds no change to the list.
+
 The history holds your last 100 changes in the open tab. Reloading the page or
 leaving the world empties it. When something cannot go back exactly as it was,
 or an undo is refused, a notice says why.

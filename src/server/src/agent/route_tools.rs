@@ -494,7 +494,10 @@ pub(crate) async fn call_route_tool(
         "asset_delete" => {
             let AssetIdInput { id } = parse(input)?;
             must_be_here(state, world, ItemRef::Asset(id)).await?;
-            done(assets::delete(app, caller, Path(id)).await)
+            done(assets::delete(app, caller, Path(id), Query(Default::default())).await)
+        }
+        "asset_delete_many" => {
+            done(mutate::delete_many(app, caller, of_world, Json(parse(input)?)).await)
         }
         "asset_folder_delete" => {
             let FolderDeleteInput { id, assets } = parse(input)?;
@@ -503,7 +506,10 @@ pub(crate) async fn call_route_tool(
                 FolderAssets::Reparent => "reparent".to_string(),
                 FolderAssets::Delete => "delete".to_string(),
             });
-            let mode = Query(FolderDeleteQuery { assets });
+            let mode = Query(FolderDeleteQuery {
+                assets,
+                change: None,
+            });
             // The answer of the call lists the change, so it is not repeated here.
             done(mutate::delete_folder(app, caller, Path(id), mode).await)
         }

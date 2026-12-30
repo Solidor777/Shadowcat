@@ -13,6 +13,7 @@ use super::*;
 use crate::data::document::DocRole;
 use crate::ws::protocol::{ChangeRef, UndoWarningKind};
 use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
+use crate::ws::test_support::no_assets;
 
 /// The `world-settings` document `movement_scene` makes.
 fn settings() -> Uuid {
@@ -122,7 +123,9 @@ pub(super) async fn ask_with(
         change,
         ts: now_millis(),
     };
-    h.room.put_back(&h.repo, who, modules, request).await
+    h.room
+        .put_back(&h.repo, who, modules, no_assets(), request)
+        .await
 }
 
 /// Asks for `change` to be put back, with no modules installed.

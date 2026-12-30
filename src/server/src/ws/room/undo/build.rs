@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::assets::AssetPlan;
 use super::fields::{put_back, Found};
 use super::left_fight::{creature, LeftFights};
 use crate::data::command::{Command, Operation};
@@ -74,6 +75,8 @@ pub(super) struct Plan {
     pub(super) notes: Vec<UndoWarning>,
     /// The files to bring back into the folders that return.
     pub(super) files: Vec<MovedFiles>,
+    /// The assets to bring back and to delete again (`assets::plan_assets`).
+    pub(super) assets: AssetPlan,
 }
 
 /// The change that is put back.
@@ -175,6 +178,7 @@ pub(super) async fn build(
             needs: Vec::new(),
             notes: Vec::new(),
             files: Vec::new(),
+            assets: AssetPlan::default(),
         },
         index: HashMap::new(),
         returning: HashSet::new(),

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { bulkPatchAssets, deleteAsset, type WireDocument } from "@shadowcat/core";
+  import { bulkPatchAssets, type WireDocument } from "@shadowcat/core";
   import { ASSET_FOLDER_DOC_TYPE } from "./folderOps";
 
   let {
@@ -125,11 +125,9 @@
       disabled={busy}
       onclick={() => {
         confirmingDelete = false;
-        void run(async () => {
-          for (const id of selected) await deleteAsset(id);
-        });
+        void run(() => ctx.deleteAssets(selected, null));
       }}
-    >{t("assetBrowser.deleteConfirm")}</button>
+    >{t(ctx.keepsDeletedFiles() ? "assetBrowser.delete" : "assetBrowser.deleteConfirm")}</button>
     <button type="button" onclick={() => (confirmingDelete = false)}>
       {t("assetBrowser.pickCancel")}
     </button>

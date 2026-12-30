@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use uuid::Uuid;
 
+use crate::data::asset::removal::AssetWrite;
 use crate::data::command::{Command, FieldChange, Operation, UnsequencedCommand, WriteOrigin};
 use crate::data::document::{
     CapabilityRequirement, ContractDeclaration, Document, SchemaDeclaration, World,
@@ -41,6 +42,7 @@ use crate::data::DataError;
 ///         ts: 0,
 ///         origin: WriteOrigin::Client,
 ///         tag: Default::default(),
+///         assets: None,
 ///         before_commit: None,
 ///     }
 /// }
@@ -58,6 +60,8 @@ pub struct IntentWrite<'a> {
     pub origin: WriteOrigin,
     /// How it is stored (`Repository::apply_correlated_intent`).
     pub tag: WriteTag,
+    /// The assets the change deletes and brings back, which only a GM may do.
+    pub assets: Option<AssetWrite<'a>>,
     /// What must succeed for the change to be kept. The store holds its one writing connection
     /// while the step runs, so a step that writes to the store, or reads through that connection,
     /// waits for ever.
@@ -475,6 +479,7 @@ pub trait Repository: Send + Sync {
     ///         ts: 0,
     ///         origin: WriteOrigin::Client,
     ///         tag: Default::default(),
+    ///         assets: None,
     ///         before_commit: Some(Box::pin(async { Err(DataError::NoBackup) })),
     ///     };
     ///     assert!(repo.apply_intent_write(write).await.is_err());
@@ -484,6 +489,9 @@ pub trait Repository: Send + Sync {
         &self,
         write: IntentWrite<'_>,
     ) -> Result<crate::data::snapshot::Applied, DataError> {
+        if write.assets.is_some() {
+            return Err(DataError::OpFailed("this store keeps no assets".into()));
+        }
         if let Some(step) = write.before_commit {
             step.await?;
         }

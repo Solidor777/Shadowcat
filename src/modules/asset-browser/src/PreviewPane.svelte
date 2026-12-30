@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
   import { getAppContext, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS } from "@shadowcat/ui-kit";
-  import { patchAsset, deleteAsset, reconvertAsset, replaceAsset, originalUrl, fmtBytes } from "@shadowcat/core";
+  import { patchAsset, reconvertAsset, replaceAsset, originalUrl, fmtBytes } from "@shadowcat/core";
 
   let {
     asset,
@@ -317,9 +317,9 @@
           disabled={busy}
           onclick={() => {
             confirmingDelete = false;
-            void run(() => deleteAsset(asset.id));
+            void run(() => ctx.deleteAssets([asset.id], asset.original_name));
           }}
-        >{t("assetBrowser.deleteConfirm")}</button>
+        >{t(ctx.keepsDeletedFiles() ? "assetBrowser.delete" : "assetBrowser.deleteConfirm")}</button>
         <button type="button" onclick={() => (confirmingDelete = false)}>
           {t("assetBrowser.pickCancel")}
         </button>

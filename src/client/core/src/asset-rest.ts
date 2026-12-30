@@ -124,6 +124,26 @@ export async function deleteAsset(uuid: string): Promise<void> {
   if (!res.ok) throw new Error(`delete failed: ${res.status}`);
 }
 
+/** Deletes several assets of one world as one change (`http::assets::delete_many`). GM-only.
+ * @param world - The world the assets belong to.
+ * @param ids - The assets to delete; at least one.
+ * @param change - The id the change is told under, so the caller's undo history can name it.
+ * @example
+ * ```ts
+ * import { deleteAssets } from "@shadowcat/core";
+ *
+ * await deleteAssets("w1", ["00000000-0000-0000-0000-000000000001"]);
+ * ```
+ */
+export async function deleteAssets(world: string, ids: string[], change?: string): Promise<void> {
+  const res = await fetch(apiPath(`/api/worlds/${world}/assets/delete`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ids, change }),
+  });
+  if (!res.ok) throw new Error(`delete failed: ${res.status} ${await restErrorText(res)}`);
+}
+
 /** Most asset ids one `queryAssets` request may name in `ids` (the server answers 400 above it);
  * a caller holding more sends one request per chunk of this size. */
 export const MAX_QUERY_IDS = 100;
@@ -169,6 +189,7 @@ interface RestErrorBody {
  * path first. Sub-folders cascade either way (document invariant). GM-only.
  * @param id - The `asset_folder` document id.
  * @param assets - What happens to the subtree's assets.
+ * @param change - The id the change is told under, so the caller's undo history can name it.
  * @example
  * ```ts
  * import { deleteAssetFolder } from "@shadowcat/core";
@@ -179,8 +200,10 @@ interface RestErrorBody {
 export async function deleteAssetFolder(
   id: string,
   assets: "reparent" | "delete" = "reparent",
+  change?: string,
 ): Promise<void> {
-  const res = await fetch(apiPath(`/api/asset-folders/${id}?assets=${assets}`), { method: "DELETE" });
+  const query = change === undefined ? `assets=${assets}` : `assets=${assets}&change=${change}`;
+  const res = await fetch(apiPath(`/api/asset-folders/${id}?${query}`), { method: "DELETE" });
   if (!res.ok) throw new Error(`folder delete failed: ${res.status} ${await restErrorText(res)}`);
 }
 

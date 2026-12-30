@@ -632,7 +632,8 @@ impl PathErrorReason {
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(rename_all = "snake_case")]
 pub enum AssetOp {
-    /// A new asset row exists (version 1); listings are stale, no URL changes.
+    /// An asset row appeared: a new asset (version 1), or one an undo brought back (a version above
+    /// the deleted one, so a client drops its placeholder). Listings are stale.
     Created,
     /// The asset's bytes were replaced (version bumped; re-fetch).
     Replaced,
@@ -1028,6 +1029,9 @@ pub enum ServerMsg {
         /// per-session) rather than on public `/api/config` to avoid disclosing
         /// the exact build to unauthenticated callers.
         server_version: String,
+        /// Whether a deleted file goes to the server trash, where an undo takes it back. `false`
+        /// when the trash is off: a delete removes files at once.
+        keeps_deleted_files: bool,
         /// The world's default per-document capability grants.
         world_default_grants: crate::data::document::CapabilityGrants,
         /// The connecting user's role in this world.
@@ -1178,7 +1182,7 @@ pub enum ServerMsg {
         /// The asset's authoritative version at the time of the mutation: the
         /// bumped version for `Replaced` (the value a receiver's cache-bust
         /// key must converge to), the version the row held immediately
-        /// before removal for `Deleted`, `1` for `Created`, and the
+        /// before removal for `Deleted`, the new row's version for `Created`, and the
         /// unchanged current version for `Moved` and for `Measured` — a real
         /// ordering token in every case, letting a receiver compare it against any listing
         /// snapshot straddling the mutation.

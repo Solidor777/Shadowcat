@@ -652,6 +652,7 @@ async fn handle_socket(
             current_seq,
             modules_dir,
             module_scan_cache,
+            keeps_deleted_files: state.trash.keeps(),
             shutdown,
             last_activity: egress_last_activity,
         },
@@ -1521,6 +1522,8 @@ struct EgressConnState {
     /// Shared cache for the installed-module scan behind the Welcome frame's
     /// capability requirements — see `crate::modules::ModuleScanCache`.
     module_scan_cache: Arc<crate::modules::ModuleScanCache>,
+    /// Whether a deleted file goes to the server trash (`Trash::keeps`), told in the Welcome.
+    keeps_deleted_files: bool,
     /// Server-wide graceful-shutdown signal, cloned from `WsState::shutdown`. `egress_loop`
     /// selects on it and exits (sending a Close frame) once `WsState::trigger_shutdown` fires.
     shutdown: tokio::sync::watch::Receiver<bool>,
@@ -1566,6 +1569,7 @@ async fn egress_loop<S>(
         current_seq,
         modules_dir,
         module_scan_cache,
+        keeps_deleted_files,
         mut shutdown,
         last_activity,
     } = conn;
@@ -1614,6 +1618,7 @@ async fn egress_loop<S>(
             current_seq,
             server_time: now_millis(),
             server_version: env!("CARGO_PKG_VERSION").to_string(),
+            keeps_deleted_files,
             world_default_grants: actor_grants,
             user_role: ctx.world_role,
             capability_requirements: world_reqs,
