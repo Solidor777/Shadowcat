@@ -392,7 +392,7 @@
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.invites.mint")}</button>
     </form>
     {#if minted}
-      <div class="result" bind:this={resultEl}>
+      <div class="result" bind:this={resultEl} data-private>
         <p class="ok">{t("settings.invites.minted")}</p>
         <CopyField
           value={minted}
@@ -462,7 +462,7 @@
     </ul>
     {#if serverRole === "admin"}
       <h3 class="section-title">{t("settings.invites.addMember")}</h3>
-      <div class="add-member">
+      <div class="add-member" data-private>
         <Select
           label={t("settings.invites.account")}
           options={nonMembers.map((u) => ({ value: u.id, label: u.username }))}

@@ -782,7 +782,7 @@ describe("CombatTrackerPanel groups", () => {
   it("Escape closes only the group picker, not a floating panel's handler", async () => {
     const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
     const panelEscape = vi.fn(() => true);
-    const dispose = escapeCoordinator.register(ESCAPE_PRIORITY.FLOATING_PANEL, panelEscape);
+    const dispose = escapeCoordinator.register(ESCAPE_PRIORITY.PANEL, panelEscape);
     try {
       await fireEvent.click(getByLabelText("combatTracker.rowActions"));
       await fireEvent.click(getByTestId("context-menu-item-group"));

@@ -32,6 +32,28 @@ export class TabToolRefusal extends Error {
   }
 }
 
+/** What a handler returns to answer with a picture: an agent is sent it as a picture of its own,
+ * beside the value. */
+export class TabToolImage {
+  /**
+   * An answer with a picture.
+   * @param mimeType The picture's media type, such as `image/png`.
+   * @param data The picture's bytes in base64.
+   * @param value The rest of the answer, a JSON value.
+   * @example
+   * ```ts
+   * import { TabToolImage } from "@shadowcat/core";
+   *
+   * const answer = new TabToolImage("image/png", "iVBORw0KGgo=", { width: 1, height: 1 });
+   * ```
+   */
+  constructor(
+    readonly mimeType: string,
+    readonly data: string,
+    readonly value: unknown,
+  ) {}
+}
+
 /** One tool a tab offers. */
 export interface TabTool<I = unknown> {
   /** The tool's name, of the characters `a-z`, `0-9`, `_` and `-`. */
@@ -44,7 +66,7 @@ export interface TabTool<I = unknown> {
   changes: boolean;
   /** Carries out one call.
    * @param input The call's input, in the shape `input` describes.
-   * @returns The tool's answer, a JSON value or nothing. */
+   * @returns The tool's answer: a JSON value, nothing, or a `TabToolImage`. */
   handler(input: I): unknown | Promise<unknown>;
 }
 
@@ -175,11 +197,13 @@ export class TabToolRegistry {
     const handler = tool ? tool.handler.bind(tool) : this.#answers.get(name);
     if (!handler) return { ok: false, reason: "not_found", detail: `no tool named ${name}` };
     try {
-      const value = (await handler(input)) ?? null;
+      const answered = (await handler(input)) ?? null;
+      const image = answered instanceof TabToolImage ? { mime_type: answered.mimeType, data: answered.data } : undefined;
+      const value = answered instanceof TabToolImage ? answered.value : answered;
       // The answer goes back as JSON. A value that cannot be written so (a cycle, a BigInt, a
       // function) fails here, where the caller can still be told why.
       if (JSON.stringify(value) === undefined) throw new Error("the answer cannot be written as JSON");
-      return { ok: true, value };
+      return { ok: true, value, image };
     } catch (e) {
       if (e instanceof TabToolRefusal) return { ok: false, reason: e.reason, detail: e.detail ?? undefined };
       return { ok: false, reason: "failed", detail: e instanceof Error ? e.message : String(e) };

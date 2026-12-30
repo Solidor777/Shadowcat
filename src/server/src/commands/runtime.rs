@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::ws::protocol::TabImage;
+
 use super::{entry, DryRun, Refusal, RunsOn};
 
 /// What a caller is told when the call needs a browser tab and none is open.
@@ -96,7 +98,7 @@ pub struct RuntimeCall {
 /// use std::future::Future;
 /// use std::pin::Pin;
 ///
-/// use shadowcat::commands::runtime::{CommandProvider, RuntimeCall};
+/// use shadowcat::commands::runtime::{CommandProvider, RuntimeAnswer, RuntimeCall};
 /// use shadowcat::commands::Refusal;
 ///
 /// struct Echo;
@@ -109,8 +111,8 @@ pub struct RuntimeCall {
 ///     fn call(
 ///         &self,
 ///         call: RuntimeCall,
-///     ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, Refusal>> + Send + '_>> {
-///         Box::pin(async move { Ok(call.input) })
+///     ) -> Pin<Box<dyn Future<Output = Result<RuntimeAnswer, Refusal>> + Send + '_>> {
+///         Box::pin(async move { Ok(RuntimeAnswer { value: call.input, image: None }) })
 ///     }
 /// }
 /// ```
@@ -133,20 +135,20 @@ pub trait CommandProvider: Send + Sync {
     /// # Examples
     ///
     /// ```
-    /// use shadowcat::commands::runtime::{CommandProvider, RuntimeCall};
+    /// use shadowcat::commands::runtime::{CommandProvider, RuntimeAnswer, RuntimeCall};
     /// use shadowcat::commands::Refusal;
     ///
     /// async fn run(
     ///     by: &dyn CommandProvider,
     ///     call: RuntimeCall,
-    /// ) -> Result<serde_json::Value, Refusal> {
+    /// ) -> Result<RuntimeAnswer, Refusal> {
     ///     by.call(call).await
     /// }
     /// ```
     fn call(
         &self,
         call: RuntimeCall,
-    ) -> Pin<Box<dyn Future<Output = Result<Value, Refusal>> + Send + '_>>;
+    ) -> Pin<Box<dyn Future<Output = Result<RuntimeAnswer, Refusal>> + Send + '_>>;
 
     /// For a browser tab, when it last had focus; `None` for any other provider. Every tab also
     /// carries the built-in commands that run in a tab, and of several tabs the latest one is
@@ -185,6 +187,24 @@ pub struct Provided {
     pub by: Arc<dyn CommandProvider>,
     /// What it declared.
     pub entries: Arc<[RuntimeEntry]>,
+}
+
+/// What a provider answers a call with.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::commands::runtime::RuntimeAnswer;
+///
+/// let answer = RuntimeAnswer { value: serde_json::json!({ "open": true }), image: None };
+/// assert!(answer.image.is_none());
+/// ```
+#[derive(Debug, Clone)]
+pub struct RuntimeAnswer {
+    /// What it answered; `null` when it answered nothing.
+    pub value: Value,
+    /// The picture it made, when it made one.
+    pub image: Option<TabImage>,
 }
 
 /// The commands that were added while the server runs.
@@ -388,7 +408,7 @@ impl RuntimeCommands {
     ///     let _answer = commands.call(call).await;
     /// }
     /// ```
-    pub async fn call(&self, mut call: RuntimeCall) -> Result<Value, Refusal> {
+    pub async fn call(&self, mut call: RuntimeCall) -> Result<RuntimeAnswer, Refusal> {
         let by = self.find(&mut call)?;
         by.call(call).await
     }

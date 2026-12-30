@@ -311,6 +311,19 @@ export class ThemeController {
     return () => this.#documents.delete(doc);
   }
 
+  /** The registered secondary documents, which are the popped-out windows of this tab.
+   * @returns Them, in the order they were registered.
+   * @example
+   * ```ts
+   * import { theme } from "@shadowcat/ui-kit";
+   *
+   * const windows = [document, ...theme.secondaryDocuments()];
+   * ```
+   */
+  secondaryDocuments(): Document[] {
+    return [...this.#documents];
+  }
+
   /** Whether `id` names a built-in or a saved custom theme.
    * @param id The selector to check.
    * @returns True when `id` resolves to a theme.

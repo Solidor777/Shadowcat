@@ -655,7 +655,9 @@ tab's browser console says which and why. A module that offers tools needs an id
 characters. `input` is a plain JSON Schema of an
 object; the handler checks what it is given. The tool list adds fields of its own, `tab` and `dry_run`:
 a tool whose input has a field of either name, or whose `properties` is not an object, is refused. It returns a JSON value or nothing, directly or as a
-promise, within 10 seconds, and what it throws is reported to the caller. Set `changes` to `true`
+promise, within 10 seconds, and what it throws is reported to the caller. To answer with a
+picture, return a `TabToolImage` from `@shadowcat/core`: its type, its base64 bytes and the
+value that goes with it, at most 880,000 characters of base64 so the frame stays in bounds. Set `changes` to `true`
 when the tool changes or shows something. A write the handler makes is the person's own change and
 goes on their undo history. The tool goes when the module is disabled.
 

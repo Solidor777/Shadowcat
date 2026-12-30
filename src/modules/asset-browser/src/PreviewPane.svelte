@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, escapeCoordinator, escapeSave, escapeWithin, ESCAPE_PRIORITY, Icon, ICONS } from "@shadowcat/ui-kit";
   import { patchAsset, reconvertAsset, replaceAsset, originalUrl, fmtBytes } from "@shadowcat/core";
 
   let {
@@ -29,23 +29,12 @@
   let paneEl = $state<HTMLElement | null>(null);
 
   // Escape closes the pane when the keystroke comes from inside the asset browser that holds it, or
-  // from an element that holds the browser (WebKit does not focus a tapped button, so focus stays on
-  // the panel's own container). The document body and root hold every browser and so are excluded.
-  // TOOL priority is the lowest band, so every menu, overlay and modal, and the inline rename
-  // below, take Escape first.
+  // from an element that holds the browser. Every menu, overlay and modal takes Escape first, and
+  // the pane takes it before the panel around it.
   $effect(() => {
     if (!onClose || !paneEl) return;
     const scope = paneEl.closest("[data-testid=asset-browser]") ?? paneEl;
-    return escapeCoordinator.register(
-      ESCAPE_PRIORITY.TOOL,
-      () => onClose(),
-      (event) => {
-        const target = event.target;
-        if (!(target instanceof Node)) return false;
-        if (scope.contains(target)) return true;
-        return target !== document.body && target !== document.documentElement && target.contains(scope);
-      },
-    );
+    return escapeCoordinator.register(ESCAPE_PRIORITY.PANE, () => onClose(), escapeWithin(() => scope));
   });
 
   // The pane scrolls into view when it opens: in a narrow panel it stacks under the listing, below
@@ -61,20 +50,18 @@
   let renameDraft = $state("");
   let confirmingDelete = $state(false);
   let busy = $state(false);
-  /** The inline rename input, bound while a rename is in progress. */
-  let renameEl = $state<HTMLInputElement | null>(null);
-
-  // Escape cancels the inline rename only when the keystroke comes from the rename input itself.
-  $effect(() => {
-    if (!renaming || !mutable) return;
-    return escapeCoordinator.register(
-      ESCAPE_PRIORITY.OVERLAY,
-      () => {
-        renaming = false;
-      },
-      (event) => renameEl !== null && event.target === renameEl,
-    );
-  });
+  /** Ends the inline rename, saving a changed, non-empty name.
+   * @example
+   * ```
+   * // private function; wired to the rename input's Enter key and Escape save
+   * commitRename();
+   * ```
+   */
+  function commitRename(): void {
+    renaming = false;
+    const next = renameDraft.trim();
+    if (next && next !== asset.original_name) void run(() => patchAsset(asset.id, { name: next }));
+  }
 
   /** Runs one mutation with the shared busy/error/refresh handling.
    * @param op - The REST call to run.
@@ -183,13 +170,10 @@
       onkeydown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          renaming = false;
-          const next = renameDraft.trim();
-          if (next && next !== asset.original_name)
-            void run(() => patchAsset(asset.id, { name: next }));
+          commitRename();
         }
       }}
-      bind:this={renameEl}
+      use:escapeSave={commitRename}
     />
   {:else}
     <h3 class="name section-title">

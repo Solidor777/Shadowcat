@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { TabToolRegistry, type TabTool } from "./tab-tools";
+import { TabToolImage, TabToolRegistry, type TabTool } from "./tab-tools";
 
 const tool = (name: string, handler: TabTool["handler"]): TabTool => ({
   name,
@@ -28,4 +28,11 @@ test("an answer that cannot be written as JSON is a failure that says why", asyn
 
   expect(await tools.call("my-module__big", {})).toMatchObject({ ok: false, reason: "failed", detail: expect.stringContaining("BigInt") });
   expect(await tools.call("my-module__fn", {})).toMatchObject({ ok: false, reason: "failed" });
+});
+
+test("a picture answer travels beside its value", async () => {
+  const tools = new TabToolRegistry();
+  tools.register("core", tool("shot", () => new TabToolImage("image/png", "aGk=", { width: 2 })));
+
+  expect(await tools.call("shot", {})).toEqual({ ok: true, value: { width: 2 }, image: { mime_type: "image/png", data: "aGk=" } });
 });

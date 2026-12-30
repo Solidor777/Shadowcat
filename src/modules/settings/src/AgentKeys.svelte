@@ -189,7 +189,7 @@
       </button>
     </form>
     {#if made}
-      <div class="result" bind:this={resultEl}>
+      <div class="result" bind:this={resultEl} data-private>
         <p>{t("settings.agents.made")}</p>
         <CopyField
           value={made.key}

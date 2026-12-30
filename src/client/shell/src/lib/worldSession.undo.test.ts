@@ -133,6 +133,16 @@ test("a confirmed change is one item and a refused one is none", async () => {
   expect(h.items()).toEqual(["moved"]);
 });
 
+test("commitIntent answers with what the server did: saved or refused", async () => {
+  const t = await enter("gm");
+  const saved = t.session.commitIntent([moveX("tok1", 0, 1)]);
+  t.event([moveX("tok1", 0, 1)], t.last("intent").intent_id);
+  expect(await saved).toBe(true);
+  const refused = t.session.commitIntent([moveX("tok1", 1, 2)]);
+  t.push({ type: "reject", intent_id: t.last("intent").intent_id, reason: "conflict", detail: null });
+  expect(await refused).toBe(false);
+});
+
 test("a move is one item with its own number", async () => {
   const h = await enter();
   await move(h);

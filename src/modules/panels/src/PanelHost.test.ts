@@ -1120,3 +1120,38 @@ test("a docked panel the compact view showed is back in the dock after the windo
   await Promise.resolve();
   expect(slot.closest(".sc-dockview-panel-content")).not.toBeNull();
 });
+
+test("Escape in a panel's field leaves the field, then closes a floating panel or a sheet and leaves a docked panel open", async () => {
+  const registry = new ContributionRegistry();
+  const placements = { "sheet:d1": "floating", "sheet:d2": "docked", "chat:panel": "docked" } as const;
+  for (const [id, kind] of Object.entries(placements)) {
+    registry.contribute({
+      id,
+      contract: PANEL_CONTRACT,
+      component: CountingPanel,
+      props: { onMountFn: () => {} },
+      panel: { icon: "c", labelKey: "chat.tab", defaultPlacement: kind === "floating" ? { kind } : { kind, zone: id === "chat:panel" ? "left" : "right" } },
+    });
+  }
+  const bridge = new PanelsBridge(silentLogger);
+  const closed = vi.spyOn(bridge, "notifyClosed");
+  const context = setAppContextForTest({ contributions: registry, role: "gm", panels: bridge as AppContext["panels"] });
+  const { container } = render(PanelHost, { props: { engine: new DockviewEngine() }, context });
+  await Promise.resolve();
+
+  /** Types in a field of panel `id` and presses Escape twice. */
+  const escapeTwice = (id: string): void => {
+    const slot = container.ownerDocument.querySelector<HTMLElement>(`[data-panel="${id}"]`)!;
+    const input = slot.appendChild(document.createElement("input"));
+    input.focus();
+    void fireEvent.keyDown(input, { key: "Escape" });
+    expect(document.activeElement).toBe(slot);
+    expect(closed).not.toHaveBeenCalledWith(id);
+    void fireEvent.keyDown(slot, { key: "Escape" });
+  };
+
+  escapeTwice("sheet:d1");
+  escapeTwice("sheet:d2");
+  escapeTwice("chat:panel");
+  expect(closed.mock.calls).toEqual([["sheet:d1"], ["sheet:d2"]]);
+});

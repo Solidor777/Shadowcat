@@ -68,6 +68,7 @@
     aria-labelledby={titleId}
     aria-describedby={messageId}
     tabindex="-1"
+    data-escape-home
     data-testid="confirm-dialog"
     bind:this={dialogEl}
   >

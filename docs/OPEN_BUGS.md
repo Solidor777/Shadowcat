@@ -115,11 +115,6 @@ inferred. Deferrals belong in `TODO.md`, not here.
   `#handleGroupDimensionsChange` divides the upper group's new height by a sum that holds the lower group's height from
   one pointer step earlier, so the saved share is inexact. A faster drag gives a larger step.
 
-## Panels — docking on the left
-
-- [Medium, SEEN in a browser at 1280 px wide] Docking a panel on the left, by its menu or by a tool, squeezes the panels
-  docked on the right to 100 px, so the chat cannot be read until the edge is dragged back.
-
 ## Audio — listening as a token
 
 - [Low, READ in the code, not reproduced] The token chosen in "Listen as" is not sent again after the connection drops and

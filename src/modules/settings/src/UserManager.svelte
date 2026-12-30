@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { getAppContext, confirmDialog, LiveRegion, PasswordField } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, LiveRegion, PasswordField, escapeCoordinator, escapeWithin, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
   import { listUsers, createUser, deleteUser, resetUserPassword, type ServerUser } from "@shadowcat/core";
 
   // Server-administration surface: creating accounts and listing them are both
@@ -22,6 +22,21 @@
   // The account whose reset field is open, if any; one at a time.
   let resetting = $state<ServerUser | null>(null);
   let resetPassword = $state("");
+  /** The open reset form. */
+  let resetFormEl = $state<HTMLElement | null>(null);
+
+  // The reset form closes on Escape from inside it or from the window that holds it, before the
+  // window itself does.
+  $effect(() => {
+    if (!resetting) return;
+    return escapeCoordinator.register(
+      ESCAPE_PRIORITY.OVERLAY,
+      () => {
+        if (resetting) toggleReset(resetting);
+      },
+      escapeWithin(() => resetFormEl),
+    );
+  });
   let resetError = $state<string | null>(null);
   // The username of the account whose password was just changed.
   let resetDone = $state<string | null>(null);
@@ -256,7 +271,7 @@
     {#if !loaded}
       <p>{t("settings.users.loading")}</p>
     {:else}
-      <ul>
+      <ul data-private>
         {#each users as u (u.id)}
           <li>
             <span>{u.username} <span class="tier">{u.server_role}</span></span>
@@ -271,7 +286,7 @@
               </span>
             {/if}
             {#if resetting?.id === u.id}
-              <form onsubmit={submitReset}>
+              <form onsubmit={submitReset} bind:this={resetFormEl}>
                 <PasswordField
                   bind:value={resetPassword}
                   label={t("settings.users.newPasswordFor", { username: u.username })}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { WsClient, NotConnectedError, RequestTimeoutError, PathfindError, SessionPausedError, UndoError } from "./ws-client";
+import { TabToolImage } from "./tab-tools";
 import type { MoveStream, WsClientHandlers } from "./ws-client";
 import { MockServer } from "./mock-server";
 import { DocumentStore } from "./store";
@@ -1176,6 +1177,27 @@ describe("WsClient", () => {
     const reply = await p;
     expect(reply.streams.map((s) => s.tokenId)).toEqual(["tok1"]);
     expect(reply.refused).toMatchObject({ tokens: ["tok2"], error: { message: "token is locked" } });
+  });
+
+  it("callCommand resolves a picture answer as a TabToolImage", async () => {
+    const sent: string[] = [];
+    let onMessage: (d: string) => void = () => {};
+    const client = new WsClient({
+      world: "w1",
+      connect: (h) => {
+        onMessage = h.onMessage;
+        return Promise.resolve({ send: (d) => sent.push(d), close: () => {} });
+      },
+      handlers: noop,
+    });
+    await client.start();
+
+    const p = client.callCommand("element_picture", { panel: "chat:panel" });
+    const frame = JSON.parse(sent.find((s) => JSON.parse(s).type === "call_command")!);
+    const image = { mime_type: "image/png", data: "aGk=" };
+    onMessage(JSON.stringify({ type: "call_command_result", request_id: frame.request_id, result: { ok: true, value: { width: 2 }, image } }));
+
+    await expect(p).resolves.toEqual(new TabToolImage("image/png", "aGk=", { width: 2 }));
   });
 
   it("moveRequest rejects on move_error", async () => {

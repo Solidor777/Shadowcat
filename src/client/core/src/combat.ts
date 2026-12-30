@@ -296,14 +296,17 @@ export interface CombatApi {
    * @param combatantId The combatant to update.
    * @param defeated The new defeated state. */
   setDefeated(combatantId: string, defeated: boolean): void;
-  /** Creates a `combatant-group` under `combatId`: one intent. Members join it through
-   * `NewCombatant.group` or `setGroup`.
+  /** Creates a `combatant-group` under `combatId`, with any new combatants in it: one intent.
+   * Existing combatants join it through `setGroup`.
    * @param combatId The combat the group belongs to.
    * @param name The group's display name.
    * @param color Optional css `#rrggbb` accent.
+   * @param members Combatants to add to the combat as this group's members; their own `group` is
+   * not read.
    * @returns The new group document's id.
-   * @throws {CombatClientError} `code: "not-connected"` when the host dropped the intent. */
-  createGroup(combatId: string, name: string, color?: string): string;
+   * @throws {CombatClientError} `code: "no-host"` as `addCombatants`; `code: "not-connected"`
+   * when the host dropped the intent. */
+  createGroup(combatId: string, name: string, color?: string, members?: NewCombatant[]): string;
   /** Moves a combatant into a group, or out of every group with `null`. A group's members
    * share one initiative slot on the next roll or sort.
    * @param combatantId The combatant to update.
@@ -560,6 +563,32 @@ export class CombatController implements CombatApi {
   }
 
   addCombatants(combatId: string, entries: NewCombatant[]): string[] {
+    const { ops, ids } = this.newCombatants(combatId, entries);
+    this.dispatch(ops);
+    return ids;
+  }
+
+  /** Builds the operations that add combatants: their creates and one turn-order update.
+   * @param combatId The combat to add to.
+   * @param entries The combatants to add.
+   * @returns The operations and the new combatants' ids, in the order of `entries`.
+   * @throws {CombatClientError} `code: "no-host"` when an entry names neither a resolvable token
+   * nor actor.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * const { ops, ids } = this.newCombatants("combat-1", [{ tokenId: "token-1" }]);
+   * ```
+   */
+  private newCombatants(
+    combatId: string,
+    entries: NewCombatant[],
+  ): {
+    /** The creates and the turn-order update. */
+    ops: WireOperation[];
+    /** The new combatants' ids. */
+    ids: string[];
+  } {
     const combat = this.deps.documents.get(combatId);
     const engine = combat?.engine as CombatEngine | undefined;
     const oldOrder = engine?.order ?? [];
@@ -602,8 +631,7 @@ export class CombatController implements CombatApi {
       newIds.push(doc.id);
     }
     ops.push(buildUpdate(combatId, [{ path: "/engine/order", old: oldOrder, value: [...oldOrder, ...newIds] }]));
-    this.dispatch(ops);
-    return newIds;
+    return { ops, ids: newIds };
   }
 
   addEvent(combatId: string, ev: NewEvent): string {
@@ -688,9 +716,10 @@ export class CombatController implements CombatApi {
     this.dispatch([buildUpdate(combatantId, [{ path: "/engine/defeated", old: engine?.defeated ?? false, value: defeated }])]);
   }
 
-  createGroup(combatId: string, name: string, color?: string): string {
+  createGroup(combatId: string, name: string, color?: string, members: NewCombatant[] = []): string {
     const doc = buildCombatantGroupDoc(this.deps.world(), combatId, name, color);
-    this.dispatch([{ op: "create", doc }]);
+    const added = members.length === 0 ? [] : this.newCombatants(combatId, members.map((member) => ({ ...member, group: doc.id }))).ops;
+    this.dispatch([{ op: "create", doc }, ...added]);
     return doc.id;
   }
 

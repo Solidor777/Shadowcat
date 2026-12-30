@@ -551,7 +551,9 @@ Browsers cannot set this header.
 
 A browser tab offers tools for what only exists there. It sends `tab_register`, reports
 `tab_focus`, receives `tab_call` and answers `tab_result` with
-`{ "ok": true, "value": ... }` or `{ "ok": false, "reason": "...", "detail": "..." }`.
+`{ "ok": true, "value": ... }` or `{ "ok": false, "reason": "...", "detail": "..." }`. A
+successful answer may carry a picture beside its value, `"image": { "mime_type": "image/png",
+"data": "<base64>" }`; a program receives it as an image block after the text.
 
 A program sees these tools only for the tabs of its key's owner. A call goes to the tab focused last, or to the one named in `tab`. The call fails when no
 tab is open, when the tab closes, or when it stays silent for 10 seconds. A tab offers at most

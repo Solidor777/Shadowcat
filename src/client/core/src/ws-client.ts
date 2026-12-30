@@ -29,6 +29,7 @@ import {
   type WirePathErrorReason,
   type WireEvictionReason,
 } from "./wire";
+import { TabToolImage } from "./tab-tools";
 import type { AssetChangedNotice } from "./assets";
 import type { VfxPlayRequest } from "./vfx";
 import { randomUuid } from "./uuid";
@@ -1777,7 +1778,10 @@ export class WsClient {
         if (p) {
           clearTimeout(p.timer);
           this.commandPending.delete(msg.request_id);
-          if (msg.result.ok) p.resolve(msg.result.value);
+          if (msg.result.ok) {
+            const { value, image } = msg.result;
+            p.resolve(image ? new TabToolImage(image.mime_type, image.data, value) : value);
+          }
           else p.reject(new CallCommandError(msg.result.reason, msg.result.detail ?? null));
         }
         break;
@@ -2893,7 +2897,8 @@ export class WsClient {
    * @param input Its input.
    * @param opts Request options; `timeoutMs` defaults to 15000, longer than the server waits for
    * a tab, so that the server's own refusal arrives first.
-   * @returns The command's answer. Rejects with a `CallCommandError` when it is refused.
+   * @returns The command's answer, as a `TabToolImage` when it has a picture. Rejects with a
+   * `CallCommandError` when it is refused.
    * @example
    * ```ts
    * import { WsClient, webSocketConnect } from "@shadowcat/core";

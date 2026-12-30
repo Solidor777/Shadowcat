@@ -41,10 +41,8 @@
     // field holds a non-null value (mirrors GameSettingsPanel's `set` helper fix).
     const eng = registry.engine as FactionRegistryEngine;
     const current = eng.factions[id] as Partial<Faction> | undefined;
-    for (const [k, v] of Object.entries(patch)) {
-      const old = current?.[k as keyof Faction] ?? null;
-      ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/factions/${id}/${k}`, old, value: v }])]);
-    }
+    const changes = Object.entries(patch).map(([k, v]) => ({ path: `/engine/factions/${id}/${k}`, old: current?.[k as keyof Faction] ?? null, value: v }));
+    ctx.dispatchIntent([buildUpdate(registry.id, changes)]);
   }
   /** GM registry editor: appends a new faction entry under a fresh random id, with a
    * placeholder name/color and neutral stance for the GM to rename in place.

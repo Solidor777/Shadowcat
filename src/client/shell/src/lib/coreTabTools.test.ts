@@ -5,6 +5,11 @@ import { __APP_CONTEXT_KEY__, buildSettingsFile, theme, type AppContext } from "
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { registerCoreTabTools } from "./coreTabTools";
 
+// jsdom lays nothing out and paints nothing, so the drawing itself is stood in.
+vi.mock("modern-screenshot", () => ({
+  domToCanvas: vi.fn(async () => ({ width: 40, height: 20, toDataURL: () => "data:image/png;base64,aGk=" })),
+}));
+
 vi.mock("@shadowcat/core", async (importActual) => ({
   ...(await importActual<typeof import("@shadowcat/core")>()),
   getAssetMeta: vi.fn(),
@@ -285,6 +290,37 @@ describe("registerCoreTabTools", () => {
     expect(putUiState).not.toHaveBeenCalled();
   });
 
+  it("draws one element, lists several matches and never draws personal information", async () => {
+    document.body.innerHTML =
+      '<p class="row">first</p><p class="row">second<span data-private>code-555</span></p><div data-private><p class="secret">key</p></div><p id="gone">x</p>';
+    const sized = (selector: string) => {
+      document.querySelector(selector)!.getBoundingClientRect = () => ({ width: 80, height: 40 }) as DOMRect;
+    };
+    sized(".row");
+    const s = setup();
+
+    expect(await s.tools.call("element_picture", { selector: ".row" })).toMatchObject({
+      ok: true,
+      value: { matches: [{ match: 0, tag: "p", text: "first" }, { match: 1, tag: "p", text: "second" }] },
+    });
+    expect(await s.tools.call("element_picture", { selector: ".row", match: 0 })).toEqual({
+      ok: true,
+      value: { width: 40, height: 20, scale: 0.5 },
+      image: { mime_type: "image/png", data: "aGk=" },
+    });
+    for (const [input, reason] of [
+      [{ selector: ".secret" }, "private"],
+      [{ selector: ".none" }, "not_found"],
+      [{ selector: "#gone" }, "hidden"],
+      [{ selector: ".row[" }, "invalid"],
+      [{ panel: "no" }, "forbidden"],
+      [{}, "invalid"],
+    ] as const) {
+      expect(await s.tools.call("element_picture", input)).toMatchObject({ ok: false, reason });
+    }
+    document.body.innerHTML = "";
+  });
+
   it("answers audio_listen_as without declaring it", async () => {
     const s = setup();
     expect(await s.tools.call("audio_listen_as", { token: "t1" })).toEqual({ ok: true, value: null });
@@ -328,7 +364,7 @@ describe("registerCoreTabTools", () => {
 
   it("takes its tools out again", async () => {
     const s = setup();
-    expect(s.tools.list()).toHaveLength(23);
+    expect(s.tools.list()).toHaveLength(24);
     s.withdraw();
     expect(s.tools.list()).toEqual([]);
     expect(await s.tools.call("audio_listen_as", { token: null })).toMatchObject({ ok: false, reason: "not_found" });

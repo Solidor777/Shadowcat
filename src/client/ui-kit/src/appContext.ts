@@ -326,6 +326,12 @@ export interface AppContext {
    * (the module write path). `ctx.client`/`store` reflect the prediction.
    * @param ops - The wire operations to apply as one intent. */
   dispatchIntent(ops: WireOperation[]): void;
+  /** `dispatchIntent` that also answers what the server did with the change, for a caller that
+   * must not report success before it is stored.
+   * @param ops The wire operations to apply as one intent.
+   * @returns Resolves `true` once saved, `false` when refused or not sent (nothing is written),
+   * `null` when the connection was lost before the answer. */
+  commitIntent(ops: WireOperation[]): Promise<boolean | null>;
   /** Canvas interaction seam: set the active tool, snap to grid, mark a dragged
    * token. No-ops until the Stage attaches the render engine. */
   scene: SceneInteraction;

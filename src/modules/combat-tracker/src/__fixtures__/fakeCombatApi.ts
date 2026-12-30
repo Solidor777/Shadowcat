@@ -245,8 +245,8 @@ export function fakeCombatApi(
     setDefeated(combatantId: string, defeated: boolean) {
       record("setDefeated", [combatantId, defeated]);
     },
-    createGroup(combatId: string, name: string, color?: string) {
-      record("createGroup", [combatId, name, color]);
+    createGroup(combatId: string, name: string, color?: string, members?: NewCombatant[]) {
+      record("createGroup", [combatId, name, color, members]);
       return "new-group";
     },
     setGroup(combatantId: string, groupId: string | null) {

@@ -14,6 +14,7 @@ use crate::agent::session::AgentSession;
 use crate::commands::Refusal;
 use crate::data::command::{Command, Operation};
 use crate::ws::protocol::ServerMsg;
+use crate::ws::protocol::TabImage;
 
 /// The most bytes of an answer that are sent at once. A program that is a language model reads
 /// everything it is sent, so a very long answer would push the rest of its work out of view.
@@ -31,6 +32,7 @@ const PART_BYTES: usize = 60_000;
 ///     commands: vec![],
 ///     reply: None,
 ///     data: None,
+///     image: None,
 ///     dry_run: None,
 /// };
 /// assert_eq!(serde_json::to_value(answer).unwrap()["commands"], serde_json::json!([]));
@@ -47,6 +49,9 @@ pub struct CallResult {
     /// What an operation that only the door has read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
+    /// The picture a tab's tool made. It is sent beside the answer's text, not in it.
+    #[serde(skip)]
+    pub image: Option<TabImage>,
     /// What the call would do, when it was a dry run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dry_run: Option<DryRunReport>,

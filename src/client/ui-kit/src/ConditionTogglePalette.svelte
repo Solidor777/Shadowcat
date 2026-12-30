@@ -5,7 +5,7 @@
   // click's mutated set come from this one component.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "./appContext";
-  import { conditionTarget, buildUpdate, type Condition, type ConditionRegistryEngine, type ConditionTarget, type WireDocument } from "@shadowcat/core";
+  import { conditionTarget, buildUpdate, type Condition, type ConditionRegistryEngine, type ConditionTarget, type WireDocument, type WireOperation } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -65,7 +65,9 @@
    * decided by `isActive`'s verdict over that identical set: when uniformly active, this REMOVES
    * the condition from each target that currently has it; otherwise (mixed or none), this ADDS it
    * to each target currently missing it — a target that already has it is left untouched in that
-   * second branch.
+   * second branch. The writes go as one change; linked tokens share their actor, so each
+   * document is written once. A player's selection larger than the server takes in one change is
+   * sent in as few changes as fit.
    * @param conditionId The registry key to toggle.
    * @example
    * ```
@@ -75,13 +77,17 @@
    */
   function toggle(conditionId: string): void {
     const active = isActive(conditionId);
+    const writes = new Map<string, WireOperation>();
     for (const tgt of editableTargets()) {
       const has = tgt.conditions.includes(conditionId);
-      if (active === has) {
-        const next = has ? tgt.conditions.filter((c) => c !== conditionId) : [...tgt.conditions, conditionId];
-        ctx.dispatchIntent([buildUpdate(tgt.doc.id, [{ path: tgt.path, old: tgt.conditions, value: next }])]);
-      }
+      if (active !== has) continue;
+      const next = has ? tgt.conditions.filter((c) => c !== conditionId) : [...tgt.conditions, conditionId];
+      writes.set(`${tgt.doc.id} ${tgt.path}`, buildUpdate(tgt.doc.id, [{ path: tgt.path, old: tgt.conditions, value: next }]));
     }
+    // The server's limits on operations per request, for a GM and for a player.
+    const limit = ctx.role === "gm" ? 500 : 16;
+    const ops = [...writes.values()];
+    for (let start = 0; start < ops.length; start += limit) ctx.dispatchIntent(ops.slice(start, start + limit));
   }
 </script>
 

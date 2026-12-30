@@ -2,7 +2,7 @@
 // dockview type/event crosses out of it already translated into our
 // own vocabulary (`LayoutOp`, `DropSite`) — the `policy` module and everything above
 // the `EngineAdapter` seam stays engine-free.
-import { createDockview } from "dockview-core";
+import { createDockview, LayoutPriority } from "dockview-core";
 import type {
   CreateComponentOptions,
   DockviewApi,
@@ -21,7 +21,6 @@ import {
   i18n,
   theme,
   escapeCoordinator,
-  ESCAPE_PRIORITY,
   performanceController,
   PanelIcon,
   createContextMenuTrigger,
@@ -78,6 +77,13 @@ const STAGE_GROUP_ID = "sc-stage-group";
  * `#syncDrawerCollapse` restores it after lowering the minimum for a collapsed zone; re-verify it
  * on any dockview-core version bump. */
 const DOCKVIEW_GROUP_MIN_HEIGHT = 100;
+
+/** The stored layout priority of a dockview group, read structurally: dockview-core has no public
+ * setter for it; re-verify on a dockview-core version bump. */
+interface GroupLayoutPriority {
+  /** What `Splitview` reads to choose which view absorbs a size change first. */
+  _priority: LayoutPriority;
+}
 
 /** A dockview group's DOM element. `element` exists on the concrete group class but not on its
  * public interface, so it is read structurally; re-verify on a dockview-core version bump.
@@ -889,10 +895,10 @@ export class DockviewEngine implements EngineAdapter {
    * future non-menu float path — that path simply degrades to no focus-return, never a
    * crash. */
   #floatInvokers = new Map<string, HTMLElement>();
-  /** One live Escape-to-close keydown listener per floating panel's dialog element,
-   * disposed the moment that panel leaves the model (mirrors `#groupResizeSubs`'s per-group
+  /** One disposer per floating panel's dialog element (its keyboard move/resize listener and
+   * live label), run the moment that panel leaves the model (mirrors `#groupResizeSubs`'s per-group
    * add/dispose lifecycle). */
-  #floatingEscapeSubs = new Map<string, () => void>();
+  #floatingA11ySubs = new Map<string, () => void>();
   /** Per dockview group id, the fitter that switches the group's tabs between labels and icons. */
   #tabFits = new Map<string, TabStripFit>();
   /** Ids currently mid-transition from docked into floating WITHIN THE SAME `apply()` call
@@ -911,7 +917,7 @@ export class DockviewEngine implements EngineAdapter {
    * at OR this class last emitted via `resizeFloating` — whichever happened most recently.
    * Read by `#handleFloatingLayoutChange` to detect a real user-driven drift and to
    * suppress re-emitting a rect the tree already knows about. Deleted alongside
-   * `#floatingEscapeSubs`/`#floatInvokers` in `#teardownFloatingA11y` (mirrors their per-id
+   * `#floatingA11ySubs`/`#floatInvokers` in `#teardownFloatingA11y` (mirrors their per-id
    * add/dispose lifecycle) and cleared wholesale in `destroy()`. */
   #lastFloatingRect = new Map<string, Rect>();
   /** Subscribers registered via `onNotice`. */
@@ -1349,7 +1355,9 @@ export class DockviewEngine implements EngineAdapter {
           if (popoutDocument) {
             const unregisterTheme = theme.registerDocument(popoutDocument);
             const stopMirror = mirrorReducedMotion(popoutDocument);
+            const detachEscape = escapeCoordinator.attach(popoutDocument);
             this.#popoutDocumentUnsubs.set(gid, () => {
+              detachEscape();
               unregisterTheme();
               stopMirror();
             });
@@ -1440,7 +1448,7 @@ export class DockviewEngine implements EngineAdapter {
           panel.api.moveTo({ group: popoutGroup });
           // `#handleDidRemovePanel` never sees the move (movingLock suppresses
           // the component-level event), so the floating teardown it would have
-          // run — Escape listener, `#lastFloatingRect` snapshot — runs here
+          // run — keyboard listener, `#lastFloatingRect` snapshot — runs here
           // instead.
           if (wasFloating) this.#teardownFloatingA11y(id);
           for (const cb of this.#opListeners) cb({ op: "popOutInto", id, key: w.key });
@@ -1482,6 +1490,11 @@ export class DockviewEngine implements EngineAdapter {
     } else {
       stageGroup.locked = "no-drop-target";
     }
+    // The stage gives and takes width and height first, so docking, closing or resizing
+    // never squeezes a docked zone while the map has room. `Splitview` reads a view's
+    // priority on every relayout; the patched `dockview-core` also honours it when a view
+    // is added or removed and when the host resizes.
+    (stageGroup as unknown as GroupLayoutPriority)._priority = LayoutPriority.High;
     if (!api.getPanel(STAGE_ID)) {
       api.addPanel({
         id: STAGE_ID,
@@ -1578,9 +1591,8 @@ export class DockviewEngine implements EngineAdapter {
    * the label + focus management dockview doesn't supply itself:
    * `aria-label` = the panel's own label plus the keyboard-interaction hint
    * (`panels.floatingDialog`, consumed by `#handleFloatingKeydown`), DOM focus moves
-   * into the dialog the moment it appears, and Escape (bubbled from
-   * anywhere inside it) closes it via the same op channel a menu/drag
-   * gesture uses. Called once per floating-panel CREATION (`apply()`'s
+   * into the dialog the moment it appears. Escape is the host's: the panel host closes a
+   * floating panel from anywhere inside this dialog. Called once per floating-panel CREATION (`apply()`'s
    * floating loop) — `panel.group.element` is a descendant of the dialog's
    * `Overlay#_element`, so `.closest()` finds it without reaching into any
    * dockview-internal field.
@@ -1609,20 +1621,10 @@ export class DockviewEngine implements EngineAdapter {
     const onKeydown = (event: KeyboardEvent): void => {
       this.#handleFloatingKeydown(id, dialogEl, event);
     };
-    // Escape closes the panel only when the keystroke originates inside this dialog, so an
-    // Escape pressed elsewhere neither closes a floating panel nor is consumed on its behalf.
-    const disposeEscape = escapeCoordinator.register(
-      ESCAPE_PRIORITY.FLOATING_PANEL,
-      () => {
-        for (const cb of this.#opListeners) cb({ op: "close", id });
-      },
-      (event) => event.target instanceof Node && dialogEl.contains(event.target),
-    );
     dialogEl.addEventListener("keydown", onKeydown);
-    this.#floatingEscapeSubs.set(id, () => {
+    this.#floatingA11ySubs.set(id, () => {
       dialogEl.removeEventListener("keydown", onKeydown);
       unsubscribeTitle?.();
-      disposeEscape();
     });
     dialogEl.focus({ preventScroll: true });
   }
@@ -1701,7 +1703,7 @@ export class DockviewEngine implements EngineAdapter {
     for (const cb of this.#opListeners) cb(event.ctrlKey ? { op: "resizeFloating", id, rect } : { op: "resizeFloating", id, rect, moveOnly: true });
   }
 
-  /** Reverses `#wireFloatingA11y` for `id` — disposes its Escape listener and
+  /** Reverses `#wireFloatingA11y` for `id` — disposes its listeners and
    * returns DOM focus to whatever menu button opened it (`#floatInvokers`),
    * when that element is still attached. A no-op (safe, idempotent) for any
    * id that was never floating. Called from `#handleDidRemovePanel`, which
@@ -1716,8 +1718,8 @@ export class DockviewEngine implements EngineAdapter {
    * ```
    */
   #teardownFloatingA11y(id: string): void {
-    this.#floatingEscapeSubs.get(id)?.();
-    this.#floatingEscapeSubs.delete(id);
+    this.#floatingA11ySubs.get(id)?.();
+    this.#floatingA11ySubs.delete(id);
     const invoker = this.#floatInvokers.get(id);
     this.#floatInvokers.delete(id);
     this.#lastFloatingRect.delete(id);
@@ -2072,7 +2074,7 @@ export class DockviewEngine implements EngineAdapter {
         panel.api.moveTo({ group: targetGroup });
         // `#handleDidRemovePanel` never sees the move (movingLock suppresses
         // the component-level event), so the floating teardown it would have
-        // run — Escape listener, `#lastFloatingRect` snapshot — runs here
+        // run — keyboard listener, `#lastFloatingRect` snapshot — runs here
         // instead (mirrors `restorePopouts`).
         if (wasFloating) this.#teardownFloatingA11y(panel.id);
       }
@@ -3031,7 +3033,7 @@ export class DockviewEngine implements EngineAdapter {
    * a resize (`#handleGroupDimensionsChange`/`#handleFloatingLayoutChange`);
    * a popout window closing (`#handleRemovePopoutGroup`); a panel removal
    * (`#handleDidRemovePanel`, a `close` op); a floating dialog's own
-   * keydown handlers (wired in `#wireFloatingA11y` — Escape's `close` op and
+   * keydown handlers (wired in `#wireFloatingA11y` —
    * `#handleFloatingKeydown`'s move/resize `resizeFloating` ops); a restore
    * gesture (`restorePopouts`'s `popOut`/`popOutInto` ops, via the same
    * `#popOutPanel` core the menu uses); a popout window's move/resize
@@ -3105,7 +3107,7 @@ export class DockviewEngine implements EngineAdapter {
 
   /** `EngineAdapter.destroy`: disposes every subscription this engine created
    * (component-level, per-group resize/drop, per-popout-group `#popoutGroupSubs`
-   * bundle, per-floating-panel Escape), unregisters every popout window's theme
+   * bundle, per-floating-panel listeners), unregisters every popout window's theme
    * registration (`#popoutDocumentUnsubs`), clears every internal tracking map, and
    * disposes the underlying
    * `DockviewApi` itself. Slot elements are NOT destroyed — ownership returns
@@ -3133,8 +3135,8 @@ export class DockviewEngine implements EngineAdapter {
     this.#popoutGroupSubs.clear();
     for (const unregister of this.#popoutDocumentUnsubs.values()) unregister();
     this.#popoutDocumentUnsubs.clear();
-    for (const dispose of this.#floatingEscapeSubs.values()) dispose();
-    this.#floatingEscapeSubs.clear();
+    for (const dispose of this.#floatingA11ySubs.values()) dispose();
+    this.#floatingA11ySubs.clear();
     this.#floatInvokers.clear();
     this.#lastZonePx.clear();
     this.#collapsedZones.clear();

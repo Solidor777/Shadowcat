@@ -51,6 +51,15 @@ A tab's label stays in the page as its accessible name.
 A panel's heading (an `h2` with class `panel-title`) repeats the tab's name, so inside a panel it is
 hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a panel's heading.
 
+## Escape
+
+Escape in a text field saves it and leaves the field; nothing is sent or submitted. The next press
+closes the window the field is in, as its close button does: a dialog, a floating or popped-out
+panel, a sheet, or the panel shown on a phone. A docked panel such as chat stays open. A module's
+field needs nothing for this; an edit that losing focus does not save adds the `escapeSave` action
+from `@shadowcat/ui-kit`, and a module's own dismissible surface registers with
+`escapeCoordinator`.
+
 ## Contracts & seams
 
 - **Requires** `shadowcat.surface:panel-host` + `shadowcat.surface:panel-dock`;

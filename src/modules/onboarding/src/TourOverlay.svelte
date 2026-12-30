@@ -196,6 +196,7 @@
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       tabindex="-1"
+      data-escape-home
       data-testid="tour-card"
       bind:this={cardEl}
       use:placedCard={{ placement: cardPlacement, stacked: false }}

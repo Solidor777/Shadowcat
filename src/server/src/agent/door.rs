@@ -112,7 +112,15 @@ impl ServerHandler for Door {
         let session = session_of(&context)?;
         let input = Value::Object(request.arguments.unwrap_or_default());
         let answer = match tools::answer(&self.state, session, &request.name, input).await {
-            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Ok((text, image)) => {
+                let image = image.map(|i| ContentBlock::image(i.data, i.mime_type));
+                CallToolResult::success(
+                    [ContentBlock::text(text)]
+                        .into_iter()
+                        .chain(image)
+                        .collect(),
+                )
+            }
             Err(refusal) => {
                 let text = serde_json::to_string(&refusal).unwrap_or(refusal.reason);
                 CallToolResult::error(vec![ContentBlock::text(text)])

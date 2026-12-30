@@ -6,6 +6,7 @@ import {
   SETTINGS_SECTION_CONTRACT,
   type SettingPath,
   type WireDocument,
+  type WireOperation,
 } from "@shadowcat/core";
 import {
   buildSettingsFile,
@@ -374,13 +375,24 @@ export function createWorldSettingsTransfer(ctx: AppContext, shownSceneId?: () =
   }
 
   /**
-   * Dispatches the queued edits, one Update intent per document.
+   * The queued edits as operations: one Update per document, sent together as one change.
+   * @param edits The queue.
+   * @returns The operations.
+   * @example
+   * opsOf(new Map());
+   */
+  function opsOf(edits: Edits): WireOperation[] {
+    return [...edits].map(([docId, list]) => buildUpdate(docId, list));
+  }
+
+  /**
+   * Dispatches the queued edits as one change.
    * @param edits The queue.
    * @example
    * flush(new Map());
    */
   function flush(edits: Edits): void {
-    for (const [docId, list] of edits) ctx.dispatchIntent([buildUpdate(docId, list)]);
+    if (edits.size > 0) ctx.dispatchIntent(opsOf(edits));
   }
 
   /**
@@ -606,8 +618,11 @@ export function createWorldSettingsTransfer(ctx: AppContext, shownSceneId?: () =
       const edits: Edits = new Map();
       applyCore(plan.core, edits, plan.unused);
       applyModules(plan.modules, edits);
-      flush(edits);
-      return plan;
+      // All or nothing: one change, so a refusal of any part of it stores none of the file.
+      const saved = edits.size === 0 ? true : await ctx.commitIntent(opsOf(edits));
+      if (saved === false) ctx.notify(ctx.t("ui.settingsImportFailed"), "error");
+      // With the connection lost (`null`) the outcome is unknown, and the session reports that.
+      return saved ? plan : null;
     },
     resetAll: async () => {
       const edits: Edits = new Map();

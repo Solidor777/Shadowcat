@@ -629,6 +629,26 @@ constant_bool!(
     Failed = false
 );
 
+/// A picture that comes with a tool's answer. An agent is sent it as a picture of its own, not as
+/// part of the answer's text.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::TabImage;
+///
+/// let image = TabImage { mime_type: "image/png".into(), data: "iVBORw0KGgo=".into() };
+/// assert_eq!(serde_json::to_value(image).unwrap()["mime_type"], "image/png");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct TabImage {
+    /// Its media type, such as `image/png`.
+    pub mime_type: String,
+    /// Its bytes in base64.
+    pub data: String,
+}
+
 /// How a tab tool ended.
 ///
 /// # Examples
@@ -652,6 +672,10 @@ pub enum TabToolResult {
         #[serde(default)]
         #[ts(type = "unknown")]
         value: Value,
+        /// The picture it made, when it made one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        image: Option<TabImage>,
     },
     /// It refused or failed.
     Refused {

@@ -11,7 +11,7 @@
     type WireDocument,
   } from "@shadowcat/core";
   import { getAppContext } from "./appContext";
-  import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
+  import { escapeCoordinator, escapeSave, ESCAPE_PRIORITY } from "./escapeCoordinator";
   import { trapFocus } from "./focusTrap";
   import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -209,18 +209,6 @@
   let renameEl = $state<HTMLInputElement | null>(null);
   /** The open delete dialog element, bound while the dialog is shown. */
   let deleteDialogEl = $state<HTMLElement | null>(null);
-
-  // Escape cancels an inline rename only when the keystroke comes from the rename input itself.
-  $effect(() => {
-    if (renamingFor === null) return;
-    return escapeCoordinator.register(
-      ESCAPE_PRIORITY.OVERLAY,
-      () => {
-        renamingFor = null;
-      },
-      (event) => renameEl !== null && event.target === renameEl,
-    );
-  });
 
   // A rename starts with the input focused, so keyboard users type the new name directly.
   $effect(() => {
@@ -505,6 +493,7 @@
               commitRename(f);
             }
           }}
+          use:escapeSave={() => commitRename(f)}
         />
       {/if}
       {#if movePickerFor === f.id}
@@ -526,6 +515,7 @@
           class="delete-dialog"
           role="alertdialog"
           tabindex="-1"
+          data-escape-home
           aria-label={t(labels.delete)}
           bind:this={deleteDialogEl}
         >
