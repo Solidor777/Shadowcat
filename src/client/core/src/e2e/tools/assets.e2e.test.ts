@@ -273,12 +273,15 @@ describe("tool asset_folder_delete", () => {
     return { outer, file: id };
   }
 
-  it("does: deletes a folder, keeps its files and lists the change", async () => {
+  it("does: deletes a folder, keeps its files and lists the change, which change_undo takes back", async () => {
     const { outer, file } = await filled("Attic");
     const { commands } = await w.agent.call("asset_folder_delete", { id: outer });
     expect(commands.flatMap((c) => c.ops)).toContainEqual(expect.objectContaining({ op: "delete" }));
     expect(await w.read(outer)).toBeUndefined();
     expect((await w.agent.call("asset_get", { id: file })).data!.folder_id).toBeNull();
+    await w.agent.call("change_undo", {});
+    expect(await w.read(outer)).toBeDefined();
+    expect((await w.agent.call("asset_get", { id: file })).data!.folder_id).not.toBeNull();
   });
 
   it("does: deletes the files too when asked", async () => {

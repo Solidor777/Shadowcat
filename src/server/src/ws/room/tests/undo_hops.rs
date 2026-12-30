@@ -76,7 +76,7 @@ async fn a_chosen_portal_that_leads_nowhere_is_no_change() {
         .unwrap();
     let after = h
         .repo
-        .own_changes_after(h.world_id, h.player.user_id, walk.seq)
+        .own_changes_after(h.world_id, h.player.user_id, None, walk.seq)
         .await
         .unwrap();
     assert!(after.is_empty(), "{after:?}");
@@ -214,7 +214,7 @@ async fn a_hop_the_players_move_did_not_set_off_ends_its_undo() {
     let mover = carrier.id;
     let docs = [carrier, aura].map(|doc| Operation::Create { doc });
     send(&h, &h.gm, docs.into()).await;
-    let inputs = crate::ws::room::MoveRequestInputs {
+    let inputs = crate::ws::room::SingleMove {
         scene_id: h.scene_id,
         token: mover,
         path: vec![(150.0, 250.0), (150.0, 150.0)],
@@ -222,7 +222,7 @@ async fn a_hop_the_players_move_did_not_set_off_ends_its_undo() {
         request_id: Uuid::new_v4(),
     };
     h.room
-        .execute_move(&h.repo, &h.player, inputs)
+        .execute_single_move(&h.repo, &h.player, inputs)
         .await
         .unwrap();
     assert_eq!(place(&h).await.1, (450.0, 450.0));

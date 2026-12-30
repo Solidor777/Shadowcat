@@ -16,16 +16,16 @@ use uuid::Uuid;
 use self::assets::{plan_assets, AssetPlan};
 use super::assets::WriteParts;
 use super::Room;
-use crate::commands::call::{dry_run, note_follow_on};
+use crate::commands::call::{current_call, dry_run, note_follow_on};
 use crate::data::asset::removal::{AssetStore, AssetWrite};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
 use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::{StoredCommand, WriteTag};
-use crate::data::undo_record::{MovedFiles, UndoKind, UNDO_KEPT};
+use crate::data::undo_record::{MovedFiles, Spent, UndoKind, UNDO_KEPT};
 use crate::data::DataError;
-use crate::ws::conn::merge_intents::may_still_merge;
+use crate::ws::conn::merge_intents::{may_still_merge, may_still_push};
 use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarningKind};
 
 mod assets;
@@ -33,11 +33,13 @@ mod build;
 mod fields;
 mod left_fight;
 mod lists;
+mod own;
 mod scene;
 mod warnings;
 
 pub(super) use build::may_stand_alone;
 use build::{build, Change, Group, Need, Plan};
+pub use own::StepRequest;
 
 /// Where the installed modules are: their folder and the scan cache that reads it. The redo of a
 /// placed effect asks its module's declaration again.
@@ -128,6 +130,35 @@ pub enum UndoRefusal {
     Forbidden(String),
     /// Something is in the way now.
     NotNow(String),
+}
+
+/// What the undo record of a write that puts a change back says besides the documents.
+#[derive(Clone, Copy)]
+struct Entry<'a> {
+    /// Which change it takes back or does again.
+    kind: UndoKind,
+    /// The movement it gives back or spends again.
+    spent: &'a [Spent],
+}
+
+/// The agent key whose program the running task works for, or `None` for a person's own action: what
+/// is the caller's own to put back.
+fn current_key() -> Option<Uuid> {
+    current_call().map(|call| call.session.key_id)
+}
+
+/// Whether `later` is the work of someone other than who made the change `own`: of another person,
+/// or of another program or the person, where both act with one account.
+async fn of_another(
+    repo: &dyn Repository,
+    own: &StoredCommand,
+    later: &Command,
+) -> Result<bool, DataError> {
+    if later.author != own.command.author {
+        return Ok(true);
+    }
+    let stored = repo.stored_command(later.world_id, later.seq).await?;
+    Ok(stored.is_some_and(|stored| stored.key != own.key))
 }
 
 /// The one text for a change that can never be put back, whatever the reason is, so that the
@@ -296,8 +327,9 @@ impl Room {
     /// undo asks again in the place of the person's rights: the rule for moving the token, for
     /// turning the door, or the module's declaration for a placement made again.
     ///
-    /// Putting back a pull or revert of a template, either way, takes what a pull takes now, and
-    /// leaves the visibility rules of the copy as they are.
+    /// Putting back a pull, revert or push of a template, either way, takes what that merge takes
+    /// now, and leaves the visibility rules of the copies as they are. A push is one change: its
+    /// copies go back together.
     ///
     /// # Errors
     ///
@@ -350,7 +382,7 @@ impl Room {
         let _guard = self.publish_guard.lock().await;
         let (stored, root) = self.own_change(repo, ctx, req.change).await?;
         let later = repo
-            .own_changes_after(self.world_id, ctx.user_id, root.command.seq)
+            .own_changes_after(self.world_id, ctx.user_id, stored.key, root.command.seq)
             .await
             .map_err(not_now)?;
         let stored = scene::with_hops(stored, &later);
@@ -403,9 +435,9 @@ impl Room {
             root: root.command.seq,
             by_server,
             placed: matches!(first, UndoKind::Placed { .. }),
-            merged: first == UndoKind::Merge,
+            merged: matches!(first, UndoKind::Merge | UndoKind::Push),
         };
-        let mut spent = None;
+        let mut spent = Vec::new();
         let mut plan = match first {
             UndoKind::Move | UndoKind::Portal => {
                 let (groups, notes, moved) =
@@ -431,13 +463,17 @@ impl Room {
                     _ => {
                         let mut plan_needs = plan.needs.as_slice();
                         let merged;
-                        if first == UndoKind::Merge {
+                        if change.merged {
                             for trace in &change.record.docs {
-                                may_still_merge(repo, ctx, self.world_id, trace.doc)
-                                    .await
-                                    .map_err(|error| {
-                                        refused_by(error, "you may not change that any more")
-                                    })?;
+                                let may = match first {
+                                    UndoKind::Push => {
+                                        may_still_push(repo, ctx, self.world_id, trace.doc).await
+                                    }
+                                    _ => may_still_merge(repo, ctx, self.world_id, trace.doc).await,
+                                };
+                                may.map_err(|error| {
+                                    refused_by(error, "you may not change that any more")
+                                })?;
                             }
                             merged = without_snapshot(plan_needs);
                             plan_needs = &merged;
@@ -461,10 +497,13 @@ impl Room {
         let kind = UndoKind::Reversal {
             root: root.command.seq,
             undone: !change.is_redo(),
-            spent,
         };
         plan_assets(repo, ctx, store, record, &mut plan).await?;
-        let mut done = self.write_plan(repo, ctx, store, plan, kind, req).await?;
+        let entry = Entry {
+            kind,
+            spent: &spent,
+        };
+        let mut done = self.write_plan(repo, ctx, store, plan, entry, req).await?;
         let notes = std::mem::take(&mut done.notes);
         let told = self.warnings(repo, ctx, &stored, done.command.as_ref(), notes);
         // What was written stays written, so a failed read only costs the warnings.
@@ -475,26 +514,31 @@ impl Room {
         Ok(done)
     }
 
-    /// The change that `named` names, and the person's first change it belongs to: itself, or the
-    /// one it took back or did again. Refused when it is not the person's own.
+    /// The change that `named` names, and the first change it belongs to: itself, or the one it
+    /// took back or did again. Refused when it is not the caller's own: inside a program's call a
+    /// change of the program's key, and otherwise one that the person made themselves.
     async fn own_change(
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
         named: ChangeRef,
     ) -> Result<(StoredCommand, StoredCommand), UndoRefusal> {
+        let key = current_key();
         let stored = repo
             .stored_command(self.world_id, named.seq)
             .await
             .map_err(not_now)?
             .filter(|stored| {
-                stored.command.author == ctx.user_id && stored.intent_id == Some(named.change)
+                stored.command.author == ctx.user_id
+                    && stored.key == key
+                    && stored.intent_id == Some(named.change)
             })
             .ok_or_else(impossible)?;
         let root = match stored.undo.as_ref().map(|record| record.kind) {
             Some(
                 UndoKind::Own
                 | UndoKind::Merge
+                | UndoKind::Push
                 | UndoKind::Move
                 | UndoKind::Door
                 | UndoKind::Placed { .. }
@@ -539,7 +583,7 @@ impl Room {
         ctx: &PermissionContext,
         store: AssetStore<'_>,
         plan: Plan,
-        kind: UndoKind,
+        entry: Entry<'_>,
         req: UndoRequest,
     ) -> Result<PutBack, UndoRefusal> {
         let Plan {
@@ -558,7 +602,7 @@ impl Room {
         }
         let part = assets.write(store);
         let command = match self
-            .write_groups(repo, ctx, &groups, part.clone(), kind, req)
+            .write_groups(repo, ctx, &groups, part.clone(), entry, req)
             .await
         {
             Ok(command) => command,
@@ -569,7 +613,7 @@ impl Room {
                 if groups.is_empty() {
                     return Err(impossible());
                 }
-                self.write_groups(repo, ctx, &groups, part, kind, req)
+                self.write_groups(repo, ctx, &groups, part, entry, req)
                     .await
                     .map_err(not_now)?
             }
@@ -586,22 +630,35 @@ impl Room {
         })
     }
 
-    /// Commits `groups`, and lets the scene and the sounds follow without setting anything off.
+    /// Commits `groups` and `assets`, recording the shares of `entry` whose combatants are written,
+    /// and lets the scene and the sounds follow without setting anything off.
     async fn write_groups(
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
         groups: &[Group],
         assets: Option<AssetWrite<'_>>,
-        kind: UndoKind,
+        entry: Entry<'_>,
         req: UndoRequest,
     ) -> Result<Command, DataError> {
         let ops = ops_of(groups);
+        // A group left out takes its share of the movement with it.
+        let written = |combatant| {
+            ops.iter()
+                .any(|op| matches!(op, Operation::Update { doc_id, .. } if *doc_id == combatant))
+        };
+        let spent: Vec<Spent> = entry
+            .spent
+            .iter()
+            .filter(|share| written(share.combatant))
+            .copied()
+            .collect();
         let before = self.before_write(repo, &ops).await;
         let tag = WriteTag {
             intent_id: Some(req.request_id),
             preview: false,
-            undo: Some(kind),
+            undo: Some(entry.kind),
+            spent,
         };
         let command = self
             .commit_asset_ops_locked(
@@ -725,7 +782,7 @@ impl Room {
                     ops_of(&tried),
                     ts,
                     WriteOrigin::Undo,
-                    preview,
+                    preview.clone(),
                 )
                 .await;
             match verdict {

@@ -36,16 +36,43 @@ impl SqliteRepository {
         &self,
         world: Uuid,
         author: Uuid,
+        key: Option<Uuid>,
         seq: i64,
     ) -> Result<Vec<StoredCommand>, DataError> {
-        let mut rows = sqlx::query(
-            "SELECT command_json FROM world_events WHERE world_id = ? AND seq > ? \
-             AND author_id = ? AND json_type(command_json, '$.undo') IS NOT NULL ORDER BY seq",
-        )
-        .bind(world.to_string())
-        .bind(seq)
-        .bind(author.to_string())
-        .fetch(&self.pool);
+        let sql = "SELECT command_json FROM world_events WHERE world_id = ? AND author_id = ? \
+                   AND json_extract(command_json, '$.key') IS ? \
+                   AND json_type(command_json, '$.undo') IS NOT NULL AND seq > ? ORDER BY seq";
+        let rows = sqlx::query(sql)
+            .bind(world.to_string())
+            .bind(author.to_string())
+            .bind(key.map(|key| key.to_string()))
+            .bind(seq);
+        self.up_to_the_kept(rows).await
+    }
+
+    /// `Repository::newest_own_changes`.
+    pub(super) async fn newest_own_changes(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        key: Option<Uuid>,
+    ) -> Result<Vec<StoredCommand>, DataError> {
+        let sql = "SELECT command_json FROM world_events WHERE world_id = ? AND author_id = ? \
+                   AND json_extract(command_json, '$.key') IS ? \
+                   AND json_type(command_json, '$.undo') IS NOT NULL ORDER BY seq DESC";
+        let rows = sqlx::query(sql)
+            .bind(world.to_string())
+            .bind(author.to_string())
+            .bind(key.map(|key| key.to_string()));
+        self.up_to_the_kept(rows).await
+    }
+
+    /// The changes of `rows`, up to and with the `UNDO_KEPT`th first change among them.
+    async fn up_to_the_kept<'q>(
+        &self,
+        rows: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>,
+    ) -> Result<Vec<StoredCommand>, DataError> {
+        let mut rows = rows.fetch(&self.pool);
         let mut changes = Vec::new();
         let mut first = 0;
         while let Some(row) = rows.try_next().await? {

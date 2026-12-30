@@ -895,7 +895,7 @@ test("a move requested while catching up after a reconnect is sent after the sav
   h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
 
   // The transport is open but the resync has not finished: the move waits.
-  const moved = h.session.moveRequest("s1", "tok-saved", [[0, 0], [100, 0]]);
+  const moved = h.session.moveRequest("s1", [{ tokenId: "tok-saved", path: [[0, 0], [100, 0]] }]);
   moved.catch(() => {});
   expect(firstMoveIndex(h.sent)).toBe(-1);
   // An edit made after the move waits too and leaves after it.
@@ -913,7 +913,7 @@ test("a move requested while catching up after a reconnect is sent after the sav
 test("a move requested with no connection is refused at once and never sent later", async () => {
   const h = await reconnectHarness();
   h.handlers.onClose();
-  await expect(h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]])).rejects.toThrow("not connected");
+  await expect(h.session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }])).rejects.toThrow("not connected");
 
   await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
   h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
@@ -927,7 +927,7 @@ test("a waiting move is refused when the connection drops again and never sent l
   h.handlers.onClose();
   await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
   h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
-  const moved = h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const moved = h.session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   const refused = expect(moved).rejects.toThrow("not connected");
 
   h.handlers.onClose();
@@ -1986,7 +1986,7 @@ test("onMoveOutcome: a move_stream whose stop matches the requested goal fires '
 
   const got: Array<{ tokenId: string; outcome: string }> = [];
   session.onMoveOutcome((m) => got.push(m));
-  const resolved = session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const resolved = session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   await vi.waitFor(() => expect(sent.some((m) => m.type === "move_request")).toBe(true));
   const reqId = sent.find((m) => m.type === "move_request")!.request_id as string;
   push({ ...moveStreamFrame("s1"), request_id: reqId, stop: [100, 0] });
@@ -2011,7 +2011,7 @@ test("onMoveOutcome: a region arrest landing exactly on the requested goal still
 
   const got: Array<{ tokenId: string; outcome: string }> = [];
   session.onMoveOutcome((m) => got.push(m));
-  const resolved = session.moveRequest("s1", "tok1", [[0, 0], [50, 0], [100, 0]]);
+  const resolved = session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [50, 0], [100, 0]] }]);
   await vi.waitFor(() => expect(sent.some((m) => m.type === "move_request")).toBe(true));
   const reqId = sent.find((m) => m.type === "move_request")!.request_id as string;
   // stop exactly at the requested goal, as an arrest-on-final-cell outcome would report.
@@ -2031,7 +2031,7 @@ test("onMoveOutcome: a move_stream whose stop falls short of the requested goal 
 
   const got: Array<{ tokenId: string; outcome: string }> = [];
   session.onMoveOutcome((m) => got.push(m));
-  const resolved = session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const resolved = session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   await vi.waitFor(() => expect(sent.some((m) => m.type === "move_request")).toBe(true));
   const reqId = sent.find((m) => m.type === "move_request")!.request_id as string;
   // The server stopped short of the requested goal (wall/mask/region gate) — no separate
@@ -2052,11 +2052,11 @@ test("onMoveOutcome: a move_error rejection fires 'rejected'", async () => {
 
   const got: Array<{ tokenId: string; outcome: string }> = [];
   session.onMoveOutcome((m) => got.push(m));
-  const resolved = session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const resolved = session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   resolved.catch(() => {}); // rejection is expected; assert via onMoveOutcome, not the promise
   await vi.waitFor(() => expect(sent.some((m) => m.type === "move_request")).toBe(true));
   const reqId = sent.find((m) => m.type === "move_request")!.request_id as string;
-  push({ type: "move_error", request_id: reqId, message: "token is moving" });
+  push({ type: "move_error", request_id: reqId, message: "token is moving", tokens: ["tok1"] });
   await vi.waitFor(() => expect(got).toHaveLength(1));
   expect(got[0]).toEqual({ tokenId: "tok1", outcome: "rejected" });
 });
@@ -2071,11 +2071,11 @@ test("onMoveOutcome: a move_error carrying the paused reason fires 'rejected' fl
 
   const got: Array<{ tokenId: string; outcome: string; paused?: boolean }> = [];
   session.onMoveOutcome((m) => got.push(m));
-  const resolved = session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const resolved = session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   resolved.catch(() => {});
   await vi.waitFor(() => expect(sent.some((m) => m.type === "move_request")).toBe(true));
   const reqId = sent.find((m) => m.type === "move_request")!.request_id as string;
-  push({ type: "move_error", request_id: reqId, message: "the game is paused", reason: "paused" });
+  push({ type: "move_error", request_id: reqId, message: "the game is paused", tokens: ["tok1"], reason: "paused" });
   await vi.waitFor(() => expect(got).toHaveLength(1));
   expect(got[0]).toEqual({ tokenId: "tok1", outcome: "rejected", paused: true });
 });
@@ -2084,7 +2084,7 @@ test("onMoveOutcome: a move requested with no live transport fires 'rejected' an
   const session = new WorldSession({ selfId: "u1", connect: () => { throw new Error("unused"); }, modules: [coreUiStub], logger: silentLogger });
   const got: Array<{ tokenId: string; outcome: string }> = [];
   session.onMoveOutcome((m) => got.push(m));
-  await expect(session.moveRequest("s1", "tok1", [[0, 0], [100, 0]])).rejects.toThrow("not connected");
+  await expect(session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }])).rejects.toThrow("not connected");
   expect(got).toEqual([{ tokenId: "tok1", outcome: "rejected" }]);
 });
 

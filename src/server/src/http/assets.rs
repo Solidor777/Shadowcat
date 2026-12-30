@@ -222,7 +222,7 @@ impl Default for UploadRateLimiter {
 
 use crate::agent::auth::Caller;
 use crate::auth::session::AuthUser;
-use crate::commands::call::budget_owner;
+use crate::commands::call::{budget_owner, change_id};
 use crate::data::asset::process::audio::{self, AudioContainers};
 use crate::data::asset::process::{derivative_path, write_derivatives, Variant};
 use crate::data::asset::removal::AssetStore;
@@ -1349,7 +1349,7 @@ pub async fn delete(
     let delete = AssetDelete {
         assets: vec![id],
         folder: None,
-        change: query.change,
+        change: change_id(query.change),
     };
     delete_as_one_change(&state, &ctx, existing.world_id, delete).await?;
     Ok(StatusCode::NO_CONTENT)

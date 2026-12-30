@@ -27,6 +27,8 @@ internals (the contract-only element boundary).
   tool's options, or "No options".
 - `InspectorPanel.svelte` — the `scene-tools:inspector` panel: the contributions of the inspector-section
   contract that apply to the one selected object, or "Nothing selected".
+- A player's select-tool drag of several tokens is one request and one change to undo. A token the
+  server refuses or stops does not hold back the others.
 - With the select tool, a right click (long press on touch) on a token, or for a GM a wall, light,
   region, drawing or template, opens a menu with Delete. A token that is part of a selection deletes
   the whole selection. A right-button drag still moves or pans, and a long press on a door toggles it

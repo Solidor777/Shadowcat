@@ -367,31 +367,24 @@ pub async fn handle_merge_intent(
     }
 }
 
-/// Commits one instance's merge under the request's id, so that the requester's client knows the
-/// write for its own. `undo` is the record to keep with it: a push keeps none.
+/// Commits a merge as one change under the request's id, so that the requester's client knows the
+/// write for its own. `kind` says which undo rule it takes.
 async fn write_merge(
     room: &Room,
     repo: &dyn Repository,
     ctx: &PermissionContext,
     request_id: Uuid,
-    update: Operation,
+    updates: Vec<Operation>,
     now: i64,
-    undo: Option<UndoKind>,
+    kind: UndoKind,
 ) -> Result<Command, DataError> {
     let tag = WriteTag {
         intent_id: Some(request_id),
-        undo,
+        undo: Some(kind),
         ..WriteTag::default()
     };
-    room.publish_correlated(
-        repo,
-        ctx,
-        vec![update],
-        now,
-        WriteOrigin::TemplateMerge,
-        tag,
-    )
-    .await
+    room.publish_correlated(repo, ctx, updates, now, WriteOrigin::TemplateMerge, tag)
+        .await
 }
 
 /// The documents a pull/revert operates on, loaded and gated: the child must be a
@@ -529,6 +522,42 @@ pub(crate) async fn may_still_merge(
     Ok(())
 }
 
+/// Whether `access` to a template lets its holder push it: its effective owner (or GM) holding READ
+/// and the right to write `/embedded`, the one right every push can need (merged embedded
+/// collections add and remove children on copies). It is read off `required_cap_for_path`, and a
+/// path with no right refuses.
+fn may_push(access: &Access) -> bool {
+    access.is_owner
+        && access.has(cap::READ)
+        && required_cap_for_path("/embedded").is_some_and(|need| access.has(need))
+}
+
+/// Whether `ctx` may still push the template of `child_id`, for the undo and redo of a push. The
+/// right to write each copy is asked separately, of the values written back. A copy or template
+/// that is gone refuses nobody: the undo names what it cannot put back.
+///
+/// # Errors
+///
+/// `DataError::Forbidden` when they may not, or a storage failure.
+pub(crate) async fn may_still_push(
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    world_id: Uuid,
+    child_id: Uuid,
+) -> Result<(), DataError> {
+    let Some(source) = repo.get_document(child_id).await?.and_then(|c| c.source) else {
+        return Ok(());
+    };
+    let Some(template) = repo.get_document(source.id).await? else {
+        return Ok(());
+    };
+    let inputs = AuthInputs::load(repo, world_id).await?;
+    if !may_push(&inputs.access(repo, ctx, &template).await?) {
+        return Err(DataError::Forbidden);
+    }
+    Ok(())
+}
+
 /// The pull outcome a plan describes WITHOUT writing anything: `Conflicts` when
 /// conflicts remain, else `Applied` — which, on a frame that committed nothing
 /// (a first call's report or an error's fresh outcome), reads as "the merge is
@@ -635,9 +664,9 @@ async fn pull(
         repo,
         ctx,
         request_id,
-        update,
+        vec![update],
         now,
-        Some(UndoKind::Merge),
+        UndoKind::Merge,
     )
     .await
     {
@@ -713,9 +742,9 @@ async fn revert(
         repo,
         ctx,
         request_id,
-        update,
+        vec![update],
         now,
-        Some(UndoKind::Merge),
+        UndoKind::Merge,
     )
     .await
     {
@@ -873,14 +902,10 @@ fn check_push_resolutions(
 /// derivation against the actual computed Update, else it reports `Excluded`
 /// (visible but not writable — the one thing `Excluded` means).
 ///
-/// Instances commit ONE BY ONE through `Room::publish`, not atomically: every
-/// resolution is validated and folded (`resolved`) before the first commit, so
-/// a resolutions rejection precedes any write, while a commit failure mid-loop
-/// (`commit_error`) leaves the instances before it committed and broadcast.
-/// The reply for that case carries no ledger of its own — the fresh outcome is
-/// recomputed from live documents, in which an already-committed instance
-/// reads as `Applied` — and a re-sent intent commits the remainder
-/// (`MergeErrorKind`'s push commit contract).
+/// Every instance is written in ONE command, so one undo takes the whole push back. Every
+/// resolution is validated and folded before that write. A first call that finds a conflict writes
+/// nothing at all: the resolutions call writes every instance, and a push that is given up leaves
+/// them all as they were.
 async fn push(
     room: &Room,
     repo: &dyn Repository,
@@ -915,19 +940,7 @@ async fn push(
         Ok(a) => a,
         Err(_) => return merge_error(request_id, MergeErrorKind::Internal),
     };
-    // Owner-or-GM of the TEMPLATE plus `/embedded` writability on it — the one
-    // capability every push can require (merged embedded collections add/remove
-    // children on instances), read off the shared `required_cap_for_path`
-    // predicate rather than restated. The mapping is a constant structural
-    // invariant, but a request path fails closed (`Internal`), never panics.
-    let Some(embedded_cap) = required_cap_for_path("/embedded") else {
-        tracing::warn!("merge: `/embedded` maps to no capability");
-        return merge_error(request_id, MergeErrorKind::Internal);
-    };
-    if !(template_access.is_owner
-        && template_access.has(cap::READ)
-        && template_access.has(embedded_cap))
-    {
+    if !may_push(&template_access) {
         return merge_error(request_id, MergeErrorKind::Forbidden);
     }
     // The PUSHER's view of the template is the parent side of every instance's
@@ -989,10 +1002,7 @@ async fn push(
         };
         resolved.push((*id, p, bands));
     }
-    // Then, per instance, derive authorization against the actual update and
-    // commit — or, on a first call with conflicts, report without writing.
-    // Who may write what is settled for every copy first, so that the checkpoint a large push
-    // makes is made before the first copy is written.
+    // Then, per instance, derive authorization against the actual update.
     let steps: Vec<_> = resolved
         .into_iter()
         .map(|(id, p, bands)| {
@@ -1009,62 +1019,53 @@ async fn push(
             (id, p, step)
         })
         .collect();
-    let copies: Vec<Uuid> = steps
+    let conflicted = steps
         .iter()
-        .filter(|(_, _, step)| step.is_ok())
-        .map(|(id, ..)| *id)
-        .collect();
-    if room
-        .checkpoint_before(repo, ctx, &copies, now)
-        .await
-        .is_err()
-    {
-        return merge_error(request_id, MergeErrorKind::Internal);
-    }
+        .any(|(_, _, step)| matches!(step, Err(PushInstanceStatus::Conflicts(_))));
+    let mut updates = Vec::new();
     let mut outcomes: Vec<PushInstanceOutcome> = Vec::with_capacity(steps.len());
     for (id, p, step) in steps {
-        let update = match step {
-            Ok(update) => update,
-            Err(status) => {
-                outcomes.push(PushInstanceOutcome {
-                    instance_id: id,
-                    name: p.name.clone(),
-                    status,
-                });
-                continue;
+        let status = match step {
+            Ok(update) => {
+                updates.push(update);
+                PushInstanceStatus::Applied
             }
+            Err(status) => status,
         };
-        match write_merge(room, repo, ctx, request_id, update, now, None).await {
-            Ok(_) => outcomes.push(PushInstanceOutcome {
-                instance_id: id,
-                name: p.name.clone(),
-                status: PushInstanceStatus::Applied,
-            }),
-            Err(e) => {
-                return commit_error(request_id, e, || async {
-                    let inputs = AuthInputs::load(repo, room.world_id)
-                        .await
-                        .map_err(|_| MergeErrorKind::Internal)?;
-                    let instances = plan_push(
-                        room,
-                        repo,
-                        ctx,
-                        &inputs,
-                        &template_view,
-                        &template,
-                        &template_access,
-                    )
-                    .await?;
-                    Ok(push_outcome(
-                        template_id,
-                        &instances,
-                        &inputs,
-                        &template,
-                        ctx,
-                    ))
-                })
-                .await;
-            }
+        outcomes.push(PushInstanceOutcome {
+            instance_id: id,
+            name: p.name.clone(),
+            status,
+        });
+    }
+    // While a copy waits for the pusher's choice, the others wait with it: an `Applied` entry then
+    // reads as "currently conflict-free", as `MergePullStatus` has it.
+    if !conflicted && !updates.is_empty() {
+        if let Err(e) = write_merge(room, repo, ctx, request_id, updates, now, UndoKind::Push).await
+        {
+            return commit_error(request_id, e, || async {
+                let inputs = AuthInputs::load(repo, room.world_id)
+                    .await
+                    .map_err(|_| MergeErrorKind::Internal)?;
+                let instances = plan_push(
+                    room,
+                    repo,
+                    ctx,
+                    &inputs,
+                    &template_view,
+                    &template,
+                    &template_access,
+                )
+                .await?;
+                Ok(push_outcome(
+                    template_id,
+                    &instances,
+                    &inputs,
+                    &template,
+                    ctx,
+                ))
+            })
+            .await;
         }
     }
     ServerMsg::MergeResult(MergeResultReply {

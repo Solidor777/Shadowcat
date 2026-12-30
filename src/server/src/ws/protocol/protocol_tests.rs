@@ -323,8 +323,10 @@ fn move_request_round_trip() {
     let req = ClientMsg::MoveRequest(MoveRequestInput {
         request_id: Uuid::from_u128(1),
         scene: Uuid::from_u128(2),
-        token_id: Uuid::from_u128(3),
-        path: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]],
+        moves: vec![TokenMove {
+            token_id: Uuid::from_u128(3),
+            path: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]],
+        }],
     });
     let wire = serde_json::to_string(&req).unwrap();
     assert!(wire.contains("\"type\":\"move_request\""), "got {wire}");
@@ -334,6 +336,7 @@ fn move_request_round_trip() {
     // Server replies with MoveError (rejection path) or MoveStream (success path); no MoveExecuted.
     let err = ServerMsg::MoveError {
         request_id: Uuid::from_u128(1),
+        tokens: vec![Uuid::from_u128(3)],
         message: "token is moving".into(),
         reason: None,
     };
@@ -1089,7 +1092,7 @@ fn toggle_door_frames_round_trip_snake_case() {
 /// Every client frame parses and serializes back to the same JSON.
 #[test]
 fn every_client_message_kind_keeps_its_wire_form() {
-    assert_eq!(wire_samples::CLIENT_FRAMES.len(), 49);
+    assert_eq!(wire_samples::CLIENT_FRAMES.len(), 51);
     for sample in wire_samples::CLIENT_FRAMES {
         let msg: ClientMsg = serde_json::from_str(sample).expect(sample);
         let expected: serde_json::Value = serde_json::from_str(sample).unwrap();

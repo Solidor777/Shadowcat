@@ -137,10 +137,10 @@ fn notice_engine(doc: &Document) -> MessageEngine {
 /// Moves `h`'s player token along `path`.
 pub(super) async fn move_token(h: &MovementHandle, path: Vec<(f64, f64)>) {
     h.room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path,
@@ -563,10 +563,10 @@ async fn region_membership_is_ephemeral_and_empty_after_a_fresh_ecs_hydration() 
     // no recorded membership to leave, so its enter-applied condition stays on (the same
     // residual class as an in-flight move completing across a restart).
     room2
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.adj, h.start],
@@ -2582,10 +2582,10 @@ async fn a_carrier_move_executed_by_the_server_fires_the_aura_on_a_stationary_to
     let h = movement_scene_with_speed("unrestricted", false, 6000.0).await;
     let (carrier, _) = place_carrier_with_aura(&h, false, (-150.0, 50.0)).await;
     h.room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.gm,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: carrier,
                 path: vec![(-150.0, 50.0), (-50.0, 50.0)],

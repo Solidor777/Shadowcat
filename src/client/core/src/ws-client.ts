@@ -103,6 +103,27 @@ export interface MoveLightSample {
   polygons: [number, number][][];
 }
 
+/** One token of a `moveRequest` and the way it is to go. */
+export interface TokenPath {
+  /** The token to move. */
+  tokenId: string;
+  /** Ordered `[x, y]` scene points, start to goal. */
+  path: [number, number][];
+}
+
+/** What a `moveRequest` did, token by token. */
+export interface MoveReply {
+  /** One stream per token the server let go. */
+  streams: MoveStream[];
+  /** The refused tokens and why; `null` when none was refused. */
+  refused: {
+    /** The refused tokens. */
+    tokens: string[];
+    /** Why, as the server says it. */
+    error: Error;
+  } | null;
+}
+
 /** Broadcast animation frame delivered to every scene viewer (mover + observers).
  * Wire snake_case fields are mapped to camelCase. Mover receives the full trajectory +
  * moverVision; observers receive server-clipped position samples, moverVision=null. */
@@ -151,7 +172,7 @@ export interface MoveStream {
 }
 
 /** The union of results a correlated request in `pending` can resolve to. */
-export type PendingResult = WireSearchHit[] | PathResult | MoveStream;
+export type PendingResult = WireSearchHit[] | PathResult;
 
 /** Rejection of a request issued while no socket is open (never connected, closed, or awaiting a
  * reconnect) or that was in flight when the socket closed. A distinct type so a caller tells "the link is down" from a refusal by `instanceof`
@@ -777,7 +798,7 @@ export class WsClient {
    * the first sample. A sample slower than twice this, and slower than `TIME_SAMPLE_ALWAYS_OK_MS`,
    * carries queueing delay and is ignored. */
   #bestRttMs: number | null = null;
-  /** In-flight correlated requests (a live search's first result, pathfind, moveRequest), keyed by request_id. */
+  /** In-flight correlated requests (a live search's first result, pathfind), keyed by request_id. */
   private pending = new Map<
     string,
     {
@@ -786,6 +807,22 @@ export class WsClient {
       /** Rejects the caller's promise (timeout or disconnect). */
       reject: (e: Error) => void;
       /** Timeout handle that rejects if no correlated reply arrives in time. */
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+  /** `moveRequest` calls that still wait for an answer about some token, keyed by request_id. */
+  private pendingMoves = new Map<
+    string,
+    {
+      /** The tokens with no answer yet. */
+      waiting: Set<string>;
+      /** The answers so far. */
+      reply: MoveReply;
+      /** Resolves the caller's promise. */
+      resolve: (reply: MoveReply) => void;
+      /** Rejects the caller's promise (every token refused, timeout or disconnect). */
+      reject: (e: Error) => void;
+      /** Timeout handle that rejects if some answer never comes. */
       timer: ReturnType<typeof setTimeout>;
     }
   >();
@@ -1078,6 +1115,11 @@ export class WsClient {
       p.reject(new NotConnectedError(reason));
     }
     this.pending.clear();
+    for (const move of this.pendingMoves.values()) {
+      clearTimeout(move.timer);
+      move.reject(new NotConnectedError(reason));
+    }
+    this.pendingMoves.clear();
     // Live subscriptions are bound to this socket; a reconnect does not replay
     // them, so drop them (the caller re-subscribes after reconnect if desired).
     this.subscriptions.clear();
@@ -1600,12 +1642,11 @@ export class WsClient {
           cost: msg.cost,
           truncated: msg.truncated,
         };
-        // Resolve the mover's pending promise (if request_id matches).
-        const p = this.pending.get(msg.request_id);
-        if (p) {
-          clearTimeout(p.timer);
-          this.pending.delete(msg.request_id);
-          (p.resolve as (r: MoveStream) => void)(stream);
+        // The mover's own request, when the frame answers one.
+        const move = this.pendingMoves.get(msg.request_id);
+        if (move?.waiting.delete(stream.tokenId)) {
+          move.reply.streams.push(stream);
+          this.settleMove(msg.request_id);
         }
         // Broadcast to all registered listeners (mover + observers).
         for (const cb of this.moveStreamListeners) {
@@ -1614,11 +1655,12 @@ export class WsClient {
         break;
       }
       case "move_error": {
-        const p = this.pending.get(msg.request_id);
-        if (p) {
-          clearTimeout(p.timer);
-          this.pending.delete(msg.request_id);
-          p.reject(refusalError(msg));
+        // Arrives before or after the streams of the tokens that moved.
+        const move = this.pendingMoves.get(msg.request_id);
+        if (move) {
+          for (const token of msg.tokens) move.waiting.delete(token);
+          move.reply.refused = { tokens: msg.tokens, error: refusalError(msg) };
+          this.settleMove(msg.request_id);
         }
         break;
       }
@@ -2052,19 +2094,20 @@ export class WsClient {
   }
 
   /**
-   * Issue a correlated move-execution request; resolves with the broadcast `MoveStream` when
-   * the matching `move_stream` frame arrives (mover's request_id correlates). Rejects on a
-   * `move_error` frame or after `timeoutMs`. Pure transport mirror — no client-side movement
-   * logic. All scene viewers (mover + observers) also receive the frame via `onMoveStream`.
-   * @param scene The scene id the token is on.
-   * @param tokenId The token to move.
-   * @param path Ordered `[x, y]` waypoints for the requested move.
-   * @param opts Request options; `timeoutMs` (how long to wait for the mover's own
-   * `move_stream`/`move_error` before rejecting) defaults to 10000.
-   * @returns The mover's `MoveStream` (full trajectory + `moverVision`); observers instead
-   * receive their own clipped copy via `onMoveStream`, never through this promise.
+   * Issue a correlated move-execution request for one or more tokens, which the server writes as
+   * one change. Resolves once every token has its answer: a `move_stream` frame for a token that
+   * moved, or the `move_error` frame naming the refused ones. Rejects when every token is refused,
+   * or after `timeoutMs`. Pure transport mirror — no client-side movement logic. All scene viewers
+   * (mover + observers) also receive each stream via `onMoveStream`.
+   * @param scene The scene id the tokens are on.
+   * @param moves The tokens, each once, with the way each is to go.
+   * @param opts Request options; `timeoutMs` (how long to wait for the answers before rejecting)
+   * defaults to 10000.
    * @param requestId The request's correlation token. A caller that will undo the move passes its
    * own, since the change the move writes carries it as its `intent_id`.
+   * @returns The mover's streams (full trajectory + `moverVision`) and the refused tokens;
+   * observers instead receive their own clipped copy via `onMoveStream`, never through this
+   * promise.
    * @example
    * ```ts
    * import { WsClient, webSocketConnect } from "@shadowcat/core";
@@ -2074,30 +2117,52 @@ export class WsClient {
    *   world: "world-1",
    *   handlers: { onCommand: () => {} },
    * });
-   * const stream = await client.moveRequest("scene-1", "token-1", [[1, 1]]);
+   * const reply = await client.moveRequest("scene-1", [{ tokenId: "token-1", path: [[0, 0], [1, 1]] }]);
    * ```
    */
   moveRequest(
     scene: string,
-    tokenId: string,
-    path: [number, number][],
+    moves: TokenPath[],
     opts: WsTimeoutOptions = {},
     requestId: string = randomUuid(),
-  ): Promise<MoveStream> {
-    const request_id = requestId;
+  ): Promise<MoveReply> {
     const timeoutMs = opts.timeoutMs ?? 10_000;
-    return new Promise<MoveStream>((resolve, reject) => {
+    return new Promise<MoveReply>((resolve, reject) => {
       if (!this.transport) {
         reject(new NotConnectedError());
         return;
       }
       const timer = setTimeout(() => {
-        this.pending.delete(request_id);
+        this.pendingMoves.delete(requestId);
         reject(new RequestTimeoutError("move_request timeout"));
       }, timeoutMs);
-      this.pending.set(request_id, { resolve: resolve as (r: PendingResult) => void, reject, timer });
-      this.send({ type: "move_request", request_id, scene, token_id: tokenId, path });
+      const waiting = new Set(moves.map((m) => m.tokenId));
+      this.pendingMoves.set(requestId, { waiting, reply: { streams: [], refused: null }, resolve, reject, timer });
+      this.send({
+        type: "move_request",
+        request_id: requestId,
+        scene,
+        moves: moves.map((m) => ({ token_id: m.tokenId, path: m.path })),
+      });
     });
+  }
+
+  /** Settles a move request once each of its tokens has an answer.
+   * @param requestId The request's correlation token.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.settleMove("request-1");
+   * ```
+   */
+  private settleMove(requestId: string): void {
+    const move = this.pendingMoves.get(requestId);
+    if (!move || move.waiting.size > 0) return;
+    clearTimeout(move.timer);
+    this.pendingMoves.delete(requestId);
+    const { reply } = move;
+    if (reply.streams.length === 0 && reply.refused) move.reject(reply.refused.error);
+    else move.resolve(reply);
   }
 
   /**

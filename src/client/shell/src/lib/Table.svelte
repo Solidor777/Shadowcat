@@ -219,7 +219,7 @@
     sendEmote: (token, emote) => session.sendEmote(token, emote),
     resetExploredFog: (scene, opts) => session.resetExploredFog(scene, opts),
     pathfind: (s, st, wp, fr, tk) => session.pathfind(s, st, wp, fr, tk),
-    moveRequest: (s, tid, p, g) => session.moveRequest(s, tid, p, g),
+    moveRequest: (s, m, g) => session.moveRequest(s, m, g),
     toggleDoor: (s, w, to) => session.toggleDoor(s, w, to),
     placeEffect: (module, placement, sceneId, shape, caster) =>
       session.placeEffect(module, placement, sceneId, shape, caster),

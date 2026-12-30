@@ -113,10 +113,11 @@ pub enum ClientMsg {
     /// explicitly hypothetical preview carrying no preview-equals-execution guarantee.
     Pathfind(PathfindInput),
     /// A server-authoritative move request: the client submits the previewed cell-center scene
-    /// points (start … goal) for a token it controls. The server validates, executes the move,
-    /// and broadcasts `MoveStream` out-of-band to the scene on success, or replies `MoveError`
-    /// to the originator on failure. `path` carries the exact route preview so the server can
-    /// reproduce the animation.
+    /// points (start … goal) for each token it moves, and the server writes them as one change. It
+    /// validates and executes each token's move, broadcasts one `MoveStream` per token that may
+    /// move out-of-band to the scene, and replies `MoveError` to the originator naming the tokens
+    /// that were refused. `path` carries the exact route preview so the server can reproduce the
+    /// animation.
     MoveRequest(MoveRequestInput),
     /// Author a chat message. The server sanitizes `content` and CONSTRUCTS the
     /// stored message doc (server-authoritative ingest). The sole message-
@@ -274,6 +275,11 @@ pub enum ClientMsg {
     /// what was written reaches everyone as an ordinary `Event`. A paused session refuses every
     /// one of a non-GM (`ws::session_pause::blocks_msg`).
     UndoChange(UndoChangeInput),
+    /// Take back the caller's own newest change that is in force: inside a program's call, of the
+    /// program's key. Handled by `ws::room::Room::put_back_own`; replies as `UndoChange` does.
+    ChangeUndo(ChangeStepInput),
+    /// Do again the change that `ChangeUndo` took back last. Replies as `UndoChange` does.
+    ChangeRedo(ChangeStepInput),
     /// Offers the tools of this browser tab, and takes the place of the list sent before. The
     /// server makes the connection's tab id and answers `TabRegistered`.
     TabRegister(TabRegisterInput),
@@ -919,18 +925,9 @@ pub enum MergeOutcome {
 /// round trip; their client-side handling is identical, the distinction is
 /// diagnostic.
 ///
-/// Push commit contract: a `MergePush` commits its instances ONE BY ONE, each
-/// under the ordinary `Event` broadcast, and is not atomic across instances.
-/// Every resolution is validated and folded before the first commit, so a
-/// resolutions rejection (`StaleResolutions`/`UnknownResolution`/
-/// `Unresolvable`) raised there precedes any write. A rejection raised by a
-/// commit itself (an OCC pre-image that no longer holds -> `StaleResolutions`;
-/// `Forbidden`; `Internal`) leaves every instance committed before it in
-/// place, their `Event`s already broadcast. No per-instance ledger rides the
-/// error: the fresh outcome a `StaleResolutions` carries is recomputed from
-/// live documents, so an instance committed before the failure reads as
-/// `Applied` (in sync, nothing left to write) and the remainder carry their
-/// current conflicts. Re-sending the intent commits what remains.
+/// A `MergePush` writes its instances in one command, so every rejection, one raised by
+/// that write itself included, leaves every instance as it was.
+///
 /// # Examples
 ///
 /// ```
@@ -1326,11 +1323,14 @@ pub enum ServerMsg {
         /// The typed failure a client chooses its notice from.
         reason: PathErrorReason,
     },
-    /// A `MoveRequest` was rejected (token already moving, caller not owner, malformed path, etc.).
+    /// Some or all tokens of a `MoveRequest` were refused (token already moving, caller not owner,
+    /// malformed path, etc.); the other tokens of the request moved.
     /// Addressed to the originating connection only; never broadcast.
     MoveError {
         /// The refused move's correlation token.
         request_id: Uuid,
+        /// The tokens of the request that did not move.
+        tokens: Vec<Uuid>,
         /// Player-presentable failure text.
         message: String,
         /// `Some(RejectReason::Paused)` when the session pause refused the move; `None` for every

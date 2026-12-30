@@ -76,10 +76,10 @@ async fn light_timeline(
 ) {
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             who,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -214,10 +214,10 @@ async fn a_following_cone_is_streamed_along_the_bearing_the_move_commits() {
         .unwrap();
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.lit_goal],

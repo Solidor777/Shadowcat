@@ -615,7 +615,8 @@ async fn a_move_reports_its_route_and_stop() {
     call(&h, &key, "intent", json!({ "ops": [set] })).await;
 
     let path = json!([[50.0, 50.0], [150.0, 50.0], [250.0, 50.0]]);
-    let walk = json!({ "scene": test_doc_id(SCENE), "token_id": test_doc_id(4), "path": path });
+    let moves = json!([{ "token_id": test_doc_id(4), "path": path }]);
+    let walk = json!({ "scene": test_doc_id(SCENE), "moves": moves });
     let mut checked = walk.clone();
     checked["dry_run"] = json!(true);
     let checked = assert_untouched(&h, &key, call(&h, &key, "move_request", checked)).await;
@@ -810,6 +811,14 @@ async fn a_restore_of_the_settings() {
     let (report, _) = tried(&h, &key, "backup_restore", input).await;
     let notes = report["notes"].to_string();
     assert!(notes.contains("left out: module 'ghost'"), "{notes}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_step_through_the_history() {
+    let (h, key) = world().await;
+    create(&h, &key, vec![doc(&h, 2, "item")]).await;
+    tried(&h, &key, "change_undo", json!({})).await;
+    tried(&h, &key, "change_redo", json!({})).await;
 }
 
 /// A command that is offered with a dry run and is not tried in this file fails here.

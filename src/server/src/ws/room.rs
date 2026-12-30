@@ -41,6 +41,10 @@ pub use audio_idle::{spawn_audio_sweep, AUDIO_SWEEP_PERIOD};
 mod movement;
 #[cfg(test)]
 pub(crate) use movement::MoveExecution;
+#[cfg(test)]
+pub(crate) use movement::MovesExecution;
+#[cfg(test)]
+pub(crate) use movement::SingleMove;
 pub(crate) use movement::{
     budget_gate_for_token, door_toggle_wire_message, resolve_budget, BudgetResolution,
     DoorToggleError, MoveRequestInputs, ToggleDoorInputs,
@@ -1104,43 +1108,6 @@ impl Room {
         Ok(made)
     }
 
-    /// Makes a checkpoint of `documents`, as they are now, when a call is about to change more
-    /// than `AUTOMATIC_CHECKPOINT_OVER` of them; a dry run only says that the real call would. For
-    /// a caller that does not hold `publish_guard`.
-    ///
-    /// # Errors
-    ///
-    /// `DataError::NoBackup` when the checkpoint cannot be made: the call is then refused.
-    ///
-    /// # Examples
-    ///
-    /// ```text
-    /// room.checkpoint_before(repo, ctx, &copies, now).await?;
-    /// ```
-    pub(crate) async fn checkpoint_before(
-        &self,
-        repo: &dyn Repository,
-        ctx: &PermissionContext,
-        documents: &[Uuid],
-        ts: i64,
-    ) -> Result<(), DataError> {
-        let Some(store) = &self.checkpoints else {
-            return Ok(());
-        };
-        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER {
-            return Ok(());
-        }
-        if dry_run() {
-            note_difference(CHECKPOINT_FIRST);
-            return Ok(());
-        }
-        let _guard = self.publish_guard.lock().await;
-        let made = store
-            .make(repo, self.large_change(ctx, documents, ts))
-            .await;
-        self.backup_saved(store, made).map(drop)
-    }
-
     /// Gate-free authoritative write tail: apply_intent → ECS-hydrate → ring/seq →
     /// broadcast Event → stats. No move gate runs here; `publish` runs the gate and
     /// delegates here; the server-authoritative move executor calls here directly.
@@ -1151,9 +1118,6 @@ impl Room {
     ///
     /// Implicit coupling: every caller acquires `publish_guard` once, optionally runs a gate,
     /// then calls this method — no callers may skip the guard or hold it across unrelated awaits.
-    ///
-    /// A write inside a program's call keeps no undo record: a person's own changes are what they
-    /// can take back, and a program with their key does not use up their list.
     ///
     /// In a dry run (`dry_run`) the store rolls the write back, and the change it returns is only added
     /// to the call's report: the scene, the ring, the number and the members are left alone.

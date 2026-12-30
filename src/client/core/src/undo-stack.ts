@@ -17,8 +17,8 @@ export interface UndoItem {
   change: ChangeRef;
   /** `true` when its last undo or redo had nothing to write. */
   empty: boolean;
-  /** The token, when a player moved it; `null` otherwise. */
-  playerMoveOf: string | null;
+  /** The tokens of it, when a player moved them; `null` otherwise. */
+  playerMoveOf: string[] | null;
 }
 
 /** Why an undo or redo did not happen. Only `"impossible"` takes the item out of the history. */
@@ -153,7 +153,7 @@ export class UndoStack {
     });
   }
 
-  /** Takes out every item that is a player's move of `token`, applied or undone.
+  /** Takes `token` out of every player's move, applied or undone; a move with no token left goes.
    * @param token The token.
    * @example
    * ```
@@ -163,9 +163,12 @@ export class UndoStack {
    */
   dropMovesOf(token: string): void {
     this.#afterAnswer(() => {
-      const applied = this.#items.slice(0, this.#current).filter((i) => i.playerMoveOf === token).length;
-      this.#items = this.#items.filter((i) => i.playerMoveOf !== token);
-      this.#current -= applied;
+      const items = this.#items.map((i) =>
+        i.playerMoveOf?.includes(token) ? { ...i, playerMoveOf: i.playerMoveOf.filter((t) => t !== token) } : i,
+      );
+      const stays = (i: UndoItem): boolean => i.playerMoveOf?.length !== 0;
+      this.#current = items.slice(0, this.#current).filter(stays).length;
+      this.#items = items.filter(stays);
     });
   }
 

@@ -159,7 +159,8 @@ that document. Later edits flow with field-level 3-way merge:
 
 - **pull** — update an instance from its template (conflicts open a
   mine-vs-theirs modal),
-- **push** — send template changes to every visible instance,
+- **push** — send template changes to every visible instance, as one change that one undo takes
+  back (nothing is written while an instance has a conflict to resolve),
 - **revert** — reset an instance's mergeable bands to the template.
 
 Sheets get the controls for free from the sheet host chrome. Programmatic access

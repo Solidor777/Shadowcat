@@ -1250,9 +1250,9 @@ pub trait Repository: Send + Sync {
         seq: i64,
     ) -> Result<Option<StoredCommand>, DataError>;
 
-    /// The changes of `author` after number `seq` that keep an undo record, oldest first. It stops
-    /// after as many first changes (neither a `UndoKind::Reversal` nor a `UndoKind::SpentFor`) as a
-    /// person can take back.
+    /// The changes of `author` after number `seq` that keep an undo record, oldest first: those the
+    /// program with `key` made, or for `None` the person's own. It stops after as many first changes
+    /// (neither a `UndoKind::Reversal` nor a `UndoKind::SpentFor`) as can be taken back.
     ///
     /// # Examples
     ///
@@ -1263,7 +1263,7 @@ pub trait Repository: Send + Sync {
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
     /// let nil = uuid::Uuid::nil();
-    /// assert!(repo.own_changes_after(nil, nil, 0).await?.is_empty());
+    /// assert!(repo.own_changes_after(nil, nil, None, 0).await?.is_empty());
     /// # Ok(())
     /// # }
     /// ```
@@ -1271,7 +1271,30 @@ pub trait Repository: Send + Sync {
         &self,
         world: Uuid,
         author: Uuid,
+        key: Option<Uuid>,
         seq: i64,
+    ) -> Result<Vec<StoredCommand>, DataError>;
+
+    /// The changes of `own_changes_after`, newest first from the newest of all.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let nil = uuid::Uuid::nil();
+    /// assert!(repo.newest_own_changes(nil, nil, None).await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn newest_own_changes(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        key: Option<Uuid>,
     ) -> Result<Vec<StoredCommand>, DataError>;
 
     /// The changes after number `after`, by anyone, that change, move, delete or make one of

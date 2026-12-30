@@ -13,6 +13,7 @@ use super::*;
 use crate::data::document::DocRole;
 use crate::ws::protocol::{ChangeRef, UndoWarningKind};
 use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
+use crate::ws::room::MovesExecution;
 use crate::ws::test_support::no_assets;
 
 /// The `world-settings` document `movement_scene` makes.
@@ -27,14 +28,17 @@ pub(super) async fn walk(
     path: &[(f64, f64)],
 ) -> ChangeRef {
     let request_id = Uuid::new_v4();
-    let inputs = crate::ws::room::MoveRequestInputs {
+    let inputs = crate::ws::room::SingleMove {
         scene_id: h.scene_id,
         token: h.token_id,
         path: path.to_vec(),
         ts: now_millis(),
         request_id,
     };
-    h.room.execute_move(&h.repo, who, inputs).await.unwrap();
+    h.room
+        .execute_single_move(&h.repo, who, inputs)
+        .await
+        .unwrap();
     change_of(h, request_id).await
 }
 
@@ -151,6 +155,55 @@ pub(super) async fn back(
 ) -> ChangeRef {
     let done = ask(h, who, change).await.unwrap();
     done.now.expect("something was written")
+}
+
+/// Makes another token of the player's at `(x, y)`, of the actor `actor` if one is given.
+async fn second_token(h: &MovementHandle, (x, y): (f64, f64), actor: Option<Uuid>) -> Uuid {
+    let wdoc = crate::data::document::tests::world_scoped_doc;
+    let id = crate::test_ids::test_uuid(0x7C0);
+    let mut token = wdoc(h.world_id, id, "token");
+    token.parent_id = Some(h.scene_id);
+    token.owner = Some(h.player.user_id);
+    token
+        .permissions
+        .users
+        .insert(h.player.user_id, DocRole::Owner);
+    let mut engine = token_engine(x, y);
+    if let Some(actor) = actor {
+        engine["actor_id"] = json!(actor);
+    }
+    token.engine = Some(engine);
+    send(h, &h.gm, vec![Operation::Create { doc: token }]).await;
+    id
+}
+
+/// Walks each token along its path as `who`, in one request, and ends the glides. Returns the
+/// request's id and what became of the tokens.
+async fn walk_all(
+    h: &MovementHandle,
+    who: &PermissionContext,
+    moves: &[(Uuid, [(f64, f64); 2])],
+) -> (Uuid, Result<MovesExecution, crate::data::DataError>) {
+    let request_id = Uuid::new_v4();
+    let inputs = crate::ws::room::MoveRequestInputs {
+        scene_id: h.scene_id,
+        moves: moves
+            .iter()
+            .map(|(token, path)| (*token, path.to_vec()))
+            .collect(),
+        ts: now_millis(),
+        request_id,
+    };
+    let done = h.room.execute_move(&h.repo, who, inputs).await;
+    h.room.moving.lock().await.clear();
+    (request_id, done)
+}
+
+/// Where a token stands.
+async fn stands(h: &MovementHandle, token: Uuid) -> (f64, f64) {
+    let at = |key| value(h, token, key);
+    let number = |found: Option<Value>| found.and_then(|v| v.as_f64()).unwrap();
+    (number(at("/engine/x").await), number(at("/engine/y").await))
 }
 
 /// The scene the token is in and where it stands there.
@@ -467,4 +520,84 @@ async fn undo_during_the_glide_ends_it() {
     back(&h, &h.player, change).await;
     walk(&h, &h.player, &[h.start, h.lit_goal]).await;
     assert_eq!(place(&h).await.1, h.lit_goal);
+}
+
+#[tokio::test]
+async fn tokens_of_one_request_are_one_change() {
+    let h = movement_scene("unrestricted", false).await;
+    let other = second_token(&h, (50.0, 250.0), None).await;
+    let strange = Uuid::new_v4();
+    let before = committed_events(&h).await.len();
+    let moves = [
+        (h.token_id, [h.start, h.adj]),
+        (strange, [h.start, h.adj]),
+        (other, [(50.0, 250.0), (150.0, 250.0)]),
+    ];
+    let (request_id, done) = walk_all(&h, &h.player, &moves).await;
+    let done = done.unwrap();
+    let refused: Vec<Uuid> = done.refused.iter().map(|(token, _)| *token).collect();
+    assert_eq!((done.moves.len(), refused), (2, vec![strange]));
+    assert_eq!(committed_events(&h).await.len(), before + 1, "one command");
+
+    let change = change_of(&h, request_id).await;
+    let undone = back(&h, &h.player, change).await;
+    assert_eq!(stands(&h, h.token_id).await, h.start);
+    assert_eq!(stands(&h, other).await, (50.0, 250.0));
+    back(&h, &h.player, undone).await;
+    assert_eq!(stands(&h, h.token_id).await, h.adj);
+    assert_eq!(stands(&h, other).await, (150.0, 250.0));
+
+    // Nothing is written when every token is refused.
+    let before = committed_events(&h).await.len();
+    let (_, done) = walk_all(&h, &h.player, &[(strange, [h.start, h.adj])]).await;
+    assert_eq!(done.unwrap().refused.len(), 1);
+    assert_eq!(committed_events(&h).await.len(), before);
+}
+
+#[tokio::test]
+async fn tokens_of_one_combatant_share_its_movement() {
+    let h = budget_scene("hard", "per_cell", Some(5.0)).await;
+    let actor = Uuid::new_v4();
+    let kind = json!({ "type": "actor", "token_id": h.token_id, "actor_id": actor });
+    set(&h, &h.gm, h.combatant_id, &[("/engine/kind", kind)]).await;
+    let other = second_token(&h, (50.0, 250.0), Some(actor)).await;
+    let moves = [
+        (h.token_id, [h.start, h.adj]),
+        (other, [(50.0, 250.0), (250.0, 250.0)]),
+    ];
+    let (request_id, done) = walk_all(&h, &h.player, &moves).await;
+    assert!(done.unwrap().refused.is_empty());
+    // Ten feet of movement are one cell for each: the second token stops half way.
+    assert_eq!(stands(&h, other).await, (150.0, 250.0));
+    assert_eq!(h.resource_current().await, 0.0);
+
+    let change = change_of(&h, request_id).await;
+    let undone = back(&h, &h.player, change).await;
+    assert_eq!(stands(&h, other).await, (50.0, 250.0));
+    assert_eq!(h.resource_current().await, 10.0);
+    back(&h, &h.player, undone).await;
+    assert_eq!(stands(&h, other).await, (150.0, 250.0));
+    assert_eq!(h.resource_current().await, 0.0);
+}
+
+#[tokio::test]
+async fn one_token_someone_else_moved_stays_and_the_others_return() {
+    let h = budget_scene("warn", "per_cell", Some(5.0)).await;
+    let other = second_token(&h, (50.0, 250.0), None).await;
+    let moves = [
+        (h.token_id, [h.start, h.adj]),
+        (other, [(50.0, 250.0), (150.0, 250.0)]),
+    ];
+    let (request_id, done) = walk_all(&h, &h.player, &moves).await;
+    assert!(done.unwrap().refused.is_empty());
+    let change = change_of(&h, request_id).await;
+    drag(&h, (450.0, 450.0)).await;
+    let paid = h.resource_current().await;
+
+    let done = ask(&h, &h.player, change).await.unwrap();
+    assert_eq!(stands(&h, h.token_id).await, (450.0, 450.0));
+    assert_eq!(stands(&h, other).await, (50.0, 250.0));
+    assert_eq!(h.resource_current().await, paid);
+    let notes: Vec<_> = done.notes.iter().map(|n| (n.kind, n.document)).collect();
+    assert_eq!(notes, [(UndoWarningKind::MovedSince, h.token_id)]);
 }

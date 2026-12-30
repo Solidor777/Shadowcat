@@ -375,7 +375,16 @@ impl Repository for StubRepo {
         &self,
         _world: Uuid,
         _author: Uuid,
+        _key: Option<Uuid>,
         _seq: i64,
+    ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
+        unimplemented!()
+    }
+    async fn newest_own_changes(
+        &self,
+        _world: Uuid,
+        _author: Uuid,
+        _key: Option<Uuid>,
     ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
         unimplemented!()
     }

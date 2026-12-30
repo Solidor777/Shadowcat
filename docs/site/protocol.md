@@ -92,7 +92,7 @@ Every `ServerMsg` variant:
 | `vfx` | A relayed VFX one-shot at scene coords (includes your own echo) |
 | `path_result` | Pathfinder answer: waypointed `path`, `cost`, `arrested` flag, and `budget_cells` — the mover's remaining movement budget in cells under an enforced combat, `null` when no enforced combat applies ([`PathResult`](/api/ts/interfaces/_shadowcat_core.PathResult.html)) |
 | `path_error` | Pathfind request failed: player-presentable `message` plus a typed `reason` (`unreachable`, `invalid` or `exceeded`); `unreachable` is also what the server reports for refusals it does not distinguish |
-| `move_error` | Move request failed |
+| `move_error` | Some or all tokens of a move request were refused: `tokens` names them, `message` says why |
 | `chat_error` | Chat send/edit/delete failed |
 | `move_stream` | Broadcast move animation: timed position samples (empty for a glow-only recipient), per-recipient-clipped mover vision, per-recipient-admitted carried-light timeline, nullable cost ([`MoveStream`](/api/ts/interfaces/_shadowcat_core.MoveStream.html)) |
 | `combat_result` | A `combat_*` intent from you was accepted; carries the committed `seq` your correlated wait resolves on |
@@ -100,8 +100,8 @@ Every `ServerMsg` variant:
 | `merge_result` | Outcome of a `merge_pull`/`merge_push`/`merge_revert` with this `request_id`: applied, or the conflict set to resolve |
 | `merge_error` | A merge intent was rejected (not found, not an instance, forbidden, or stale/unknown/unresolvable resolutions carrying the fresh outcome) |
 | `audio_error` | An `audio_transport` op was refused (not GM, unknown id, over cap, invalid gain) — connection-local, never broadcast |
-| `undo_result` | Answer to your `undo_change`: `now` (the change that puts it back in its turn, or `null` when there was nothing to write) and `warnings`. See [Undo and redo](#undo-and-redo) |
-| `undo_error` | Your `undo_change` was refused and nothing was written: `reason` and `detail` |
+| `undo_result` | Answer to your `undo_change`, `change_undo` or `change_redo`: `now` (the change that puts it back in its turn, or `null` when there was nothing to write) and `warnings`. See [Undo and redo](#undo-and-redo) |
+| `undo_error` | Your `undo_change`, `change_undo` or `change_redo` was refused and nothing was written: `reason` and `detail` |
 | `tab_registered` | Answer to `tab_register`: this connection's `tab_id` |
 | `tab_call` | A program calls a tool of this tab (`call_id`, `tool`, `input`); answer with `tab_result` |
 | `call_command_result` | Outcome of your `call_command` (`request_id`, `result`) |
@@ -128,6 +128,7 @@ Every `ClientMsg` variant:
 | `intent` | Optimistic ops batch under an `intent_id` |
 | `resync_request` | Ask for replay from a sequence number |
 | `undo_change` | Put one of your own changes back, or do it again (`request_id`, `seq`, `change`) — see [Undo and redo](#undo-and-redo) |
+| `change_undo`, `change_redo` | Take back, or do again, your newest change without naming it (`request_id`); for a program, the changes of its key — see [Undo and redo](#undo-and-redo) |
 | `tab_register` | Offer this tab's tools (`tools`, `focused_ms_ago`); the list replaces the one sent before |
 | `tab_focus` | This tab has focus now |
 | `tab_result` | Answer a `tab_call` (`call_id`, `result`) |
@@ -144,7 +145,7 @@ Every `ClientMsg` variant:
 | `ruler_update` | Broadcast your live measured route on a scene you can read, including as a read-only spectator. At most 256 vertices, every coordinate finite and within 1e9 in magnitude. A longer list, or a non-finite coordinate (JSON carries `NaN` and `Infinity` as `null`, which the server rejects as malformed), is answered with a generic `error` to you alone. A frame with a finite coordinate beyond the bound, an `origin` token over 64 bytes, a scene you cannot read, or past your per-user rate budget (720 frames a minute) is dropped silently. The `origin` token is chosen by the client and relayed unchanged so the sending connection can recognize its own frame; `active: false` or an empty route ends the ruler |
 | `play_vfx` | Fire a one-shot VFX at scene coords; rate-limited per user, spectators refused |
 | `pathfind` | Request a route (`start`, `waypoints`, footprint or `token`) |
-| `move_request` | Request server-executed movement of a token along a path |
+| `move_request` | Request server-executed movement of tokens (`moves`, each a `token_id` and its `path`), written as one change |
 | `send_message` | Chat: post to a channel (optional actor attribution + audience). The channel must be a key of the world's channel registry; dice notation in the body may carry stat references, resolved server-side against the actor binding; a `[[asset:<uuid>\|alt]]` span renders as an image segment |
 | `edit_message` | Chat: edit own message |
 | `delete_message` | Chat: delete own message |
@@ -332,14 +333,11 @@ intent and renders whatever conflict set comes back. Each intent is a stateless 
 
 `merge_push` reports each same-world instance individually: `applied`, `conflicts`, or `excluded`
 (visible to the pusher but not writable by them). An instance the pusher cannot see at all is
-omitted from the reply entirely, matching redaction's own existence-hiding. A push commits its
-instances one by one, each under its own `event`, and is not atomic across them: every submitted
-resolution is validated before the first commit, so a resolutions rejection precedes any write,
-but a rejection raised by a commit itself (`stale_resolutions` from an OCC pre-image that no
-longer holds, `forbidden`, `internal`) leaves the instances committed before it in place with
-their `event`s already broadcast. The fresh outcome a `stale_resolutions` carries is recomputed
-from live documents, so an already-committed instance reads as `applied` there and the remainder
-carry their current conflicts; re-sending the intent commits what remains. Every conflict set is
+omitted from the reply entirely, matching redaction's own existence-hiding. A push writes all its
+instances as one change, under one `event`, and one undo takes all of them back. A first call that
+finds a conflict writes nothing at all: an instance that reads `applied` there waits for the
+resolution call, and a caller that sends none leaves every instance as it was. A push that is
+refused writes nothing. Every conflict set is
 filtered to the paths the requester can see in both documents before it reaches the wire; a
 hidden conflict resolves to the instance's own (child) value automatically.
 
@@ -376,6 +374,11 @@ covers the whole scene); each entry instead carries its own resolved `level`
 (the level `scene::elevation::level_of` resolves for that token at its stored
 elevation, or `null` for a level-less scene), so a client scopes it
 client-side the same way it scopes any other point-elevation document type.
+
+One `move_request` carries one or more tokens, each once. The server judges each on its own: a
+refused token stays and the others move, all written as one change. Each token that moved has its
+own `move_stream` with the request's id; the refused ones are named by one `move_error` to the
+sender, which may arrive before or after the streams.
 
 Movement is server-authoritative end to end: `move_request` → the server
 validates and *executes* the move → every viewer receives `move_stream`, whose
@@ -433,13 +436,14 @@ order. Redo is the same message, naming the change that `undo_result` returned a
   change: its `event` carries that id as `intent_id`, and undoing it takes the files back from the
   server trash. The Welcome frame's `keeps_deleted_files` is `false` when the trash is off.
 - A change someone else has made to the same thing since does not stop it. The old value goes
-  back and a warning says so. A player's token move is the exception: it goes back only to where
-  that player's own move began, and not at all once someone else has moved the token.
+  back and a warning says so. A player's token move is the exception: each token goes back only to
+  where that player's own move began. A token someone else has moved since stays where it is
+  (`moved_since`), and the undo is refused once that holds for every token of the move.
 - A warning is `{ kind, document, doc_type, field }`. The kinds are `changed_since`, `gone`,
   `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid`,
-  `link_gone` (what went back points at something that is not there) and `file_gone` (a deleted
-  file is no longer in the trash). A player is warned only
-  about what they may see.
+  `link_gone` (what went back points at something that is not there), `file_gone` (a deleted
+  file is no longer in the trash), `moved_since` and `passed_over`. A player is warned only about
+  what they may see.
 - A refusal's `reason` is `invalid` (this change can never be put back), `forbidden`,
   `conflict` (blocked for now) or `paused` (a paused session refuses a player's undo, not a
   GM's).
@@ -447,6 +451,15 @@ order. Redo is the same message, naming the change that `undo_result` returned a
 Which changes can be undone is the tab's own list: the last 100 the person made there. A new
 change discards what could be redone. The list survives a reconnect and is empty after a reload,
 leaving the world or a change of role.
+
+A program's changes are not in that list. The server keeps one for each agent key, worked out from
+the event log, so it also outlasts a restart. `change_undo` and `change_redo` take only a
+`request_id`: the first takes back the key's newest change that is in force, the second does again
+the one taken back last. The rules above hold, with up to 100 changes a key, and a new change of
+the key leaves nothing to redo. A change that can never go back, or has nothing left to write, is
+passed over: the one before it is taken, and the answer warns `passed_over`. They answer as
+`undo_change` does. Sent by a browser, they act on the sender's own changes. A key's changes and
+the person's never take each other's place in either list.
 
 ## Calling a command
 

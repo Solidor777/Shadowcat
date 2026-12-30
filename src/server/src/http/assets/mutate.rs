@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::agent::auth::Caller;
 use crate::auth::session::AuthUser;
-use crate::commands::call::{dry_run, note_follow_on};
+use crate::commands::call::{change_id, dry_run, note_follow_on};
 use crate::data::asset::process::original_path;
 use crate::data::asset::{process_staged_blocking, Asset};
 use crate::data::command::{Command, Operation, WriteOrigin};
@@ -647,7 +647,7 @@ pub async fn delete_many(
     let delete = AssetDelete {
         assets: body.ids,
         folder: None,
-        change: body.change,
+        change: change_id(body.change),
     };
     delete_as_one_change(&state, &ctx, world, delete).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -759,10 +759,10 @@ pub async fn delete_folder(
         let delete = AssetDelete {
             assets: Vec::new(),
             folder: Some(id),
-            change: q.change,
+            change: change_id(q.change),
         };
         delete_as_one_change(&state, &ctx, world, delete).await?
-    } else if let Some(change) = q.change {
+    } else if let Some(change) = change_id(q.change) {
         let room = state
             .ws
             .rooms

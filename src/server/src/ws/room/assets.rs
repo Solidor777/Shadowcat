@@ -7,7 +7,7 @@
 use uuid::Uuid;
 
 use super::Room;
-use crate::commands::call::{current_call, dry_run};
+use crate::commands::call::dry_run;
 use crate::data::asset::removal::{AssetChanges, AssetStore, AssetWrite};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
@@ -33,7 +33,7 @@ pub struct AssetDelete {
     pub assets: Vec<Uuid>,
     /// A folder to delete with everything in it.
     pub folder: Option<Uuid>,
-    /// The id a person's tab gave the change. With one, the change can be undone.
+    /// The id that names the change. With one, the change can be undone.
     pub change: Option<Uuid>,
 }
 
@@ -108,7 +108,6 @@ impl Room {
         let WriteParts { ops, assets } = parts;
         let tag = WriteTag {
             preview: dry_run(),
-            undo: tag.undo.filter(|_| current_call().is_none()),
             ..tag
         };
         let write = IntentWrite {

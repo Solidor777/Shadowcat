@@ -1436,7 +1436,7 @@ impl Repository for SqliteRepository {
                 world_gm_at_commit,
             },
             intent_id: None,
-            by_program: false,
+            key: None,
             undo: None,
         };
 
@@ -2846,9 +2846,12 @@ impl Repository for SqliteRepository {
                 restored.iter().map(|(asset, _)| asset.id).collect(),
             );
         }
-        let undo = undo
+        let mut undo = undo
             .map(|undo| undo.finish(&sequenced.ops, &post_images))
             .transpose()?;
+        if let Some(record) = &mut undo {
+            record.spent = tag.spent;
+        }
         let stored = StoredCommand {
             command: sequenced,
             snapshot: CommandSnapshot {
@@ -2856,7 +2859,7 @@ impl Repository for SqliteRepository {
                 world_gm_at_commit,
             },
             intent_id: tag.intent_id,
-            by_program: current_call().is_some(),
+            key: current_call().map(|call| call.session.key_id),
             undo,
         };
         docs.flush().await?;
@@ -3392,9 +3395,19 @@ impl Repository for SqliteRepository {
         &self,
         world: Uuid,
         author: Uuid,
+        key: Option<Uuid>,
         seq: i64,
     ) -> Result<Vec<StoredCommand>, DataError> {
-        SqliteRepository::own_changes_after(self, world, author, seq).await
+        SqliteRepository::own_changes_after(self, world, author, key, seq).await
+    }
+
+    async fn newest_own_changes(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        key: Option<Uuid>,
+    ) -> Result<Vec<StoredCommand>, DataError> {
+        SqliteRepository::newest_own_changes(self, world, author, key).await
     }
 
     async fn changes_touching(

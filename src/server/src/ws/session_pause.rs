@@ -94,14 +94,16 @@ pub(crate) fn blocks_intent_op(doc_type: &str, position_write: bool) -> bool {
     }
 }
 
-/// Whether a paused session refuses a typed client request: a `MoveRequest`, an `UndoChange` (it
-/// may move a token or set combat state back), one of the combat intents, or a `ChoosePortal` that picks a destination (it teleports the token, a
+/// Whether a paused session refuses a typed client request: a `MoveRequest`, an `UndoChange`,
+/// `ChangeUndo` or `ChangeRedo` (it may move a token or set combat state back), one of the combat intents, or a `ChoosePortal` that picks a destination (it teleports the token, a
 /// position write like a move). Declining an offer moves nothing and stays allowed.
 pub(crate) fn blocks_msg(msg: &ClientMsg) -> bool {
     matches!(
         msg,
         ClientMsg::MoveRequest(_)
             | ClientMsg::UndoChange(_)
+            | ClientMsg::ChangeUndo(_)
+            | ClientMsg::ChangeRedo(_)
             | ClientMsg::ChoosePortal(ChoosePortalInput {
                 choice: Some(_),
                 ..
@@ -135,29 +137,33 @@ fn paused_reply(msg: &ClientMsg) -> Option<ServerMsg> {
             reason,
         });
     }
-    if let ClientMsg::UndoChange(input) = msg {
+    let undoing = match msg {
+        ClientMsg::UndoChange(input) => Some(input.request_id),
+        ClientMsg::ChangeUndo(input) | ClientMsg::ChangeRedo(input) => Some(input.request_id),
+        _ => None,
+    };
+    if let Some(request_id) = undoing {
         return Some(ServerMsg::UndoError(UndoErrorReply {
-            request_id: input.request_id,
+            request_id,
             reason: RejectReason::Paused,
             detail: None,
         }));
     }
-    let request_id = match msg {
-        ClientMsg::MoveRequest(MoveRequestInput { request_id, .. }) => *request_id,
-        _ => msg.combat_request_id()?,
-    };
-    Some(if matches!(msg, ClientMsg::MoveRequest(_)) {
-        ServerMsg::MoveError {
-            request_id,
+    if let ClientMsg::MoveRequest(MoveRequestInput {
+        request_id, moves, ..
+    }) = msg
+    {
+        return Some(ServerMsg::MoveError {
+            request_id: *request_id,
+            tokens: moves.iter().map(|one| one.token_id).collect(),
             message,
             reason,
-        }
-    } else {
-        ServerMsg::CombatError {
-            request_id,
-            message,
-            reason,
-        }
+        });
+    }
+    Some(ServerMsg::CombatError {
+        request_id: msg.combat_request_id()?,
+        message,
+        reason,
     })
 }
 

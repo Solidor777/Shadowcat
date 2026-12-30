@@ -283,9 +283,18 @@ impl Repository for DeleteMidHydration<'_> {
         &self,
         world: Uuid,
         author: Uuid,
+        key: Option<Uuid>,
         seq: i64,
     ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
-        self.inner.own_changes_after(world, author, seq).await
+        self.inner.own_changes_after(world, author, key, seq).await
+    }
+    async fn newest_own_changes(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        key: Option<Uuid>,
+    ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
+        self.inner.newest_own_changes(world, author, key).await
     }
     async fn changes_touching(
         &self,
@@ -2110,10 +2119,10 @@ async fn execute_move_commits_the_stop_it_returns() {
     let h = movement_scene("visible", /*with_light=*/ true).await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.lit_goal],
@@ -2227,10 +2236,10 @@ async fn execute_move_refuses_a_scene_id_the_token_does_not_live_in_unrestricted
     let far_dark = (2050.0, 2050.0);
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: scene_b,
                 token: h.token_id,
                 path: vec![h.start, far_dark],
@@ -2260,10 +2269,10 @@ async fn execute_move_refuses_a_scene_id_the_token_does_not_live_in_visible() {
 
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: scene_b,
                 token: h.token_id,
                 path: vec![h.start, dark_in_a],
@@ -2287,10 +2296,10 @@ async fn execute_move_refuses_a_scene_id_the_token_does_not_live_in_visible() {
     // A's own mask genuinely does not authorize it.
     let control = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, dark_in_a],
@@ -2343,10 +2352,10 @@ async fn both_movement_gates_refuse_a_token_whose_parent_scene_has_no_document()
 
     let moved = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: ghost_scene,
                 token: dangling_id,
                 path: vec![(50.0, 50.0), (150.0, 50.0)],
@@ -2406,10 +2415,10 @@ async fn execute_move_gate_inputs_come_from_the_tokens_own_scene() {
     let far_dark = (2050.0, 2050.0);
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: scene_b,
                 token: h.token_id,
                 path: vec![h.start, far_dark],
@@ -2450,10 +2459,10 @@ async fn execute_move_still_executes_a_request_naming_the_tokens_own_scene() {
     let (h, _scene_b) = movement_scene_with_second_scene(true, true).await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.lit_goal],
@@ -2500,10 +2509,10 @@ async fn execute_move_refuses_a_token_with_no_parent_scene() {
 
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: orphan_id,
                 path: vec![(50.0, 50.0), (50.0, 150.0)],
@@ -2550,10 +2559,10 @@ async fn execute_move_refuses_a_token_whose_parent_scene_does_not_exist() {
 
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: ghost_scene,
                 token: dangling_id,
                 path: vec![(50.0, 50.0), (50.0, 150.0)],
@@ -2582,10 +2591,10 @@ async fn client_update_with_posint_pre_image_after_execute_move_is_accepted() {
 
     let h = movement_scene("unrestricted", false).await;
     h.room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -2647,10 +2656,10 @@ async fn execute_move_rejects_a_moving_token() {
     let h = movement_scene_with_speed("unrestricted", false, 0.001).await;
     let _ = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -2663,10 +2672,10 @@ async fn execute_move_rejects_a_moving_token() {
     // Immediately request again — moving lock end is still in the future.
     let again = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.adj, h.adj2],
@@ -2688,10 +2697,10 @@ async fn non_gm_mover_gets_progressive_sweep_in_unrestricted_scene() {
     let h = movement_scene("unrestricted", false).await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -2716,10 +2725,10 @@ async fn gm_mover_still_gets_no_sweep_in_unrestricted_scene() {
     let h = movement_scene("unrestricted", false).await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.gm,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -2747,10 +2756,10 @@ async fn execute_move_truncates_at_a_wall_atomically() {
     let beyond_wall = h.adj2;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, corner, beyond_wall],
@@ -2894,10 +2903,10 @@ async fn execute_move_returns_a_zero_progress_frame_when_the_first_step_is_block
     let now = now_millis();
     let exec = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -2925,10 +2934,10 @@ async fn execute_move_registers_the_full_frame_and_accessors_filter_by_mover_sce
     let req = crate::test_ids::test_uuid(0x5EED);
     let exec = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -3101,10 +3110,10 @@ async fn execute_move_authoritative_field_arrests_a_region_the_players_route_nev
     // itself is out of scope here (the router is covered elsewhere); this test proves
     // execute_move enforces it regardless.
     let exec = room
-        .execute_move(
+        .execute_single_move(
             &repo,
             &player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id,
                 token: token_id,
                 path: vec![(0.0, 0.0), (100.0, 0.0)],
@@ -3152,10 +3161,10 @@ async fn execute_move_revealed_union_allows_explored_cell() {
 
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: path.clone(),
@@ -3324,10 +3333,10 @@ async fn execute_move_continuous_any_angle_route_commits_atomically() {
     let goal = (110.0, 130.0);
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, goal],
@@ -3368,10 +3377,10 @@ async fn execute_move_continuous_truncates_before_entering_unseen_space() {
     let goal = (650.0, 850.0);
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, goal],
@@ -3528,10 +3537,10 @@ async fn a_hex_move_animates_at_the_grid_step_rate() {
     };
     let out = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, dest],

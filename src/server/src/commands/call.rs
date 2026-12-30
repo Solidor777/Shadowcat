@@ -171,6 +171,19 @@ pub(crate) fn note_difference(what: &str) {
     }
 }
 
+/// The id that names a change in the history of who makes it: `given`, or inside a program's call a
+/// new one, because a program's own changes are always recorded.
+///
+/// # Examples
+///
+/// ```
+/// // A person's change without an id is in no history.
+/// assert_eq!(shadowcat::commands::call::change_id(None), None);
+/// ```
+pub fn change_id(given: Option<Uuid>) -> Option<Uuid> {
+    given.or_else(|| current_call().map(|_| Uuid::new_v4()))
+}
+
 /// Adds `line` unless it is there.
 fn add_once(lines: &mut Vec<String>, line: &str) {
     if !lines.iter().any(|l| l == line) {

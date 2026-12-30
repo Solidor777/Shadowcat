@@ -1014,21 +1014,21 @@ export function registerCoreTabTools(
     },
     {
       name: "undo",
-      description: "Puts back the newest change the person made in this tab, as their own undo does. What an agent changed through other tools is not among it.",
+      description: "Puts back the newest change the person made in this tab, as their own undo does. It never takes a change an agent made through other tools; change_undo takes back those of the agent's key.",
       fields: {},
       changes: true,
       run: async () => outcome(await ctx.undo.undo()),
     },
     {
       name: "redo",
-      description: "Does again the newest change undone in this tab, as the person's own redo does. What an agent changed through other tools is not among it.",
+      description: "Does again the newest change undone in this tab, as the person's own redo does. It never takes a change an agent made through other tools; change_redo does those of the agent's key again.",
       fields: {},
       changes: true,
       run: async () => outcome(await ctx.undo.redo()),
     },
     {
       name: "history",
-      description: "The changes the person made in this tab that can be undone, oldest first, and how many are applied. With go_to it first undoes or redoes until that many are applied. What an agent changed through other tools is not among them.",
+      description: "The changes the person made in this tab that can be undone, oldest first, and how many are applied. With go_to it first undoes or redoes until that many are applied. It never lists a change an agent made through other tools; change_undo and change_redo step through those of the agent's key.",
       fields: { go_to: { type: "integer" } },
       changes: true,
       run: async (input) => {

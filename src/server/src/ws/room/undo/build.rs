@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::assets::AssetPlan;
 use super::fields::{put_back, Found};
 use super::left_fight::{creature, LeftFights};
+use super::of_another;
 use crate::data::command::{Command, Operation};
 use crate::data::document::Document;
 use crate::data::engine::{
@@ -92,7 +93,7 @@ pub(super) struct Change<'a> {
     /// Whether the first change placed an effect: its region is the person's who placed it
     /// (`/system/placement/by`), and it has no owner.
     pub(super) placed: bool,
-    /// Whether the first change was a pull or revert of a template. Putting it back, either way,
+    /// Whether the first change was a pull, revert or push of a template. Putting it back, either way,
     /// leaves the visibility rules of the copy and of its embedded documents as they are now.
     pub(super) merged: bool,
 }
@@ -628,15 +629,9 @@ impl Builder<'_> {
                 _ => None,
             })
             .collect();
-        // The work of others: of another person, or of a program with the person's own key.
         let mut others: Vec<&Command> = Vec::new();
         for later in &since {
-            let theirs = later.author != command.author || {
-                let world = command.world_id;
-                let stored = self.repo.stored_command(world, later.seq).await?;
-                stored.is_some_and(|stored| stored.by_program)
-            };
-            if theirs {
+            if of_another(self.repo, change.stored, later).await? {
                 others.push(later);
             }
         }

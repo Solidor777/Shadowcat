@@ -198,6 +198,11 @@ pub enum UndoWarningKind {
     LinkGone,
     /// A deleted file is gone for good, so it did not come back.
     FileGone,
+    /// Someone else, or a region, has moved the token since. It was left where it is.
+    MovedSince,
+    /// A newer change to this document could not go back, so an older change was taken. Only
+    /// `change_undo` and `change_redo` answer it: they take whichever change can go.
+    PassedOver,
 }
 
 /// One thing that did not go back as it was.

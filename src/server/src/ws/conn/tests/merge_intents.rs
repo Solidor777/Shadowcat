@@ -20,11 +20,12 @@ use crate::ws::conn::merge_intents::{commit_error, handle_merge_intent};
 use crate::ws::protocol::ChangeRef;
 use crate::ws::protocol::{
     MergeErrorKind, MergeOutcome, MergePullInput, MergePullStatus, MergePushInput,
-    MergeResultReply, MergeRevertInput, MergeRevertStatus, PushInstanceStatus,
+    MergeResultReply, MergeRevertInput, MergeRevertStatus, PushInstanceStatus, UndoWarningKind,
 };
 use crate::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
 use crate::ws::room::{Room, RoomRegistry};
 use crate::ws::test_support::no_assets;
+use std::collections::BTreeMap;
 
 /// A GM, a player, and an unrelated bystander in one world, with a live room.
 struct Harness {
@@ -592,7 +593,7 @@ async fn a_push_writes_under_the_request_id() {
     let frame = ClientMsg::MergePush(MergePushInput {
         request_id: request,
         template_id: template,
-        resolutions: None,
+        resolutions: Some(BTreeMap::new()),
     });
     handle_merge_intent(&h.room, h.repo.as_ref(), &h.player, frame, 0)
         .await
@@ -1117,8 +1118,8 @@ async fn push_matrix(h: &Harness) -> (Uuid, Uuid, Uuid, Uuid, Uuid) {
 }
 
 /// One player's push across the four-instance matrix: the writable clean
-/// instance applies immediately, the writable conflicted one reports its
-/// conflict set unwritten, the visible-but-not-writable one is `Excluded`
+/// instance reads as `Applied` (conflict-free), the writable conflicted one reports its
+/// conflict set, neither is written, the visible-but-not-writable one is `Excluded`
 /// (carrying the pusher-visible name), and the not-visible one is OMITTED from
 /// the outcome entirely — no entry, name, or count (true existence-hiding
 /// parity with redaction: the pusher's store never contained it).
@@ -1157,8 +1158,8 @@ async fn push_mixed_visibility_and_capability_outcomes() {
     assert!(matches!(entry(clean).status, PushInstanceStatus::Applied));
     assert_eq!(
         h.get(clean).await.system,
-        json!({ "hp": 12 }),
-        "clean applied"
+        json!({ "hp": 10 }),
+        "the clean instance waits for the choice on the conflicted one"
     );
 
     let PushInstanceStatus::Conflicts(conflicts) = &entry(conflicted).status else {
@@ -3217,4 +3218,119 @@ async fn a_pull_cannot_clear_a_rotation_lock_for_a_player() {
         json!(false),
         "the GM's pull applies the template's cleared lock"
     );
+}
+
+/// Sends `ctx`'s push of `template` and returns each copy's outcome.
+async fn push(
+    h: &Harness,
+    ctx: &PermissionContext,
+    template: Uuid,
+    request_id: Uuid,
+    resolutions: Option<BTreeMap<Uuid, Vec<String>>>,
+) -> Vec<(Uuid, PushInstanceStatus)> {
+    let frame = ClientMsg::MergePush(MergePushInput {
+        request_id,
+        template_id: template,
+        resolutions,
+    });
+    let reply = handle_merge_intent(&h.room, h.repo.as_ref(), ctx, frame, 0).await;
+    let Some(ServerMsg::MergeResult(MergeResultReply {
+        outcome: MergeOutcome::Push { instances, .. },
+        ..
+    })) = reply
+    else {
+        panic!("expected a MergeResult::Push");
+    };
+    instances
+        .into_iter()
+        .map(|entry| (entry.instance_id, entry.status))
+        .collect()
+}
+
+/// A push to several copies is one change: one undo takes all of them back, and one redo pushes
+/// again.
+#[tokio::test]
+async fn a_push_is_one_change_that_is_undone_and_done_again() {
+    let h = merge_harness().await;
+    let (template, clean, conflicted, ..) = push_matrix(&h).await;
+    let seq = h.room.current_seq();
+    let request = crate::test_ids::test_uuid(1);
+    let theirs = [(conflicted, vec!["/system/hp".to_string()])];
+    push(&h, &h.player, template, request, Some(theirs.into())).await;
+    assert_eq!(h.room.current_seq(), seq + 1, "one command for both copies");
+
+    let undone = put_back(&h, &h.player, seq + 1, request).await;
+    assert_eq!(h.get(clean).await.system, json!({ "hp": 10 }));
+    assert_eq!(h.get(conflicted).await.system, json!({ "hp": 11 }));
+
+    put_back(&h, &h.player, undone.seq, undone.change).await;
+    assert_eq!(h.get(clean).await.system, json!({ "hp": 12 }));
+    assert_eq!(h.get(conflicted).await.system, json!({ "hp": 12 }));
+}
+
+/// The template's owner may undo a push into copies they may change but do not own. A copy changed
+/// since goes back with a warning, and one deleted since is left out with a warning.
+#[tokio::test]
+async fn a_push_is_undone_by_who_may_push_over_later_changes() {
+    let h = merge_harness().await;
+    let (template, ..) = push_matrix(&h).await;
+    let (changed, deleted) = (
+        crate::test_ids::test_uuid(0xE206),
+        crate::test_ids::test_uuid(0xE207),
+    );
+    for id in [changed, deleted] {
+        let mut copy = instance_doc(
+            h.world_id,
+            id,
+            template,
+            h.gm.user_id,
+            DocRole::Observer,
+            json!({ "hp": 12 }),
+        );
+        copy.permissions
+            .users
+            .insert(h.player.user_id, DocRole::Owner);
+        h.create(copy).await;
+    }
+    h.set_system(template, json!({ "hp": 13 })).await;
+    let request = crate::test_ids::test_uuid(1);
+    push(&h, &h.player, template, request, Some(BTreeMap::new())).await;
+    let seq = h.room.current_seq();
+    assert_eq!(h.get(changed).await.system, json!({ "hp": 13 }));
+
+    h.set_system(changed, json!({ "hp": 99 })).await;
+    let doc = h.get(deleted).await;
+    let delete = Operation::Delete { doc };
+    h.room
+        .publish(h.repo.as_ref(), &h.gm, vec![delete], 0, WriteOrigin::Client)
+        .await
+        .unwrap();
+
+    let (dir, cache) = (std::env::temp_dir(), Arc::new(ModuleScanCache::new()));
+    let modules = ModuleSource {
+        dir: &dir,
+        cache: &cache,
+    };
+    let req = UndoRequest {
+        request_id: Uuid::new_v4(),
+        change: ChangeRef {
+            seq,
+            change: request,
+        },
+        ts: 0,
+    };
+    let done = h
+        .room
+        .put_back(h.repo.as_ref(), &h.player, modules, no_assets(), req)
+        .await;
+    let warnings = done.expect("put back").notes;
+    assert_eq!(h.get(changed).await.system, json!({ "hp": 12 }));
+    let warned = |id: Uuid, kind: UndoWarningKind| {
+        warnings.iter().any(|w| w.document == id && w.kind == kind)
+    };
+    assert!(
+        warned(changed, UndoWarningKind::ChangedSince),
+        "{warnings:?}"
+    );
+    assert!(warned(deleted, UndoWarningKind::Gone), "{warnings:?}");
 }

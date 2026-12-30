@@ -17,7 +17,7 @@ import {
   type Point,
   type ShapeNodeSpec,
 } from "@shadowcat/render";
-import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, listAssets, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, bandContains, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
+import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, listAssets, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, bandContains, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveReply, type TokenPath, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
@@ -164,12 +164,7 @@ export interface ToolContext {
   /** Request server-authoritative move execution (from AppContext). When present,
    * double-click commit sends a MoveRequest; animation is broadcast-driven via MoveStream
    * for all viewers. When absent, double-click is a no-op (graceful degradation). */
-  moveRequest?: (
-    scene: string,
-    tokenId: string,
-    path: [number, number][],
-    gesture?: object,
-  ) => Promise<MoveStream>;
+  moveRequest?: (scene: string, moves: TokenPath[], gesture?: object) => Promise<MoveReply>;
   /** Request a door toggle on the named wall (from `AppContext.toggleDoor`) — the select
    * tool's click-to-toggle affordance. The server is the authority (reach + visibility, or
    * GM standing); the controller's own reach pre-check is advisory UX only, sparing an
@@ -2161,7 +2156,7 @@ export function makeMeasureTool(ctx: ToolContext): SceneTool {
       // Animation is broadcast-driven via onMoveStream for all scene viewers; the settle only
       // tears down the route overlay. A rejection is reported by the host's move-outcome consumer.
       try {
-        moveRequest(scene.id, tokenId, proposedPath, commit).then(finish, finish);
+        moveRequest(scene.id, [{ tokenId, path: proposedPath }], commit).then(finish, finish);
       } catch {
         // A synchronous throw from the transport seam settles the commit like a rejection.
         notify(() => notifyMoveFailed(ctx));
@@ -2774,10 +2769,10 @@ export function makeSelectMoveTool(ctx: ToolContext, controller: ToolController)
   /** Commit the gesture, exactly once, on release. A GM writes the position directly via
    * `dispatchIntent` (a GM places a token wherever they choose — no wall/mask gate applies to a
    * GM's own write). A player's move is request-only: each selected token gets its own
-   * `pathfind` + `moveRequest`, and its rendered position advances only when the resulting
-   * `MoveStream` arrives (never from this function's own return). Per-token rather than batched:
-   * `moveRequest` is per-token on the wire and the server gates each token independently, so one
-   * token arresting while another completes is correct.
+   * `pathfind`, then one `moveRequest` carries every route, so the drag is one change to undo. A
+   * token's rendered position advances only when its `MoveStream` arrives (never from this
+   * function's own return); the server gates each token on its own, so one may stop while the
+   * others complete.
    * @param delta The drag offset from grab origin (scene coords, unsnapped) to commit.
    * @example
    * ```
@@ -2814,40 +2809,51 @@ export function makeSelectMoveTool(ctx: ToolContext, controller: ToolController)
     if (!scene || !ctx.pathfind || !ctx.moveRequest) return;
     const pathfind = ctx.pathfind;
     const moveRequest = ctx.moveRequest;
-    // One identity for every request this drag issues. The tool's own notices below and the host's
-    // move-rejection notice both go through `noticeOncePerGesture`, so the gesture has ONE notice
-    // owner: whichever failure comes first speaks for the whole drag, however its tokens fail.
+    // One identity for the drag. The tool's own notices below and the host's move-rejection notice
+    // both go through `noticeOncePerGesture`, so the drag has ONE notice owner: whichever failure
+    // comes first speaks for it, however its tokens fail.
     const gesture: object = {};
     const once = (raise: () => void): void => {
       noticeOncePerGesture(gesture, raise);
     };
-    for (const [id, o] of origins) {
+    const routes = [...origins].map(([id, o]) => {
       const target = ctx.scene.snap({ x: o.x + delta.x, y: o.y + delta.y });
-      pathfind(scene.id, [o.x, o.y], [[target.x, target.y]], HYPOTHETICAL_PREVIEW_FOOTPRINT_CELLS, id).then(
-        (result) => {
-          if (result.path.length < 2) {
-            if (result.truncated || result.arrested) once(() => notifyEmptyRoute(ctx, result));
-            ctx.scene.previewOverlay([]);
-            return;
-          }
-          // A refusal (out-of-mask destination, a springing secret wall, an arrest region, the
-          // per-token in-flight lock, a timeout, a dropped socket) is the NORMAL outcome for a
-          // player. The preview line is dropped rather than left stale; the player-visible
-          // notice comes from the single `AppContext.onMoveOutcome` consumer, never from here.
-          moveRequest(scene.id, id, result.path, gesture).catch(() => ctx.scene.previewOverlay([]));
+      return pathfind(scene.id, [o.x, o.y], [[target.x, target.y]], HYPOTHETICAL_PREVIEW_FOOTPRINT_CELLS, id).then(
+        (result): TokenPath | null => {
+          if (result.path.length >= 2) return { tokenId: id, path: result.path };
+          if (result.truncated || result.arrested) once(() => notifyEmptyRoute(ctx, result));
+          ctx.scene.previewOverlay([]);
+          return null;
         },
         (reason) => {
           once(() => notifyRouteFailure(ctx, reason));
           ctx.scene.previewOverlay([]);
+          return null;
         },
-      ).catch(() => {
-        // A synchronous throw inside the resolve continuation (`moveRequest` itself throwing) is not
-        // covered by the rejection handler of the same `then`: drop the stale preview and tell the
-        // player once, rather than leaving an unhandled rejection.
+      );
+    });
+    Promise.all(routes)
+      .then((found) => {
+        const moves = found.filter((move) => move !== null);
+        if (moves.length === 0) return;
+        // A refusal (out-of-mask destination, a springing secret wall, an arrest region, the
+        // per-token in-flight lock, a timeout, a dropped socket) is the NORMAL outcome for a
+        // player. The preview line is dropped rather than left stale; the player-visible notice
+        // comes from the single `AppContext.onMoveOutcome` consumer, never from here.
+        void moveRequest(scene.id, moves, gesture).then(
+          (reply) => {
+            if (reply.refused) ctx.scene.previewOverlay([]);
+          },
+          () => ctx.scene.previewOverlay([]),
+        );
+      })
+      .catch(() => {
+        // A synchronous throw inside the continuation (`moveRequest` itself throwing) reaches no
+        // other handler: drop the stale preview and tell the player once, rather than leaving an
+        // unhandled rejection.
         ctx.scene.previewOverlay([]);
         once(() => notifyMoveFailed(ctx));
       });
-    }
   };
 
   /** The topmost scene entity other than a token under `p`: a light marker, then a wall

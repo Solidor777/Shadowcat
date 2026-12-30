@@ -99,6 +99,8 @@ export type {
   MoveVisionSample,
   MoveLightSample,
   MoveStream,
+  MoveReply,
+  TokenPath,
   VfxNotice,
   PortalOfferNotice,
   PresentNoteNotice,

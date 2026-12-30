@@ -2,13 +2,13 @@
 //! placed effect, a portal hop. Such a change is not an intent, and a player has no right to write a
 //! wall or a position, so undo asks the same rule again in the place of the store's rights.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::build::{Change, Group, Plan};
-use super::{not_now, refused_by, ModuleSource, UndoRefusal};
+use super::{not_now, of_another, refused_by, ModuleSource, UndoRefusal};
 use crate::data::command::{FieldChange, Operation};
 use crate::data::document::{Document, WorldRole};
 use crate::data::engine as eng;
@@ -157,8 +157,10 @@ pub(super) fn with_hops(mut stored: StoredCommand, later: &[StoredCommand]) -> S
 /// The movement a change of a move gives back or spends again, with the value the spend wrote:
 /// the path, the value before and the value after.
 struct SpentEntry {
-    /// What was spent.
-    spent: Spent,
+    /// What the tokens that go back spent of one combatant's resource, one share each, at least one.
+    shares: Vec<Spent>,
+    /// Whether these are all the tokens that spent it.
+    whole: bool,
     /// The resource's value.
     path: String,
     /// The value before the spend, or before the last undo or redo of it.
@@ -265,13 +267,14 @@ impl Room {
         Ok(())
     }
 
-    /// The way back for a move or a portal hop: the token goes to where it began, with the rotation
-    /// and the height it had if the change gave it others, and the movement it spent comes back
-    /// while its combat is in the same round and turn. For anyone but a GM the token must be theirs
-    /// to move, nobody else may have moved it since, nor a region that their own move did not lead
-    /// it to, and their later moves of it must be undone first (their earlier ones in force for a
-    /// redo). Where the combat holds movement to the turn, a move waits for the token's turn, and
-    /// its redo needs the movement that the undo gave back.
+    /// The way back for a move or a portal hop: each token goes to where it began, with the
+    /// rotation and the height it had if the change gave it others, and the movement it spent comes
+    /// back while its combat is in the same round and turn. For anyone but a GM the tokens must be
+    /// theirs to move and their later moves of them must be undone first (their earlier ones in
+    /// force for a redo); a token that someone else or a region has moved since is left where it
+    /// is, and the change can't be put back when that is all of them. Where the combat holds
+    /// movement to the turn, a move waits for the token's turn, and its redo needs the movement
+    /// that the undo gave back.
     ///
     /// Returns the groups to write, the notes, and the movement that changed.
     ///
@@ -287,77 +290,107 @@ impl Room {
         change: &Change<'_>,
         later: &[StoredCommand],
         kind: UndoKind,
-    ) -> Result<(Vec<Group>, Vec<UndoWarning>, Option<Spent>), UndoRefusal> {
+    ) -> Result<(Vec<Group>, Vec<UndoWarning>, Vec<Spent>), UndoRefusal> {
         let mut notes = Vec::new();
-        let Some((token, place, turned)) = moved_token(change) else {
-            return Ok((Vec::new(), notes, None));
-        };
-        let Some(now) = repo.get_document(token).await.map_err(not_now)? else {
-            notes.push(note(UndoWarningKind::Gone, token, None));
-            return Ok((Vec::new(), notes, None));
-        };
+        let mut groups: Vec<Group> = Vec::new();
+        let moved = moved_tokens(change);
+        let ids: Vec<Uuid> = moved.iter().map(|(token, _, _)| *token).collect();
         let command = &change.stored.command;
         let since = repo
-            .changes_touching(command.world_id, command.seq, &[token])
+            .changes_touching(command.world_id, command.seq, &ids)
             .await
             .map_err(not_now)?;
-        let moved_by_others = since
-            .iter()
-            .any(|later| later.author != ctx.user_id && moves(later, token));
+        // Why the first token that is left where it is can't go, and how many are left.
+        let mut displaced: Option<&str> = None;
+        let mut left = 0;
+        // The tokens that go back, and whether a combat holds any of them to its movement.
+        let mut going = HashSet::new();
         let mut held = false;
-        if ctx.world_role != WorldRole::Gm {
-            self.may_move(repo, ctx, &now, &place, kind).await?;
-            if moved_by_others {
-                return Err(UndoRefusal::Impossible(
-                    "someone else has moved this token since".to_string(),
-                ));
+        for (token, place, turned) in &moved {
+            let token = *token;
+            let Some(now) = repo.get_document(token).await.map_err(not_now)? else {
+                notes.push(note(UndoWarningKind::Gone, token, None));
+                continue;
+            };
+            let mut moved_by_others = false;
+            for later in since.iter().filter(|later| moves(later, token)) {
+                let theirs = of_another(repo, change.stored, later).await;
+                moved_by_others |= theirs.map_err(not_now)?;
             }
-            next_in_turn(change, later, token)?;
-            if kind == UndoKind::Move {
-                held = self.own_turn(repo, ctx, token, place.scene).await?;
+            if ctx.world_role != WorldRole::Gm {
+                self.may_move(repo, ctx, &now, place, kind).await?;
+                let why = if moved_by_others {
+                    Some("someone else has moved this token since")
+                } else {
+                    sent_away(change, later, token).then_some("a region has moved this token since")
+                };
+                if let Some(why) = why {
+                    displaced.get_or_insert(why);
+                    left += 1;
+                    notes.push(note(UndoWarningKind::MovedSince, token, None));
+                    continue;
+                }
+                next_in_turn(change, later, token)?;
+                if kind == UndoKind::Move {
+                    held |= self.own_turn(repo, ctx, token, place.scene).await?;
+                }
+            } else if moved_by_others {
+                notes.push(note(UndoWarningKind::ChangedSince, token, None));
             }
-        } else if moved_by_others {
-            notes.push(note(UndoWarningKind::ChangedSince, token, None));
-        }
 
-        let scene_there = repo
-            .get_document(place.scene)
-            .await
-            .map_err(not_now)?
-            .is_some_and(|scene| scene.doc_type == "scene");
-        if !scene_there {
-            notes.push(note(UndoWarningKind::NoParent, token, None));
-            return Ok((Vec::new(), notes, None));
-        }
-        let mut ops = Vec::new();
-        if now.parent_id != Some(place.scene) {
-            ops.push(Operation::Move {
-                doc_id: token,
-                parent_id: Some(place.scene),
-                old_parent_id: now.parent_id,
-            });
-        }
-        let changes = place_changes(&now, &place, &turned, &mut notes);
-        if !changes.is_empty() {
-            ops.push(Operation::Update {
-                doc_id: token,
-                changes,
-            });
-        }
-        let mut spent = None;
-        if let Some(entry) = spent_entry(change, later) {
-            if let Some((op, amount)) = self.spend_back(repo, change, entry, held).await? {
-                ops.push(op);
-                spent = Some(amount);
+            let scene_there = repo
+                .get_document(place.scene)
+                .await
+                .map_err(not_now)?
+                .is_some_and(|scene| scene.doc_type == "scene");
+            if !scene_there {
+                notes.push(note(UndoWarningKind::NoParent, token, None));
+                continue;
+            }
+            going.insert(token);
+            let mut ops = Vec::new();
+            if now.parent_id != Some(place.scene) {
+                ops.push(Operation::Move {
+                    doc_id: token,
+                    parent_id: Some(place.scene),
+                    old_parent_id: now.parent_id,
+                });
+            }
+            let changes = place_changes(&now, place, turned, &mut notes);
+            if !changes.is_empty() {
+                ops.push(Operation::Update {
+                    doc_id: token,
+                    changes,
+                });
+            }
+            if !ops.is_empty() {
+                groups.push(Group {
+                    doc: token,
+                    doc_type: TOKEN_DOC_TYPE.to_string(),
+                    ops,
+                });
             }
         }
-        let mut groups = Vec::new();
-        if !ops.is_empty() {
-            groups.push(Group {
-                doc: token,
-                doc_type: TOKEN_DOC_TYPE.to_string(),
-                ops,
-            });
+        if let Some(why) = displaced.filter(|_| left == moved.len()) {
+            return Err(UndoRefusal::Impossible(why.to_string()));
+        }
+        let mut spent = Vec::new();
+        for entry in spent_entries(change, later, &going) {
+            let token = entry.shares[0].token;
+            let Some((op, shares)) = self.spend_back(repo, change, entry, held).await? else {
+                continue;
+            };
+            // The combatant's write goes with the first of its tokens.
+            if let Some(group) = groups.iter_mut().find(|group| group.doc == token) {
+                group.ops.push(op);
+            } else {
+                groups.push(Group {
+                    doc: token,
+                    doc_type: TOKEN_DOC_TYPE.to_string(),
+                    ops: vec![op],
+                });
+            }
+            spent.extend(shares);
         }
         Ok((groups, notes, spent))
     }
@@ -448,13 +481,18 @@ impl Room {
         change: &Change<'_>,
         entry: SpentEntry,
         held: bool,
-    ) -> Result<Option<(Operation, Spent)>, UndoRefusal> {
+    ) -> Result<Option<(Operation, Vec<Spent>)>, UndoRefusal> {
         let SpentEntry {
-            spent,
+            shares,
+            whole,
             path,
             before,
             after,
         } = entry;
+        let spent = Spent {
+            amount: shares.iter().map(|share| share.amount).sum(),
+            ..shares[0]
+        };
         let Some(combatant) = repo.get_document(spent.combatant).await.map_err(not_now)? else {
             return Ok(None);
         };
@@ -476,7 +514,7 @@ impl Room {
         let stored = serde_json::to_value(&combatant).map_err(|error| not_now(error.into()))?;
         let mut path = path;
         let mut present = stored.pointer(&path).cloned();
-        let (new, amount) = if same(present.as_ref(), after.as_ref()) {
+        let (new, amount) = if whole && same(present.as_ref(), after.as_ref()) {
             (before, spent.amount)
         } else {
             // The spend that made the entry traced all of it; the amount is its `current`.
@@ -508,7 +546,13 @@ impl Room {
                 path,
             }],
         };
-        Ok(Some((op, Spent { amount, ..spent })))
+        // What was changed, shared out as the tokens spent it.
+        let ratio = amount / spent.amount;
+        let shares = shares.into_iter().map(|share| Spent {
+            amount: share.amount * ratio,
+            ..share
+        });
+        Ok(Some((op, shares.collect())))
     }
 }
 
@@ -522,23 +566,27 @@ fn note(kind: UndoWarningKind, token: Uuid, field: Option<&str>) -> UndoWarning 
     }
 }
 
-/// The token a move or hop moved, where it stood before, and what the change did to its rotation and
-/// its height.
+/// A token a change moved: where it stood before, and what the change did to its rotation and its
+/// height.
+type MovedToken<'a> = (Uuid, Place, Vec<&'a FieldTrace>);
+
+/// The tokens a move or hop moved.
 ///
 /// # Examples
 ///
 /// ```text
-/// let Some((token, place, turned)) = moved_token(change) else { … };
+/// for (token, place, turned) in moved_tokens(change) { … }
 /// ```
-fn moved_token<'a>(change: &Change<'a>) -> Option<(Uuid, Place, Vec<&'a FieldTrace>)> {
+fn moved_tokens<'a>(change: &Change<'a>) -> Vec<MovedToken<'a>> {
     let record = change.record;
-    record.docs.iter().find_map(|trace| {
+    let moved = record.docs.iter().filter_map(|trace| {
         let place = trace.place?;
         let turned = trace.fields.iter().filter(|field| {
             ["/engine/rotation", "/engine/elevation"].contains(&field.path.as_str())
         });
         Some((trace.doc, place, turned.collect()))
-    })
+    });
+    moved.collect()
 }
 
 /// The values that put `now` at `place` and take `turned` back: a token whose rotation is locked keeps
@@ -599,41 +647,76 @@ fn place_changes(
         .collect()
 }
 
-/// The movement that putting `change` back gives back or spends again: the spend that followed the
-/// move, or what the undo or redo being put back changed.
+/// The movement that putting `change` back gives back or spends again for the tokens `going`, one
+/// entry for each combatant: the spend that followed the move, or what the undo or redo being put
+/// back changed.
 ///
 /// # Examples
 ///
 /// ```text
-/// let entry = spent_entry(change, later);
+/// let entries = spent_entries(change, later, &going);
 /// ```
-fn spent_entry(change: &Change<'_>, later: &[StoredCommand]) -> Option<SpentEntry> {
-    let (spent, record) = match change.record.kind {
-        UndoKind::Reversal { spent, .. } => (spent?, change.record),
-        _ => {
-            let seq = change.stored.command.seq;
-            later.iter().find_map(|stored| {
-                let record = stored.undo.as_ref()?;
-                match record.kind {
-                    UndoKind::SpentFor { seq: of, spent } if of == seq => Some((spent, record)),
-                    _ => None,
-                }
-            })?
-        }
+fn spent_entries(
+    change: &Change<'_>,
+    later: &[StoredCommand],
+    going: &HashSet<Uuid>,
+) -> Vec<SpentEntry> {
+    let seq = change.stored.command.seq;
+    let record = match change.record.kind {
+        UndoKind::Reversal { .. } => Some(change.record),
+        _ => later.iter().find_map(|stored| {
+            let record = stored.undo.as_ref()?;
+            (record.kind == UndoKind::SpentFor { seq }).then_some(record)
+        }),
     };
-    let trace = record
-        .docs
-        .iter()
-        .find(|trace| trace.doc == spent.combatant)?;
-    let field = trace
-        .fields
-        .iter()
-        .find(|field| field.path.starts_with("/engine/resources/"))?;
-    Some(SpentEntry {
-        spent,
-        path: field.path.clone(),
-        before: field.before.clone(),
-        after: field.after.clone(),
+    let Some(record) = record else {
+        return Vec::new();
+    };
+    let mut combatants: Vec<Uuid> = Vec::new();
+    for spent in &record.spent {
+        if !combatants.contains(&spent.combatant) {
+            combatants.push(spent.combatant);
+        }
+    }
+    let entry = |combatant: Uuid| {
+        let all = record.spent.iter().filter(|s| s.combatant == combatant);
+        let shares: Vec<Spent> = all
+            .clone()
+            .filter(|s| going.contains(&s.token))
+            .copied()
+            .collect();
+        if shares.is_empty() {
+            return None;
+        }
+        let trace = record.docs.iter().find(|trace| trace.doc == combatant)?;
+        let field = trace
+            .fields
+            .iter()
+            .find(|field| field.path.starts_with("/engine/resources/"))?;
+        Some(SpentEntry {
+            whole: shares.len() == all.count(),
+            shares,
+            path: field.path.clone(),
+            before: field.before.clone(),
+            after: field.after.clone(),
+        })
+    };
+    combatants.into_iter().filter_map(entry).collect()
+}
+
+/// Whether a region has sent `token` away since `change`, without a move that led it there.
+///
+/// # Examples
+///
+/// ```text
+/// if sent_away(change, later, token) { … }
+/// ```
+fn sent_away(change: &Change<'_>, later: &[StoredCommand], token: Uuid) -> bool {
+    let seq = change.stored.command.seq;
+    later.iter().any(|stored| {
+        first_kind(stored) == Some(UndoKind::Hop { after: None })
+            && stored.command.seq > seq
+            && moves(&stored.command, token)
     })
 }
 
@@ -657,12 +740,7 @@ fn next_in_turn(
             && moves(&stored.command, token)
     };
     let seq = change.stored.command.seq;
-    let sent_away = later.iter().any(|stored| {
-        first_kind(stored) == Some(UndoKind::Hop { after: None })
-            && stored.command.seq > seq
-            && moves(&stored.command, token)
-    });
-    if sent_away {
+    if sent_away(change, later, token) {
         return Err(UndoRefusal::Impossible(
             "a region has moved this token since".to_string(),
         ));

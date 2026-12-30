@@ -5863,6 +5863,356 @@
     "runs_on": "server"
   },
   {
+    "about": "Does again the change that change_undo took back last. A new change made with your key leaves nothing to redo. Refused when nothing is left to redo.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ChangeUndo` and `ClientMsg::ChangeRedo`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "title": "ChangeStepInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "change_redo",
+    "result": {
+      "$defs": {
+        "ChangeRef": {
+          "description": "Names one change of a person: its place in the world's log and the id of the request that\ncaused it. Both must match for the change to be put back.",
+          "properties": {
+            "change": {
+              "description": "The id of the request that caused it.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "seq": {
+              "description": "The change's number.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "seq",
+            "change"
+          ],
+          "type": "object"
+        },
+        "UndoWarning": {
+          "description": "One thing that did not go back as it was.",
+          "properties": {
+            "doc_type": {
+              "description": "Its type.",
+              "type": "string"
+            },
+            "document": {
+              "description": "The document.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "field": {
+              "description": "The part of the document it is about; `null` for the whole document. Inside an embedded\ncollection the path holds the child's id in place of its position.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/$defs/UndoWarningKind",
+              "description": "What happened."
+            }
+          },
+          "required": [
+            "kind",
+            "document",
+            "doc_type"
+          ],
+          "type": "object"
+        },
+        "UndoWarningKind": {
+          "description": "What did not go back as it was.",
+          "oneOf": [
+            {
+              "const": "changed_since",
+              "description": "Someone had changed this value since. It went back all the same.",
+              "type": "string"
+            },
+            {
+              "const": "gone",
+              "description": "The document, or the part of it, is not there any more. It was left out.",
+              "type": "string"
+            },
+            {
+              "const": "already_there",
+              "description": "The document, or the part of it, is there already. It was left as it is.",
+              "type": "string"
+            },
+            {
+              "const": "no_parent",
+              "description": "What the document belongs under is not there any more. It was left out.",
+              "type": "string"
+            },
+            {
+              "const": "moved_to_top",
+              "description": "What the document lay under is not there any more. It is at the top level now.",
+              "type": "string"
+            },
+            {
+              "const": "removed_inside",
+              "description": "What other people had put into the document went with it.",
+              "type": "string"
+            },
+            {
+              "const": "kept",
+              "description": "The document that the change had made stays.",
+              "type": "string"
+            },
+            {
+              "const": "not_valid",
+              "description": "The document as it was does not pass the world's checks any more. It was left out.",
+              "type": "string"
+            },
+            {
+              "const": "link_gone",
+              "description": "Something the document points to is not there any more.",
+              "type": "string"
+            },
+            {
+              "const": "file_gone",
+              "description": "A deleted file is gone for good, so it did not come back.",
+              "type": "string"
+            },
+            {
+              "const": "moved_since",
+              "description": "Someone else, or a region, has moved the token since. It was left where it is.",
+              "type": "string"
+            },
+            {
+              "const": "passed_over",
+              "description": "A newer change to this document could not go back, so an older change was taken. Only\n`change_undo` and `change_redo` answer it: they take whichever change can go.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::UndoResult`.",
+      "properties": {
+        "now": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The change that puts this request's work back in its turn; `null` when there was nothing\nto write."
+        },
+        "request_id": {
+          "description": "The originating request's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "warnings": {
+          "description": "What did not go back as it was, as far as the person may know it.",
+          "items": {
+            "$ref": "#/$defs/UndoWarning"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "request_id",
+        "warnings"
+      ],
+      "title": "UndoResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
+    "about": "Takes back the newest change made with your key that is in force, and leaves every change of anyone else as it is. Up to 100 changes can be taken back, one a call, also after the server restarts. A value that someone else has changed since goes back all the same, with a warning. A change that can't go back, for example because its document has been deleted since, is passed over with a warning and the one before it is taken. Refused when nothing is left to take back.",
+    "changes": true,
+    "dry_run": "supported",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ClientMsg::ChangeUndo` and `ClientMsg::ChangeRedo`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Run every check and answer what would happen, and save nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "title": "ChangeStepInput",
+      "type": "object"
+    },
+    "kind": "message",
+    "name": "change_undo",
+    "result": {
+      "$defs": {
+        "ChangeRef": {
+          "description": "Names one change of a person: its place in the world's log and the id of the request that\ncaused it. Both must match for the change to be put back.",
+          "properties": {
+            "change": {
+              "description": "The id of the request that caused it.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "seq": {
+              "description": "The change's number.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "seq",
+            "change"
+          ],
+          "type": "object"
+        },
+        "UndoWarning": {
+          "description": "One thing that did not go back as it was.",
+          "properties": {
+            "doc_type": {
+              "description": "Its type.",
+              "type": "string"
+            },
+            "document": {
+              "description": "The document.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "field": {
+              "description": "The part of the document it is about; `null` for the whole document. Inside an embedded\ncollection the path holds the child's id in place of its position.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/$defs/UndoWarningKind",
+              "description": "What happened."
+            }
+          },
+          "required": [
+            "kind",
+            "document",
+            "doc_type"
+          ],
+          "type": "object"
+        },
+        "UndoWarningKind": {
+          "description": "What did not go back as it was.",
+          "oneOf": [
+            {
+              "const": "changed_since",
+              "description": "Someone had changed this value since. It went back all the same.",
+              "type": "string"
+            },
+            {
+              "const": "gone",
+              "description": "The document, or the part of it, is not there any more. It was left out.",
+              "type": "string"
+            },
+            {
+              "const": "already_there",
+              "description": "The document, or the part of it, is there already. It was left as it is.",
+              "type": "string"
+            },
+            {
+              "const": "no_parent",
+              "description": "What the document belongs under is not there any more. It was left out.",
+              "type": "string"
+            },
+            {
+              "const": "moved_to_top",
+              "description": "What the document lay under is not there any more. It is at the top level now.",
+              "type": "string"
+            },
+            {
+              "const": "removed_inside",
+              "description": "What other people had put into the document went with it.",
+              "type": "string"
+            },
+            {
+              "const": "kept",
+              "description": "The document that the change had made stays.",
+              "type": "string"
+            },
+            {
+              "const": "not_valid",
+              "description": "The document as it was does not pass the world's checks any more. It was left out.",
+              "type": "string"
+            },
+            {
+              "const": "link_gone",
+              "description": "Something the document points to is not there any more.",
+              "type": "string"
+            },
+            {
+              "const": "file_gone",
+              "description": "A deleted file is gone for good, so it did not come back.",
+              "type": "string"
+            },
+            {
+              "const": "moved_since",
+              "description": "Someone else, or a region, has moved the token since. It was left where it is.",
+              "type": "string"
+            },
+            {
+              "const": "passed_over",
+              "description": "A newer change to this document could not go back, so an older change was taken. Only\n`change_undo` and `change_redo` answer it: they take whichever change can go.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The fields of `ServerMsg::UndoResult`.",
+      "properties": {
+        "now": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The change that puts this request's work back in its turn; `null` when there was nothing\nto write."
+        },
+        "request_id": {
+          "description": "The originating request's correlation token.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "warnings": {
+          "description": "What did not go back as it was, as far as the person may know it.",
+          "items": {
+            "$ref": "#/$defs/UndoWarning"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "request_id",
+        "warnings"
+      ],
+      "title": "UndoResultReply",
+      "type": "object"
+    },
+    "runs_on": "server"
+  },
+  {
     "about": "Answers a portal's question where a token should go: `choice` is the number of a destination in the offer, and leaving it empty says no. The token appears at the destination at once. A GM or the token's owner may answer, once per offer. Offers come from open_portal or from a token stepping into the portal. Refused when the offer ran out or was answered, the token left the portal, or the game is paused for a player.",
     "changes": true,
     "dry_run": "supported",
@@ -9629,7 +9979,7 @@
     "runs_on": "server"
   },
   {
-    "about": "Brings a template's latest version into every document in the world that was made from it. The answer says for each one whether it was updated or has conflicts. Call again with `resolutions`, per document, to settle the conflicts. The documents are saved one by one, so a refusal part of the way leaves the earlier ones updated. A GM or the template's owner may do this. Refused when the template does not exist.",
+    "about": "Brings a template's latest version into every document in the world that was made from it. The answer says for each one whether it was updated or has conflicts. Call again with `resolutions`, per document, to settle the conflicts: while a document has one, none is written. All are written as one change. A GM or the template's owner may do this. Refused when the template does not exist.",
     "changes": true,
     "dry_run": "supported",
     "input": {
@@ -10240,10 +10590,40 @@
     "runs_on": "server"
   },
   {
-    "about": "Walks a token along a list of points, from where it stands to the goal, in scene coordinates. Take the points from pathfind. The server checks walls, doors and movement, animates the walk for everyone, saves the new position, and sets off traps and other regions on the way. A GM may move any token, a player one they own. Returns where the token stopped, and whether something stopped it early. To put a token somewhere without walking, write its position with intent. Usual refusals: the path does not begin at the token, the way is blocked, it is not the token's turn, or the game is paused for a player.",
+    "about": "Walks tokens, each along a list of points from where it stands to its goal, in scene coordinates. Take the points from pathfind. The server checks walls, doors and movement, animates each walk for everyone, saves the new positions as one change, and sets off traps and other regions on the way. A GM may move any token, a player one they own. Returns where the first token stopped, and whether something stopped it early; the positions of all of them are in the answer's changes. A refused token stays where it is and the others move; the answer then names the refused ones. To put a token somewhere without walking, write its position with intent. Usual refusals: a path does not begin at its token, the way is blocked, it is not the token's turn, or the game is paused for a player.",
     "changes": true,
     "dry_run": "supported",
     "input": {
+      "$defs": {
+        "TokenMove": {
+          "description": "The way one token of a `ClientMsg::MoveRequest` goes.",
+          "properties": {
+            "path": {
+              "description": "Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a\ntuple so the TS binding emits `[number, number][]` (array literal, not tuple object).",
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "token_id": {
+              "description": "The token to move (must be effectively owned by the requester).",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token_id",
+            "path"
+          ],
+          "type": "object"
+        }
+      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "The fields of `ClientMsg::MoveRequest`.",
       "properties": {
@@ -10252,34 +10632,22 @@
           "description": "Run every check and answer what would happen, and save nothing.",
           "type": "boolean"
         },
-        "path": {
-          "description": "Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a\ntuple so the TS binding emits `[number, number][]` (array literal, not tuple object).",
+        "moves": {
+          "description": "The tokens to move, each named once: at least one, at most as many as the operations of one\nintent of a GM (`MAX_INTENT_OPS_GM`). They are one change.",
           "items": {
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "maxItems": 2,
-            "minItems": 2,
-            "type": "array"
+            "$ref": "#/$defs/TokenMove"
           },
           "type": "array"
         },
         "scene": {
-          "description": "Scene the token moves on.",
-          "format": "uuid",
-          "type": "string"
-        },
-        "token_id": {
-          "description": "The token to move (must be effectively owned by the requester).",
+          "description": "Scene the tokens move on.",
           "format": "uuid",
           "type": "string"
         }
       },
       "required": [
         "scene",
-        "token_id",
-        "path"
+        "moves"
       ],
       "title": "MoveRequestInput",
       "type": "object"

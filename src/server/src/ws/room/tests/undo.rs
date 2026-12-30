@@ -14,10 +14,39 @@ use crate::data::snapshot::WriteTag;
 use crate::data::undo_record::{Spent, UndoKind, UNDO_KEPT};
 use crate::test_ids::test_uuid;
 use crate::ws::protocol::{AssetOp, ChangeRef, UndoWarningKind};
-use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
+use crate::ws::room::undo::{ModuleSource, PutBack, StepRequest, UndoRefusal, UndoRequest};
 use crate::ws::test_support::no_assets;
 
 mod leave_fight;
+
+#[tokio::test]
+async fn a_history_is_read_from_the_log_and_so_outlasts_the_server() {
+    let play = play().await;
+    play.make(&play.gm, vec![play.doc(1, "actor")]).await;
+
+    let room = RoomRegistry::new()
+        .get_or_create(play.repo, play.world)
+        .await
+        .unwrap()
+        .unwrap();
+    let modules = ModuleSource {
+        dir: play.modules_dir,
+        cache: &play.cache,
+    };
+    let request = StepRequest {
+        request_id: test_uuid(2),
+        redo: false,
+        ts: 2,
+    };
+    let done = room.put_back_own(play.repo, &play.gm, modules, no_assets(), request);
+    assert!(done.await.unwrap().command.is_some());
+    assert!(play
+        .repo
+        .get_document(test_uuid(1))
+        .await
+        .unwrap()
+        .is_none());
+}
 
 /// A world with two GMs and a player in it.
 struct Play {
@@ -924,6 +953,7 @@ async fn only_the_persons_own_change_can_be_named() {
     let op = p.update(1, &[("/name", Some(json!("Dust")))]).await;
     let used_up = Uuid::new_v4();
     let spent = Spent {
+        token: test_uuid(2),
         combatant: test_uuid(1),
         amount: 1.0,
         round: 1,
@@ -931,10 +961,8 @@ async fn only_the_persons_own_change_can_be_named() {
     };
     let tag = WriteTag {
         intent_id: Some(used_up),
-        undo: Some(UndoKind::SpentFor {
-            seq: own.seq,
-            spent,
-        }),
+        undo: Some(UndoKind::SpentFor { seq: own.seq }),
+        spent: vec![spent],
         ..WriteTag::default()
     };
     let origin = WriteOrigin::Client;
@@ -1276,13 +1304,16 @@ async fn a_dry_run_leaves_a_running_glide_alone() {
             remove: false,
         }],
     };
-    let change = p.change(&p.gm, vec![raise]).await;
+    // One program makes the change and then asks to have it back.
+    let session = Arc::new(AgentSession::new(Uuid::new_v4(), p.gm.user_id, p.world, 0));
+    let call = |mode| Arc::new(CallScope::new(session.clone(), mode));
+    let change = in_call(call(CallMode::Commit), p.change(&p.gm, vec![raise])).await;
     move_token(h, vec![h.start, h.adj]).await;
     let gliding = || async { h.room.moving.lock().await.contains_key(&h.token_id) };
     assert!(gliding().await);
-    let session = AgentSession::new(Uuid::new_v4(), p.gm.user_id, p.world, 0);
-    let scope = Arc::new(CallScope::new(Arc::new(session), CallMode::DryRun));
-    in_call(scope, p.ask(&p.gm, change)).await.unwrap();
+    in_call(call(CallMode::DryRun), p.ask(&p.gm, change))
+        .await
+        .unwrap();
     assert!(gliding().await);
 }
 

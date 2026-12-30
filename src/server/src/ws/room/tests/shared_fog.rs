@@ -59,10 +59,10 @@ async fn move_stop_with_blob_owned_by(pooling: &str, owner_is_pool: bool) -> (f6
         .map(|i| (50.0 + i as f64 * 100.0, 50.0 + i as f64 * 100.0))
         .collect();
     h.room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path,

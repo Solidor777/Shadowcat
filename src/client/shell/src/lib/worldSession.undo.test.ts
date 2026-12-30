@@ -99,10 +99,10 @@ async function enter(role: "gm" | "player" = "player", docs: WireDocument[] = [t
 }
 
 /** A `move_stream` answering `request`; a `duration` of 0 is a move that got nowhere. */
-const stream = (request: Sent, duration: number) => ({
+const stream = (request: Sent, duration: number, token = "tok1") => ({
   type: "move_stream",
   request_id: request.request_id,
-  token_id: "tok1",
+  token_id: token,
   mover: "u1",
   scene: "s1",
   start_server_ms: 0,
@@ -117,7 +117,7 @@ const stream = (request: Sent, duration: number) => ({
 
 /** Moves `tok1` and confirms it, as the server does. */
 async function move(h: Awaited<ReturnType<typeof enter>>): Promise<void> {
-  const moved = h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const moved = h.session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   const request = h.last("move_request");
   h.event([moveX("tok1", 0, 100)], request.request_id);
   h.push(stream(request, 500));
@@ -144,12 +144,28 @@ test("a move is one item with its own number", async () => {
 
 test("a move that got nowhere is no item", async () => {
   const h = await enter();
-  const moved = h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const moved = h.session.moveRequest("s1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
   const request = h.last("move_request");
   h.push(stream(request, 0));
   await moved;
   // No command follows such an answer; one with this id would show that the label was kept.
   h.event([moveX("tok1", 0, 0)], request.request_id);
+  expect(h.items()).toEqual([]);
+});
+
+test("one request of two tokens is one item, which stays while either is where it put it", async () => {
+  const h = await enter("player", [token("tok1"), token("tok2")]);
+  const path: [number, number][] = [[0, 0], [100, 0]];
+  const moved = h.session.moveRequest("s1", [{ tokenId: "tok1", path }, { tokenId: "tok2", path }]);
+  const request = h.last("move_request");
+  h.event([moveX("tok1", 0, 100), moveX("tok2", 0, 100)], request.request_id);
+  h.push(stream(request, 500));
+  h.push(stream(request, 500, "tok2"));
+  await moved;
+  expect(h.session.undo.history.items.map((i) => [i.label.verb, i.label.count])).toEqual([["moved", 2]]);
+  h.event([moveX("tok1", 100, 200)], null, "gm");
+  expect(h.items()).toEqual(["moved"]);
+  h.event([moveX("tok2", 100, 200)], null, "gm");
   expect(h.items()).toEqual([]);
 });
 
@@ -251,7 +267,7 @@ test("a reload of the world state keeps the stack", async () => {
   expect(h.items()).toEqual(["moved", "moved"]);
 });
 
-test("a pull is one item, and a push is none and drops what was undone", async () => {
+test("a pull is one item, and a push is one item for all its copies that drops what was undone", async () => {
   const h = await enter("gm");
   h.push({ type: "resync_end", current_seq: 1 });
   void h.session.mergeIntent({ type: "merge_pull", request_id: "pull-1", child_id: "tok1" }).catch(() => {});
@@ -265,8 +281,9 @@ test("a pull is one item, and a push is none and drops what was undone", async (
   await undone;
   expect(h.session.undo.canRedo).toBe(true);
   void h.session.mergeIntent({ type: "merge_push", request_id: "push-1", template_id: "tok1" }).catch(() => {});
-  h.event([moveX("tok1", 0, 7)], "push-1");
-  expect(h.items()).toEqual([]);
+  h.event([moveX("tok1", 0, 7), moveX("tok2", 0, 7)], "push-1");
+  expect(h.items()).toEqual(["changed"]);
+  expect(h.session.undo.history.items[0]!.label.count).toBe(2);
   expect(h.session.undo.canRedo).toBe(false);
 });
 

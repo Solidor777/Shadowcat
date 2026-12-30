@@ -71,7 +71,7 @@ async fn remove(ws: &mut Ws, world: Uuid, n: u64, doc: u128) -> Value {
 async fn walk(ws: &mut Ws, n: u64, token: u128) -> Value {
     let frame = json!({
         "type": "move_request", "request_id": id(n), "scene": test_doc_id(SCENE),
-        "token_id": test_doc_id(token), "path": [[50.0, 50.0], [150.0, 50.0]],
+        "moves": [{ "token_id": test_doc_id(token), "path": [[50.0, 50.0], [150.0, 50.0]] }],
     });
     send(ws, frame).await;
     confirmed(ws, n).await["command"]["seq"].clone()

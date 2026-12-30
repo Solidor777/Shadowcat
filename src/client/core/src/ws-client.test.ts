@@ -1005,10 +1005,10 @@ describe("WsClient", () => {
     const streams: MoveStream[] = [];
     const unsub = client.onMoveStream((s) => streams.push(s));
 
-    const p = client.moveRequest("scene1", "tok1", [[0, 0], [100, 0]]);
+    const p = client.moveRequest("scene1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
     const sentFrame = JSON.parse(sent.find((s) => JSON.parse(s).type === "move_request")!);
     expect(sentFrame.type).toBe("move_request");
-    expect(sentFrame.token_id).toBe("tok1");
+    expect(sentFrame.moves).toEqual([{ token_id: "tok1", path: [[0, 0], [100, 0]] }]);
 
     onMessage(
       JSON.stringify({
@@ -1032,7 +1032,8 @@ describe("WsClient", () => {
     );
 
     // Promise resolves with camelCase-mapped MoveStream.
-    const result = await p;
+    const { streams: [result], refused } = await p;
+    expect(refused).toBeNull();
     expect(result.tokenId).toBe("tok1");
     // The mapper must copy the flag across; an omitted key here is invisible at parse time.
     expect(result.truncated).toBe(true);
@@ -1146,6 +1147,37 @@ describe("WsClient", () => {
     unsub();
   });
 
+  it("moveRequest of several tokens waits for each, the refused ones named first", async () => {
+    const sent: string[] = [];
+    let onMessage: (d: string) => void = () => {};
+    const client = new WsClient({
+      world: "w1",
+      connect: (h) => {
+        onMessage = h.onMessage;
+        return Promise.resolve({ send: (d) => sent.push(d), close: () => {} });
+      },
+      handlers: noop,
+    });
+    await client.start();
+
+    const path: [number, number][] = [[0, 0], [100, 0]];
+    const p = client.moveRequest("scene1", [{ tokenId: "tok1", path }, { tokenId: "tok2", path }]);
+    const { request_id } = JSON.parse(sent.find((s) => JSON.parse(s).type === "move_request")!);
+    // The server's direct reply may overtake the broadcast streams of the tokens that moved.
+    onMessage(JSON.stringify({ type: "move_error", request_id, message: "token is locked", tokens: ["tok2"] }));
+    onMessage(
+      JSON.stringify({
+        type: "move_stream", request_id, token_id: "tok1", mover: "user1", scene: "scene1",
+        start_server_ms: 0, duration_ms: 5, stop: [100, 0], samples: [], mover_vision: null,
+        mover_light: null, cost: 1, truncated: false,
+      }),
+    );
+
+    const reply = await p;
+    expect(reply.streams.map((s) => s.tokenId)).toEqual(["tok1"]);
+    expect(reply.refused).toMatchObject({ tokens: ["tok2"], error: { message: "token is locked" } });
+  });
+
   it("moveRequest rejects on move_error", async () => {
     const sent: string[] = [];
     let onMessage: (d: string) => void = () => {};
@@ -1159,13 +1191,14 @@ describe("WsClient", () => {
     });
     await client.start();
 
-    const p = client.moveRequest("scene1", "tok1", [[0, 0], [100, 0]]);
+    const p = client.moveRequest("scene1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
     const sentFrame = JSON.parse(sent.find((s) => JSON.parse(s).type === "move_request")!);
     onMessage(
       JSON.stringify({
         type: "move_error",
         request_id: sentFrame.request_id,
         message: "move rejected",
+        tokens: ["tok1"],
       }),
     );
     await expect(p).rejects.toThrow("move rejected");
@@ -1179,7 +1212,7 @@ describe("WsClient", () => {
     });
     // Not started → transport is null. A long timeout would otherwise hang.
     await expect(
-      client.moveRequest("scene1", "tok1", [[0, 0], [100, 0]]),
+      client.moveRequest("scene1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]),
     ).rejects.toThrow(/not connected/i);
   });
 
@@ -1315,9 +1348,9 @@ describe("WsClient", () => {
     onMessage(JSON.stringify({ type: "combat_error", request_id: "r1", message: "the game is paused", reason: "paused" }));
     await expect(combat).rejects.toBeInstanceOf(SessionPausedError);
 
-    const move = client.moveRequest("scene1", "tok1", [[0, 0], [100, 0]]);
+    const move = client.moveRequest("scene1", [{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
     const frame = JSON.parse(sent.find((s) => JSON.parse(s).type === "move_request")!);
-    onMessage(JSON.stringify({ type: "move_error", request_id: frame.request_id, message: "the game is paused", reason: "paused" }));
+    onMessage(JSON.stringify({ type: "move_error", request_id: frame.request_id, message: "the game is paused", tokens: ["tok1"], reason: "paused" }));
     await expect(move).rejects.toBeInstanceOf(SessionPausedError);
 
     const plain = client.combat({ type: "combat_advance", request_id: "r2", combat_id: "c1" });

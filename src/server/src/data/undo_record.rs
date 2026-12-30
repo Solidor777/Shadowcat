@@ -59,6 +59,8 @@ pub enum UndoKind {
     Own,
     /// A pull from a template or the revert of a copy (`ws::conn::merge_intents`).
     Merge,
+    /// A push of a template into its copies.
+    Push,
     /// The new position a move gave a token.
     Move,
     /// A door that the person turned (`Room::toggle_door`).
@@ -77,12 +79,11 @@ pub enum UndoKind {
         /// by a region that another token carries.
         after: Option<i64>,
     },
-    /// The movement that a move spent. It is taken back with that move and never on its own.
+    /// The movement that a move spent (`UndoRecord::spent`). It is taken back with that move and
+    /// never on its own.
     SpentFor {
-        /// The number of the change that holds the move's new position.
+        /// The number of the change that holds the move's new positions.
         seq: i64,
-        /// What was spent.
-        spent: Spent,
     },
     /// A change that put another one back, or did it again.
     Reversal {
@@ -90,8 +91,6 @@ pub enum UndoKind {
         root: i64,
         /// Whether that first change is now taken back.
         undone: bool,
-        /// The movement that was given back or spent again.
-        spent: Option<Spent>,
     },
 }
 
@@ -111,6 +110,7 @@ impl UndoKind {
         match self {
             Self::Own
             | Self::Merge
+            | Self::Push
             | Self::Move
             | Self::Door
             | Self::Placed { .. }
@@ -120,7 +120,7 @@ impl UndoKind {
     }
 }
 
-/// The movement a combatant spent on one move.
+/// The movement a combatant spent on the move of one token.
 ///
 /// # Examples
 ///
@@ -128,11 +128,14 @@ impl UndoKind {
 /// use shadowcat::data::undo_record::Spent;
 ///
 /// let combatant = uuid::Uuid::nil();
-/// let spent = Spent { combatant, amount: 5.0, round: 1, turn: Some(combatant) };
+/// let token = uuid::Uuid::nil();
+/// let spent = Spent { token, combatant, amount: 5.0, round: 1, turn: Some(combatant) };
 /// assert_eq!(spent.turn, Some(spent.combatant)); // it was the mover's own turn
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Spent {
+    /// The token that moved.
+    pub token: Uuid,
     /// The combatant whose resource went down.
     pub combatant: Uuid,
     /// How much the resource went down by: less than the way cost when it reached zero.
@@ -173,6 +176,10 @@ pub struct UndoRecord {
     /// The assets the change brought back.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restored: Vec<Uuid>,
+    /// The movement that the change spent (`UndoKind::SpentFor`), gave back or spent again
+    /// (`UndoKind::Reversal`), one entry for each token.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spent: Vec<Spent>,
 }
 
 /// The files that left one deleted folder.
@@ -829,6 +836,7 @@ impl UndoDraft {
             files: self.files,
             removed: self.removed,
             restored: self.restored,
+            spent: Vec::new(),
         })
     }
 }
