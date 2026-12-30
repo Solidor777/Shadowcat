@@ -90,6 +90,7 @@ describe("PortForwardSection", () => {
     expect(container.textContent).toContain("settings.portForward.protocol.upnp");
     expect(container.textContent).toContain("settings.portForward.address");
     expect(container.textContent).toContain("settings.portForward.lease");
+    expect(screen.getByText("settings.portForward.address").closest("[data-private]")).not.toBeNull();
   });
 
   it("shows the translated text for a known reason and not the server's detail", async () => {

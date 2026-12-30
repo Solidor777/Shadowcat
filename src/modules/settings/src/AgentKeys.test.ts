@@ -35,6 +35,8 @@ describe("AgentKeys", () => {
     await fireEvent.click(screen.getByRole("button", { name: "settings.agents.create" }));
     const key = (await screen.findByTestId("agent-key")) as HTMLTextAreaElement;
     expect(key.value).toBe("sck_new_secret");
+    // Never in a picture of the tab.
+    expect(key.closest("[data-private]")).not.toBeNull();
     expect(core.createAgentKey).toHaveBeenCalledWith("desk");
     expect((screen.getByTestId("agent-command") as HTMLTextAreaElement).value).toBe(
       `claude mcp add --transport http shadowcat "${location.origin}/api/worlds/w1/mcp" --header "Authorization: Bearer sck_new_secret"`,

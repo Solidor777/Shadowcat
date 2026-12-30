@@ -392,7 +392,7 @@
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.invites.mint")}</button>
     </form>
     {#if minted}
-      <div class="result" bind:this={resultEl}>
+      <div class="result" bind:this={resultEl} data-private>
         <p class="ok">{t("settings.invites.minted")}</p>
         <CopyField
           value={minted}

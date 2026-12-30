@@ -41,6 +41,7 @@ import { setViewMode, toggleFavorite } from "@shadowcat/module-asset-browser";
 import { PAGE_KEYS } from "@shadowcat/module-game-settings";
 import { createUserSettingsTransfer, fieldAccepts, userPageIds, userSettingRows, writeUserSetting, type UserSettingRow } from "@shadowcat/module-settings";
 import type { SnapMode } from "@shadowcat/render";
+import { elementPicture, type PictureRequest } from "./elementPicture";
 
 /** The panel that shows the world settings. */
 const SETTINGS_PANEL = "game-settings:panel";
@@ -640,6 +641,17 @@ export function registerCoreTabTools(
         if (!resolveDocRef(ref, ctx.documents)) throw missing("There is nothing to open a sheet of.");
         ctx.openDocument(ref);
         return { panels: panels() };
+      },
+    },
+    {
+      name: "element_picture",
+      description: "A picture of one panel or element of this tab, to see how it looks: give panel (a panel id) or selector (CSS). When a selector matches several, their list comes back instead; call again with match. The picture is redrawn from the page, so it can differ a little from the screen, and personal information is left out.",
+      fields: { panel: text, selector: text, match: { type: "integer" } },
+      changes: false,
+      run: async (input) => {
+        oneOf(input, ["panel", "selector"]);
+        if (input.panel !== undefined) needPanel(input.panel as string);
+        return await elementPicture(input as PictureRequest, [document, ...theme.secondaryDocuments()]);
       },
     },
     {

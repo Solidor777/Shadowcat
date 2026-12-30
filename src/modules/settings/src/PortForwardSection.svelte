@@ -102,13 +102,13 @@
       {#if status.reason && TRANSLATED_REASONS.has(status.reason)}
         <p class="hint reason">{t(`settings.portForward.reason.${status.reason}`)}</p>
       {:else if status.detail && !(status.reason && STATE_LINE_REASONS.has(status.reason))}
-        <p class="hint reason">{status.detail}</p>
+        <p class="hint reason" data-private>{status.detail}</p>
       {/if}
       {#if status.protocol}
         <p class="meta">{t(`settings.portForward.protocol.${status.protocol}`)}</p>
       {/if}
       {#if status.external_address}
-        <p class="meta">
+        <p class="meta" data-private>
           {t("settings.portForward.address", {
             address: status.external_address,
             port: status.external_port ?? "",

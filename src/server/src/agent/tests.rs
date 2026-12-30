@@ -152,7 +152,7 @@ async fn a_call_after_the_key_was_revoked_does_nothing() {
     f.session.keep_answer(kept, "a long answer".into());
     let rest = || json!({ "call_id": kept, "offset": 2 });
     let read = answer(&f.state, &f.session, "read_rest", rest()).await;
-    assert_eq!(read.unwrap(), "long answer");
+    assert_eq!(read.unwrap().0, "long answer");
 
     f.state.ws.rooms.end_agent_key(f.key);
     let id = Uuid::new_v4();

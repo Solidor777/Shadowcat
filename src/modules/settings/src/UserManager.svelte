@@ -271,7 +271,7 @@
     {#if !loaded}
       <p>{t("settings.users.loading")}</p>
     {:else}
-      <ul>
+      <ul data-private>
         {#each users as u (u.id)}
           <li>
             <span>{u.username} <span class="tier">{u.server_role}</span></span>

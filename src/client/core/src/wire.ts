@@ -863,6 +863,14 @@ export const mergeErrorKindSchemaImpl = z.union([
 /** Validator for a `WireMergeErrorKind`. */
 export const MergeErrorKindSchema: z.ZodType<WireMergeErrorKind> = mergeErrorKindSchemaImpl;
 
+/** A picture that comes with a tool's answer. Mirrors `ws::protocol::TabImage`. */
+export interface TabImage {
+  /** Its media type, such as `image/png`. */
+  mime_type: string;
+  /** Its bytes in base64. */
+  data: string;
+}
+
 /** How a tab tool ended. Mirrors `ws::protocol::TabToolResult`. */
 export type TabToolResult =
   | {
@@ -870,6 +878,8 @@ export type TabToolResult =
       ok: true;
       /** What it answered. Optional only because `z.unknown()` infers it so. */
       value?: unknown;
+      /** The picture it made, when it made one. */
+      image?: TabImage;
     }
   | {
       /** It refused or failed. */
@@ -882,7 +892,11 @@ export type TabToolResult =
 
 /** Validator for `TabToolResult`; kept unannotated for the drift-guard test. */
 export const tabToolResultSchemaImpl = z.union([
-  z.object({ ok: z.literal(true), value: z.unknown() }),
+  z.object({
+    ok: z.literal(true),
+    value: z.unknown(),
+    image: z.object({ mime_type: z.string(), data: z.string() }).optional(),
+  }),
   z.object({ ok: z.literal(false), reason: z.string(), detail: z.string().optional() }),
 ]);
 

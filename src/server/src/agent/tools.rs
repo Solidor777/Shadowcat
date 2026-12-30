@@ -32,7 +32,7 @@ use crate::http::error::AppError;
 use crate::http::AppState;
 use crate::ws::conn::client_frame::parse_client_msg;
 use crate::ws::handlers::{data_detail, data_reason};
-use crate::ws::protocol::ServerMsg;
+use crate::ws::protocol::{ServerMsg, TabImage};
 use crate::ws::tabs::{self, TabListInput};
 use crate::ws::time::now_millis;
 
@@ -120,20 +120,22 @@ fn tab_tool(
     Tool::new(name, about, Arc::new(shape)).with_annotations(hints)
 }
 
-/// Calls the tool `name` and writes its answer as the text the program is sent.
+/// Calls the tool `name` and writes its answer as the program is sent it: the text, and the
+/// picture when the tool made one.
 pub(crate) async fn answer(
     state: &AppState,
     session: &Arc<AgentSession>,
     name: &str,
     input: Value,
-) -> Result<String, Refusal> {
+) -> Result<(String, Option<TabImage>), Refusal> {
     // Its answer is a piece of another call's text, so it is no `CallResult`.
     if name == "read_rest" {
         still_open(session)?;
-        return read_rest(session, input);
+        return Ok((read_rest(session, input)?, None));
     }
     let result = call_tool(state, session, name, input).await?;
-    answer_text(session, &result)
+    let text = answer_text(session, &result)?;
+    Ok((text, result.image))
 }
 
 /// Calls the tool `name` for the program of `session`, with the rights its GM has now.
@@ -217,6 +219,7 @@ async fn call_in_tab(
         commands: Vec::new(),
         reply: None,
         data: None,
+        image: None,
         dry_run: None,
     };
     if mode == CallMode::DryRun {
@@ -224,7 +227,9 @@ async fn call_in_tab(
         answer.dry_run = Some(DryRunReport::default());
         return Ok(answer);
     }
-    answer.data = Some(state.ws.runtime.call(call).await?);
+    let answered = state.ws.runtime.call(call).await?;
+    answer.data = Some(answered.value);
+    answer.image = answered.image;
     still_open(session)?;
     Ok(answer)
 }
@@ -306,6 +311,7 @@ async fn run(
         commands: Vec::new(),
         reply: None,
         data: None,
+        image: None,
         dry_run: None,
     };
     if dry_run && offered.entry.dry_run == DryRun::NotApplicable {

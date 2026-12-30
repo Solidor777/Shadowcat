@@ -18,7 +18,7 @@ use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::commands::runtime::{
-    CommandProvider, Provided, RuntimeCall, RuntimeCommands, RuntimeEntry,
+    CommandProvider, Provided, RuntimeAnswer, RuntimeCall, RuntimeCommands, RuntimeEntry,
 };
 use crate::commands::{entry, DryRun, Refusal, RunsOn};
 use crate::ws::protocol::{
@@ -116,7 +116,7 @@ impl Tab {
     }
 
     /// Sends the call to the tab and waits for its answer.
-    async fn relay(&self, call: RuntimeCall) -> Result<Value, Refusal> {
+    async fn relay(&self, call: RuntimeCall) -> Result<RuntimeAnswer, Refusal> {
         let closed = || {
             refused(
                 "tab_closed",
@@ -148,7 +148,7 @@ impl Tab {
             )
         };
         match result.map_err(|_| late())?? {
-            TabToolResult::Done { value, .. } => Ok(value),
+            TabToolResult::Done { value, image, .. } => Ok(RuntimeAnswer { value, image }),
             TabToolResult::Refused { reason, detail, .. } => Err(Refusal { reason, detail }),
         }
     }
@@ -162,7 +162,7 @@ impl CommandProvider for Tab {
     fn call(
         &self,
         call: RuntimeCall,
-    ) -> Pin<Box<dyn Future<Output = Result<Value, Refusal>> + Send + '_>> {
+    ) -> Pin<Box<dyn Future<Output = Result<RuntimeAnswer, Refusal>> + Send + '_>> {
         Box::pin(self.relay(call))
     }
 
@@ -230,9 +230,10 @@ pub(crate) async fn call_command(
         commands.call(call).await
     };
     match result {
-        Ok(value) => TabToolResult::Done {
+        Ok(RuntimeAnswer { value, image }) => TabToolResult::Done {
             ok: Succeeded,
             value,
+            image,
         },
         Err(Refusal { reason, detail }) => TabToolResult::Refused {
             ok: Failed,

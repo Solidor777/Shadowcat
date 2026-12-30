@@ -84,6 +84,7 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 | `stage_tool` | Picks a tool on the map. |
 | `selection_set` | Selects tokens, an actor or a scene. |
 | `token_badges` | Tells the badges a token shows. |
+| `element_picture` | Gives a picture of one panel, or of the element a CSS selector finds. When the selector finds several, it lists them and you pick one. |
 | `speaker_set` | Sets who you speak as in chat. |
 | `preference_set` | Changes your own choices, such as language, theme, snapping, one shortcut, the look of your 3D dice, or the asset browser's stars and grid or list view. |
 | `settings_export` | Gives your settings as the file the settings window's Export saves. |
@@ -97,6 +98,11 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 | `undo`, `redo` | Undoes or redoes your own newest change in this tab. |
 | `history` | Lists your own changes in this tab, and goes back or forward to one. |
 | `world_leave` | Leaves the world in this tab. |
+
+A picture is drawn again from the page, so it can differ a little from the screen. A closed or
+hidden panel has no picture; open it first. A panel in its own window can be pictured too. Places
+that show personal information, such as accounts, codes, keys and network addresses, are left out
+of every picture and cannot be pictured.
 
 Undo, redo and history cover what you did yourself in that tab. Changes a program made through the
 server tools are not among them; to put those back, make a checkpoint first and restore it.

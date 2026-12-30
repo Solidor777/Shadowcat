@@ -272,6 +272,32 @@ async fn a_tab_cannot_take_a_built_in_name() {
     assert!(names.iter().any(|n| n == ECHO), "{names:?}");
 }
 
+/// A picture is a block of its own beside the text, which does not carry its bytes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tools_picture_reaches_the_program_as_a_picture() {
+    let h = common::spawn().await;
+    let key = key_of(&h, &h.cookie).await;
+    let (mut tab, _) = tab_of(&h, &h.cookie, &[ECHO]).await;
+    let picture = json!({ "mime_type": "image/png", "data": "iVBORw0KGgo=" });
+    let asked = json!({ "name": ECHO, "arguments": {} });
+    let answering = async {
+        let called = until(&mut tab, "tab_call").await;
+        let result = json!({ "ok": true, "value": { "width": 4 }, "image": picture });
+        let frame = json!({ "type": "tab_result", "call_id": called["call_id"], "result": result });
+        send(&mut tab, frame).await;
+    };
+    let (answer, ()) = tokio::join!(ask(&h, &key, "tools/call", asked), answering);
+    let content = answer["content"].as_array().unwrap();
+    assert_eq!(content.len(), 2, "{content:?}");
+    let text = content[0]["text"].as_str().unwrap();
+    assert!(!text.contains("iVBORw0KGgo="), "{text}");
+    let text: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(text["data"], json!({ "width": 4 }));
+    assert_eq!(content[1]["type"], "image");
+    assert_eq!(content[1]["mimeType"], "image/png");
+    assert_eq!(content[1]["data"], "iVBORw0KGgo=");
+}
+
 /// The tab that calls is the tab that answers, so its socket must be read while its call waits.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_calls_a_run_time_entry() {

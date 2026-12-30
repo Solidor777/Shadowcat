@@ -125,7 +125,7 @@ export {
   type UndoReason,
   type UndoResult,
 } from "./undo-stack";
-export { TabToolRegistry, TabToolRefusal, type JsonSchema, type TabTool } from "./tab-tools";
+export { TabToolImage, TabToolRegistry, TabToolRefusal, type JsonSchema, type TabTool } from "./tab-tools";
 export { RULER_LIMITS } from "./ruler";
 export { webSocketConnect } from "./transport";
 export type { Transport, TransportHandlers, Connect } from "./transport";
@@ -178,6 +178,7 @@ export type {
   WireMergeErrorKind,
   WireEvictionReason,
   TabToolDecl,
+  TabImage,
   TabToolResult,
 } from "./wire";
 export { AssetResolver } from "./assets";

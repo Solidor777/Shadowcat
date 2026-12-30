@@ -179,7 +179,7 @@
         }}
       />
     </label>
-    <p class="denial" role="alert" aria-live="assertive">
+    <p class="denial" role="alert" aria-live="assertive" data-private>
       {#if micDenial}{denialText(micDenial)}{/if}
     </p>
   </fieldset>
@@ -229,7 +229,7 @@
     {#if osStatus !== "connected" && osStatus !== "unsupported" && window.location.protocol === "https:"}
       <p class="hint">{t("ducking.osSource.httpsHint")}</p>
     {/if}
-    <p class="command-line">{t("ducking.osSource.commandLine")}: <code>{commandLine}</code></p>
+    <p class="command-line" data-private>{t("ducking.osSource.commandLine")}: <code>{commandLine}</code></p>
   </fieldset>
 
   <label>

@@ -45,6 +45,7 @@
     <input
       id={inputId}
       type={revealed ? "text" : "password"}
+      data-private
       bind:value
       {autocomplete}
       {required}
