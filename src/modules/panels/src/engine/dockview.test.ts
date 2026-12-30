@@ -2926,6 +2926,22 @@ test("apply() clamps a persisted zone size to the host it opens on", () => {
   expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ initialWidth: 512, initialHeight: 512 }));
 });
 
+test("a panel docked on the left takes its width from the stage, not from the right dock", () => {
+  const eng = engineOnHost(["chat", "assets"], 1280, 700);
+  state.api!.layout(1280, 700);
+  const right = applyOp(
+    defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets" }]),
+    { op: "resizeZone", zone: "right", size: 320 },
+  );
+  eng.apply(right.expanded, new Map());
+  expect(state.api!.getPanel("chat")!.group.api.width).toBe(320);
+  eng.apply(applyOp(right, { op: "dock", id: "assets", zone: "left", group: "new" }).expanded, new Map());
+  expect(state.api!.getPanel("chat")!.group.api.width).toBe(320);
+  expect(state.api!.getPanel("assets")!.group.api.width).toBeGreaterThan(100);
+  state.api!.layout(1100, 700);
+  expect(state.api!.getPanel("chat")!.group.api.width).toBe(320);
+});
+
 test("apply() sizes a new zone's groups to the tree's fractions and leaves a dragged sash alone afterwards", () => {
   const eng = engineOnHost(["chat", "assets", "notes"], 1366, 600);
   const sized: Array<{ id: string; size: { height?: number } }> = [];

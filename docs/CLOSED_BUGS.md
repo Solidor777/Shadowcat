@@ -1202,3 +1202,9 @@ failure of any of them reopens it.
 - [Low, RESOLVED] Stacked panels came back with equal heights after the page was loaded again, also a share set with
   `panel_set`. `placeFromPersistedLocation` gave every group it rebuilt an equal share. Each group now takes its saved
   share, scaled so the groups present fill the zone.
+
+## Panels — docking on one side squeezed the other side
+
+- [Medium, RESOLVED] Docking a panel on the left squeezed the panels docked on the right to 100 px.
+  `Splitview` took a new view's space from the last view first. The stage now has a high layout priority,
+  and the `dockview-core` patch honours it when a view is added or removed and when the window is resized.

@@ -2,7 +2,7 @@
 // dockview type/event crosses out of it already translated into our
 // own vocabulary (`LayoutOp`, `DropSite`) — the `policy` module and everything above
 // the `EngineAdapter` seam stays engine-free.
-import { createDockview } from "dockview-core";
+import { createDockview, LayoutPriority } from "dockview-core";
 import type {
   CreateComponentOptions,
   DockviewApi,
@@ -77,6 +77,13 @@ const STAGE_GROUP_ID = "sc-stage-group";
  * `#syncDrawerCollapse` restores it after lowering the minimum for a collapsed zone; re-verify it
  * on any dockview-core version bump. */
 const DOCKVIEW_GROUP_MIN_HEIGHT = 100;
+
+/** The stored layout priority of a dockview group, read structurally: dockview-core has no public
+ * setter for it; re-verify on a dockview-core version bump. */
+interface GroupLayoutPriority {
+  /** What `Splitview` reads to choose which view absorbs a size change first. */
+  _priority: LayoutPriority;
+}
 
 /** A dockview group's DOM element. `element` exists on the concrete group class but not on its
  * public interface, so it is read structurally; re-verify on a dockview-core version bump.
@@ -1483,6 +1490,11 @@ export class DockviewEngine implements EngineAdapter {
     } else {
       stageGroup.locked = "no-drop-target";
     }
+    // The stage gives and takes width and height first, so docking, closing or resizing
+    // never squeezes a docked zone while the map has room. `Splitview` reads a view's
+    // priority on every relayout; the patched `dockview-core` also honours it when a view
+    // is added or removed and when the host resizes.
+    (stageGroup as unknown as GroupLayoutPriority)._priority = LayoutPriority.High;
     if (!api.getPanel(STAGE_ID)) {
       api.addPanel({
         id: STAGE_ID,
