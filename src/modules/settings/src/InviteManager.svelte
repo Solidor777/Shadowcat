@@ -462,7 +462,7 @@
     </ul>
     {#if serverRole === "admin"}
       <h3 class="section-title">{t("settings.invites.addMember")}</h3>
-      <div class="add-member">
+      <div class="add-member" data-private>
         <Select
           label={t("settings.invites.account")}
           options={nonMembers.map((u) => ({ value: u.id, label: u.username }))}
