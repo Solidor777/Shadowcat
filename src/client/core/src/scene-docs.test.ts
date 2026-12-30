@@ -793,6 +793,7 @@ describe("combat document builders", () => {
     movement: { resource: null, interpretation: "per_cell", enforcement: "none" },
     effect_cleanup: true, rewind_restore: true, forward_restore: false,
     turns_taken: 0,
+    effect_link: "turn",
     effect_lifecycle: { onCombatEnd: null, onTurnEnd: null, onAdvance: null },
   };
 
@@ -818,6 +819,7 @@ describe("combat document builders", () => {
       forward_restore: false,
       turns_taken: 0,
       effect_lifecycle: { onCombatEnd: null, onTurnEnd: null, onAdvance: null },
+      effect_link: "turn",
     });
   });
 

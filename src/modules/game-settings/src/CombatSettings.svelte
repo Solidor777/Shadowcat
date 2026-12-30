@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
-  import { resolveSettingProvenance, type WireDocument, type WorldSettingsEngine, type CombatDefaults, type ExpiryNotice, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
+  import { resolveSettingProvenance, type WireDocument, type WorldSettingsEngine, type CombatDefaults, type ExpiryNotice, type EffectLink, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
   import { coerceFormula } from "@shadowcat/formula";
 
   /** CombatSettings props. */
@@ -41,6 +41,7 @@
   const ENFORCEMENT = ["none", "warn", "hard"] as const;
   const TURN_CONTROL = ["owner_may_end", "gm_only"] as const;
   const EXPIRY_NOTICE = ["visible", "gm_only"] as const;
+  const EFFECT_LINK = ["turn", "initiative"] as const;
 
   /** Writes the WHOLE `/engine/combat` object: `set_pointer` cannot create a missing `/engine/
    * combat` from a leaf sub-path, so every combat-leaf write replaces the object outright, with
@@ -177,7 +178,7 @@
 
   const EFFECTIVE_PATHS: SettingPath[] = [
     "combat.movementResource", "combat.interpretation", "combat.enforcement", "combat.turnControl",
-    "combat.effectCleanup", "combat.rewindRestore", "combat.forwardRestore", "combat.expiryNotice",
+    "combat.effectCleanup", "combat.rewindRestore", "combat.forwardRestore", "combat.expiryNotice", "combat.effectLink",
     "combat.effectLifecycle.onCombatEnd", "combat.effectLifecycle.onTurnEnd", "combat.effectLifecycle.onAdvance",
   ];
 
@@ -213,8 +214,10 @@
   }[],
   /** Called with the chosen option's value. */
   onpick: (picked: string) => void,
+  /** The translated explanation of the setting, for the ones whose name does not say it. */
+  tooltip?: string,
 )}
-  <SettingsRow label={ctx.t(labelKey)} changed={prov(("combat." + key) as SettingPath).source === "world"} onreset={() => leafRemove(key)}>
+  <SettingsRow label={ctx.t(labelKey)} {tooltip} changed={prov(("combat." + key) as SettingPath).source === "world"} onreset={() => leafRemove(key)}>
     <Select
       label={ctx.t(labelKey)}
       options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...options]}
@@ -245,6 +248,7 @@
   </SettingsRow>
 {/each}
 {@render selectRow("expiryNotice", "gameSettings.combat.expiryNotice", EXPIRY_NOTICE.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.expiryNotice." + v) })), (v) => leafSet("expiryNotice", v as ExpiryNotice))}
+{@render selectRow("effectLink", "gameSettings.combat.effectLink", EFFECT_LINK.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.effectLink." + v) })), (v) => leafSet("effectLink", v as EffectLink), ctx.t("gameSettings.combat.effectLink.tooltip"))}
 
 <h4 class="group-title">{ctx.t("gameSettings.combat.lifecycle")}</h4>
 {#each LIFECYCLE_LEAVES as leaf (leaf)}

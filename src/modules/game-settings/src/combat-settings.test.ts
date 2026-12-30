@@ -123,6 +123,16 @@ describe("CombatSettings (world chain editor)", () => {
     ]);
   });
 
+  it("Effect timing explains itself on its name and writes the chosen link", async () => {
+    const dispatchIntent = vi.fn();
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws()), dispatchIntent }) });
+    expect(screen.getByText("gameSettings.combat.effectLink").closest("[title]")?.getAttribute("title")).toBe("gameSettings.combat.effectLink.tooltip");
+    await pickOption(screen.getByLabelText(/^gameSettings\.combat\.effectLink(: .*)?$/), { value: "initiative" });
+    expect(dispatchIntent).toHaveBeenLastCalledWith([
+      { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: null, new: { effectLink: "initiative" } }] },
+    ]);
+  });
+
   it("the expiry-note reset arrow and effective-rules row follow the world layer", () => {
     const scene = buildSceneDoc("w1", {}, "s1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "gm_only" }), scene), dispatchIntent: vi.fn() }) });

@@ -38,10 +38,12 @@ Server admin values (such as port forwarding) are not part of the file.
   non-GM write to a switched-off override, and the token inspector hides the control.
 - `CombatSettings.svelte` — the world-tier combat rules chain editor
   (movement resource, budget interpretation, enforcement, turn control,
-  effect cleanup/rewind/forward restore, effect-lifecycle formulas), each
-  leaf a settings row with a reset arrow, plus an effective-rules summary for
-  the selected scene.
-- `CombatSceneOverrides.svelte` — the same eight controls scoped to the
+  effect cleanup/rewind/forward restore, effect-lifecycle formulas, expiry
+  notice, effect timing), each leaf a settings row with a reset arrow, plus an
+  effective-rules summary for the selected scene. Effect timing
+  (`combat.effectLink`, `"turn"` or `"initiative"`, default `"turn"`) says what
+  becomes of the effects counting a departed creature's turns.
+- `CombatSceneOverrides.svelte` — the same controls scoped to the
   selected scene's `/engine/combat`, where Inherit falls through to the
   world tier.
 - `ResourceRegistryEditor.svelte` — the GM resource-registry editor: add/

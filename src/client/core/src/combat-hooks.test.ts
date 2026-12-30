@@ -29,6 +29,7 @@ function combat(overrides: Partial<CombatEngine>, id = "combat-1"): WireDocument
     rewind_restore: true,
     forward_restore: false,
     turns_taken: 0,
+    effect_link: "turn",
     effect_lifecycle: { onCombatEnd: null, onTurnEnd: null, onAdvance: null },
     ...overrides,
   };

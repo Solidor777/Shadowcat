@@ -10,7 +10,12 @@ previous turn, start or end combat, next turn, next round), add/remove/hide/
 reorder, per-row initiative rolls, resource editing, and a "your turn" notice
 badge. The GM can give any combatant the turn with **Set turn** in its row menu.
 After turns were given by hand, next turn keeps the round and next round gives a
-turn only to those who have had none in it. Players see only the round label, the encounter label and their own
+turn only to those who have had none in it. Removing a combatant, or deleting its token or actor, takes the creature out of
+the fight. Effects stored on a deleted token or actor go with it. Effects on
+others that count its turns follow the combat's **Effect timing** setting: Turn
+deletes them; Initiative keeps them and counts them down each time the order
+passes the initiative the creature had (without one they are deleted). Undoing
+the delete brings all of it back. Players see only the round label, the encounter label and their own
 end-turn button. Pure presentation over `AppContext.combat`/
 `ctx.documents`/`ctx.chat`/`ctx.panels`/`ctx.hooks` — replaceable by any
 system or community module contributing its own `shadowcat.panel`.

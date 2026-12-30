@@ -3,6 +3,7 @@
   import Icon from "./Icon.svelte";
   import { ICONS } from "./icons";
   import { t } from "./i18n.svelte";
+  import { longPressLabel } from "./longPressLabel";
   import {
     SETTINGS_FILTER_KEY,
     SETTINGS_SAVED_KEY,
@@ -15,6 +16,7 @@
   let {
     label,
     description,
+    tooltip,
     changed = false,
     onreset,
     children,
@@ -24,6 +26,8 @@
     label: string;
     /** An optional translated line under the label. */
     description?: string;
+    /** An optional translated explanation shown on hovering the name, or on holding it by touch. */
+    tooltip?: string;
     /** Whether the value differs from its default; shows the reset button when `onreset` is also given. */
     changed?: boolean;
     /** Called when the reset button is pressed. */
@@ -46,12 +50,20 @@
   });
 </script>
 
+{#snippet name()}
+  {#if controlId}
+    <label class="sc-settings-row-label" for={controlId}>{label}</label>
+  {:else}
+    <span class="sc-settings-row-label">{label}</span>
+  {/if}
+{/snippet}
+
 <div class="sc-settings-row" {hidden}>
   <div class="sc-settings-row-text">
-    {#if controlId}
-      <label class="sc-settings-row-label" for={controlId}>{label}</label>
+    {#if tooltip}
+      <span title={tooltip} use:longPressLabel={{ label: tooltip }}>{@render name()}</span>
     {:else}
-      <span class="sc-settings-row-label">{label}</span>
+      {@render name()}
     {/if}
     {#if description}<span class="sc-settings-row-description">{description}</span>{/if}
   </div>

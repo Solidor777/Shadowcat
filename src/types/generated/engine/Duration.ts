@@ -2,6 +2,7 @@
 import type { DurationUnit } from "./DurationUnit";
 import type { ExpiryPoint } from "./ExpiryPoint";
 import type { Formula } from "./Formula";
+import type { InitiativeCount } from "./InitiativeCount";
 
 /**
  * A clock-bound lifetime for an effect.
@@ -17,6 +18,7 @@ import type { Formula } from "./Formula";
  *     unit: DurationUnit::Rounds,
  *     anchor: None,
  *     expires: ExpiryPoint::RoundEnd,
+ *     count: None,
  * };
  * assert!(duration.remaining.is_none());
  * assert_eq!(duration.expires, ExpiryPoint::RoundEnd);
@@ -45,4 +47,9 @@ anchor: string | null,
 /**
  * The boundary the effect expires on.
  */
-expires: ExpiryPoint, };
+expires: ExpiryPoint, 
+/**
+ * Server-written: set when the creature whose turns were counted left the fight and the
+ * effect counts its initiative instead. `anchor` then names a combatant that is gone.
+ */
+count?: InitiativeCount | null, };

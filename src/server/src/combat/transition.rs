@@ -38,6 +38,8 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+mod counted;
+
 use std::collections::{HashMap, HashSet};
 
 use serde_json::json;
@@ -348,6 +350,8 @@ struct Working {
     /// `advance_with_trigger_plan` hand the room alongside the ops. Recording
     /// is all this module does with region triggers; firing is room-side.
     trigger_plan: Vec<TurnRoundBoundary>,
+    /// Where the order stands for the effects that count an initiative.
+    clock: counted::Clock,
     /// Total `settle_turn` loop iterations taken. Test-only instrumentation
     /// for asserting the step budget stays linear in `order`'s initial
     /// length (see `settle_turn`'s own doc comment) — never read outside a
@@ -378,6 +382,7 @@ impl Working {
             eval_failures: Vec::new(),
             expired: Vec::new(),
             trigger_plan: Vec::new(),
+            clock: counted::Clock::of(snap.engine.turn, &snap.combatants),
             #[cfg(test)]
             settle_turn_steps: 0,
         };
@@ -1019,6 +1024,7 @@ fn enter_turn(
     let taken = w.engine.turns_taken.saturating_add(1);
     let change = set_engine(&w.combat, "/engine/turns_taken", json!(taken))?;
     w.commit_combat(vec![change])?;
+    counted::pass(w, id)?;
     history::append_record(snap, &mut w.ops, now, picked_in);
     Ok(())
 }
@@ -1038,6 +1044,8 @@ fn round_wrap(w: &mut Working) -> Result<(), CombatError> {
     w.commit_combat(vec![change])?;
     w.record_round_boundary(Phase::RoundEnd);
     w.record_round_boundary(Phase::RoundStart);
+    w.clock.wrap();
+    counted::round(w)?;
     let mut end_seen = HashSet::new();
     let mut start_seen = HashSet::new();
     for id in w.engine.order.clone() {
@@ -1228,6 +1236,7 @@ fn finish_round(
     author: Uuid,
     now: i64,
 ) -> Result<(), CombatError> {
+    w.clock.held = true;
     for id in owed {
         let is_event = w
             .combatants
@@ -1238,6 +1247,7 @@ fn finish_round(
         enter_turn(w, snap, id, now, None)?;
         finish_unheld_turn(w, id, is_event, world, author, now)?;
     }
+    w.clock.held = false;
     round_wrap(w)?;
     settle_turn(w, snap, 0, world, author, now)
 }
@@ -1412,6 +1422,7 @@ fn settle_turn(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -1512,6 +1523,11 @@ pub(crate) fn start_with_trigger_plan(
             )?,
             set_engine(
                 &w.combat,
+                "/engine/effect_link",
+                json!(resolved.effect_link),
+            )?,
+            set_engine(
+                &w.combat,
                 "/engine/rewind_restore",
                 json!(resolved.rewind_restore),
             )?,
@@ -1579,6 +1595,7 @@ pub(crate) fn leave(
         w.ops
             .retain(|op| !matches!(op, Operation::Update { doc_id, .. } if gone.contains(doc_id)));
     }
+    let doomed = counted::release(&mut w, gone)?;
     let remaining: Vec<Uuid> = order
         .iter()
         .copied()
@@ -1618,6 +1635,7 @@ pub(crate) fn leave(
             w.set_turn(remaining[next % remaining.len()])?;
         }
     }
+    counted::delete(&mut w, snap, &doomed)?;
     w.flush_eval_notices(world, author, now);
     // A hidden creature that just left still keeps its effects' names from the players.
     w.combatants.extend(leavers);
@@ -1769,6 +1787,7 @@ fn advance_walk(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -1899,6 +1918,7 @@ pub(crate) fn advance_with_step_count(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -2009,6 +2029,7 @@ pub fn pause(snap: &CombatSnapshot) -> Result<Vec<Operation>, CombatError> {
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -2273,6 +2294,7 @@ fn rewind_to_cursor(
 ///     },
 ///     // No effect cleanup: `end` skips the effect-expiry pass entirely.
 ///     effect_cleanup: false,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -2437,6 +2459,7 @@ pub fn end(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -2590,6 +2613,7 @@ pub fn roll(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -2881,6 +2905,7 @@ pub fn roll_with_groups(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,
@@ -3048,6 +3073,7 @@ pub fn resource(
 ///         enforcement: Enforcement::None,
 ///     },
 ///     effect_cleanup: true,
+///     effect_link: Default::default(),
 ///     rewind_restore: true,
 ///     forward_restore: false,
 ///     turns_taken: 0,

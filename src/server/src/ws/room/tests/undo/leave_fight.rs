@@ -308,3 +308,53 @@ async fn undoing_a_token_someone_else_put_into_the_fight_says_its_row_leaves() {
     );
     assert!(p.find(0x34).await.is_none());
 }
+
+/// An effect of three turns of `anchor`, or of whoever hosts it.
+fn effect(p: &Play, id: u128, anchor: Option<u128>) -> Document {
+    let mut doc = p.doc(id, "effect");
+    doc.engine = Some(json!({
+        "active": true, "transfer": false, "lifecycle": null, "origin": null,
+        "duration": {
+            "amount": 3, "unit": "turns", "expires": "turn_start",
+            "anchor": anchor.map(test_uuid)
+        }
+    }));
+    doc
+}
+
+/// `three`, the first one an actor that carries an effect counting the second's turns and one
+/// of its own.
+fn counting(p: &Play) -> Vec<Document> {
+    const BEARER: u128 = 0x21;
+    let mut bearer = p.doc(BEARER, "actor");
+    bearer.engine = Some(json!({
+        "displayName": "Fixture Bearer",
+        "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
+        "size": { "w": 1.0, "h": 1.0 }, "shape": "square", "conditions": [],
+        "prototype": false, "vision": null
+    }));
+    let effects = vec![effect(p, 0x51, Some(B)), effect(p, 0x52, None)];
+    bearer.embedded.insert("effect".into(), effects);
+    let mut docs = three(p);
+    for doc in docs.iter_mut().filter(|doc| doc.id == test_uuid(A)) {
+        *doc = fighter(p, A, creature(None, Some(BEARER)));
+    }
+    docs.push(bearer);
+    docs
+}
+
+/// The ids of the effects the bearer of `counting` carries.
+async fn carried(p: &Play) -> Vec<Uuid> {
+    let bearer = p.stored(0x21).await;
+    bearer.embedded["effect"].iter().map(|e| e.id).collect()
+}
+
+#[tokio::test]
+async fn one_undo_brings_back_a_deleted_creature_and_the_effects_that_counted_its_turns() {
+    let p = fight(counting, &[A, B, C], C).await;
+    let deleted = p.delete(&p.gm, TOKEN_B).await;
+    assert_eq!(carried(&p).await, [test_uuid(0x52)]);
+    p.back(&p.gm, deleted).await;
+    assert!(p.find(B).await.is_some());
+    assert_eq!(carried(&p).await, [test_uuid(0x51), test_uuid(0x52)]);
+}
