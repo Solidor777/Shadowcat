@@ -17,9 +17,9 @@ import type { ConflictGroup } from "./mergeConflict";
 /** Wait for a merge reply before the request is abandoned: the whole budget of a pull/revert
  * (one instance) and the per-request share of a push. */
 export const MERGE_TIMEOUT_BASE_MS = 10_000;
-/** Additional wait per instance a push may commit. The server commits push instances one by
- * one under the room's publish guard and replies only after the last, so a push over many
- * instances legitimately outlasts a single-instance merge. */
+/** Additional wait per instance of a push. The server reads and merges every instance and writes
+ * them all before it replies, so a push over many instances legitimately outlasts a
+ * single-instance merge. */
 export const MERGE_TIMEOUT_PER_INSTANCE_MS = 1_000;
 
 /** The fresh outcome a resolutions rejection carries (`stale_resolutions`/`unknown_resolution`/
@@ -383,8 +383,8 @@ export class TemplatesController {
   /** Send (or re-send with `resolutions`) `MergePush` for `templateId` and route the outcome.
    * Not exported (folded into `push`'s public surface).
    *
-   * The reply timeout scales with the instances the pusher can see (the server commits them
-   * one by one before replying). A resolutions rejection carries the freshly recomputed
+   * The reply timeout scales with the instances the pusher can see (the server merges every
+   * one before replying). A resolutions rejection carries the freshly recomputed
    * outcome: one with conflicted instances re-opens the modal; one with none means nothing
    * conflicts any more — but the rejected call wrote NOTHING, so the push is re-sent once as
    * a compute-only call, which applies it. The retry is bounded to one (`retried`).

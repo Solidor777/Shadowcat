@@ -1106,43 +1106,6 @@ impl Room {
         Ok(made)
     }
 
-    /// Makes a checkpoint of `documents`, as they are now, when a call is about to change more
-    /// than `AUTOMATIC_CHECKPOINT_OVER` of them; a dry run only says that the real call would. For
-    /// a caller that does not hold `publish_guard`.
-    ///
-    /// # Errors
-    ///
-    /// `DataError::NoBackup` when the checkpoint cannot be made: the call is then refused.
-    ///
-    /// # Examples
-    ///
-    /// ```text
-    /// room.checkpoint_before(repo, ctx, &copies, now).await?;
-    /// ```
-    pub(crate) async fn checkpoint_before(
-        &self,
-        repo: &dyn Repository,
-        ctx: &PermissionContext,
-        documents: &[Uuid],
-        ts: i64,
-    ) -> Result<(), DataError> {
-        let Some(store) = &self.checkpoints else {
-            return Ok(());
-        };
-        if documents.len() <= AUTOMATIC_CHECKPOINT_OVER {
-            return Ok(());
-        }
-        if dry_run() {
-            note_difference(CHECKPOINT_FIRST);
-            return Ok(());
-        }
-        let _guard = self.publish_guard.lock().await;
-        let made = store
-            .make(repo, self.large_change(ctx, documents, ts))
-            .await;
-        self.backup_saved(store, made).map(drop)
-    }
-
     /// Gate-free authoritative write tail: apply_intent → ECS-hydrate → ring/seq →
     /// broadcast Event → stats. No move gate runs here; `publish` runs the gate and
     /// delegates here; the server-authoritative move executor calls here directly.

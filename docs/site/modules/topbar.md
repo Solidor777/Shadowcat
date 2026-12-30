@@ -32,9 +32,9 @@ The **History** panel lists your changes, newest first, with their time. A line
 marks where you are; the changes above it have been undone. Choose a change to
 go to the state just after it, or **Start** to undo everything listed.
 
-Pulling from a template and reverting a copy are changes in the list like any
-other. Pushing to copies is not in the list and cannot be undone; like a new
-change, it drops what you had undone.
+Pulling from a template, reverting a copy and pushing to copies are changes in
+the list like any other. A push is one change however many copies it updates:
+undo takes every copy back, and redo pushes again.
 
 The history holds your last 100 changes in the open tab. Reloading the page or
 leaving the world empties it. When something cannot go back exactly as it was,

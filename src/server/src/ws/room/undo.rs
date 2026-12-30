@@ -22,7 +22,7 @@ use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::{StoredCommand, WriteTag};
 use crate::data::undo_record::{MovedFiles, Spent, UndoKind, UNDO_KEPT};
 use crate::data::DataError;
-use crate::ws::conn::merge_intents::may_still_merge;
+use crate::ws::conn::merge_intents::{may_still_merge, may_still_push};
 use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarningKind};
 
 mod build;
@@ -292,8 +292,9 @@ impl Room {
     /// undo asks again in the place of the person's rights: the rule for moving the token, for
     /// turning the door, or the module's declaration for a placement made again.
     ///
-    /// Putting back a pull or revert of a template, either way, takes what a pull takes now, and
-    /// leaves the visibility rules of the copy as they are.
+    /// Putting back a pull, revert or push of a template, either way, takes what that merge takes
+    /// now, and leaves the visibility rules of the copies as they are. A push is one change: its
+    /// copies go back together.
     ///
     /// # Errors
     ///
@@ -394,7 +395,7 @@ impl Room {
             root: root.command.seq,
             by_server,
             placed: matches!(first, UndoKind::Placed { .. }),
-            merged: first == UndoKind::Merge,
+            merged: matches!(first, UndoKind::Merge | UndoKind::Push),
         };
         let mut spent = Vec::new();
         let plan = match first {
@@ -421,13 +422,17 @@ impl Room {
                     _ => {
                         let mut plan_needs = plan.needs.as_slice();
                         let merged;
-                        if first == UndoKind::Merge {
+                        if change.merged {
                             for trace in &change.record.docs {
-                                may_still_merge(repo, ctx, self.world_id, trace.doc)
-                                    .await
-                                    .map_err(|error| {
-                                        refused_by(error, "you may not change that any more")
-                                    })?;
+                                let may = match first {
+                                    UndoKind::Push => {
+                                        may_still_push(repo, ctx, self.world_id, trace.doc).await
+                                    }
+                                    _ => may_still_merge(repo, ctx, self.world_id, trace.doc).await,
+                                };
+                                may.map_err(|error| {
+                                    refused_by(error, "you may not change that any more")
+                                })?;
                             }
                             merged = without_snapshot(plan_needs);
                             plan_needs = &merged;
@@ -483,6 +488,7 @@ impl Room {
             Some(
                 UndoKind::Own
                 | UndoKind::Merge
+                | UndoKind::Push
                 | UndoKind::Move
                 | UndoKind::Door
                 | UndoKind::Placed { .. }

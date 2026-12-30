@@ -89,7 +89,7 @@ pub(super) struct Change<'a> {
     /// Whether the first change placed an effect: its region is the person's who placed it
     /// (`/system/placement/by`), and it has no owner.
     pub(super) placed: bool,
-    /// Whether the first change was a pull or revert of a template. Putting it back, either way,
+    /// Whether the first change was a pull, revert or push of a template. Putting it back, either way,
     /// leaves the visibility rules of the copy and of its embedded documents as they are now.
     pub(super) merged: bool,
 }

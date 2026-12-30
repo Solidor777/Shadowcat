@@ -266,7 +266,7 @@ test("a reload of the world state keeps the stack", async () => {
   expect(h.items()).toEqual(["moved", "moved"]);
 });
 
-test("a pull is one item, and a push is none and drops what was undone", async () => {
+test("a pull is one item, and a push is one item for all its copies that drops what was undone", async () => {
   const h = await enter("gm");
   h.push({ type: "resync_end", current_seq: 1 });
   void h.session.mergeIntent({ type: "merge_pull", request_id: "pull-1", child_id: "tok1" }).catch(() => {});
@@ -280,7 +280,8 @@ test("a pull is one item, and a push is none and drops what was undone", async (
   await undone;
   expect(h.session.undo.canRedo).toBe(true);
   void h.session.mergeIntent({ type: "merge_push", request_id: "push-1", template_id: "tok1" }).catch(() => {});
-  h.event([moveX("tok1", 0, 7)], "push-1");
-  expect(h.items()).toEqual([]);
+  h.event([moveX("tok1", 0, 7), moveX("tok2", 0, 7)], "push-1");
+  expect(h.items()).toEqual(["changed"]);
+  expect(h.session.undo.history.items[0]!.label.count).toBe(2);
   expect(h.session.undo.canRedo).toBe(false);
 });

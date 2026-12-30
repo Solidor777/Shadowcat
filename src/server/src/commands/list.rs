@@ -443,9 +443,9 @@ command_list! {
         by: message(documents::merge),
         about: "Brings a template's latest version into every document in the world that was made \
                 from it. The answer says for each one whether it was updated or has conflicts. Call \
-                again with `resolutions`, per document, to settle the conflicts. The documents are \
-                saved one by one, so a refusal part of the way leaves the earlier ones updated. A GM \
-                or the template's owner may do this. Refused when the template does not exist."
+                again with `resolutions`, per document, to settle the conflicts: while a document has \
+                one, none is written. All are written as one change. A GM or the template's owner \
+                may do this. Refused when the template does not exist."
     }
     MergeRevert(MergeRevertInput) = "merge_revert" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MergeResultReply,

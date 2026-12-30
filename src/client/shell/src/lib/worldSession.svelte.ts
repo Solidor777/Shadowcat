@@ -124,9 +124,10 @@ interface HeldEvent {
 
 /** A change of this person's that was sent and is not yet on the undo history. */
 interface AwaitedChange {
-  /** What the history is to call it; `"move"` for a move of tokens, which the command names with
-   * the tokens it moved; `null` for a change that is no item and only drops what was undone. */
-  label: UndoLabel | "move" | null;
+  /** What the history is to call it; `"move"` for a move of tokens and `"push"` for a push of a
+   * template, which the command names with the documents it wrote; `null` for a change that is no
+   * item and only drops what was undone. */
+  label: UndoLabel | "move" | "push" | null;
 }
 
 /** A request to put a change back that has no answer yet. */
@@ -1310,6 +1311,9 @@ export class WorldSession {
           const tokens = positionWrites(cmd.ops);
           const playerMoveOf = this.role === "gm" ? null : tokens;
           this.#undoStack.push({ label: this.#requestLabel("moved", tokens), playerMoveOf, change });
+        } else if (label === "push") {
+          const copies = cmd.ops.map((op) => (op.op === "update" || op.op === "move" ? op.doc_id : op.doc.id));
+          this.#undoStack.push({ label: this.#requestLabel("changed", copies), playerMoveOf: null, change });
         } else if (label) this.#undoStack.push({ label, playerMoveOf: null, change });
         else this.#undoStack.dropRedos();
       }
@@ -2262,12 +2266,12 @@ export class WorldSession {
    * `WsClient.merge`; rejects immediately when there is no live transport.
    * @param msg The merge frame to send, already carrying its own `request_id`.
    * @param opts Request options; `timeoutMs` bounds the wait for the correlated reply (the
-   * caller sizes it to the request — a push commits instance-by-instance before replying).
+   * caller sizes it to the request — a push reads every instance before replying).
    * @returns The correlated `WireMergeOutcome`; rejects with a `MergeIntentError` on a
    * correlated `merge_error`, or a plain `Error` on timeout/disconnect.
    *
-   * What a pull or a revert writes is one item of the undo history. A push is none: it drops what
-   * was undone.
+   * What a pull, a revert or a push writes is one item of the undo history; a push's holds every
+   * instance it wrote.
    * @example
    * ```
    * declare const session: WorldSession;
@@ -2287,7 +2291,7 @@ export class WorldSession {
   ): Promise<WireMergeOutcome> {
     const ws = this.#ws;
     if (!ws) return Promise.reject(new NotConnectedError());
-    const label = msg.type === "merge_push" ? null : this.#requestLabel("changed", [msg.child_id]);
+    const label = msg.type === "merge_push" ? "push" : this.#requestLabel("changed", [msg.child_id]);
     return this.#track(msg.request_id, { label }, () => ws.merge(msg, opts));
   }
 

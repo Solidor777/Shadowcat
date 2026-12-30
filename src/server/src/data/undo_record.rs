@@ -58,6 +58,8 @@ pub enum UndoKind {
     Own,
     /// A pull from a template or the revert of a copy (`ws::conn::merge_intents`).
     Merge,
+    /// A push of a template into its copies.
+    Push,
     /// The new position a move gave a token.
     Move,
     /// A door that the person turned (`Room::toggle_door`).
@@ -107,6 +109,7 @@ impl UndoKind {
         match self {
             Self::Own
             | Self::Merge
+            | Self::Push
             | Self::Move
             | Self::Door
             | Self::Placed { .. }
