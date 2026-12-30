@@ -15,6 +15,7 @@
     type ContextMenuRequest,
     Select,
     TextBox,
+    escapeSave,
   } from "@shadowcat/ui-kit";
   import {
     CHAT_CARD_EXTENSION_CONTRACT,
@@ -322,6 +323,8 @@
 
   let editing = $state(false);
   let draft = $state("");
+  /** The draft as the edit began. */
+  let editFrom = "";
   // A deleted message and a message being edited offer no actions: the tombstone has nothing
   // to act on, and the edit box has its own Save and Cancel.
   const actionsAllowed = $derived(!!sys && canModerate && !sys.deleted_at && !editing);
@@ -336,7 +339,8 @@
    */
   function startEdit(): void {
     if (!sys) return;
-    draft = sys.source ?? textOf(sys.content);
+    editFrom = sys.source ?? textOf(sys.content);
+    draft = editFrom;
     editing = true;
   }
   /** Submits the edit draft via `ctx.chat.edit` and exits edit mode optimistically; a server
@@ -361,6 +365,18 @@
    */
   function cancelEdit(): void {
     editing = false;
+  }
+  /** Ends the edit as Escape does: a changed, non-empty draft is saved; anything else only closes
+   * the edit box, so an untouched message is never marked edited.
+   * @example
+   * ```
+   * // private function; the edit box's Escape save
+   * saveOrDiscardEdit();
+   * ```
+   */
+  function saveOrDiscardEdit(): void {
+    if (draft.trim() && draft !== editFrom) saveEdit();
+    else cancelEdit();
   }
   /** Sends chat's dedicated delete frame (`ctx.chat.delete`) after a confirm dialog.
    * The server applies this as a soft-tombstoning `Operation::Update` on `/engine` in
@@ -480,7 +496,7 @@
     {#if sys.deleted_at}
       <p class="tombstone">{t("chat.deleted")}</p>
     {:else if editing}
-      <div class="edit-box">
+      <div class="edit-box" use:escapeSave={saveOrDiscardEdit}>
         <TextBox aria-label={t("chat.edit")} bind:value={draft} />
         <div class="edit-actions">
           <button type="button" onclick={saveEdit}>{t("chat.save")}</button>

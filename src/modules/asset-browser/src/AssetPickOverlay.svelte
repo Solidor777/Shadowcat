@@ -30,6 +30,7 @@
       aria-modal="true"
       aria-label={ctx.t("assetBrowser.pickTitle")}
       tabindex="-1"
+      data-escape-home
       data-testid="asset-pick-dialog"
       bind:this={dialogEl}
     >

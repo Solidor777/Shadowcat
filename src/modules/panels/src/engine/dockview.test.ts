@@ -5,7 +5,7 @@ import { probedEngine } from "./dockview.probe";
 import { tabSizers } from "./tabStrip";
 import { STAGE_ID } from "./policy";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
-import { i18n, theme, performanceController } from "@shadowcat/ui-kit";
+import { i18n, theme, performanceController, escapeCoordinator } from "@shadowcat/ui-kit";
 import type {
   DockviewApi,
   DockviewPopoutGroupOptions,
@@ -1519,10 +1519,6 @@ test("menu 'Float' command: the resulting floating dialog gets aria-label + focu
   expect(dialogEl!.getAttribute("aria-label")).toBe(i18n.t("panels.floatingDialog", { panel: "test.chatLabel" }));
   expect(document.activeElement).toBe(dialogEl);
 
-  // Escape (bubbled from anywhere inside the dialog) closes it via the same
-  // op channel a menu/drag gesture uses.
-  dialogEl!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(ops.find((o) => o.op === "close")).toEqual({ op: "close", id: "chat" });
 
   // Applying that close removes "chat" entirely (its own docked tab — the
   // only current trigger for a menu-driven float — is gone by this point,
@@ -1799,17 +1795,13 @@ test("docked->floating preserves the #floatInvokers entry across the transient r
   // reattach here.
   document.body.appendChild(menuBtn);
 
-  const dialogEl = attachedHost.querySelector<HTMLElement>('[role="dialog"]')!;
-  dialogEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(ops.find((o) => o.op === "close")).toEqual({ op: "close", id: "chat" });
-
   layout = applyOp(layout, { op: "close", id: "chat" });
   engine.apply(layout.expanded, new Map());
 
   expect(document.activeElement).toBe(menuBtn);
 });
 
-test("destroy() clears #floatInvokers and disposes+clears #floatingEscapeSubs", async () => {
+test("destroy() clears #floatInvokers and disposes+clears #floatingA11ySubs", async () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
   const stageEl = document.createElement("div");
@@ -1839,39 +1831,13 @@ test("destroy() clears #floatInvokers and disposes+clears #floatingEscapeSubs", 
   expect(dialogEl).toBeTruthy();
 
   // destroy() while a floating dialog + its invoker bookkeeping are still
-  // live must not leak either map, nor leave the Escape listener attached to
+  // live must not leak either map, nor leave the keyboard listener attached to
   // a dialog element that no longer belongs to any engine.
   engine.destroy();
   engine = null; // afterEach's own destroy() must not double-dispose.
 
-  dialogEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(ops.filter((o) => o.op === "close")).toHaveLength(0);
-});
-
-test("Escape pressed outside a floating dialog neither closes it nor is consumed", async () => {
-  attachedHost = document.createElement("div");
-  document.body.appendChild(attachedHost);
-  const stageEl = document.createElement("div");
-  const slotFor = makeSlots(["chat"]);
-
-  ({ engine, state } = probedEngine(silentLogger));
-  engine.init(attachedHost, slotFor, stageEl);
-
-  let layout = defaultLayout([{ id: "chat" }]);
-  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
-  engine.apply(layout.expanded, new Map());
-
-  const ops: LayoutOp[] = [];
-  engine.onOp((op) => ops.push(op));
-  layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 0, y: 0, w: 1, h: 1 } });
-  engine.apply(layout.expanded, new Map());
-  expect(attachedHost.querySelector('[role="dialog"]')).toBeTruthy();
-
-  const outside = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  document.body.dispatchEvent(outside);
-
-  expect(ops.filter((o) => o.op === "close")).toHaveLength(0);
-  expect(outside.defaultPrevented).toBe(false);
+  dialogEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  expect(ops.filter((o) => o.op === "resizeFloating")).toHaveLength(0);
 });
 
 test("the stage's own group shows no .sc-group-menu-btn — no menu-command affordance exists for it to invoke", () => {
@@ -2559,6 +2525,7 @@ function spyOnThemeRegistration(): { spy: ReturnType<typeof vi.spyOn>; unregiste
 
 test("a successful pop-out registers the popout document with the ui-kit theme; window close unregisters it", async () => {
   const popoutDoc = document.implementation.createHTMLDocument("popout");
+  const escape = vi.spyOn(escapeCoordinator, "attach");
   const { spy, unregisterCount } = spyOnThemeRegistration();
   try {
     await popOutViaMenu(themePopoutDriver(popoutDoc));
@@ -2569,6 +2536,8 @@ test("a successful pop-out registers the popout document with the ui-kit theme; 
     expect(spy).toHaveBeenCalledWith(popoutDoc);
     expect(popoutDoc.documentElement.style.getPropertyValue("--surface-base")).not.toBe("");
     expect(unregisterCount()).toBe(0);
+    // The window's own Escape keystrokes reach the coordinator.
+    expect(escape).toHaveBeenCalledWith(popoutDoc);
 
     const api = state.api!;
     const groupId = "sc-group:chat";

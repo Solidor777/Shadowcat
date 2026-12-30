@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { WorldEntry } from "@shadowcat/types";
   import { listWorlds, createWorld, acceptInvite, deleteWorld } from "../entryApi";
-  import { t, ContextMenu, RowMenuButton, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { t, ContextMenu, RowMenuButton, escapeCoordinator, ESCAPE_PRIORITY, type ContextMenuRequest } from "@shadowcat/ui-kit";
 
   let {
     onEnter,
@@ -19,6 +19,12 @@
   let confirmingDelete = $state<string | null>(null);
   let deleteName = $state("");
   let deleting = $state(false);
+
+  // The delete confirmation row closes on Escape, as pressing its Delete action again does.
+  $effect(() => {
+    if (confirmingDelete === null) return;
+    return escapeCoordinator.register(ESCAPE_PRIORITY.OVERLAY, () => (confirmingDelete = null));
+  });
   /** True while the create-world request is in flight; disables the submit button and relabels it. */
   let creating = $state(false);
   /** True while the invite-redemption request is in flight; disables the submit button and relabels it. */

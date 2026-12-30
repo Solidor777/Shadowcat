@@ -97,6 +97,7 @@
       aria-modal={compact ? "true" : undefined}
       aria-labelledby={titleId}
       tabindex="-1"
+      data-escape-home
       data-testid="portal-chooser"
       data-layout={compact ? "modal" : "card"}
       bind:this={dialogEl}

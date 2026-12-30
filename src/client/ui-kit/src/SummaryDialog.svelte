@@ -48,6 +48,7 @@
     aria-modal="true"
     aria-labelledby={titleId}
     tabindex="-1"
+    data-escape-home
     data-testid="settings-transfer-summary"
     bind:this={dialogEl}
   >

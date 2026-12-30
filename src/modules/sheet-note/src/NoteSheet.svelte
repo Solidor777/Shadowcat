@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox, saveOnLeave } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox, saveOnLeave, escapeSave } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, parseNoteBody, parseNotePageKind, buildNoteDoc, appendNoteSortKey, NOTE_DOC_TYPE, type WireDocument } from "@shadowcat/core";
   import { collectHeadings, findAnchor, type TocEntry } from "./note-toc";
 
@@ -197,6 +197,18 @@
     draft = null;
   }
 
+  /** Ends the edit as Escape does: a changed draft is saved, an unchanged one only closes the editor.
+   * @example
+   * ```
+   * // private function; not part of the public API — the editor's Escape save
+   * saveAndClose();
+   * ```
+   */
+  function saveAndClose(): void {
+    if (draft === draftBase) cancelEdit();
+    else save();
+  }
+
   /** Discards the draft without writing.
    * @example
    * ```
@@ -378,7 +390,9 @@
         {#if storedSource !== draftBase}
           <p class="changed-remotely">{t("sheetNote.changedRemotely")}</p>
         {/if}
-        <TextBox data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft} />
+        <div class="editor" use:escapeSave={saveAndClose}>
+          <TextBox data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft} />
+        </div>
         <div class="editor-actions">
           <button type="button" class="btn-primary" data-testid="note-save" onclick={save}>{t("sheetNote.save")}</button>
           <button type="button" data-testid="note-cancel" onclick={cancelEdit}>{t("sheetNote.cancel")}</button>
@@ -419,6 +433,7 @@
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
   label { display: flex; flex-direction: column; gap: var(--gap-group); }
   // The source editor edits markup, so it stays monospace.
+  .editor { display: contents; }
   .sheet :global(.sc-textbox textarea) { font-family: var(--font-mono); }
   .toc ul { list-style: none; margin: 0; padding: 0; }
   .toc a { display: inline-block; min-height: 44px; line-height: 44px; }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
-  import { findTourAnchor, getAppContext, notifications, panelName, scrollFade, sizeClass, Surface } from "@shadowcat/ui-kit";
+  import { escapeCoordinator, ESCAPE_PRIORITY, findTourAnchor, getAppContext, notifications, panelName, scrollFade, sizeClass, Surface } from "@shadowcat/ui-kit";
   import { consoleLogger, type Logger } from "@shadowcat/core";
   import type { EngineAdapter } from "./engine/adapter";
   import { FakeEngine } from "./engine/fake";
@@ -246,6 +246,7 @@
 
   const eng: EngineAdapter = untrack(() => engine ?? new FakeEngine());
 
+  let panelHostEl: HTMLElement;
   let hostEl: HTMLElement;
   let stageEl: HTMLElement;
   let stagingEl: HTMLElement;
@@ -335,6 +336,35 @@
     return document.createElement("div");
   }
 
+  /** Whether an Escape from `target` closes panel `id`: a popped-out or floating panel, the compact
+   * view's shown panel, or a docked sheet. A docked standing panel (chat, actors, settings) stays.
+   * @param id The panel id.
+   * @param slot The panel's slot element, wherever a host has placed it.
+   * @param target The keystroke's target.
+   * @returns `true` when Escape closes this panel.
+   * @example
+   * ```
+   * // private function; the filter of each slot's Escape registration
+   * declare const slot: HTMLElement;
+   * escapeCloses("sheet:d1", slot, slot);
+   * ```
+   */
+  function escapeCloses(id: string, slot: HTMLElement, target: EventTarget | null): boolean {
+    if (target === null || !("closest" in target)) return false;
+    const el = target as Element;
+    const page = el === el.ownerDocument.body || el === el.ownerDocument.documentElement;
+    // A popped-out window holds nothing but its panels, so any Escape there that is not inside
+    // another panel is meant for the one it shows.
+    if (slot.ownerDocument !== document) {
+      return slot.isConnected && el.ownerDocument === slot.ownerDocument && (slot.contains(el) || !el.closest(".panel-slot"));
+    }
+    if (sizeClass() === "compact") return ctrl.layout.compact.activeView === id && (page || panelHostEl.contains(el));
+    const where = locate(ctrl.layout, id).where;
+    // A floating panel's window is the dialog around the slot, tab row included.
+    if (where === "floating") return (slot.closest('[role="dialog"]') ?? slot).contains(el);
+    return where === "docked" && id.startsWith("sheet:") && slot.contains(el);
+  }
+
   /** Svelte action registering an `{#each}` iteration's slot element under its
    * panel id — the per-id ref binding `bind:this` cannot express here.
    * @param node The slot element this `{#each}` iteration mounted.
@@ -355,8 +385,15 @@
     destroy(): void;
   } {
     slotEls.set(id, node);
+    // Escape closes the panel as its own close button does.
+    const disposeEscape = escapeCoordinator.register(
+      ESCAPE_PRIORITY.PANEL,
+      () => ctrl.close(id),
+      (event) => escapeCloses(id, node, event.target),
+    );
     return {
       destroy() {
+        disposeEscape();
         if (slotEls.get(id) === node) slotEls.delete(id);
       },
     };
@@ -434,7 +471,7 @@
   });
 </script>
 
-<div class="panel-host">
+<div class="panel-host" bind:this={panelHostEl}>
   <!-- Every visible registration's component mounts here EXACTLY ONCE, for as
        long as the registration exists. Hosts (engine groups, the compact
        active view, ...) adopt these elements via `appendChild`; this
@@ -450,7 +487,7 @@
            registration's home before the next home, so a home that stays here keeps that position
            in staging; a slot the compact view or an engine adopted would otherwise pull it in. -->
       <div class="panel-slot-home">
-      <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} use:registerSlot={c.id} use:scrollFade>
+      <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} data-escape-home tabindex="-1" use:registerSlot={c.id} use:scrollFade>
         {#key remountKeys.get(c.id) ?? 0}
           <svelte:boundary onerror={(e) => log.error(`panel "${c.id}" crashed`, e)}>
             <Comp {...(c.props ?? {})} />

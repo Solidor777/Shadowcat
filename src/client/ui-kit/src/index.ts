@@ -64,7 +64,7 @@ export {
   CONTEXT_MENU_SLOP_PX,
 } from "./contextMenu";
 export type { ContextMenuItem, ContextMenuRequest, ContextMenuTrigger, ContextMenuTriggerOptions } from "./contextMenu";
-export { EscapeCoordinator, escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
+export { EscapeCoordinator, escapeCoordinator, escapeSave, escapeWithin, ESCAPE_PRIORITY } from "./escapeCoordinator";
 export { trapFocus } from "./focusTrap";
 export { default as DialogHost } from "./DialogHost.svelte";
 export { default as PortalChooser } from "./PortalChooser.svelte";

@@ -31,7 +31,7 @@ describe("Popover", () => {
   it("closes before the floating panel or modal that holds it on Escape", async () => {
     const panelClose = vi.fn();
     const modalClose = vi.fn();
-    const disposePanel = escapeCoordinator.register(ESCAPE_PRIORITY.FLOATING_PANEL, panelClose);
+    const disposePanel = escapeCoordinator.register(ESCAPE_PRIORITY.PANEL, panelClose);
     const disposeModal = escapeCoordinator.register(ESCAPE_PRIORITY.MODAL, modalClose);
     const onClose = vi.fn();
     open(onClose);

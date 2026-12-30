@@ -79,7 +79,7 @@
 </script>
 
 <div class="modal-scrim" role="presentation">
-  <div class="modal sc-enter" role="dialog" aria-modal="true" tabindex="-1" aria-label={t("templates.conflict.title")}
+  <div class="modal sc-enter" role="dialog" aria-modal="true" tabindex="-1" data-escape-home aria-label={t("templates.conflict.title")}
        bind:this={modalEl}>
     <div class="body" use:scrollFade>
     <h2>{t("templates.conflict.title")}</h2>

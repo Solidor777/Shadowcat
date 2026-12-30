@@ -1062,6 +1062,23 @@ describe("MessageCard — edit", () => {
     expect(screen.queryByLabelText("chat.edit")).toBeNull();
   });
 
+  it("Escape saves a changed draft and only closes the box on an unchanged one", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1", content: [{ kind: "text", text: "hi" }] }));
+    const edit = vi.fn();
+    render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+    });
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
+    await fireEvent.keyDown(screen.getByLabelText("chat.edit"), { key: "Escape" });
+    expect(edit).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("chat.edit")).toBeNull();
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
+    await fireEvent.input(screen.getByLabelText("chat.edit"), { target: { value: "edited text" } });
+    await fireEvent.keyDown(screen.getByLabelText("chat.edit"), { key: "Escape" });
+    expect(edit).toHaveBeenCalledWith("m1", "edited text");
+  });
+
   it("Cancel reverts without calling ctx.chat.edit", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1", content: [{ kind: "text", text: "hi" }] }));
     const edit = vi.fn();

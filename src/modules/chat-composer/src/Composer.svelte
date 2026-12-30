@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, TextBox, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, TextBox, disabledReason, effectiveTokenFor, escapeCoordinator, escapeWithin, ESCAPE_PRIORITY, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -83,6 +83,16 @@
   let docPickerOpen = $state(false);
   let docQuery = $state("");
   let docHits = $state<WireSearchHit[]>([]);
+  /** The open document picker's element. */
+  let docPickerEl = $state<HTMLElement | null>(null);
+
+  // Escape closes the picker from inside it or from the window that holds it, where the first press
+  // on its search box leaves the focus.
+  $effect(() => {
+    if (!docPickerOpen) return;
+    return escapeCoordinator.register(ESCAPE_PRIORITY.OVERLAY, () => (docPickerOpen = false), escapeWithin(() => docPickerEl));
+  });
+
   $effect(() => {
     if (!docPickerOpen) { docHits = []; return; }
     const q = docQuery.trim();
@@ -703,7 +713,7 @@
   </div>
 </div>
 {#if docPickerOpen}
-  <div class="doc-picker">
+  <div class="doc-picker" bind:this={docPickerEl}>
     <label class="visually-hidden" for="chat-composer-doc-search">{t("chat.composer.insertDocLink")}</label>
     <input id="chat-composer-doc-search" type="text" placeholder={t("chat.composer.docSearchPlaceholder")} bind:value={docQuery} />
     <ul class="doc-picker-results" use:scrollFade>

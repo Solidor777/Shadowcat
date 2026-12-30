@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { EscapeCoordinator } from "./escapeCoordinator";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { EscapeCoordinator, escapeSave } from "./escapeCoordinator";
 
 /** Builds a coordinator on a private target so tests never touch the shared singleton. */
 function setup(): { coordinator: EscapeCoordinator; press: (key?: string, target?: EventTarget) => KeyboardEvent } {
@@ -123,5 +123,58 @@ describe("EscapeCoordinator", () => {
     const { coordinator, press } = setup();
     coordinator.register(20, () => {}, () => false);
     expect(press().defaultPrevented).toBe(false);
+  });
+});
+
+describe("EscapeCoordinator on a text field", () => {
+  /** A focusable window holding one field, plus a coordinator watching the field's events. */
+  function field(html: string): { home: HTMLElement; input: HTMLElement; close: ReturnType<typeof vi.fn>; press: () => void } {
+    const home = document.createElement("div");
+    home.tabIndex = -1;
+    home.setAttribute("data-escape-home", "");
+    home.innerHTML = html;
+    document.body.append(home);
+    const input = home.firstElementChild as HTMLElement;
+    const coordinator = new EscapeCoordinator(home);
+    const close = vi.fn();
+    coordinator.register(10, close);
+    input.focus();
+    const press = (): void => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true }));
+    };
+    return { home, input, close, press };
+  }
+
+  afterEach(() => document.body.replaceChildren());
+
+  it("leaves the field for its window first, and closes on the next press", () => {
+    const { home, input, close, press } = field('<input type="text">');
+    const saved = vi.fn();
+    const attached = escapeSave(input, saved);
+    press();
+    expect(document.activeElement).toBe(home);
+    expect(saved).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    press();
+    expect(close).toHaveBeenCalledOnce();
+    attached.destroy();
+  });
+
+  it("goes straight to the window from a control that takes no text", () => {
+    const { close, press } = field('<input type="checkbox">');
+    press();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("listens on an attached window until disposed", () => {
+    const coordinator = new EscapeCoordinator(undefined);
+    const close = vi.fn();
+    coordinator.register(10, close);
+    const other = new EventTarget();
+    const dispose = coordinator.attach(other);
+    other.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    dispose();
+    other.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(close).toHaveBeenCalledOnce();
   });
 });

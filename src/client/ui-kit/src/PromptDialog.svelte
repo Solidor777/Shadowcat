@@ -99,6 +99,7 @@
     aria-labelledby={titleId}
     aria-describedby={messageId}
     tabindex="-1"
+    data-escape-home
     data-testid="prompt-dialog"
     bind:this={dialogEl}
   >

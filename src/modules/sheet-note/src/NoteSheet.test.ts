@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import {
@@ -121,6 +121,18 @@ describe("NoteSheet draft-base edit flow", () => {
     expect(getByText("sheetNote.changedRemotely")).toBeTruthy();
   });
 
+  it("Escape saves a changed draft and closes the editor", async () => {
+    const dispatchIntent = vi.fn();
+    const doc = buildNoteDoc("w1", "Session 1", "# Original", { id: "n1", owner: SELF });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({ documents, dispatchIntent, canEdit: () => true });
+    const { getByTestId, queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
+    await fireEvent.click(getByTestId("note-edit"));
+    await fireEvent.input(getByTestId("note-source"), { target: { value: "# My edit" } });
+    await fireEvent.keyDown(getByTestId("note-source"), { key: "Escape" });
+    expect(dispatchIntent).toHaveBeenCalledOnce();
+    expect(queryByTestId("note-source")).toBeNull();
+  });
   it("Cancel discards the draft without dispatching", async () => {
     const calls: unknown[] = [];
     const doc = buildNoteDoc("w1", "Session 1", "# Original", { id: "n1", owner: SELF });

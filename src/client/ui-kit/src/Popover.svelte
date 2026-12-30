@@ -163,6 +163,8 @@
   <div
     class="sc-popover sc-enter-drop"
     role="dialog"
+    tabindex="-1"
+    data-escape-home
     aria-label={label}
     bind:this={el}
     style:left="{left}px"
