@@ -1,9 +1,10 @@
-//! Which writes keep a record of what they did (`StoredCommand::undo`): the ones a person made
-//! themselves, and no other.
+//! Which writes keep a record of what they did (`StoredCommand::undo`): the ones a person or a
+//! program made themselves, and no other. A program's carries its key.
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use shadowcat::data::snapshot::StoredCommand;
+use shadowcat::data::undo_record::UndoKind;
 use shadowcat_test_support::agent::{call, key_of};
 use shadowcat_test_support::{self as common, test_doc_id, Harness, Ws};
 use tokio_tungstenite::tungstenite::Message;
@@ -48,7 +49,7 @@ fn rename(id: u128) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn undo_record_only_for_a_persons_own_change() {
+async fn undo_record_only_for_a_change_someone_made() {
     let h = common::spawn().await;
     let key = key_of(&h, &h.cookie).await;
     let mut tab = h.connect().await;
@@ -119,7 +120,7 @@ async fn undo_record_only_for_a_persons_own_change() {
     let sent = message("combat_start", "request_id", start);
     assert_eq!(records(&h, &mut tab, sent, 1).await, [Value::Null]);
 
-    // The same change by a program with the person's key.
+    // The same change by a program with the person's key is recorded as the key's.
     let last = "SELECT command_json FROM world_events ORDER BY seq DESC LIMIT 1";
     call(&h, &key, "intent", rename(7)).await;
     let row: String = sqlx::query_scalar(last)
@@ -127,5 +128,7 @@ async fn undo_record_only_for_a_persons_own_change() {
         .await
         .unwrap();
     assert!(row.contains("Mira"));
-    assert_eq!(StoredCommand::from_stored_json(&row).unwrap().undo, None);
+    let stored = StoredCommand::from_stored_json(&row).unwrap();
+    assert!(stored.key.is_some());
+    assert_eq!(stored.undo.map(|undo| undo.kind), Some(UndoKind::Own));
 }

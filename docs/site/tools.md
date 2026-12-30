@@ -99,7 +99,8 @@ the tabs). A module can offer tools of its own, named `<module id>__<name>`; see
 | `world_leave` | Leaves the world in this tab. |
 
 Undo, redo and history cover what you did yourself in that tab. Changes a program made through the
-server tools are not among them; to put those back, make a checkpoint first and restore it.
+server tools are not among them: the program takes back its own with `change_undo` and
+`change_redo`.
 
 <style>
 .tool-index {

@@ -60,10 +60,18 @@ door, as a dry run". A tool that supports it takes `dry_run: true`; it makes eve
 answers what would happen, and nothing is saved. Run it again without `dry_run` to do it. Some
 tools, such as those that delete a file, cannot be tried first; each tool says so.
 
+## Undo a program's change
+
+The undo button in your browser covers your own changes, not a program's. The program takes back
+its own with `change_undo` and does them again with `change_redo`: "undo the last thing you did".
+Each key has its own list of up to 100 changes, which is still there after the server restarts. A
+new change of the program leaves nothing to redo. `change_undo` never takes your changes or those
+of another key. As with your own undo, a value that was changed since goes back all the same, and
+the answer warns of it.
+
 ## Checkpoint and restore
 
-The undo button in your browser covers your own changes, not a program's. Before risky work made
-of many steps, have the program save a checkpoint:
+Before risky work made of many steps, have the program save a checkpoint:
 
 - `backup_create` with `{ "scope": { "kind": "world" } }` and a name saves every document of the
   world. A scope can also be one type of document, the documents you name, or the settings.

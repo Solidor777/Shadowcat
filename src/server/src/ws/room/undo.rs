@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use super::Room;
-use crate::commands::call::{dry_run, note_follow_on};
+use crate::commands::call::{current_call, dry_run, note_follow_on};
 use crate::data::command::{Command, Operation, WriteOrigin};
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
@@ -29,6 +29,7 @@ mod build;
 mod fields;
 mod left_fight;
 mod lists;
+mod own;
 mod scene;
 mod warnings;
 
@@ -124,6 +125,26 @@ pub enum UndoRefusal {
     Forbidden(String),
     /// Something is in the way now.
     NotNow(String),
+}
+
+/// The agent key whose program the running task works for, or `None` for a person's own action: what
+/// is the caller's own to put back.
+fn current_key() -> Option<Uuid> {
+    current_call().map(|call| call.session.key_id)
+}
+
+/// Whether `later` is the work of someone other than who made the change `own`: of another person,
+/// or of another program or the person, where both act with one account.
+async fn of_another(
+    repo: &dyn Repository,
+    own: &StoredCommand,
+    later: &Command,
+) -> Result<bool, DataError> {
+    if later.author != own.command.author {
+        return Ok(true);
+    }
+    let stored = repo.stored_command(later.world_id, later.seq).await?;
+    Ok(stored.is_some_and(|stored| stored.key != own.key))
 }
 
 /// The one text for a change that can never be put back, whatever the reason is, so that the
@@ -342,7 +363,7 @@ impl Room {
         let _guard = self.publish_guard.lock().await;
         let (stored, root) = self.own_change(repo, ctx, req.change).await?;
         let later = repo
-            .own_changes_after(self.world_id, ctx.user_id, root.command.seq)
+            .own_changes_after(self.world_id, ctx.user_id, stored.key, root.command.seq)
             .await
             .map_err(not_now)?;
         let stored = scene::with_hops(stored, &later);
@@ -468,20 +489,24 @@ impl Room {
         Ok(done)
     }
 
-    /// The change that `named` names, and the person's first change it belongs to: itself, or the
-    /// one it took back or did again. Refused when it is not the person's own.
+    /// The change that `named` names, and the first change it belongs to: itself, or the one it
+    /// took back or did again. Refused when it is not the caller's own: inside a program's call a
+    /// change of the program's key, and otherwise one that the person made themselves.
     async fn own_change(
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
         named: ChangeRef,
     ) -> Result<(StoredCommand, StoredCommand), UndoRefusal> {
+        let key = current_key();
         let stored = repo
             .stored_command(self.world_id, named.seq)
             .await
             .map_err(not_now)?
             .filter(|stored| {
-                stored.command.author == ctx.user_id && stored.intent_id == Some(named.change)
+                stored.command.author == ctx.user_id
+                    && stored.key == key
+                    && stored.intent_id == Some(named.change)
             })
             .ok_or_else(impossible)?;
         let root = match stored.undo.as_ref().map(|record| record.kind) {

@@ -1117,9 +1117,6 @@ impl Room {
     /// Implicit coupling: every caller acquires `publish_guard` once, optionally runs a gate,
     /// then calls this method — no callers may skip the guard or hold it across unrelated awaits.
     ///
-    /// A write inside a program's call keeps no undo record: a person's own changes are what they
-    /// can take back, and a program with their key does not use up their list.
-    ///
     /// In a dry run (`dry_run`) the store rolls the write back, and the change it returns is only added
     /// to the call's report: the scene, the ring, the number and the members are left alone.
     pub(crate) async fn commit_ops_locked(
@@ -1133,7 +1130,6 @@ impl Room {
     ) -> Result<Command, DataError> {
         let tag = WriteTag {
             preview: dry_run(),
-            undo: tag.undo.filter(|_| current_call().is_none()),
             ..tag
         };
         let write = IntentWrite {

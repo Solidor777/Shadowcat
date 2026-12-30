@@ -9,11 +9,12 @@ use crate::data::command::WriteOrigin;
 use crate::data::document::WorldRole;
 use crate::ws::conn::merge_intents::handle_merge_intent;
 use crate::ws::protocol::{
-    ChangeRef, ClientMsg, IntentInput, MergeErrorKind, RejectReason, ServerMsg, UndoChangeInput,
-    UndoErrorReply, UndoResultReply,
+    ChangeRef, ChangeStepInput, ClientMsg, IntentInput, MergeErrorKind, RejectReason, ServerMsg,
+    UndoChangeInput, UndoErrorReply, UndoResultReply,
 };
-use crate::ws::room::undo::{ModuleSource, UndoRefusal, UndoRequest};
+use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
 use crate::ws::session_pause;
+use uuid::Uuid;
 
 /// The most operations a player's `Intent` may carry, and the count `WS_MAX_MESSAGE_BYTES` is
 /// sized from: that many documents, each at its three-block cap (`system`+`engine`+`base`, see
@@ -96,10 +97,7 @@ pub(crate) async fn intent(call: &CallCtx<'_>, input: IntentInput) -> Outcome {
 /// answers; what was written reaches everyone as an event.
 pub(crate) async fn undo_change(call: &CallCtx<'_>, input: UndoChangeInput) -> Outcome {
     let modules_dir = call.state.config.modules_path();
-    let modules = ModuleSource {
-        dir: &modules_dir,
-        cache: &call.state.ws.module_scan_cache,
-    };
+    let modules = module_source(call, &modules_dir);
     let req = UndoRequest {
         request_id: input.request_id,
         change: ChangeRef {
@@ -109,9 +107,46 @@ pub(crate) async fn undo_change(call: &CallCtx<'_>, input: UndoChangeInput) -> O
         ts: call.now,
     };
     let repo = call.state.repo.as_ref();
-    match call.room.put_back(repo, call.ctx, modules, req).await {
+    let done = call.room.put_back(repo, call.ctx, modules, req).await;
+    undo_answer(input.request_id, done)
+}
+
+/// Takes back the caller's own newest change (`Room::put_back_own`). It always answers.
+pub(crate) async fn change_undo(call: &CallCtx<'_>, input: ChangeStepInput) -> Outcome {
+    step(call, false, input).await
+}
+
+/// Does again the change that was taken back last (`Room::put_back_own`). It always answers.
+pub(crate) async fn change_redo(call: &CallCtx<'_>, input: ChangeStepInput) -> Outcome {
+    step(call, true, input).await
+}
+
+/// One step through the caller's own history, forwards with `redo`.
+async fn step(call: &CallCtx<'_>, redo: bool, input: ChangeStepInput) -> Outcome {
+    let modules_dir = call.state.config.modules_path();
+    let modules = module_source(call, &modules_dir);
+    let repo = call.state.repo.as_ref();
+    let (request_id, ts) = (input.request_id, call.now);
+    let done = call
+        .room
+        .put_back_own(repo, call.ctx, modules, redo, request_id, ts)
+        .await;
+    undo_answer(request_id, done)
+}
+
+/// The installed modules of the server, in the folder `dir`.
+fn module_source<'a>(call: &CallCtx<'a>, dir: &'a std::path::Path) -> ModuleSource<'a> {
+    ModuleSource {
+        dir,
+        cache: &call.state.ws.module_scan_cache,
+    }
+}
+
+/// The reply to the request `request_id` to put a change back.
+fn undo_answer(request_id: Uuid, done: Result<PutBack, UndoRefusal>) -> Outcome {
+    match done {
         Ok(done) => Outcome::Done(Some(Box::new(ServerMsg::UndoResult(UndoResultReply {
-            request_id: input.request_id,
+            request_id,
             now: done.now,
             warnings: done.notes,
         })))),
@@ -122,7 +157,7 @@ pub(crate) async fn undo_change(call: &CallCtx<'_>, input: UndoChangeInput) -> O
                 UndoRefusal::NotNow(text) => ("conflict", RejectReason::Conflict, text),
             };
             let frame = ServerMsg::UndoError(UndoErrorReply {
-                request_id: input.request_id,
+                request_id,
                 reason,
                 detail: Some(detail.clone()),
             });

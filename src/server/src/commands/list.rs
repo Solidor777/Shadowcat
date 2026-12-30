@@ -29,15 +29,16 @@ use crate::http::world_backups::{BackupList, NewBackup};
 use crate::modules::WorldModuleEntry;
 use crate::ws::handlers::{chat, combat, documents, query, relay, scene};
 use crate::ws::protocol::{
-    AudioListenAsInput, AudioTransportInput, CallCommandInput, ChoosePortalInput, ClientMsg,
-    CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput, CombatSetOrderInput,
-    CombatSetTurnInput, DeleteMessageInput, DrawTableInput, EditMessageInput, EmoteInput,
-    HelloInput, IntentInput, MergePullInput, MergePushInput, MergeResultReply, MergeRevertInput,
-    MoveRequestInput, MoveStreamReply, OpenPortalInput, PathResultReply, PathfindInput,
-    PlaceEffectInput, PlayVfxInput, PresentNoteInput, RecalcRollInput, ResetExploredFogInput,
-    ResyncRequestInput, ReviseAudienceInput, RulerUpdateInput, ScenePingInput, SceneSubscribeInput,
-    SceneUnsubscribeInput, SearchInput, SearchResultReply, SendMessageInput, TabRegisterInput,
-    TabResultInput, TimePingInput, ToggleDoorInput, UndoChangeInput, UnsubscribeInput,
+    AudioListenAsInput, AudioTransportInput, CallCommandInput, ChangeStepInput, ChoosePortalInput,
+    ClientMsg, CombatInput, CombatResourceInput, CombatResultReply, CombatRollInput,
+    CombatSetOrderInput, CombatSetTurnInput, DeleteMessageInput, DrawTableInput, EditMessageInput,
+    EmoteInput, HelloInput, IntentInput, MergePullInput, MergePushInput, MergeResultReply,
+    MergeRevertInput, MoveRequestInput, MoveStreamReply, OpenPortalInput, PathResultReply,
+    PathfindInput, PlaceEffectInput, PlayVfxInput, PresentNoteInput, RecalcRollInput,
+    ResetExploredFogInput, ResyncRequestInput, ReviseAudienceInput, RulerUpdateInput,
+    ScenePingInput, SceneSubscribeInput, SceneUnsubscribeInput, SearchInput, SearchResultReply,
+    SendMessageInput, TabRegisterInput, TabResultInput, TimePingInput, ToggleDoorInput,
+    UndoChangeInput, UndoResultReply, UnsubscribeInput,
 };
 use crate::ws::room::RestoreReport;
 use crate::ws::session_pause;
@@ -520,6 +521,22 @@ command_list! {
         kind: Plumbing, changes: true, runs_on: Server, dry_run: NotApplicable,
         by: input(documents::undo_change),
         about: "Puts one of the sender's own changes back, or does it again."
+    }
+    ChangeUndo(ChangeStepInput) = "change_undo" {
+        kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: UndoResultReply,
+        by: input(documents::change_undo),
+        about: "Takes back the newest change made with your key that is in force, and leaves every \
+                change of anyone else as it is. Up to 100 changes can be taken back, one a call, \
+                also after the server restarts. A value that someone else has changed since goes back all \
+                the same, with a warning. A change that can't go back, for example because its \
+                document has been deleted since, is passed over with a warning and the one before it \
+                is taken. Refused when nothing is left to take back."
+    }
+    ChangeRedo(ChangeStepInput) = "change_redo" {
+        kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: UndoResultReply,
+        by: input(documents::change_redo),
+        about: "Does again the change that change_undo took back last. A new change made with your \
+                key leaves nothing to redo. Refused when nothing is left to redo."
     }
     TabRegister(TabRegisterInput) = "tab_register" {
         kind: Plumbing, changes: false, runs_on: Server, dry_run: NotApplicable,

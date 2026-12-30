@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::fields::{put_back, Found};
 use super::left_fight::{creature, LeftFights};
+use super::of_another;
 use crate::data::command::{Command, Operation};
 use crate::data::document::Document;
 use crate::data::engine::{
@@ -624,15 +625,9 @@ impl Builder<'_> {
                 _ => None,
             })
             .collect();
-        // The work of others: of another person, or of a program with the person's own key.
         let mut others: Vec<&Command> = Vec::new();
         for later in &since {
-            let theirs = later.author != command.author || {
-                let world = command.world_id;
-                let stored = self.repo.stored_command(world, later.seq).await?;
-                stored.is_some_and(|stored| stored.by_program)
-            };
-            if theirs {
+            if of_another(self.repo, change.stored, later).await? {
                 others.push(later);
             }
         }

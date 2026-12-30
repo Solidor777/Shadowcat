@@ -543,6 +543,15 @@ pub struct UndoChangeInput {
     pub change: Uuid,
 }
 
+/// The fields of `ClientMsg::ChangeUndo` and `ClientMsg::ChangeRedo`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct ChangeStepInput {
+    /// Correlation token for `UndoResult`/`UndoError`. The change the request writes carries it
+    /// as its `intent_id`.
+    pub request_id: Uuid,
+}
+
 /// The fields of `ClientMsg::OpenPortal`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export, export_to = "../../types/generated/")]

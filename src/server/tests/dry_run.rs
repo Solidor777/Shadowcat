@@ -813,6 +813,14 @@ async fn a_restore_of_the_settings() {
     assert!(notes.contains("left out: module 'ghost'"), "{notes}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_step_through_the_history() {
+    let (h, key) = world().await;
+    create(&h, &key, vec![doc(&h, 2, "item")]).await;
+    tried(&h, &key, "change_undo", json!({})).await;
+    tried(&h, &key, "change_redo", json!({})).await;
+}
+
 /// A command that is offered with a dry run and is not tried in this file fails here.
 #[test]
 fn every_changing_command_was_tried() {

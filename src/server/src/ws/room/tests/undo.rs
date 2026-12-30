@@ -18,6 +18,30 @@ use crate::ws::room::undo::{ModuleSource, PutBack, UndoRefusal, UndoRequest};
 
 mod leave_fight;
 
+#[tokio::test]
+async fn a_history_is_read_from_the_log_and_so_outlasts_the_server() {
+    let play = play().await;
+    play.make(&play.gm, vec![play.doc(1, "actor")]).await;
+
+    let room = RoomRegistry::new()
+        .get_or_create(play.repo, play.world)
+        .await
+        .unwrap()
+        .unwrap();
+    let modules = ModuleSource {
+        dir: play.modules_dir,
+        cache: &play.cache,
+    };
+    let done = room.put_back_own(play.repo, &play.gm, modules, false, test_uuid(2), 2);
+    assert!(done.await.unwrap().command.is_some());
+    assert!(play
+        .repo
+        .get_document(test_uuid(1))
+        .await
+        .unwrap()
+        .is_none());
+}
+
 /// A world with two GMs and a player in it.
 struct Play {
     /// The store. It lives as long as the test program: the walking tests' helper holds it too.
@@ -1272,13 +1296,16 @@ async fn a_dry_run_leaves_a_running_glide_alone() {
             remove: false,
         }],
     };
-    let change = p.change(&p.gm, vec![raise]).await;
+    // One program makes the change and then asks to have it back.
+    let session = Arc::new(AgentSession::new(Uuid::new_v4(), p.gm.user_id, p.world, 0));
+    let call = |mode| Arc::new(CallScope::new(session.clone(), mode));
+    let change = in_call(call(CallMode::Commit), p.change(&p.gm, vec![raise])).await;
     move_token(h, vec![h.start, h.adj]).await;
     let gliding = || async { h.room.moving.lock().await.contains_key(&h.token_id) };
     assert!(gliding().await);
-    let session = AgentSession::new(Uuid::new_v4(), p.gm.user_id, p.world, 0);
-    let scope = Arc::new(CallScope::new(Arc::new(session), CallMode::DryRun));
-    in_call(scope, p.ask(&p.gm, change)).await.unwrap();
+    in_call(call(CallMode::DryRun), p.ask(&p.gm, change))
+        .await
+        .unwrap();
     assert!(gliding().await);
 }
 

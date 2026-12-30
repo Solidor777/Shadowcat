@@ -32,7 +32,7 @@ fn stored_command_round_trips_through_json() {
             world_gm_at_commit: HashMap::from([(crate::test_ids::test_uuid(4), true)]),
         },
         intent_id: Some(crate::test_ids::test_uuid(7)),
-        by_program: false,
+        key: None,
         undo: None,
     };
     let s = serde_json::to_string(&stored).unwrap();

@@ -275,6 +275,11 @@ pub enum ClientMsg {
     /// what was written reaches everyone as an ordinary `Event`. A paused session refuses every
     /// one of a non-GM (`ws::session_pause::blocks_msg`).
     UndoChange(UndoChangeInput),
+    /// Take back the caller's own newest change that is in force: inside a program's call, of the
+    /// program's key. Handled by `ws::room::Room::put_back_own`; replies as `UndoChange` does.
+    ChangeUndo(ChangeStepInput),
+    /// Do again the change that `ChangeUndo` took back last. Replies as `UndoChange` does.
+    ChangeRedo(ChangeStepInput),
     /// Offers the tools of this browser tab, and takes the place of the list sent before. The
     /// server makes the connection's tab id and answers `TabRegistered`.
     TabRegister(TabRegisterInput),

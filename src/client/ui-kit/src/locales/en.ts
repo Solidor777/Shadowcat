@@ -178,6 +178,8 @@ export const en: Messages = {
   "history.warningMany.kept": { one: "{count} document was kept", other: "{count} documents were kept" },
   "history.warning.not_valid": "{name} no longer passes the world's checks and was skipped",
   "history.warningMany.not_valid": { one: "{count} document no longer passes the world's checks and was skipped", other: "{count} documents no longer pass the world's checks and were skipped" },
+  "history.warning.passed_over": "A change to {name} was passed over",
+  "history.warningMany.passed_over": { one: "{count} change was passed over", other: "{count} changes were passed over" },
   "history.warning.link_gone": "{name} names something that is gone or that you can't open",
   "history.warningMany.link_gone": { one: "{count} document names something that is gone or that you can't open", other: "{count} documents name something that is gone or that you can't open" },
   "history.warning.link_goneGm": "{name} names something that is gone",

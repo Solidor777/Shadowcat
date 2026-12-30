@@ -76,7 +76,7 @@ async fn a_chosen_portal_that_leads_nowhere_is_no_change() {
         .unwrap();
     let after = h
         .repo
-        .own_changes_after(h.world_id, h.player.user_id, walk.seq)
+        .own_changes_after(h.world_id, h.player.user_id, None, walk.seq)
         .await
         .unwrap();
     assert!(after.is_empty(), "{after:?}");

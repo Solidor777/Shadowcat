@@ -100,8 +100,8 @@ Every `ServerMsg` variant:
 | `merge_result` | Outcome of a `merge_pull`/`merge_push`/`merge_revert` with this `request_id`: applied, or the conflict set to resolve |
 | `merge_error` | A merge intent was rejected (not found, not an instance, forbidden, or stale/unknown/unresolvable resolutions carrying the fresh outcome) |
 | `audio_error` | An `audio_transport` op was refused (not GM, unknown id, over cap, invalid gain) — connection-local, never broadcast |
-| `undo_result` | Answer to your `undo_change`: `now` (the change that puts it back in its turn, or `null` when there was nothing to write) and `warnings`. See [Undo and redo](#undo-and-redo) |
-| `undo_error` | Your `undo_change` was refused and nothing was written: `reason` and `detail` |
+| `undo_result` | Answer to your `undo_change`, `change_undo` or `change_redo`: `now` (the change that puts it back in its turn, or `null` when there was nothing to write) and `warnings`. See [Undo and redo](#undo-and-redo) |
+| `undo_error` | Your `undo_change`, `change_undo` or `change_redo` was refused and nothing was written: `reason` and `detail` |
 | `tab_registered` | Answer to `tab_register`: this connection's `tab_id` |
 | `tab_call` | A program calls a tool of this tab (`call_id`, `tool`, `input`); answer with `tab_result` |
 | `call_command_result` | Outcome of your `call_command` (`request_id`, `result`) |
@@ -128,6 +128,7 @@ Every `ClientMsg` variant:
 | `intent` | Optimistic ops batch under an `intent_id` |
 | `resync_request` | Ask for replay from a sequence number |
 | `undo_change` | Put one of your own changes back, or do it again (`request_id`, `seq`, `change`) — see [Undo and redo](#undo-and-redo) |
+| `change_undo`, `change_redo` | Take back, or do again, your newest change without naming it (`request_id`); for a program, the changes of its key — see [Undo and redo](#undo-and-redo) |
 | `tab_register` | Offer this tab's tools (`tools`, `focused_ms_ago`); the list replaces the one sent before |
 | `tab_focus` | This tab has focus now |
 | `tab_result` | Answer a `tab_call` (`call_id`, `result`) |
@@ -436,8 +437,8 @@ order. Redo is the same message, naming the change that `undo_result` returned a
   (`moved_since`), and the undo is refused once that holds for every token of the move.
 - A warning is `{ kind, document, doc_type, field }`. The kinds are `changed_since`, `gone`,
   `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid`,
-  `link_gone` (what went back points at something that is not there) and `moved_since`. A player
-  is warned only about what they may see.
+  `link_gone` (what went back points at something that is not there), `moved_since` and
+  `passed_over`. A player is warned only about what they may see.
 - A refusal's `reason` is `invalid` (this change can never be put back), `forbidden`,
   `conflict` (blocked for now) or `paused` (a paused session refuses a player's undo, not a
   GM's).
@@ -445,6 +446,15 @@ order. Redo is the same message, naming the change that `undo_result` returned a
 Which changes can be undone is the tab's own list: the last 100 the person made there. A new
 change discards what could be redone. The list survives a reconnect and is empty after a reload,
 leaving the world or a change of role.
+
+A program's changes are not in that list. The server keeps one for each agent key, worked out from
+the event log, so it also outlasts a restart. `change_undo` and `change_redo` take only a
+`request_id`: the first takes back the key's newest change that is in force, the second does again
+the one taken back last. The rules above hold, with up to 100 changes a key, and a new change of
+the key leaves nothing to redo. A change that can never go back, or has nothing left to write, is
+passed over: the one before it is taken, and the answer warns `passed_over`. They answer as
+`undo_change` does. Sent by a browser, they act on the sender's own changes. A key's changes and
+the person's never take each other's place in either list.
 
 ## Calling a command
 

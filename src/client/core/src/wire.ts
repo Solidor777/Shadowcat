@@ -72,6 +72,7 @@ export const UndoWarningSchema = z.object({
     "kept",
     "not_valid",
     "link_gone",
+    "passed_over",
   ]),
   document: z.string(),
   doc_type: z.string(),
@@ -2515,6 +2516,21 @@ export type ClientMsg =
       seq: number;
       /** The id of the request that caused it. */
       change: string;
+    }
+  | {
+      /** Take back the newest change in force, without naming it: a program's own changes are
+       * those of its key, a browser's those of the person. Replies `undo_result` or
+       * `undo_error`. */
+      type: "change_undo";
+      /** Correlation token for the reply; the change written carries it as its `intent_id`. */
+      request_id: string;
+    }
+  | {
+      /** Do again the change that `change_undo` took back last. Replies `undo_result` or
+       * `undo_error`. */
+      type: "change_redo";
+      /** Correlation token for the reply; the change written carries it as its `intent_id`. */
+      request_id: string;
     }
   | {
       /** Offers the tools of this tab; the list takes the place of the one sent before. Answered

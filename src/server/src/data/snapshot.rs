@@ -163,7 +163,7 @@ pub struct CommandSnapshot {
 ///         world_gm_at_commit: std::collections::HashMap::new(),
 ///     },
 ///     intent_id: None,
-///     by_program: false,
+///     key: None,
 ///     undo: None,
 /// };
 /// assert_eq!(stored.command, command);
@@ -178,13 +178,14 @@ pub struct StoredCommand {
     /// caused. Sent only to the command's author. A stored row without the key loads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent_id: Option<Uuid>,
-    /// Whether a program with a key made the write. Its `command.author` is the key's owner, so
-    /// this is what tells the program's work from the person's own. Never sent. A stored row
-    /// without the key loads as `false`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub by_program: bool,
-    /// What the write did, for a person's own change; `None` for every other write. A stored row
-    /// without the key loads as `None`.
+    /// The id of the agent key whose program made the write; `None` for every other write. Its
+    /// `command.author` is the key's owner, so this is what tells the program's work from the
+    /// person's own, and one key's from another's. Never sent. A stored row without it loads as
+    /// `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Uuid>,
+    /// What the write did, for a change that a person or a program made itself; `None` for every
+    /// other write. A stored row without the key loads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo: Option<UndoRecord>,
 }
@@ -221,7 +222,7 @@ impl StoredCommand {
                 world_gm_at_commit: HashMap::new(),
             },
             intent_id: None,
-            by_program: false,
+            key: None,
             undo: None,
         })
     }

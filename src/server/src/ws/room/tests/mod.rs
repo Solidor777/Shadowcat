@@ -283,9 +283,18 @@ impl Repository for DeleteMidHydration<'_> {
         &self,
         world: Uuid,
         author: Uuid,
+        key: Option<Uuid>,
         seq: i64,
     ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
-        self.inner.own_changes_after(world, author, seq).await
+        self.inner.own_changes_after(world, author, key, seq).await
+    }
+    async fn newest_own_changes(
+        &self,
+        world: Uuid,
+        author: Uuid,
+        key: Option<Uuid>,
+    ) -> Result<Vec<crate::data::snapshot::StoredCommand>, DataError> {
+        self.inner.newest_own_changes(world, author, key).await
     }
     async fn changes_touching(
         &self,

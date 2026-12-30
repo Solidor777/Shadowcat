@@ -48,6 +48,8 @@ pub(crate) const CLIENT_FRAMES: &[&str] = &[
     r#"{"type":"choose_portal","request_id":"00000000-0000-0000-0000-000000000001","offer_id":"00000000-0000-0000-0000-000000000002","choice":1}"#,
     r#"{"type":"open_portal","request_id":"00000000-0000-0000-0000-000000000001","token":"00000000-0000-0000-0000-000000000002"}"#,
     r#"{"type":"undo_change","request_id":"00000000-0000-0000-0000-000000000001","seq":1,"change":"00000000-0000-0000-0000-000000000002"}"#,
+    r#"{"type":"change_undo","request_id":"00000000-0000-0000-0000-000000000001"}"#,
+    r#"{"type":"change_redo","request_id":"00000000-0000-0000-0000-000000000001"}"#,
     r#"{"type":"tab_register","tools":[{"name":"demo__roll","description":"Rolls.","input":{"type":"object"},"changes":true}],"focused_ms_ago":250}"#,
     r#"{"type":"tab_focus"}"#,
     r#"{"type":"tab_result","call_id":"00000000-0000-0000-0000-000000000001","result":{"ok":false,"reason":"failed","detail":"broke"}}"#,

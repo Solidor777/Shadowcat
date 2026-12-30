@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::build::{Change, Group, Plan};
-use super::{not_now, refused_by, ModuleSource, UndoRefusal};
+use super::{not_now, of_another, refused_by, ModuleSource, UndoRefusal};
 use crate::data::command::{FieldChange, Operation};
 use crate::data::document::{Document, WorldRole};
 use crate::data::engine as eng;
@@ -312,9 +312,11 @@ impl Room {
                 notes.push(note(UndoWarningKind::Gone, token, None));
                 continue;
             };
-            let moved_by_others = since
-                .iter()
-                .any(|later| later.author != ctx.user_id && moves(later, token));
+            let mut moved_by_others = false;
+            for later in since.iter().filter(|later| moves(later, token)) {
+                let theirs = of_another(repo, change.stored, later).await;
+                moved_by_others |= theirs.map_err(not_now)?;
+            }
             if ctx.world_role != WorldRole::Gm {
                 self.may_move(repo, ctx, &now, place, kind).await?;
                 let why = if moved_by_others {
