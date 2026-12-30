@@ -68,6 +68,33 @@ describe("tool play_vfx", () => {
   });
 });
 
+/**
+ * Ten seconds of silence as a WAV file: the server moves a playlist on at once from a track that is no stored sound.
+ *
+ * @returns The bytes of the file.
+ * @example
+ * await w.upload("silence.wav", silence(), "audio/wav");
+ */
+function silence(): Uint8Array<ArrayBuffer> {
+  const rate = 8000;
+  const size = rate * 2 * 10;
+  const view = new DataView(new ArrayBuffer(44 + size));
+  const text = (at: number, value: string): void => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + size, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, size, true);
+  return new Uint8Array(view.buffer);
+}
+
 describe("tool audio_transport", () => {
   /** What plays now. */
   const playing = async (): Promise<{
@@ -79,10 +106,13 @@ describe("tool audio_transport", () => {
   };
 
   it("does: plays and stops a playlist", async () => {
-    const tracks = [{ asset: randomUuid(), gain: 1, loop: false, synced: false }];
+    const sound = await w.upload("silence.wav", silence(), "audio/wav");
+    const tracks = [{ asset: sound.id, gain: 1, loop: false, synced: false }];
     const list = plainDoc(w.world, "playlist", { tracks, mode: "sequential", channel: "music" });
     await w.create(list);
     await w.agent.call("audio_transport", { op: { type: "play", playlist: list.id } });
+    // Longer than two of the server's looks for ended tracks.
+    await new Promise((done) => setTimeout(done, 600));
     expect((await playing()).map((p) => p.playlist)).toEqual([list.id]);
     await w.agent.call("audio_transport", { op: { type: "stop_all" } });
     expect(await playing()).toEqual([]);
