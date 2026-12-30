@@ -23,7 +23,7 @@ pub(crate) const MAX_INTENT_DOCS: usize = 16;
 
 /// The most operations a GM's `Intent` may carry: preparing a scene writes hundreds of small
 /// documents as one change. The frame's byte limit is the same as for a player.
-const MAX_INTENT_OPS_GM: usize = 500;
+pub(crate) const MAX_INTENT_OPS_GM: usize = 500;
 
 /// Map a write-path error to the client-actionable reject category, plus an optional
 /// player-presentable detail string carried on `ServerMsg::Reject.detail`.

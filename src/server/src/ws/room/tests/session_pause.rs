@@ -7,6 +7,7 @@ use super::*;
 use crate::data::command::FieldChange;
 use crate::ws::protocol::{
     ClientMsg, CombatInput, MoveRequestInput, RejectReason, SendMessageInput, ToggleDoorInput,
+    TokenMove,
 };
 use crate::ws::session_pause::{intent_refusal, msg_refusal};
 use serde_json::json;
@@ -67,8 +68,10 @@ fn move_request(h: &BudgetHandle) -> ClientMsg {
     ClientMsg::MoveRequest(MoveRequestInput {
         request_id: Uuid::from_u128(1),
         scene: h.scene_id,
-        token_id: h.token_id,
-        path: vec![[h.start.0, h.start.1], [h.adj.0, h.adj.1]],
+        moves: vec![TokenMove {
+            token_id: h.token_id,
+            path: vec![[h.start.0, h.start.1], [h.adj.0, h.adj.1]],
+        }],
     })
 }
 

@@ -82,12 +82,13 @@ test("the measure tool's double-click route-commit reaches AppContext.moveReques
       documents: docs,
       tokenSelection: sel,
       pathfind: async () => ({ path: [[0, 0], [100, 0]], cost: 1, arrested: false, truncated: false, budgetCells: null }),
-      moveRequest: async (_s, tokenId, path) => {
+      moveRequest: async (_s, [{ tokenId, path }]) => {
         moves.push({ tokenId, path });
-        return {
+        const stream = {
           requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0,
           durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false,
         };
+        return { streams: [stream], refused: null };
       },
     }),
   });
@@ -248,12 +249,13 @@ test("a non-GM's select drag issues a moveRequest and writes no document update"
       tokenSelection: new TokenSelection(),
       dispatchIntent: (ops) => dispatched.push(ops),
       pathfind: async (_s, start, waypoints) => ({ path: [start, waypoints.at(-1)!], cost: 1, arrested: false, truncated: false, budgetCells: null }),
-      moveRequest: async (s, tokenId, path) => {
+      moveRequest: async (s, [{ tokenId, path }]) => {
         moves.push({ tokenId, path });
-        return {
+        const stream = {
           requestId: "r1", tokenId, mover: "u1", scene: s, startServerMs: 0,
           durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false,
         };
+        return { streams: [stream], refused: null };
       },
     }),
   });

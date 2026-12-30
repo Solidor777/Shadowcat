@@ -92,7 +92,7 @@ Every `ServerMsg` variant:
 | `vfx` | A relayed VFX one-shot at scene coords (includes your own echo) |
 | `path_result` | Pathfinder answer: waypointed `path`, `cost`, `arrested` flag, and `budget_cells` — the mover's remaining movement budget in cells under an enforced combat, `null` when no enforced combat applies ([`PathResult`](/api/ts/interfaces/_shadowcat_core.PathResult.html)) |
 | `path_error` | Pathfind request failed: player-presentable `message` plus a typed `reason` (`unreachable`, `invalid` or `exceeded`); `unreachable` is also what the server reports for refusals it does not distinguish |
-| `move_error` | Move request failed |
+| `move_error` | Some or all tokens of a move request were refused: `tokens` names them, `message` says why |
 | `chat_error` | Chat send/edit/delete failed |
 | `move_stream` | Broadcast move animation: timed position samples (empty for a glow-only recipient), per-recipient-clipped mover vision, per-recipient-admitted carried-light timeline, nullable cost ([`MoveStream`](/api/ts/interfaces/_shadowcat_core.MoveStream.html)) |
 | `combat_result` | A `combat_*` intent from you was accepted; carries the committed `seq` your correlated wait resolves on |
@@ -144,7 +144,7 @@ Every `ClientMsg` variant:
 | `ruler_update` | Broadcast your live measured route on a scene you can read, including as a read-only spectator. At most 256 vertices, every coordinate finite and within 1e9 in magnitude. A longer list, or a non-finite coordinate (JSON carries `NaN` and `Infinity` as `null`, which the server rejects as malformed), is answered with a generic `error` to you alone. A frame with a finite coordinate beyond the bound, an `origin` token over 64 bytes, a scene you cannot read, or past your per-user rate budget (720 frames a minute) is dropped silently. The `origin` token is chosen by the client and relayed unchanged so the sending connection can recognize its own frame; `active: false` or an empty route ends the ruler |
 | `play_vfx` | Fire a one-shot VFX at scene coords; rate-limited per user, spectators refused |
 | `pathfind` | Request a route (`start`, `waypoints`, footprint or `token`) |
-| `move_request` | Request server-executed movement of a token along a path |
+| `move_request` | Request server-executed movement of tokens (`moves`, each a `token_id` and its `path`), written as one change |
 | `send_message` | Chat: post to a channel (optional actor attribution + audience). The channel must be a key of the world's channel registry; dice notation in the body may carry stat references, resolved server-side against the actor binding; a `[[asset:<uuid>\|alt]]` span renders as an image segment |
 | `edit_message` | Chat: edit own message |
 | `delete_message` | Chat: delete own message |
@@ -377,6 +377,11 @@ covers the whole scene); each entry instead carries its own resolved `level`
 elevation, or `null` for a level-less scene), so a client scopes it
 client-side the same way it scopes any other point-elevation document type.
 
+One `move_request` carries one or more tokens, each once. The server judges each on its own: a
+refused token stays and the others move, all written as one change. Each token that moved has its
+own `move_stream` with the request's id; the refused ones are named by one `move_error` to the
+sender, which may arrive before or after the streams.
+
 Movement is server-authoritative end to end: `move_request` → the server
 validates and *executes* the move → every viewer receives `move_stream`, whose
 position samples and mover-vision polygons are **clipped per recipient** before
@@ -429,12 +434,13 @@ order. Redo is the same message, naming the change that `undo_result` returned a
 
 - An undo is an ordinary write: it sets off no region trigger and rolls nothing at random.
 - A change someone else has made to the same thing since does not stop it. The old value goes
-  back and a warning says so. A player's token move is the exception: it goes back only to where
-  that player's own move began, and not at all once someone else has moved the token.
+  back and a warning says so. A player's token move is the exception: each token goes back only to
+  where that player's own move began. A token someone else has moved since stays where it is
+  (`moved_since`), and the undo is refused once that holds for every token of the move.
 - A warning is `{ kind, document, doc_type, field }`. The kinds are `changed_since`, `gone`,
-  `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid` and
-  `link_gone` (what went back points at something that is not there). A player is warned only
-  about what they may see.
+  `already_there`, `no_parent`, `moved_to_top`, `removed_inside`, `kept`, `not_valid`,
+  `link_gone` (what went back points at something that is not there) and `moved_since`. A player
+  is warned only about what they may see.
 - A refusal's `reason` is `invalid` (this change can never be put back), `forbidden`,
   `conflict` (blocked for now) or `paused` (a paused session refuses a player's undo, not a
   GM's).

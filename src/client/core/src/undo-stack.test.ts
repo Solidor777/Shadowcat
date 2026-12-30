@@ -16,7 +16,7 @@ function make(settled: () => Promise<void> = async () => {}) {
     warnings: [],
   }));
   const stack = new UndoStack({ now: () => 0, settled, state: () => state, putBack });
-  const push = (name: string, playerMoveOf: string | null = null) =>
+  const push = (name: string, playerMoveOf: string[] | null = null) =>
     stack.push({ label, change: { seq: ++seq, change: name }, playerMoveOf });
   const names = () => stack.history().items.map((i) => i.change.change);
   const refuse = (reason: RejectReason) => putBack.mockResolvedValueOnce({ ok: false, reason, detail: null });
@@ -114,15 +114,17 @@ describe("UndoStack", () => {
     expect(h.putBack.mock.calls[0][0].change).toBe("b");
   });
 
-  it("moves of a token someone else moved leave the stack", async () => {
+  it("a token someone else moved leaves every move, and a move with no token left goes", async () => {
     const h = make();
-    h.push("move A", "A");
+    h.push("move A", ["A"]);
     h.push("rename");
-    h.push("move B", "B");
-    h.push("move A again", "A");
+    h.push("move A and B", ["A", "B"]);
+    h.push("move A again", ["A"]);
     await h.stack.undo();
     h.stack.dropMovesOf("A");
-    expect(h.names()).toEqual(["rename", "move B"]);
+    expect(h.names()).toEqual(["rename", "move A and B"]);
     expect(h.stack.history().current).toBe(2);
+    h.stack.dropMovesOf("B");
+    expect(h.names()).toEqual(["rename"]);
   });
 });

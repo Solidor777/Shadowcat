@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import type { ContributionRegistry, DocumentStore, ReadableDocuments, AssetResolver, AssetChangedNotice, SceneFrame, SceneSubscription, WireOperation, WireDocument, PathResult, MoveStream, ChatSendOptions, WireRecalcOp, WireAudience, DrawTableOptions, SheetRef, SubscriptionHandle, WireSearchHit, StampOpts, SyncState, FootprintLookup, BarsLookup, NotificationLevel, Notification, NotificationProgress, CardPlacement, CombatApi, AudioApi, VfxPlayRequest, VfxNotice, PortalOfferNotice, CoreHooks, DoorState, ResetExploredFogOptions, RulerNotice, ModuleStatusEntry, ModuleManifest } from "@shadowcat/core";
+import type { ContributionRegistry, DocumentStore, ReadableDocuments, AssetResolver, AssetChangedNotice, SceneFrame, SceneSubscription, WireOperation, WireDocument, PathResult, MoveReply, TokenPath, ChatSendOptions, WireRecalcOp, WireAudience, DrawTableOptions, SheetRef, SubscriptionHandle, WireSearchHit, StampOpts, SyncState, FootprintLookup, BarsLookup, NotificationLevel, Notification, NotificationProgress, CardPlacement, CombatApi, AudioApi, VfxPlayRequest, VfxNotice, PortalOfferNotice, CoreHooks, DoorState, ResetExploredFogOptions, RulerNotice, ModuleStatusEntry, ModuleManifest } from "@shadowcat/core";
 import type { RegionShape, TlsStatus, WorldRole } from "@shadowcat/types";
 import type { UndoHistory, UndoResult } from "@shadowcat/core";
 import type { SceneInteraction } from "./sceneInteraction";
@@ -419,18 +419,13 @@ export interface AppContext {
     footprintRadius: number,
     token?: string,
   ) => Promise<PathResult>;
-  /** Request server-authoritative move execution for `tokenId` along `path` on
-   * `scene`. Resolves with the broadcast `MoveStream` on success; rejects on server
-   * rejection or timeout. Animation is broadcast-driven for all viewers via onMoveStream;
-   * the resolve value signals success only. `gesture` is an optional identity shared by every
-   * request one user gesture issues (a multi-token drag); each outcome carries it back so
-   * `onMoveOutcome`'s consumer raises one notice per gesture. */
-  moveRequest: (
-    scene: string,
-    tokenId: string,
-    path: [number, number][],
-    gesture?: object,
-  ) => Promise<MoveStream>;
+  /** Request server-authoritative movement of one or more tokens on `scene`, written as one
+   * change. Resolves with the streams of the tokens that moved and the refused tokens; rejects
+   * when every token is refused, or on timeout. Animation is broadcast-driven for all viewers via
+   * onMoveStream; the resolve value signals success only. `gesture` is an optional identity of
+   * the user gesture the request belongs to; each outcome carries it back so `onMoveOutcome`'s
+   * consumer raises one notice for it. */
+  moveRequest: (scene: string, moves: TokenPath[], gesture?: object) => Promise<MoveReply>;
   /** Request a door toggle on the named wall (`closed`↔`open`; `locked` is GM-only). The
    * server authorizes positionally (an effectively-controlled token near and in sight of the
    * door, plus engine-tier visibility on the wall document — or GM standing); the client's

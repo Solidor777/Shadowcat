@@ -13,7 +13,7 @@ const TIMED: [string, Call][] = [
   ["subscribeSearch", (c, o) => c.subscribeSearch("x", o, () => {})],
   ["subscribeScene", (c, o) => c.subscribeScene("identity", () => {}, o)],
   ["pathfind", (c, o) => c.pathfind("s1", [0, 0], [[1, 1]], 0.5, undefined, o)],
-  ["moveRequest", (c, o) => c.moveRequest("s1", "t1", [[0, 0], [1, 1]], o)],
+  ["moveRequest", (c, o) => c.moveRequest("s1", [{ tokenId: "t1", path: [[0, 0], [1, 1]] }], o)],
   ["combat", (c, o) => c.combat({ type: "combat_start" } as never, o)],
   ["merge", (c, o) => c.merge({ type: "merge_pull" } as never, o)],
 ];

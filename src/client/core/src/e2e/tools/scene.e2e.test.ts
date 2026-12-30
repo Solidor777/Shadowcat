@@ -58,15 +58,28 @@ const wall = (from: [number, number], to: [number, number], door: string | null)
 describe("tool move_request", () => {
   it("does: walks the token to the goal", async () => {
     const token = await tokenAt(50, 50);
-    const moved = await w.agent.call("move_request", { scene, token_id: token, path: [[50, 50], [150, 50]] });
+    const moves = [{ token_id: token, path: [[50, 50], [150, 50]] }];
+    const moved = await w.agent.call("move_request", { scene, moves });
     expect(moved.reply!.type).toBe("move_stream");
     expect(await place(token)).toEqual([150, 50]);
+  });
+
+  it("does: walks the others when one token is refused, and names the refused one", async () => {
+    const [walker, held] = [await tokenAt(50, 150), await tokenAt(50, 350)];
+    const moves = [
+      { token_id: walker, path: [[50, 150], [150, 150]] },
+      { token_id: held, path: [[250, 350], [350, 350]] },
+    ];
+    const moved = await w.agent.call("move_request", { scene, moves });
+    expect(moved.reply).toMatchObject({ type: "move_error", tokens: [held] });
+    expect(await place(walker)).toEqual([150, 150]);
+    expect(await place(held)).toEqual([50, 350]);
   });
 
   it("refuses: a path that does not begin at the token", async () => {
     const token = await tokenAt(50, 250);
     const path = [[250, 250], [350, 250]];
-    const refused = await w.agent.refuse("move_request", { scene, token_id: token, path });
+    const refused = await w.agent.refuse("move_request", { scene, moves: [{ token_id: token, path }] });
     expect(refused.reason).toBe("forbidden");
     expect(await place(token)).toEqual([50, 250]);
   });

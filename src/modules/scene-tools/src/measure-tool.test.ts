@@ -18,6 +18,21 @@ function flush(): Promise<void> {
 /** Alias used by commit-gesture tests. */
 const drain = flush;
 
+/** A `moveRequest` stub for the one token a route commit moves.
+ * @param answer Answers that token with its stream.
+ * @returns The stub in the tool context's shape.
+ * @example
+ * ```
+ * const moveRequest = oneToken(() => new Promise<MoveStream>(() => {}));
+ * ```
+ */
+function oneToken(
+  answer: (scene: string, tokenId: string, path: [number, number][], gesture?: object) => Promise<MoveStream>,
+): NonNullable<ToolContext["moveRequest"]> {
+  return (scene, [{ tokenId, path }], gesture) =>
+    answer(scene, tokenId, path, gesture).then((stream) => ({ streams: [stream], refused: null }));
+}
+
 function setup() {
   const measures: Array<{ from: Point; to: Point; label: string }> = [];
   let cleared = 0;
@@ -438,7 +453,7 @@ test("commit's fallback pathfind also names the single selected token", async ()
   };
   const { ctx, now } = seedRouteCtx({
     pathfind,
-    moveRequest: async (_s, tokenId, path) => ({ requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false }),
+    moveRequest: oneToken(async (_s, tokenId, path) => ({ requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false })),
     tokenAt: { id: "tok1", x: 0, y: 0 },
   });
   const tool = makeMeasureTool(ctx);
@@ -740,10 +755,10 @@ function seedRouteCtx(over: {
 
 test("double-click commits via moveRequest (animation is broadcast-driven)", async () => {
   const moves: Array<{ tokenId: string; path: [number,number][] }> = [];
-  const moveRequest: ToolContext["moveRequest"] = async (_s, tokenId, path) => {
+  const moveRequest: ToolContext["moveRequest"] = oneToken(async (_s, tokenId, path) => {
     moves.push({ tokenId, path });
     return { requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false };
-  };
+  });
   const { ctx, now } = seedRouteCtx({
     pathfind: async () => ({ path: [[0,0],[100,0],[100,100]] as [number,number][], cost: 2, arrested: false, truncated: false, budgetCells: null }),
     moveRequest,
@@ -763,10 +778,10 @@ test("commitRoute fires via moveRequest in a continuous-movement-model scene", a
   // on a continuous scene and a grid-stepped one, so the move fires here rather than being
   // suppressed.
   const moves: Array<{ tokenId: string; path: [number, number][] }> = [];
-  const moveRequest: ToolContext["moveRequest"] = async (_s, tokenId, path) => {
+  const moveRequest: ToolContext["moveRequest"] = oneToken(async (_s, tokenId, path) => {
     moves.push({ tokenId, path });
     return { requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false };
-  };
+  });
   const { ctx, now } = seedRouteCtx({
     pathfind: async () => ({ path: [[0, 0], [100, 0], [100, 100]] as [number, number][], cost: 2, arrested: false, truncated: false, budgetCells: null }),
     moveRequest,
@@ -786,10 +801,10 @@ test("double-click commit while the session pause freezes movement sends no move
   const notices: string[] = [];
   const { ctx, now } = seedRouteCtx({
     pathfind: async () => ({ path: [[0, 0], [100, 0], [100, 100]] as [number, number][], cost: 2, arrested: false, truncated: false, budgetCells: null }),
-    moveRequest: async (_s, tokenId, path) => {
+    moveRequest: oneToken(async (_s, tokenId, path) => {
       moves.push({ tokenId, path });
       return { requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false };
-    },
+    }),
     tokenAt: { id: "tok1", x: 0, y: 0 },
     notify: (message) => { notices.push(message); },
   });
@@ -807,10 +822,10 @@ test("a single click in route mode does NOT commit", async () => {
   const moves: Array<unknown> = [];
   const { ctx } = seedRouteCtx({
     pathfind: async () => ({ path: [[0, 0], [100, 0]] as [number, number][], cost: 1, arrested: false, truncated: false, budgetCells: null }),
-    moveRequest: async (_s, tokenId, path) => {
+    moveRequest: oneToken(async (_s, tokenId, path) => {
       moves.push({ tokenId, path });
       return { requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false };
-    },
+    }),
     tokenAt: { id: "tok1", x: 0, y: 0 },
   });
   const tool = makeMeasureTool(ctx);
@@ -828,8 +843,7 @@ test("route commit survives its own pointer-up: moveRequest resolves after point
   // allows onPointerUp to tear the commit down.
 
   let resolveMoveRequest!: (r: MoveStream) => void;
-  const deferredMoveRequest: ToolContext["moveRequest"] = (_scene, _tokenId, _path) =>
-    new Promise((res) => { resolveMoveRequest = res; });
+  const deferredMoveRequest = oneToken(() => new Promise((res) => { resolveMoveRequest = res; }));
 
   let clearCount = 0;
 
@@ -911,10 +925,10 @@ test("cache-hit: commitRoute reuses lastPreviewedPath and does not call pathfind
   const cachedPath: [number, number][] = [[0, 0], [100, 0], [100, 100]];
 
   const moveRequestReceived: Array<[number, number][]> = [];
-  const moveRequest: ToolContext["moveRequest"] = async (_s, _id, path) => {
+  const moveRequest: ToolContext["moveRequest"] = oneToken(async (_s, _id, path) => {
     moveRequestReceived.push(path);
     return { requestId: "r1", tokenId: "tok1", mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false };
-  };
+  });
 
   const { ctx, now } = seedRouteCtx({
     pathfind: async () => {
@@ -958,11 +972,11 @@ test("stale commit resolve does not clear a newer commit's suppression flag", as
   let resolveA!: (r: MoveStream) => void;
   let resolveB!: (r: MoveStream) => void;
   let callCount = 0;
-  const deferredMoveRequest: ToolContext["moveRequest"] = (_scene, _tokenId, _path) =>
+  const deferredMoveRequest = oneToken(() =>
     new Promise((res) => {
       if (callCount === 0) { resolveA = res; } else { resolveB = res; }
       callCount++;
-    });
+    }));
 
   let clearCount = 0;
 
@@ -1020,10 +1034,10 @@ test("a committed move still reaches moveRequest when the tool is deactivated be
   const moves: Array<{ tokenId: string; path: [number, number][] }> = [];
   const { ctx, now } = seedRouteCtx({
     pathfind: () => new Promise((res) => { resolvePathfind = res; }),
-    moveRequest: async (_s, tokenId, path) => {
+    moveRequest: oneToken(async (_s, tokenId, path) => {
       moves.push({ tokenId, path });
       return { requestId: "r1", tokenId, mover: "u1", scene: "s1", startServerMs: 0, durationMs: 300, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false };
-    },
+    }),
     tokenAt: { id: "tok1", x: 0, y: 0 },
   });
   const tool = makeMeasureTool(ctx);
@@ -1043,7 +1057,7 @@ test("a commit detached by deactivation never clears the overlay a newer tool ow
   let overlayClears = 0;
   const { ctx, now } = seedRouteCtx({
     pathfind: async () => ({ path: [[0, 0], [100, 0]] as [number, number][], cost: 1, arrested: false, truncated: false, budgetCells: null }),
-    moveRequest: () => new Promise((res) => { resolveMove = res; }),
+    moveRequest: oneToken(() => new Promise((res) => { resolveMove = res; })),
     onClearOverlay: () => { overlayClears++; },
     tokenAt: { id: "tok1", x: 0, y: 0 },
   });
@@ -1064,10 +1078,10 @@ test("a second commit while a detached one is in flight sends its own request fo
   // after a tool swap issues a second `move_request`; which one the server refuses (the per-token
   // moving lock) reaches the player through the host's move-outcome consumer, not the tool.
   const requests: Array<{ tokenId: string; path: [number, number][] }> = [];
-  const moveRequest: ToolContext["moveRequest"] = (_s, tokenId, path) => {
+  const moveRequest: ToolContext["moveRequest"] = oneToken((_s, tokenId, path) => {
     requests.push({ tokenId, path });
     return new Promise(() => {}); // both stay in flight
-  };
+  });
   const { ctx, now } = seedRouteCtx({
     pathfind: async (_s, start, waypoints) => ({ path: [start, waypoints.at(-1)!] as [number, number][], cost: 1, arrested: false, truncated: false, budgetCells: null }),
     moveRequest,
@@ -1115,7 +1129,7 @@ test("a commit-time route failure is worded by `routeFailureKey`: a typed reject
 test("a commit's moveRequest carries the commit's gesture, fresh per commit, and the tool's notice shares it with the host's", async () => {
   const gestures: (object | undefined)[] = [];
   const route: ToolContext["pathfind"] = async (_s, start, waypoints) => ({ path: [start, waypoints.at(-1)!] as [number, number][], cost: 1, arrested: false, truncated: false, budgetCells: null });
-  const capture: ToolContext["moveRequest"] = (_s, _t, _p, gesture) => {
+  const capture: ToolContext["moveRequest"] = (_s, _moves, gesture) => {
     gestures.push(gesture);
     throw new Error("transport seam threw");
   };

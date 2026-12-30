@@ -202,8 +202,17 @@ pub struct PathfindInput {
 pub struct MoveRequestInput {
     /// Correlation token for `MoveError` (success echoes via `MoveStream`).
     pub request_id: Uuid,
-    /// Scene the token moves on.
+    /// Scene the tokens move on.
     pub scene: Uuid,
+    /// The tokens to move, each named once: at least one, at most as many as the operations of one
+    /// intent of a GM (`MAX_INTENT_OPS_GM`). They are one change.
+    pub moves: Vec<TokenMove>,
+}
+
+/// The way one token of a `ClientMsg::MoveRequest` goes.
+#[derive(Debug, Clone, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "../../types/generated/")]
+pub struct TokenMove {
     /// The token to move (must be effectively owned by the requester).
     pub token_id: Uuid,
     /// Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a

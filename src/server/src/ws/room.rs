@@ -40,6 +40,10 @@ pub use audio_idle::{spawn_audio_sweep, AUDIO_SWEEP_PERIOD};
 mod movement;
 #[cfg(test)]
 pub(crate) use movement::MoveExecution;
+#[cfg(test)]
+pub(crate) use movement::MovesExecution;
+#[cfg(test)]
+pub(crate) use movement::SingleMove;
 pub(crate) use movement::{
     budget_gate_for_token, door_toggle_wire_message, resolve_budget, BudgetResolution,
     DoorToggleError, MoveRequestInputs, ToggleDoorInputs,

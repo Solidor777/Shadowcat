@@ -153,8 +153,7 @@ async fn timed_a_paused_session_refuses_a_players_move_combat_and_token_intent_b
             "type": "move_request",
             "request_id": Uuid::from_u128(request_n),
             "scene": test_doc_id(SCENE),
-            "token_id": test_doc_id(TOKEN),
-            "path": [[50.0, 50.0], [goal_x, 50.0]],
+            "moves": [{ "token_id": test_doc_id(TOKEN), "path": [[50.0, 50.0], [goal_x, 50.0]] }],
         }))
     };
     pws.send(move_req(100, 150.0)).await.unwrap();

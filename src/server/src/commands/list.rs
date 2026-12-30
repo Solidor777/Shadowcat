@@ -268,14 +268,16 @@ command_list! {
     MoveRequest(MoveRequestInput) = "move_request" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported, result: MoveStreamReply,
         by: input(scene::move_request),
-        about: "Walks a token along a list of points, from where it stands to the goal, in scene \
+        about: "Walks tokens, each along a list of points from where it stands to its goal, in scene \
                 coordinates. Take the points from pathfind. The server checks walls, doors and \
-                movement, animates the walk for everyone, saves the new position, and sets off traps \
-                and other regions on the way. A GM may move any token, a player one they own. \
-                Returns where the token stopped, and whether something stopped it early. To put a \
-                token somewhere without walking, write its position with intent. Usual refusals: the \
-                path does not begin at the token, the way is blocked, it is not the token's turn, or \
-                the game is paused for a player."
+                movement, animates each walk for everyone, saves the new positions as one change, \
+                and sets off traps and other regions on the way. A GM may move any token, a player \
+                one they own. Returns where the first token stopped, and whether something stopped \
+                it early; the positions of all of them are in the answer's changes. A refused token \
+                stays where it is and the others move; the answer then names the refused ones. To \
+                put a token somewhere without walking, write its position with intent. Usual \
+                refusals: a path does not begin at its token, the way is blocked, it is not the \
+                token's turn, or the game is paused for a player."
     }
     SendMessage(SendMessageInput) = "send_message" {
         kind: Message, changes: true, runs_on: Server, dry_run: Supported,

@@ -68,6 +68,7 @@ export const UndoWarningSchema = z.object({
     "no_parent",
     "moved_to_top",
     "removed_inside",
+    "moved_since",
     "kept",
     "not_valid",
     "link_gone",
@@ -1220,13 +1221,15 @@ export type ServerMsg =
       reason: z.infer<typeof PathErrorReasonSchema>;
     }
   | {
-      /** A `move_request` was rejected (token already moving, caller not owner, malformed
-       * path, etc.). Addressed to the originating connection only; never broadcast. */
+      /** Tokens of a `move_request` were refused (token already moving, caller not owner,
+       * malformed path, etc.). Addressed to the originating connection only; never broadcast. */
       type: "move_error";
       /** The refused move's correlation token. */
       request_id: string;
       /** Player-presentable failure text. */
       message: string;
+      /** The refused tokens. The others of the request move. */
+      tokens: string[];
       /** `"paused"` when the session pause refused the move; absent or `null` for every
        * other refusal. DECLARED optional for the same reason as `reject.detail`. */
       reason?: z.infer<typeof RejectReasonSchema> | null;
@@ -1655,6 +1658,7 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     type: z.literal("move_error"),
     request_id: z.string(),
     message: z.string(),
+    tokens: z.array(z.string()),
     reason: RejectReasonSchema.nullish(),
   }),
   z.object({
@@ -2132,21 +2136,24 @@ export type ClientMsg =
       token?: string;
     }
   | {
-      /** A server-authoritative move request for a token the caller controls. `scene` is
-       * checked only for agreement — the server DERIVES the acting scene from the token
-       * itself and refuses on mismatch, so this field selects nothing on its own. Success
-       * broadcasts `move_stream` to the scene; failure replies `move_error` to the requester
-       * only. */
+      /** A server-authoritative move request for tokens the caller controls, all moved as one
+       * change. `scene` is checked only for agreement — the server DERIVES the acting scene
+       * from each token and refuses on mismatch, so this field selects nothing on its own.
+       * Each moved token is broadcast to the scene as a `move_stream`; refused tokens are
+       * answered with one `move_error` to the requester only. */
       type: "move_request";
       /** Correlation token for `move_error` (success echoes via the broadcast `move_stream`). */
       request_id: string;
       /** The scene the token is expected to be on; checked, not selected — see the variant
        * doc. */
       scene: string;
-      /** The token to move (must be effectively owned by the requester). */
-      token_id: string;
-      /** Ordered cell-center scene points: start … goal (inclusive). */
-      path: [number, number][];
+      /** The tokens to move, each once, with the way each goes. */
+      moves: {
+        /** The token to move (must be effectively owned by the requester). */
+        token_id: string;
+        /** Ordered cell-center scene points: start … goal (inclusive). */
+        path: [number, number][];
+      }[];
     }
   | {
       /** Author a chat message. The server sanitizes `content` and constructs the stored

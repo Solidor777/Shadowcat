@@ -608,10 +608,10 @@
       // move, the correlated-request timeout, a dropped socket). Every move-issuing path
       // (`makeMeasureTool`'s commit, the select tool's drag release) reaches it through
       // `WorldSession.moveRequest`, so none raises its own rejection notice.
-      // One notice per gesture: a multi-token drag issues one request per token, and every
-      // request of the same gesture shares its `gesture` identity. `noticeOncePerGesture` is the
-      // same owner the tools raise their own route-failure notices through, so a drag whose tokens
-      // fail differently still raises one notice. A request with no gesture is its own gesture.
+      // One notice per gesture: a multi-token drag publishes one outcome per token, all sharing its
+      // `gesture` identity. `noticeOncePerGesture` is the same owner the tools raise their own
+      // route-failure notices through, so a drag whose tokens fail differently still raises one
+      // notice. An outcome with no gesture is its own gesture.
       offMoveOutcome = onMoveOutcome((m) => {
         host.dataset.lastMoveOutcome = m.outcome;
         if (m.outcome !== "rejected") return;

@@ -113,10 +113,11 @@ pub enum ClientMsg {
     /// explicitly hypothetical preview carrying no preview-equals-execution guarantee.
     Pathfind(PathfindInput),
     /// A server-authoritative move request: the client submits the previewed cell-center scene
-    /// points (start … goal) for a token it controls. The server validates, executes the move,
-    /// and broadcasts `MoveStream` out-of-band to the scene on success, or replies `MoveError`
-    /// to the originator on failure. `path` carries the exact route preview so the server can
-    /// reproduce the animation.
+    /// points (start … goal) for each token it moves, and the server writes them as one change. It
+    /// validates and executes each token's move, broadcasts one `MoveStream` per token that may
+    /// move out-of-band to the scene, and replies `MoveError` to the originator naming the tokens
+    /// that were refused. `path` carries the exact route preview so the server can reproduce the
+    /// animation.
     MoveRequest(MoveRequestInput),
     /// Author a chat message. The server sanitizes `content` and CONSTRUCTS the
     /// stored message doc (server-authoritative ingest). The sole message-
@@ -1322,11 +1323,14 @@ pub enum ServerMsg {
         /// The typed failure a client chooses its notice from.
         reason: PathErrorReason,
     },
-    /// A `MoveRequest` was rejected (token already moving, caller not owner, malformed path, etc.).
+    /// Some or all tokens of a `MoveRequest` were refused (token already moving, caller not owner,
+    /// malformed path, etc.); the other tokens of the request moved.
     /// Addressed to the originating connection only; never broadcast.
     MoveError {
         /// The refused move's correlation token.
         request_id: Uuid,
+        /// The tokens of the request that did not move.
+        tokens: Vec<Uuid>,
         /// Player-presentable failure text.
         message: String,
         /// `Some(RejectReason::Paused)` when the session pause refused the move; `None` for every

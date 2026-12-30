@@ -22,7 +22,7 @@ use crate::combat::transition::TurnRoundBoundary;
 use crate::combat::CombatSnapshot;
 use crate::data::command::Command;
 use crate::data::document::{PermissionSet, Visibility};
-use crate::data::undo_record::{UndoKind, UndoRecord};
+use crate::data::undo_record::{Spent, UndoKind, UndoRecord};
 
 /// Commit-time redaction inputs for one op in a `Command`, sufficient to compute the
 /// commit-time half of redaction WITHOUT any live lookup — no `&Repository`, no actor-lookup
@@ -236,7 +236,7 @@ impl StoredCommand {
 ///
 /// assert!(!WriteTag::default().preview); // a write is stored unless it is asked not to be
 /// ```
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct WriteTag {
     /// The client's id for the write, sent back to its author with the event.
     pub intent_id: Option<Uuid>,
@@ -244,6 +244,8 @@ pub struct WriteTag {
     pub preview: bool,
     /// Keep a record of what the write did, as this kind, so that it can be put back.
     pub undo: Option<UndoKind>,
+    /// The movement that the write spends or gives back, for its record.
+    pub spent: Vec<Spent>,
 }
 
 /// The turns and rounds an encounter crossed inside a write.

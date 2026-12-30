@@ -10199,10 +10199,40 @@
     "runs_on": "server"
   },
   {
-    "about": "Walks a token along a list of points, from where it stands to the goal, in scene coordinates. Take the points from pathfind. The server checks walls, doors and movement, animates the walk for everyone, saves the new position, and sets off traps and other regions on the way. A GM may move any token, a player one they own. Returns where the token stopped, and whether something stopped it early. To put a token somewhere without walking, write its position with intent. Usual refusals: the path does not begin at the token, the way is blocked, it is not the token's turn, or the game is paused for a player.",
+    "about": "Walks tokens, each along a list of points from where it stands to its goal, in scene coordinates. Take the points from pathfind. The server checks walls, doors and movement, animates each walk for everyone, saves the new positions as one change, and sets off traps and other regions on the way. A GM may move any token, a player one they own. Returns where the first token stopped, and whether something stopped it early; the positions of all of them are in the answer's changes. A refused token stays where it is and the others move; the answer then names the refused ones. To put a token somewhere without walking, write its position with intent. Usual refusals: a path does not begin at its token, the way is blocked, it is not the token's turn, or the game is paused for a player.",
     "changes": true,
     "dry_run": "supported",
     "input": {
+      "$defs": {
+        "TokenMove": {
+          "description": "The way one token of a `ClientMsg::MoveRequest` goes.",
+          "properties": {
+            "path": {
+              "description": "Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a\ntuple so the TS binding emits `[number, number][]` (array literal, not tuple object).",
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "token_id": {
+              "description": "The token to move (must be effectively owned by the requester).",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token_id",
+            "path"
+          ],
+          "type": "object"
+        }
+      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "The fields of `ClientMsg::MoveRequest`.",
       "properties": {
@@ -10211,34 +10241,22 @@
           "description": "Run every check and answer what would happen, and save nothing.",
           "type": "boolean"
         },
-        "path": {
-          "description": "Ordered cell-center scene points: start … goal (inclusive). Type is `[f64; 2]` not a\ntuple so the TS binding emits `[number, number][]` (array literal, not tuple object).",
+        "moves": {
+          "description": "The tokens to move, each named once: at least one, at most as many as the operations of one\nintent of a GM (`MAX_INTENT_OPS_GM`). They are one change.",
           "items": {
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "maxItems": 2,
-            "minItems": 2,
-            "type": "array"
+            "$ref": "#/$defs/TokenMove"
           },
           "type": "array"
         },
         "scene": {
-          "description": "Scene the token moves on.",
-          "format": "uuid",
-          "type": "string"
-        },
-        "token_id": {
-          "description": "The token to move (must be effectively owned by the requester).",
+          "description": "Scene the tokens move on.",
           "format": "uuid",
           "type": "string"
         }
       },
       "required": [
         "scene",
-        "token_id",
-        "path"
+        "moves"
       ],
       "title": "MoveRequestInput",
       "type": "object"

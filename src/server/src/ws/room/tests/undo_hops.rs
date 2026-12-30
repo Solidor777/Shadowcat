@@ -214,7 +214,7 @@ async fn a_hop_the_players_move_did_not_set_off_ends_its_undo() {
     let mover = carrier.id;
     let docs = [carrier, aura].map(|doc| Operation::Create { doc });
     send(&h, &h.gm, docs.into()).await;
-    let inputs = crate::ws::room::MoveRequestInputs {
+    let inputs = crate::ws::room::SingleMove {
         scene_id: h.scene_id,
         token: mover,
         path: vec![(150.0, 250.0), (150.0, 150.0)],
@@ -222,7 +222,7 @@ async fn a_hop_the_players_move_did_not_set_off_ends_its_undo() {
         request_id: Uuid::new_v4(),
     };
     h.room
-        .execute_move(&h.repo, &h.player, inputs)
+        .execute_single_move(&h.repo, &h.player, inputs)
         .await
         .unwrap();
     assert_eq!(place(&h).await.1, (450.0, 450.0));

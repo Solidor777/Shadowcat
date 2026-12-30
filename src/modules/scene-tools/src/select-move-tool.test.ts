@@ -2,7 +2,7 @@
 // Exercises plain state and pure functions: no component render and no DOM API use, so
 // the package-default jsdom environment would be constructed per file and never touched.
 import { test, expect } from "vitest";
-import { noticeOncePerGesture, DocumentStore, AssetResolver, RequestTimeoutError, PathfindError, buildTokenDoc, buildSceneDoc, buildLightDoc, buildSceneEntityDoc, type WireOperation, type MoveStream } from "@shadowcat/core";
+import { noticeOncePerGesture, DocumentStore, AssetResolver, RequestTimeoutError, PathfindError, buildTokenDoc, buildSceneDoc, buildLightDoc, buildSceneEntityDoc, type WireOperation, type MoveReply } from "@shadowcat/core";
 import { SceneInteractionBridge, TokenSelection } from "@shadowcat/ui-kit";
 import { fakeSceneHost } from "@shadowcat/ui-kit/test";
 import { ToolController, makeSelectMoveTool, type ToolContext } from "./controller.svelte";
@@ -125,7 +125,7 @@ test("a preview past the throttle window fires again", () => {
 });
 
 // Movement authority: a GM writes a token position directly; a player's drag issues a
-// pathfind + moveRequest per token instead, committed once on release.
+// pathfind per token and one moveRequest for them all instead, committed once on release.
 
 /** Builds a ToolContext driving the select/move tool for a role + a seeded scene + tokens,
  * plus stubs for pathfind/moveRequest recording every call. Minimal harness scoped to the 4
@@ -178,16 +178,16 @@ function harness(opts: {
     const goal = waypoints.at(-1)!;
     return { path: [start, goal], cost: 1, arrested: false, truncated: false, budgetCells: null };
   };
-  const moveRequest: ToolContext["moveRequest"] = (scene, token, path, gesture): Promise<MoveStream> => {
-    const goal = path.at(-1)!;
-    moveRequests.push({ scene, token, goal });
+  const moveRequest: ToolContext["moveRequest"] = (scene, moves, gesture): Promise<MoveReply> => {
+    for (const { tokenId, path } of moves) moveRequests.push({ scene, token: tokenId, goal: path.at(-1)! });
     gestures.push(gesture);
     if (opts.moveRequestThrows) throw new Error("transport seam threw");
     if (opts.moveRequestRejects) return Promise.reject(new Error("refused"));
-    return Promise.resolve({
-      requestId: "r1", tokenId: token, mover: "u1", scene, startServerMs: 0,
-      durationMs: 0, stop: goal, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false,
-    });
+    const streams = moves.map(({ tokenId, path }) => ({
+      requestId: "r1", tokenId, mover: "u1", scene, startServerMs: 0,
+      durationMs: 0, stop: path.at(-1)!, samples: [], moverVision: null, moverLight: null, cost: 1, truncated: false,
+    }));
+    return Promise.resolve({ streams, refused: null });
   };
 
   const ctx: ToolContext = {
@@ -240,10 +240,11 @@ function harness(opts: {
   };
 }
 
-test("a non-GM drag issues exactly one moveRequest per selected token, on release", async () => {
+test("a non-GM drag issues one moveRequest carrying every selected token, on release", async () => {
   const h = harness({ role: "player", tokens: [{ id: "t1", x: 0, y: 0 }, { id: "t2", x: 100, y: 0 }] });
   h.select(["t1", "t2"]);
   await h.dragWithTicks({ dx: 100, dy: 0, ticks: 5 });
+  expect(h.gestures).toHaveLength(1);
   expect(h.moveRequests).toEqual([
     { scene: "s1", token: "t1", goal: [100, 0] },
     { scene: "s1", token: "t2", goal: [200, 0] },
@@ -343,16 +344,14 @@ test("a multi-token drag whose route requests all fail raises one notice, not on
   expect(blocked.notices).toEqual([{ message: "tools.moveBlocked", level: "warning" }]);
 });
 
-test("every moveRequest of one drag shares one gesture identity; the next drag gets a fresh one", async () => {
+test("each drag's moveRequest carries its own gesture identity", async () => {
   const h = harness({ role: "player", tokens: [{ id: "t1", x: 0, y: 0 }, { id: "t2", x: 100, y: 0 }] });
   h.select(["t1", "t2"]);
   await h.drag({ dx: 100, dy: 0 });
+  await h.drag({ dx: 100, dy: 0 });
   expect(h.gestures).toHaveLength(2);
   expect(h.gestures[0]).toBeDefined();
-  expect(h.gestures[1]).toBe(h.gestures[0]);
-  await h.drag({ dx: 100, dy: 0 });
-  expect(h.gestures).toHaveLength(4);
-  expect(h.gestures[2]).not.toBe(h.gestures[0]);
+  expect(h.gestures[1]).not.toBe(h.gestures[0]);
 });
 
 test("a synchronous throw from moveRequest is caught: preview dropped and one notice", async () => {

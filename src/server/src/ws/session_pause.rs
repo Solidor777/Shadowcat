@@ -142,22 +142,21 @@ fn paused_reply(msg: &ClientMsg) -> Option<ServerMsg> {
             detail: None,
         }));
     }
-    let request_id = match msg {
-        ClientMsg::MoveRequest(MoveRequestInput { request_id, .. }) => *request_id,
-        _ => msg.combat_request_id()?,
-    };
-    Some(if matches!(msg, ClientMsg::MoveRequest(_)) {
-        ServerMsg::MoveError {
-            request_id,
+    if let ClientMsg::MoveRequest(MoveRequestInput {
+        request_id, moves, ..
+    }) = msg
+    {
+        return Some(ServerMsg::MoveError {
+            request_id: *request_id,
+            tokens: moves.iter().map(|one| one.token_id).collect(),
             message,
             reason,
-        }
-    } else {
-        ServerMsg::CombatError {
-            request_id,
-            message,
-            reason,
-        }
+        });
+    }
+    Some(ServerMsg::CombatError {
+        request_id: msg.combat_request_id()?,
+        message,
+        reason,
     })
 }
 

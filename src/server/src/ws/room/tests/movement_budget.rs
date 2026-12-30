@@ -447,10 +447,10 @@ async fn hard_enforcement_truncates_the_owner_at_the_budget_and_decrements_via_a
     let (mut rx, _) = h.room.subscribe();
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj, h.adj2, h.adj3],
@@ -516,14 +516,17 @@ async fn the_spent_movement_names_its_move() {
     let h = budget_scene("hard", "per_cell", Some(6.0)).await;
     let (mut rx, _) = h.room.subscribe();
     let request_id = Uuid::new_v4();
-    let walk = crate::ws::room::MoveRequestInputs {
+    let walk = crate::ws::room::SingleMove {
         scene_id: h.scene_id,
         token: h.token_id,
         path: vec![h.start, h.adj],
         ts: now_millis(),
         request_id,
     };
-    h.room.execute_move(&h.repo, &h.player, walk).await.unwrap();
+    h.room
+        .execute_single_move(&h.repo, &h.player, walk)
+        .await
+        .unwrap();
 
     let moved = next_event(&mut rx).await;
     assert_eq!(moved.intent_id, Some(request_id));
@@ -542,6 +545,7 @@ async fn the_spent_movement_names_its_move() {
 
     let paid = next_event(&mut rx).await;
     let spent = Spent {
+        token: h.token_id,
         combatant: h.combatant_id,
         amount: 6.0,
         round: 1,
@@ -549,7 +553,8 @@ async fn the_spent_movement_names_its_move() {
     };
     let seq = moved.command.seq;
     let record = paid.undo.unwrap();
-    assert_eq!(record.kind, UndoKind::SpentFor { seq, spent });
+    assert_eq!(record.kind, UndoKind::SpentFor { seq });
+    assert_eq!(record.spent, [spent]);
     let field = &record.docs[0].fields[0];
     assert_eq!(field.path, "/engine/resources/movement/current");
     assert_eq!(field.before, Some(serde_json::json!(10.0)));
@@ -579,10 +584,10 @@ async fn a_non_owner_cannot_move_another_players_token_during_combat() {
 
     let err = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &intruder,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -609,10 +614,10 @@ async fn warn_and_none_never_truncate_but_still_decrement() {
         let h = budget_scene(mode, "spaces", None).await;
         let res = h
             .room
-            .execute_move(
+            .execute_single_move(
                 &h.repo,
                 &h.player,
-                crate::ws::room::MoveRequestInputs {
+                crate::ws::room::SingleMove {
                     scene_id: h.scene_id,
                     token: h.token_id,
                     path: h.long_path.clone(),
@@ -633,10 +638,10 @@ async fn not_the_turn_owner_is_rejected_under_hard_only() {
     h.set_turn(h.other_combatant).await;
     let err = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -651,10 +656,10 @@ async fn not_the_turn_owner_is_rejected_under_hard_only() {
     h.set_turn(h.other_combatant).await;
     assert!(h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj],
@@ -681,10 +686,10 @@ async fn a_hidden_combatant_neither_refuses_nor_truncates_a_mover_who_cannot_rea
     h.set_turn(h.other_combatant).await;
     assert!(
         h.room
-            .execute_move(
+            .execute_single_move(
                 &h.repo,
                 &h.player,
-                crate::ws::room::MoveRequestInputs {
+                crate::ws::room::SingleMove {
                     scene_id: h.scene_id,
                     token: h.token_id,
                     path: vec![h.start, h.adj],
@@ -703,10 +708,10 @@ async fn a_hidden_combatant_neither_refuses_nor_truncates_a_mover_who_cannot_rea
     h.hide_player_combatant().await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: h.long_path.clone(),
@@ -748,10 +753,10 @@ async fn a_per_user_read_grant_on_a_default_hidden_combatant_still_enforces_the_
     assert!(
         matches!(
             h.room
-                .execute_move(
+                .execute_single_move(
                     &h.repo,
                     &h.player,
-                    crate::ws::room::MoveRequestInputs {
+                    crate::ws::room::SingleMove {
                         scene_id: h.scene_id,
                         token: h.token_id,
                         path: vec![h.start, h.adj],
@@ -788,10 +793,10 @@ async fn a_per_user_override_makes_an_otherwise_readable_combatant_unenforced() 
     h.set_turn(h.other_combatant).await;
     assert!(
         h.room
-            .execute_move(
+            .execute_single_move(
                 &h.repo,
                 &h.player,
-                crate::ws::room::MoveRequestInputs {
+                crate::ws::room::SingleMove {
                     scene_id: h.scene_id,
                     token: h.token_id,
                     path: vec![h.start, h.adj],
@@ -809,10 +814,10 @@ async fn a_per_user_override_makes_an_otherwise_readable_combatant_unenforced() 
         .await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: h.long_path.clone(),
@@ -839,10 +844,10 @@ async fn gm_is_never_truncated_but_is_decremented() {
     let h = budget_scene("hard", "spaces", None).await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.gm,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.gm_token,
                 path: h.long_path_gm.clone(),
@@ -867,10 +872,10 @@ async fn gm_with_an_unresolvable_budget_moves_freely_with_no_decrement() {
         .await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.gm,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.gm_token,
                 path: h.long_path_gm.clone(),
@@ -897,10 +902,10 @@ async fn gm_with_an_unresolvable_budget_moves_freely_with_no_decrement() {
     let h2 = budget_scene("hard", "per_cell", None).await;
     let res2 = h2
         .room
-        .execute_move(
+        .execute_single_move(
             &h2.repo,
             &h2.gm,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h2.scene_id,
                 token: h2.gm_token,
                 path: h2.long_path_gm.clone(),
@@ -927,10 +932,10 @@ async fn missing_per_cell_scale_is_refused_with_the_generic_error() {
     let h = budget_scene("hard", "per_cell", None).await;
     assert!(matches!(
         h.room
-            .execute_move(
+            .execute_single_move(
                 &h.repo,
                 &h.player,
-                crate::ws::room::MoveRequestInputs {
+                crate::ws::room::SingleMove {
                     scene_id: h.scene_id,
                     token: h.token_id,
                     path: vec![h.start, h.adj],
@@ -949,10 +954,10 @@ async fn an_absent_resource_entry_reads_as_a_full_budget_and_materializes_on_spe
     h.remove_resource_entry().await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: h.long_path.clone(),
@@ -1020,10 +1025,10 @@ async fn a_text_max_evaluated_over_the_linked_actor_gates_and_clamps_the_budget(
         .await;
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, h.adj, h.adj2, h.adj3],
@@ -1048,10 +1053,10 @@ async fn a_mirror_binding_refuses_the_enforced_mover_and_an_eval_error_does_too(
     assert!(
         matches!(
             h.room
-                .execute_move(
+                .execute_single_move(
                     &h.repo,
                     &h.player,
-                    crate::ws::room::MoveRequestInputs {
+                    crate::ws::room::SingleMove {
                         scene_id: h.scene_id,
                         token: h.token_id,
                         path: vec![h.start, h.adj],
@@ -1074,10 +1079,10 @@ async fn a_mirror_binding_refuses_the_enforced_mover_and_an_eval_error_does_too(
     assert!(
         matches!(
             h.room
-                .execute_move(
+                .execute_single_move(
                     &h.repo,
                     &h.player,
-                    crate::ws::room::MoveRequestInputs {
+                    crate::ws::room::SingleMove {
                         scene_id: h.scene_id,
                         token: h.token_id,
                         path: vec![h.start, h.adj],
@@ -1097,10 +1102,10 @@ async fn a_token_that_is_not_a_combatant_moves_freely_during_combat() {
     let h = budget_scene("hard", "spaces", None).await;
     assert!(h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.free_token,
                 path: vec![h.free_start, h.free_adj],
@@ -1213,10 +1218,10 @@ async fn exempt_mover_decrements_the_exempt_cost_where_the_ground_mover_pays_the
 
     let ground_res = ground
         .room
-        .execute_move(
+        .execute_single_move(
             &ground.repo,
             &ground.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: ground.scene_id,
                 token: ground.token_id,
                 path: vec![ground.start, ground.adj, ground.adj2],
@@ -1235,10 +1240,10 @@ async fn exempt_mover_decrements_the_exempt_cost_where_the_ground_mover_pays_the
 
     let fly_res = flying
         .room
-        .execute_move(
+        .execute_single_move(
             &flying.repo,
             &flying.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: flying.scene_id,
                 token: flying.token_id,
                 path: vec![flying.start, flying.adj, flying.adj2],

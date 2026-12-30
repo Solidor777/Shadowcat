@@ -172,6 +172,8 @@ export const en: Messages = {
   "history.warningMany.moved_to_top": { one: "{count} document is at the top level now: what it was under is gone", other: "{count} documents are at the top level now: what they were under is gone" },
   "history.warning.removed_inside": "What others had put into {name} was removed with it",
   "history.warningMany.removed_inside": { one: "What others had put into {count} document was removed with it", other: "What others had put into {count} documents was removed with them" },
+  "history.warning.moved_since": "{name} was moved since and was left where it is",
+  "history.warningMany.moved_since": { one: "{count} token was moved since and was left where it is", other: "{count} tokens were moved since and were left where they are" },
   "history.warning.kept": "{name} was kept",
   "history.warningMany.kept": { one: "{count} document was kept", other: "{count} documents were kept" },
   "history.warning.not_valid": "{name} no longer passes the world's checks and was skipped",

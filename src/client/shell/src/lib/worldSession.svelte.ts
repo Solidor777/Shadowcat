@@ -71,7 +71,8 @@ import {
   type SceneFrame,
   type SceneSubscription,
   type PathResult,
-  type MoveStream,
+  type MoveReply,
+  type TokenPath,
   type VfxNotice,
   type PortalOfferNotice,
   type PresentNoteNotice,
@@ -123,11 +124,9 @@ interface HeldEvent {
 
 /** A change of this person's that was sent and is not yet on the undo history. */
 interface AwaitedChange {
-  /** What the history is to call it; `null` for a change that is no item and only drops what was
-   * undone. */
-  label: UndoLabel | null;
-  /** The token, when a player moves it; `null` otherwise. */
-  playerMoveOf: string | null;
+  /** What the history is to call it; `"move"` for a move of tokens, which the command names with
+   * the tokens it moved; `null` for a change that is no item and only drops what was undone. */
+  label: UndoLabel | "move" | null;
 }
 
 /** A request to put a change back that has no answer yet. */
@@ -1222,7 +1221,7 @@ export class WorldSession {
         get: (id) => this.store.get(id) ?? this.#optimistic.get(id),
         query: (docType) => this.#optimistic.query(docType),
       });
-      this.#awaited.set(intentId, { label, playerMoveOf: null });
+      this.#awaited.set(intentId, { label });
     }
     const sent = this.#sendIntent(ops, intentId);
     if (!sent) this.#awaited.delete(intentId);
@@ -1305,8 +1304,13 @@ export class WorldSession {
       const awaited = this.#awaited.get(intentId);
       if (awaited) {
         this.#awaited.delete(intentId);
-        const { label, playerMoveOf } = awaited;
-        if (label) this.#undoStack.push({ label, playerMoveOf, change: { seq: cmd.seq, change: intentId } });
+        const { label } = awaited;
+        const change = { seq: cmd.seq, change: intentId };
+        if (label === "move") {
+          const tokens = positionWrites(cmd.ops);
+          const playerMoveOf = this.role === "gm" ? null : tokens;
+          this.#undoStack.push({ label: this.#requestLabel("moved", tokens), playerMoveOf, change });
+        } else if (label) this.#undoStack.push({ label, playerMoveOf: null, change });
         else this.#undoStack.dropRedos();
       }
       this.#underWay.delete(intentId);
@@ -1457,17 +1461,18 @@ export class WorldSession {
 
   /** Names a change the server makes from a request, out of the confirmed documents.
    * @param verb What it does.
-   * @param docId The document it changes.
+   * @param docIds The documents it changes.
    * @returns The label.
    * @example
    * ```
    * // private method; not part of the public API
-   * this.#requestLabel("moved", "token-1");
+   * this.#requestLabel("moved", ["token-1"]);
    * ```
    */
-  #requestLabel(verb: UndoLabel["verb"], docId: string): UndoLabel {
-    const doc = this.store.get(docId);
-    return { verb, docType: doc?.doc_type ?? "", name: doc ? labelName(doc, this.store) : null, count: 1 };
+  #requestLabel(verb: UndoLabel["verb"], docIds: string[]): UndoLabel {
+    const doc = this.store.get(docIds[0]);
+    const name = doc && docIds.length === 1 ? labelName(doc, this.store) : null;
+    return { verb, docType: doc?.doc_type ?? "", name, count: docIds.length };
   }
 
   /** The undo history of this session and the ways to move in it. Reading `history`, `canUndo` or
@@ -1813,8 +1818,7 @@ export class WorldSession {
     // A declined offer changes nothing.
     if (choice === null || token === undefined) return ws.choosePortal(offerId, choice);
     const id = randomUuid();
-    const awaited = { label: this.#requestLabel("moved", token), playerMoveOf: this.role === "gm" ? null : token };
-    return this.#track(id, awaited, () => ws.choosePortal(offerId, choice, id));
+    return this.#track(id, { label: "move" }, () => ws.choosePortal(offerId, choice, id));
   }
 
   /** Ask the server to re-issue the portal offer for `token`. Thin delegate to
@@ -2007,52 +2011,49 @@ export class WorldSession {
     return this.#ws.pathfind(scene, start, waypoints, footprintRadius, token);
   }
 
-  /** Request server-authoritative move execution for `tokenId` along `path` on
-   * `scene`. Resolves with the broadcast `MoveStream` when the server confirms;
-   * rejects immediately when there is no live transport. While the transport is open but still
+  /** Request server-authoritative movement of one or more tokens on `scene`, which the server
+   * writes as one change. Resolves once every token has its answer; rejects when every token is
+   * refused, or at once when there is no live transport. While the transport is open but still
    * catching up after a reconnect, the request waits and is sent after the saved edits; a close
-   * during the wait rejects it. Animation is broadcast-driven
-   * via `onMoveStream` for all scene viewers; the resolve value signals success only.
-   * @param scene The scene the token moves on.
-   * @param tokenId The token to move.
-   * @param path The requested waypoints, in order.
-   * @param gesture Optional identity shared by every request one user gesture issues; echoed on the
-   * published outcome so the single consumer coalesces a multi-token gesture's notices.
-   * @returns The broadcast `MoveStream` confirming the move (see `onMoveOutcome` for a
-   * derived executed/truncated/rejected signal).
+   * during the wait rejects it. Animation is broadcast-driven via `onMoveStream` for all scene
+   * viewers; the resolve value signals success only.
+   * @param scene The scene the tokens move on.
+   * @param moves The tokens, each once, with the way each is to go.
+   * @param gesture Optional identity of the user gesture the request belongs to; echoed on each
+   * published outcome so the single consumer raises one notice for it.
+   * @returns The streams of the tokens that moved and the refused tokens (see `onMoveOutcome` for
+   * a derived executed/truncated/rejected signal per token).
    * @example
    * ```
    * declare const session: WorldSession;
    * declare const sceneId: string;
    * declare const tokenId: string;
-   * const stream = await session.moveRequest(sceneId, tokenId, [[1, 1], [2, 2]]);
+   * const reply = await session.moveRequest(sceneId, [{ tokenId, path: [[1, 1], [2, 2]] }]);
    * ```
    */
-  moveRequest(
-    scene: string,
-    tokenId: string,
-    path: [number, number][],
-    gesture?: object,
-  ): Promise<MoveStream> {
+  moveRequest(scene: string, moves: TokenPath[], gesture?: object): Promise<MoveReply> {
+    const publish = (tokenId: string, outcome: "executed" | "truncated" | "rejected", reason?: unknown) => {
+      const paused = reason instanceof SessionPausedError;
+      for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome, ...(paused ? { paused } : {}) });
+    };
     if (!this.#ws) {
-      for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome: "rejected" });
+      for (const { tokenId } of moves) publish(tokenId, "rejected");
       return Promise.reject(new NotConnectedError());
     }
     const ws = this.#ws;
     const id = randomUuid();
-    const awaited = { label: this.#requestLabel("moved", tokenId), playerMoveOf: this.role === "gm" ? null : tokenId };
     // While the transport is open but not synced, queued edits are still unsent: the move waits
     // for them. Its reply time limit starts when it is sent, not while it waits.
-    const p: Promise<MoveStream> = this.#track(id, awaited, () =>
+    const p: Promise<MoveReply> = this.#track(id, { label: "move" }, () =>
       ws.connected && !this.#synced
-        ? new Promise<MoveStream>((resolve, reject) => {
+        ? new Promise<MoveReply>((resolve, reject) => {
             this.#offlineQueue.push({
               kind: "move",
-              run: () => ws.moveRequest(scene, tokenId, path, {}, id).then(resolve, reject),
+              run: () => ws.moveRequest(scene, moves, {}, id).then(resolve, reject),
               refuse: reject,
             });
           })
-        : ws.moveRequest(scene, tokenId, path, {}, id),
+        : ws.moveRequest(scene, moves, {}, id),
     );
     // An observability signal derived from THIS SAME promise without altering its
     // resolution for the caller. Derived from geometry, NOT from the frame's `truncated`
@@ -2069,22 +2070,23 @@ export class WorldSession {
     // reconstruct. It is `null` for a clipped observer and populated only for the mover/GM.
     // "truncated" = stop landed SHORT of the goal — a wall/mask/impassable-region gate cut the
     // move off before it arrived.
-    const goal = path.at(-1) ?? null;
+    // "rejected" covers every way a token can end up with no MoveStream: the server refusing it,
+    // the 10s correlated-request timeout, or a transport disconnect. Fail-safe by construction:
+    // a legal move whose confirmation is merely lost/delayed surfaces as "rejected", never
+    // as a false "executed".
     p.then(
-      (stream) => {
-        // A move that got nowhere stores nothing.
-        if (stream.durationMs === 0) this.#awaited.delete(id);
-        const executed = goal !== null && stream.stop[0] === goal[0] && stream.stop[1] === goal[1];
-        for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome: executed ? "executed" : "truncated" });
+      ({ streams, refused }) => {
+        // A request that moved nothing stores nothing.
+        if (streams.every((s) => s.durationMs === 0)) this.#awaited.delete(id);
+        for (const stream of streams) {
+          const goal = moves.find((m) => m.tokenId === stream.tokenId)?.path.at(-1) ?? null;
+          const executed = goal !== null && stream.stop[0] === goal[0] && stream.stop[1] === goal[1];
+          publish(stream.tokenId, executed ? "executed" : "truncated");
+        }
+        for (const tokenId of refused?.tokens ?? []) publish(tokenId, "rejected", refused?.error);
       },
-      // "rejected" covers every way this promise can fail to resolve with a MoveStream: a
-      // genuine server `MoveError`, the 10s correlated-request timeout, or a transport
-      // disconnect — not exclusively "the server refused the move". Fail-safe by construction:
-      // a legal move whose confirmation is merely lost/delayed surfaces as "rejected", never
-      // as a false "executed".
       (reason: unknown) => {
-        const paused = reason instanceof SessionPausedError;
-        for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome: "rejected", ...(paused ? { paused } : {}) });
+        for (const { tokenId } of moves) publish(tokenId, "rejected", reason);
       },
     );
     return p;
@@ -2194,7 +2196,7 @@ export class WorldSession {
     if (!this.#ws) return Promise.reject(new NotConnectedError());
     const ws = this.#ws;
     const id = randomUuid();
-    const awaited = { label: this.#requestLabel("changed", wallId), playerMoveOf: null };
+    const awaited = { label: this.#requestLabel("changed", [wallId]) };
     return this.#track(id, awaited, () => ws.toggleDoor(sceneId, wallId, to, id));
   }
 
@@ -2220,7 +2222,7 @@ export class WorldSession {
     const ws = this.#ws;
     const id = randomUuid();
     const label: UndoLabel = { verb: "added", docType: "region", name: null, count: 1 };
-    return this.#track(id, { label, playerMoveOf: null }, () => ws.placeEffect(module, placement, sceneId, shape, caster, id));
+    return this.#track(id, { label }, () => ws.placeEffect(module, placement, sceneId, shape, caster, id));
   }
 
   /** GM-only roll correction. Resolves/rejects with the correlated outcome.
@@ -2285,8 +2287,8 @@ export class WorldSession {
   ): Promise<WireMergeOutcome> {
     const ws = this.#ws;
     if (!ws) return Promise.reject(new NotConnectedError());
-    const label = msg.type === "merge_push" ? null : this.#requestLabel("changed", msg.child_id);
-    return this.#track(msg.request_id, { label, playerMoveOf: null }, () => ws.merge(msg, opts));
+    const label = msg.type === "merge_push" ? null : this.#requestLabel("changed", [msg.child_id]);
+    return this.#track(msg.request_id, { label }, () => ws.merge(msg, opts));
   }
 
   /** Draw one or more rows from a `table` document, posted as one chat message.

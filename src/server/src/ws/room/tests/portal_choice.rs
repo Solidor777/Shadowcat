@@ -724,10 +724,10 @@ async fn move_from_teleport_target(
     h: &MovementHandle,
 ) -> Result<crate::ws::room::MoveExecution, DataError> {
     h.room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![(450.0, 450.0), (450.0, 550.0)],

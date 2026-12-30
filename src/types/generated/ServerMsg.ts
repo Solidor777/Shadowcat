@@ -344,6 +344,10 @@ reason: PathErrorReason, } | { "type": "move_error",
  */
 request_id: string, 
 /**
+ * The tokens of the request that did not move.
+ */
+tokens: Array<string>, 
+/**
  * Player-presentable failure text.
  */
 message: string, 

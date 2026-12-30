@@ -365,7 +365,7 @@ async fn a_move_returns_the_walk() {
     call(&h, &key, "intent", json!({ "ops": [scene, token] })).await;
     let path = json!([[50.0, 50.0], [150.0, 50.0]]);
     let (scene, token) = (common::test_doc_id(1), common::test_doc_id(2));
-    let input = json!({ "scene": scene, "token_id": token, "path": path });
+    let input = json!({ "scene": scene, "moves": [{ "token_id": token, "path": path }] });
     let moved = call(&h, &key, "move_request", input).await;
     assert_eq!(moved["reply"]["type"], "move_stream", "{moved}");
     assert_eq!(moved["reply"]["token_id"], json!(token));

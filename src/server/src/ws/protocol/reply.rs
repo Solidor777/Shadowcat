@@ -196,6 +196,8 @@ pub enum UndoWarningKind {
     NotValid,
     /// Something the document points to is not there any more.
     LinkGone,
+    /// Someone else, or a region, has moved the token since. It was left where it is.
+    MovedSince,
 }
 
 /// One thing that did not go back as it was.

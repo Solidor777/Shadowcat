@@ -103,8 +103,8 @@ async fn undo_record_only_for_a_persons_own_change() {
     assert_eq!(records(&h, &mut tab, sent, 1).await, ["own"]);
     // The walk, then what the trap says.
     let walk = json!({
-        "scene": test_doc_id(SCENE), "token_id": test_doc_id(4),
-        "path": [[50.0, 50.0], [150.0, 50.0]],
+        "scene": test_doc_id(SCENE),
+        "moves": [{ "token_id": test_doc_id(4), "path": [[50.0, 50.0], [150.0, 50.0]] }],
     });
     let sent = message("move_request", "request_id", walk);
     let made = records(&h, &mut tab, sent, 2).await;

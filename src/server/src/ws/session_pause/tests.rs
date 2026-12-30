@@ -74,8 +74,7 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
         ClientMsg::MoveRequest(MoveRequestInput {
             request_id: id,
             scene: id,
-            token_id: id,
-            path: Vec::new(),
+            moves: Vec::new(),
         }),
         ClientMsg::CombatStart(CombatInput {
             request_id: id,
@@ -203,8 +202,7 @@ fn paused_replies_are_correlated_and_typed() {
     let mv = paused_reply(&ClientMsg::MoveRequest(MoveRequestInput {
         request_id: id,
         scene: Uuid::nil(),
-        token_id: Uuid::nil(),
-        path: Vec::new(),
+        moves: Vec::new(),
     }));
     assert!(matches!(
         mv,

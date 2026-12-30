@@ -698,7 +698,7 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
       budget_cells: null,
     },
     path_error: { type: "path_error", request_id: "r", message: "x", reason: "unreachable" },
-    move_error: { type: "move_error", request_id: "r", message: "x" },
+    move_error: { type: "move_error", request_id: "r", message: "x" , tokens: ["t1"]},
     chat_error: { type: "chat_error", request_id: "r", message: "x" },
     combat_error: { type: "combat_error", request_id: "r", message: "x" },
     combat_result: { type: "combat_result", request_id: "r", seq: 1 },
@@ -778,7 +778,7 @@ describe("parseServerMsg — paused refusals", () => {
   it("carries the paused reason on reject, move_error and combat_error frames", () => {
     const frames = [
       { type: "reject", intent_id: "i", reason: "paused", detail: null },
-      { type: "move_error", request_id: "r", message: "x", reason: "paused" },
+      { type: "move_error", request_id: "r", message: "x", tokens: ["t1"], reason: "paused" },
       { type: "combat_error", request_id: "r", message: "x", reason: "paused" },
     ];
     for (const frame of frames) {

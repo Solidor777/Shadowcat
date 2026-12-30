@@ -323,8 +323,10 @@ fn move_request_round_trip() {
     let req = ClientMsg::MoveRequest(MoveRequestInput {
         request_id: Uuid::from_u128(1),
         scene: Uuid::from_u128(2),
-        token_id: Uuid::from_u128(3),
-        path: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]],
+        moves: vec![TokenMove {
+            token_id: Uuid::from_u128(3),
+            path: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]],
+        }],
     });
     let wire = serde_json::to_string(&req).unwrap();
     assert!(wire.contains("\"type\":\"move_request\""), "got {wire}");
@@ -334,6 +336,7 @@ fn move_request_round_trip() {
     // Server replies with MoveError (rejection path) or MoveStream (success path); no MoveExecuted.
     let err = ServerMsg::MoveError {
         request_id: Uuid::from_u128(1),
+        tokens: vec![Uuid::from_u128(3)],
         message: "token is moving".into(),
         reason: None,
     };

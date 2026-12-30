@@ -21,7 +21,8 @@ pub(super) async fn handle_move_request(
     path: Vec<[f64; 2]>,
     request_id: Uuid,
 ) -> Option<ServerMsg> {
-    frame(scene::handle_move_request(room, repo, ctx, scene_id, token_id, path, request_id).await)
+    let moves = vec![crate::ws::protocol::TokenMove { token_id, path }];
+    frame(scene::handle_move_request(room, repo, ctx, scene_id, moves, request_id).await)
 }
 
 /// `scene::handle_toggle_door`.

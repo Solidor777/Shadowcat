@@ -921,6 +921,7 @@ async fn only_the_persons_own_change_can_be_named() {
     let op = p.update(1, &[("/name", Some(json!("Dust")))]).await;
     let used_up = Uuid::new_v4();
     let spent = Spent {
+        token: test_uuid(2),
         combatant: test_uuid(1),
         amount: 1.0,
         round: 1,
@@ -928,10 +929,8 @@ async fn only_the_persons_own_change_can_be_named() {
     };
     let tag = WriteTag {
         intent_id: Some(used_up),
-        undo: Some(UndoKind::SpentFor {
-            seq: own.seq,
-            spent,
-        }),
+        undo: Some(UndoKind::SpentFor { seq: own.seq }),
+        spent: vec![spent],
         ..WriteTag::default()
     };
     let origin = WriteOrigin::Client;

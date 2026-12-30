@@ -67,10 +67,10 @@ async fn move_down(
     who: &PermissionContext,
 ) -> Result<crate::ws::room::MoveExecution, DataError> {
     h.room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             who,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![h.start, (50.0, 150.0)],
@@ -166,10 +166,10 @@ async fn execute_move_zero_progress_move_commits_no_update() {
     let (mut rx, _) = h.room.subscribe();
     let res = h
         .room
-        .execute_move(
+        .execute_single_move(
             &h.repo,
             &h.player,
-            crate::ws::room::MoveRequestInputs {
+            crate::ws::room::SingleMove {
                 scene_id: h.scene_id,
                 token: h.token_id,
                 path: vec![(150.0, 50.0), h.adj2],

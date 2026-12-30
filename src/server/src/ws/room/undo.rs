@@ -20,7 +20,7 @@ use crate::data::membership::PermissionContext;
 use crate::data::permission::{paths_overlap, TOKEN_DOC_TYPE};
 use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::{StoredCommand, WriteTag};
-use crate::data::undo_record::{MovedFiles, UndoKind, UNDO_KEPT};
+use crate::data::undo_record::{MovedFiles, Spent, UndoKind, UNDO_KEPT};
 use crate::data::DataError;
 use crate::ws::conn::merge_intents::may_still_merge;
 use crate::ws::protocol::{AssetOp, ChangeRef, ServerMsg, UndoWarning, UndoWarningKind};
@@ -396,7 +396,7 @@ impl Room {
             placed: matches!(first, UndoKind::Placed { .. }),
             merged: first == UndoKind::Merge,
         };
-        let mut spent = None;
+        let mut spent = Vec::new();
         let plan = match first {
             UndoKind::Move | UndoKind::Portal => {
                 let (groups, notes, moved) =
@@ -451,9 +451,8 @@ impl Room {
         let kind = UndoKind::Reversal {
             root: root.command.seq,
             undone: !change.is_redo(),
-            spent,
         };
-        let mut done = self.write_plan(repo, ctx, plan, kind, req).await?;
+        let mut done = self.write_plan(repo, ctx, plan, kind, &spent, req).await?;
         let notes = std::mem::take(&mut done.notes);
         let told = self.warnings(repo, ctx, &stored, done.command.as_ref(), notes);
         // What was written stays written, so a failed read only costs the warnings.
@@ -528,6 +527,7 @@ impl Room {
         ctx: &PermissionContext,
         plan: Plan,
         kind: UndoKind,
+        spent: &[Spent],
         req: UndoRequest,
     ) -> Result<PutBack, UndoRefusal> {
         let Plan {
@@ -543,7 +543,10 @@ impl Room {
                 notes,
             });
         }
-        let command = match self.write_groups(repo, ctx, &groups, kind, req).await {
+        let command = match self
+            .write_groups(repo, ctx, &groups, kind, spent, req)
+            .await
+        {
             Ok(command) => command,
             Err(error) if at_fault(&error) => {
                 groups = self
@@ -552,7 +555,7 @@ impl Room {
                 if groups.is_empty() {
                     return Err(impossible());
                 }
-                self.write_groups(repo, ctx, &groups, kind, req)
+                self.write_groups(repo, ctx, &groups, kind, spent, req)
                     .await
                     .map_err(not_now)?
             }
@@ -569,21 +572,33 @@ impl Room {
         })
     }
 
-    /// Commits `groups`, and lets the scene and the sounds follow without setting anything off.
+    /// Commits `groups`, recording as `spent` the shares of the combatants that are written, and lets the scene and the sounds follow without setting anything off.
     async fn write_groups(
         &self,
         repo: &dyn Repository,
         ctx: &PermissionContext,
         groups: &[Group],
         kind: UndoKind,
+        spent: &[Spent],
         req: UndoRequest,
     ) -> Result<Command, DataError> {
         let ops = ops_of(groups);
+        // A group left out takes its share of the movement with it.
+        let written = |combatant| {
+            ops.iter()
+                .any(|op| matches!(op, Operation::Update { doc_id, .. } if *doc_id == combatant))
+        };
+        let spent: Vec<Spent> = spent
+            .iter()
+            .filter(|share| written(share.combatant))
+            .copied()
+            .collect();
         let before = self.before_write(repo, &ops).await;
         let tag = WriteTag {
             intent_id: Some(req.request_id),
             preview: false,
             undo: Some(kind),
+            spent,
         };
         let command = self
             .commit_ops_locked(repo, ctx, ops, req.ts, WriteOrigin::Undo, tag)
@@ -700,7 +715,7 @@ impl Room {
                     ops_of(&tried),
                     ts,
                     WriteOrigin::Undo,
-                    preview,
+                    preview.clone(),
                 )
                 .await;
             match verdict {

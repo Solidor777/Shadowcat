@@ -2819,9 +2819,12 @@ impl Repository for SqliteRepository {
                 .await?,
             ));
         }
-        let undo = undo
+        let mut undo = undo
             .map(|undo| undo.finish(&sequenced.ops, &post_images))
             .transpose()?;
+        if let Some(record) = &mut undo {
+            record.spent = tag.spent;
+        }
         let stored = StoredCommand {
             command: sequenced,
             snapshot: CommandSnapshot {

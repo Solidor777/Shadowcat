@@ -1,5 +1,6 @@
 //! A token's move and a door's flip: the checks, the commit and what the room sends for them.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use uuid::Uuid;
@@ -9,10 +10,11 @@ use crate::commands::call::dry_run;
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::engine as eng;
 use crate::data::membership::PermissionContext;
-use crate::data::repository::Repository;
+use crate::data::repository::{Repository, RightToCheck};
 use crate::data::snapshot::WriteTag;
 use crate::data::undo_record::{Spent, UndoKind};
 use crate::data::DataError;
+use crate::ws::handlers::documents::MAX_INTENT_OPS_GM;
 use crate::ws::protocol::{MoveStreamReply, ServerMsg};
 
 /// The room-facing result of a server-authoritative token move. Production code reads only
@@ -39,20 +41,83 @@ pub(crate) struct MoveExecution {
     pub frame: Arc<ServerMsg>,
 }
 
-/// Grouped inputs to `Room::execute_move`, avoiding a >7-argument signature (`&self`, `repo`,
-/// and `ctx` plus these five would otherwise total 8).
+/// What `Room::execute_move` did with the tokens of one request.
+pub(crate) struct MovesExecution {
+    /// The tokens that were judged, in the request's order, each with its frame.
+    pub moves: Vec<MoveExecution>,
+    /// The tokens that were refused, each with why.
+    pub refused: Vec<(Uuid, DataError)>,
+}
+
+/// Grouped inputs to `Room::execute_move`, avoiding a >7-argument signature.
 pub(crate) struct MoveRequestInputs {
-    /// The scene the request names — checked for agreement against the token's own scene
+    /// The scene the request names — checked for agreement against each token's own scene
     /// (`Room::execute_move`'s scene-derivation invariant) but never used to select gate inputs.
     pub scene_id: Uuid,
-    /// The token being moved.
-    pub token: Uuid,
-    /// Ordered scene-coordinate waypoints, start through goal.
-    pub path: Vec<(f64, f64)>,
+    /// Each token with its ordered scene-coordinate waypoints, start through goal.
+    pub moves: Vec<(Uuid, Vec<(f64, f64)>)>,
     /// Server-authoritative commit timestamp (also `MoveStream.start_server_ms`).
     pub ts: i64,
     /// Correlates the resulting `MoveStream`/`MoveError` with the originating `MoveRequest`.
     pub request_id: Uuid,
+}
+
+/// The inputs of `Room::execute_single_move`.
+#[cfg(test)]
+pub(crate) struct SingleMove {
+    /// `MoveRequestInputs::scene_id`.
+    pub scene_id: Uuid,
+    /// The token being moved.
+    pub token: Uuid,
+    /// Its waypoints.
+    pub path: Vec<(f64, f64)>,
+    /// `MoveRequestInputs::ts`.
+    pub ts: i64,
+    /// `MoveRequestInputs::request_id`.
+    pub request_id: Uuid,
+}
+
+/// What every token of one move request is judged by.
+#[derive(Clone, Copy)]
+struct MoveAsked<'a> {
+    /// The scene the request names.
+    scene_id: Uuid,
+    /// The server's clock at the request, for the moving lock.
+    now: i64,
+    /// The world's capability defaults.
+    world_defaults: &'a crate::data::document::WorldCapDefaults,
+}
+
+/// One token's move, judged and not yet written.
+struct PlannedMove {
+    /// The token.
+    token: Uuid,
+    /// The scene it lives in.
+    scene: Uuid,
+    /// The position writes; empty when the token gets nowhere.
+    changes: Vec<FieldChange>,
+    /// Where it ends.
+    stop: (f64, f64),
+    /// The animation's length in milliseconds.
+    duration_ms: f64,
+    /// The position samples of the frame.
+    samples: Vec<crate::scene::move_stream::PosSamplePt>,
+    /// The mover's vision samples.
+    mover_vision: Option<Vec<crate::scene::move_stream::VisionSamplePt>>,
+    /// The carried light samples.
+    mover_light: Option<Vec<crate::scene::move_stream::LightSamplePt>>,
+    /// The terrain-weighted cost walked.
+    cost: f64,
+    /// Whether it stopped short of the goal.
+    truncated: bool,
+    /// The cells the walk entered, for the region triggers.
+    entered: Vec<(i32, i32)>,
+    /// Whether a region arrested it at `stop`.
+    arrested: bool,
+    /// The center cell of `stop`.
+    stop_cell: (i32, i32),
+    /// The movement to take from the token's combatant.
+    spend: Option<ResolvedBudget>,
 }
 
 /// Grouped inputs to `Room::toggle_door` (mirroring `MoveRequestInputs`).
@@ -238,6 +303,7 @@ impl BudgetGate {
 /// cost_to_resource`) and the post-move decrement (`MoveOutcome.cost * cost_to_resource`) share
 /// one conversion: the scene's `per_cell` distance under `PerCell`, or `1.0` under `Spaces`
 /// (`MoveOutcome.cost` is already in the same units as the budget).
+#[derive(Clone)]
 pub(crate) struct ResolvedBudget {
     /// The combatant document to decrement on a successful move.
     combatant_id: Uuid,
@@ -547,15 +613,22 @@ impl Room {
         repo: &dyn Repository,
         ctx: &PermissionContext,
         req: MoveRequestInputs,
-    ) -> Result<MoveExecution, DataError> {
-        use crate::scene::{move_exec, MovementRestriction};
+    ) -> Result<MovesExecution, DataError> {
         let MoveRequestInputs {
             scene_id,
-            token,
-            path,
+            moves,
             ts,
             request_id,
         } = req;
+        let mut named = HashSet::new();
+        if moves.is_empty()
+            || moves.len() > MAX_INTENT_OPS_GM
+            || !moves.iter().all(|(token, _)| named.insert(*token))
+        {
+            return Err(DataError::OpFailed(format!(
+                "a move names at least one and at most {MAX_INTENT_OPS_GM} tokens, each once"
+            )));
+        }
 
         // Trusted server clock captured before the guard so the moving-lock end epoch is
         // consistent for both the check and the post-commit insert.
@@ -566,6 +639,267 @@ impl Room {
         // check/set, and the commit against concurrent publishes and execute_move calls.
         // Safe to hold across awaits (tokio Mutex); scene read locks remain scoped below.
         let _guard = self.publish_guard.lock().await;
+
+        // --- World capability defaults, resolved before any scene read guard ---
+        // An input to the combat gate's whole-document `cap::READ` resolution
+        // (`SceneEcs::combatant_for_token` → `ctx_access` → `resolve_access_world`) and to the
+        // visibility mask's observer-vision source admission (`visible_cells_cached` →
+        // `gather_vision_sources_in_scene` → `user_access`), both of which run UNDER that guard —
+        // and a scene read guard is never held across an await. Propagates its error rather than
+        // defaulting: an unresolvable authority input fails closed (the move is refused).
+        let world_defaults = repo.world_cap_defaults(self.world_id).await?;
+        let asked = MoveAsked {
+            scene_id,
+            now,
+            world_defaults: &world_defaults,
+        };
+
+        // Every token is judged against the world before the request writes anything. A refused
+        // one is left out and the others go on.
+        let mut planned: Vec<PlannedMove> = Vec::new();
+        let mut refused = Vec::new();
+        // The movement of each combatant: what has been used so far, its budget as the first token
+        // found it, and the share of each token.
+        let mut taken: HashMap<Uuid, f64> = HashMap::new();
+        let mut budgets: Vec<ResolvedBudget> = Vec::new();
+        let mut spent: Vec<Spent> = Vec::new();
+        for (token, path) in moves {
+            match self.plan_move(repo, ctx, asked, token, &path, &taken).await {
+                Ok(one) => {
+                    if let Some(rb) = &one.spend {
+                        // Floored at zero; `rb.current` is what the tokens before this one left.
+                        let left = (rb.current - one.cost * rb.cost_to_resource).max(0.0);
+                        let amount = rb.current - left;
+                        if amount != 0.0 {
+                            if !taken.contains_key(&rb.combatant_id) {
+                                budgets.push(rb.clone());
+                            }
+                            *taken.entry(rb.combatant_id).or_default() += amount;
+                            spent.push(Spent {
+                                token,
+                                combatant: rb.combatant_id,
+                                amount,
+                                round: rb.round,
+                                turn: rb.turn,
+                            });
+                        }
+                    }
+                    planned.push(one);
+                }
+                Err(error) => refused.push((token, error)),
+            }
+        }
+
+        // --- Atomic commit (publish_guard already held — single acquisition, no re-entry) ---
+        // PRECONDITION: commit_ops_locked requires the caller to hold publish_guard for its
+        // full duration; it is non-reentrant.
+        //
+        // The position writes commit ALONE under `WriteOrigin::Client` — never bundled with the
+        // combat decrement below. `apply_intent`'s ownership/capability check is skipped for every
+        // op in a batch whenever ANY op in it carries `CombatTransition`; bundling the two under
+        // one origin lets the decrement silently waive the ownership check on the token-position
+        // writes, so any authenticated non-GM could move any other player's token once combat is
+        // active.
+        let ops: Vec<Operation> = planned
+            .iter()
+            .filter(|one| !one.changes.is_empty())
+            .map(|one| Operation::Update {
+                doc_id: one.token,
+                changes: one.changes.clone(),
+            })
+            .collect();
+        let moved = if ops.is_empty() {
+            None
+        } else {
+            let tag = WriteTag {
+                intent_id: Some(request_id),
+                undo: Some(UndoKind::Move),
+                ..WriteTag::default()
+            };
+            let command = self
+                .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Client, tag)
+                .await?;
+            Some(command.seq)
+        };
+
+        // Combat resource decrement: a SEPARATE commit against DIFFERENT documents (the
+        // combatants), issued only after the position commit above has succeeded. Each pre-image
+        // is read from the gate's own scene snapshot — the position commit touches only tokens, so
+        // it cannot have staled it. A conflict here (a concurrent write to a combatant) surfaces
+        // as `DataError::Conflict` and does NOT roll back the positions: they are authoritative
+        // once they land.
+        if let Some(seq) = moved.filter(|_| !budgets.is_empty()) {
+            let decrement_ops = budgets
+                .iter()
+                .map(|rb| Operation::Update {
+                    doc_id: rb.combatant_id,
+                    changes: vec![FieldChange {
+                        remove: false,
+                        path: format!("/engine/resources/{}/current", rb.resource),
+                        // `None` = the entry was absent at gate time: the OCC pre-image is Null
+                        // and this write materializes it.
+                        old: match rb.stored {
+                            Some(s) => serde_json::json!(s),
+                            None => serde_json::Value::Null,
+                        },
+                        // `rb.current` is what the combatant had before the request.
+                        new: serde_json::json!((rb.current - taken[&rb.combatant_id]).max(0.0)),
+                    }],
+                })
+                .collect();
+            let tag = WriteTag {
+                undo: Some(UndoKind::SpentFor { seq }),
+                spent,
+                ..WriteTag::default()
+            };
+            if let Err(err) = self
+                .commit_ops_locked(
+                    repo,
+                    ctx,
+                    decrement_ops,
+                    ts,
+                    WriteOrigin::CombatTransition,
+                    tag,
+                )
+                .await
+            {
+                tracing::debug!(
+                    ?err,
+                    "movement-budget decrement commit failed after the positions were committed; \
+                     the move stands, the resource spend was not recorded"
+                );
+            }
+        }
+
+        let mut frames = Vec::with_capacity(planned.len());
+        for one in &mut planned {
+            let frame = Arc::new(wire_move_stream(
+                request_id,
+                one.token,
+                ctx.user_id,
+                ts,
+                one.scene,
+                WireMoveInputs {
+                    stop: one.stop,
+                    duration_ms: one.duration_ms,
+                    samples: &one.samples,
+                    mover_vision: one.mover_vision.take(),
+                    mover_light: one.mover_light.take(),
+                    cost: one.cost,
+                    truncated: one.truncated,
+                },
+            ));
+            // Update the moving lock after a successful commit (still inside publish_guard, so
+            // the check in `plan_move` and this insert form one atomic check-and-set). Uses the
+            // server-owned `now`, never `ts`. Expired entries are pruned so the map stays bounded.
+            // Sub-ms floor: ceil().max(1) guarantees end > now for any real move. A token that
+            // goes nowhere never holds the lock. Registered BEFORE the region triggers below fire:
+            // a teleport trigger ends this token's active stream. In a dry run the token does not
+            // move, so nothing may hold back its next move.
+            if !one.changes.is_empty() && !dry_run() {
+                let mut moving = self.moving.lock().await;
+                moving.retain(|_, st| now < st.end_ms);
+                moving.insert(
+                    one.token,
+                    ActiveStream {
+                        mover: ctx.user_id,
+                        scene: one.scene,
+                        end_ms: now + (one.duration_ms.ceil() as i64).max(1),
+                        frame: frame.clone(),
+                    },
+                );
+            }
+            frames.push(MoveExecution {
+                #[cfg(test)]
+                scene: one.scene,
+                #[cfg(test)]
+                stop: one.stop,
+                #[cfg(test)]
+                duration_ms: one.duration_ms,
+                frame,
+            });
+        }
+
+        // Region triggers, fired AFTER the position commit AND the combat decrement: a
+        // `ResourceDelta` trigger can write the very combatant/resource the decrement just
+        // wrote, so effects run last and read freshly committed state. A SEPARATE commit under
+        // `WriteOrigin::Trigger`, never batched with the client-origin position writes. A token
+        // that went nowhere reports nothing, and its skipped membership update means it does NOT
+        // heal a stale `SceneEcs::region_membership` entry (e.g. post-restart): healing defers to
+        // the first move with real progress.
+        for one in planned.into_iter().filter(|one| !one.changes.is_empty()) {
+            self.fire_region_triggers(
+                repo,
+                ctx,
+                TriggerReport {
+                    scene: one.scene,
+                    token: one.token,
+                    entered: one.entered,
+                    arrest_stop: one.arrested.then_some(one.stop),
+                    occupancy: vec![one.stop_cell],
+                    enter_only: None,
+                    moved_by: moved,
+                },
+                ts,
+                true,
+            )
+            .await;
+            self.fire_attached_region_triggers(repo, ctx, one.token, ts, true)
+                .await;
+        }
+
+        Ok(MovesExecution {
+            moves: frames,
+            refused,
+        })
+    }
+
+    /// `execute_move` for one token: its frame, or why it was refused.
+    #[cfg(test)]
+    pub(crate) async fn execute_single_move(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        one: SingleMove,
+    ) -> Result<MoveExecution, DataError> {
+        let inputs = MoveRequestInputs {
+            scene_id: one.scene_id,
+            moves: vec![(one.token, one.path)],
+            ts: one.ts,
+            request_id: one.request_id,
+        };
+        let mut done = self.execute_move(repo, ctx, inputs).await?;
+        match done.refused.pop() {
+            Some((_, error)) => Err(error),
+            None => Ok(done.moves.remove(0)),
+        }
+    }
+
+    /// Judges one token's move against the world as it stands, writing nothing: every gate of
+    /// `execute_move` and, for a token that gets somewhere, the right to write its position.
+    /// `taken` is the movement each combatant has already used up in the same request. The caller
+    /// holds `publish_guard`.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// let planned = self.plan_move(repo, ctx, asked, token, &path, &taken).await?;
+    /// ```
+    async fn plan_move(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        asked: MoveAsked<'_>,
+        token: Uuid,
+        path: &[(f64, f64)],
+        taken: &HashMap<Uuid, f64>,
+    ) -> Result<PlannedMove, DataError> {
+        use crate::scene::{move_exec, MovementRestriction};
+        let MoveAsked {
+            scene_id,
+            now,
+            world_defaults,
+        } = asked;
 
         // --- Moving-lock check (lazy expiry: absent or expired entries are allowed) ---
         // Serialized by publish_guard: no concurrent execute_move for this room can race
@@ -580,18 +914,6 @@ impl Room {
                 }
             }
         }
-
-        // --- World capability defaults, resolved before the scene read guard ---
-        // An input to the combat gate's whole-document `cap::READ` resolution
-        // (`SceneEcs::combatant_for_token` → `ctx_access` → `resolve_access_world`) and to the
-        // visibility mask's observer-vision source admission (`visible_cells_cached` →
-        // `gather_vision_sources_in_scene` → `user_access`), both of which run
-        // UNDER that guard — and a scene read guard is never held across an await, so the
-        // settings read has to happen ahead of it. Fetched unconditionally rather than only when
-        // a combat turns out to be running: whether one is running is itself only knowable under
-        // the guard. Propagates its error rather than defaulting: an unresolvable authority input
-        // fails closed (the move is refused) instead of being guessed at.
-        let world_defaults = repo.world_cap_defaults(self.world_id).await?;
 
         // --- Resolve gate inputs under the ECS read lock ---
         // restriction, cell, visible, and the derived footprint are all resolved while holding
@@ -707,7 +1029,7 @@ impl Room {
             // there is no active combat on the token's own scene, or the token is not fighting in
             // it. `MoveGateInputs.budget` and the turn/resource checks below are resolved from
             // this once the guard is dropped.
-            budget_gate = budget_gate_for_token(&scene, token_scene, token, ctx, &world_defaults);
+            budget_gate = budget_gate_for_token(&scene, token_scene, token, ctx, world_defaults);
 
             let lenient = settings.partial_cell_leniency;
             is_revealed = matches!(restriction, MovementRestriction::Revealed);
@@ -722,7 +1044,7 @@ impl Room {
                 scene.visible_cells_cached(
                     ctx.user_id,
                     ctx.world_role,
-                    &world_defaults,
+                    world_defaults,
                     token_scene,
                     lenient,
                     mover_elevation,
@@ -757,9 +1079,18 @@ impl Room {
                 }
                 BudgetResolution::Resolved {
                     budget_cells,
-                    decrement,
+                    mut decrement,
                 } => {
                     move_budget_cells = budget_cells;
+                    // Tokens of one request can share a combatant: each walks on what the ones
+                    // before it left.
+                    if let Some(rb) = &mut decrement {
+                        let used = taken.get(&rb.combatant_id).copied().unwrap_or(0.0);
+                        if used > 0.0 {
+                            rb.current -= used;
+                            move_budget_cells = budget_cells.map(|_| rb.resource_cells());
+                        }
+                    }
                     resolved_budget = decrement;
                 }
             }
@@ -820,7 +1151,7 @@ impl Room {
                     mover_elevation: scene.token_mover_elevation(token),
                 },
                 token,
-                &path,
+                path,
                 is_gm,
                 footprint,
             )
@@ -873,7 +1204,7 @@ impl Room {
                 None
             } else {
                 let mut sight =
-                    scene.sight_sources(ctx.user_id, ctx.world_role, &world_defaults, token_scene);
+                    scene.sight_sources(ctx.user_id, ctx.world_role, world_defaults, token_scene);
                 if let Some(rotation) = committed_rotation {
                     sight.turn_source(token, rotation);
                 }
@@ -906,60 +1237,38 @@ impl Room {
                 });
         } // scene read lock dropped — commit_ops_locked awaits safely under publish_guard
 
-        // Zero-progress move (stop == start): return immediately without writing.
+        // A token that gets nowhere (the very first step was blocked) is written nowhere: it has
+        // no position writes, spends nothing and reports no cell.
         // Invariant: render_path always contains at least `start` (path.len() >= 2 was
-        // validated by execute_move), so this only fires when the very first step was blocked.
-        // Skipping the fire below also skips the `SceneEcs::region_membership` update —
-        // the token's occupancy provably did not change, which is correct, but it means a
-        // stale entry (e.g. a fresh post-restart table) is NOT healed by a zero-progress
-        // move: healing defers to the first move with real progress.
+        // validated by execute_move).
         if (outcome.stop.0 - start.0).abs() < 1e-9 && (outcome.stop.1 - start.1).abs() < 1e-9 {
-            let zero_samples = vec![crate::scene::move_stream::PosSamplePt {
-                t_ms: 0.0,
-                pos: start,
-            }];
-            let frame = Arc::new(wire_move_stream(
-                request_id,
+            return Ok(PlannedMove {
                 token,
-                ctx.user_id,
-                ts,
-                token_scene,
-                WireMoveInputs {
-                    stop: start,
-                    duration_ms: 0.0,
-                    samples: &zero_samples,
-                    mover_vision: None,
-                    mover_light: None,
-                    cost: 0.0,
-                    // Not hardcoded false: this branch is reached only when the very first
-                    // step was blocked, so the outcome is truncated. Reading it keeps the wire
-                    // signal derived from the executor rather than restated here.
-                    truncated: outcome.truncated,
-                },
-            ));
-            // NOT registered in `moving`: a zero-duration move never held the lock, and
-            // there is no in-flight animation to re-clip against.
-            return Ok(MoveExecution {
-                #[cfg(test)]
                 scene: token_scene,
-                #[cfg(test)]
+                changes: Vec::new(),
                 stop: start,
-                #[cfg(test)]
                 duration_ms: 0.0,
-                frame,
+                samples: vec![crate::scene::move_stream::PosSamplePt {
+                    t_ms: 0.0,
+                    pos: start,
+                }],
+                mover_vision: None,
+                mover_light: None,
+                cost: 0.0,
+                // Not hardcoded false: the very first step was blocked, so the outcome is
+                // truncated. Reading it keeps the wire signal derived from the executor.
+                truncated: outcome.truncated,
+                entered: Vec::new(),
+                arrested: false,
+                stop_cell,
+                spend: None,
             });
         }
 
-        // --- Atomic commit (publish_guard already held — single acquisition, no re-entry) ---
-        // PRECONDITION: commit_ops_locked requires the caller to hold publish_guard for its
-        // full duration. The guard was acquired at the top of this function and is still held
-        // here — no re-acquisition needed or allowed (tokio Mutex is non-reentrant; re-acquiring
-        // would deadlock). The position ops write ONLY `/engine/x,y` — position lives
-        // exclusively in the engine band; `/system` is game-system data and is never touched by
-        // movement. `old` is keyed on the authoritative ECS-read `start` (the committed start
-        // `SceneEcs::token_move` returns, itself `/engine/x,y`) so the optimistic-concurrency
+        // The position writes are `/engine/x,y` only — position lives exclusively in the engine
+        // band. `old` is keyed on the authoritative ECS-read `start` so the optimistic-concurrency
         // check in `apply_intent` passes as defense-in-depth.
-        let mut position_changes = vec![
+        let mut changes = vec![
             FieldChange {
                 remove: false,
                 path: "/engine/x".into(),
@@ -979,178 +1288,35 @@ impl Room {
         // rotates too: the GM exemption covers gameplay gates, not a cosmetic write.
         if let (Some(current_rotation), Some(new_rotation)) = (auto_rotate_from, committed_rotation)
         {
-            position_changes.push(FieldChange {
+            changes.push(FieldChange {
                 remove: false,
                 path: "/engine/rotation".into(),
                 old: serde_json::json!(current_rotation),
                 new: serde_json::json!(new_rotation),
             });
         }
-        let ops = vec![Operation::Update {
-            doc_id: token,
-            changes: position_changes,
-        }];
-
-        // Position write commits ALONE under `WriteOrigin::Client`, UNCONDITIONALLY — never
-        // bundled with the combat decrement below. `apply_intent`'s ownership/capability check
-        // (`!origin.skips_capability_gates() && !access.has(need)`) is skipped for every
-        // op in a batch whenever ANY op in it carries `CombatTransition`; bundling the two under
-        // one origin let a `CombatTransition`-tagged decrement silently waive the ownership check
-        // on the token-position write in the same batch, so any authenticated non-GM could move
-        // any other player's token by naming their `token_id` once combat is active. Splitting
-        // the commit is the fix: the position write's origin can never be anything but `Client`.
-        let tag = WriteTag {
-            intent_id: Some(request_id),
-            undo: Some(UndoKind::Move),
-            ..WriteTag::default()
+        // The same authorization `apply_intent` makes, asked for this token alone, so that a
+        // token the caller may not move is refused without refusing the others.
+        let right = RightToCheck::Update {
+            doc: token,
+            changes: changes.clone(),
         };
-        let moved = self
-            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Client, tag)
-            .await?;
-
-        // Combat resource decrement: a SEPARATE commit against a DIFFERENT document (the
-        // combatant), issued only after the position commit above has succeeded. Floored at zero
-        // (`max(0.0)`); skipped entirely when the walked distance spent nothing (a zero-progress/
-        // zero-cost move, or a combatant this gate never applied to). The pre-image (`old`) is
-        // read from the SAME scene-read-guard snapshot the turn/resource validation used, before
-        // any `.await` — the position commit touches only the token document, never the
-        // combatant, so it cannot have staled this pre-image by the time this second commit
-        // fires. A conflict here (e.g. a genuine concurrent write to the combatant) surfaces as
-        // `DataError::Conflict` and is NOT rolled back into the already-committed position move:
-        // the position write is authoritative once it lands, and failing the whole call over a
-        // decrement conflict would leave the client's token stuck out of sync with what was
-        // actually written.
-        if let Some(rb) = &resolved_budget {
-            let spent = outcome.cost * rb.cost_to_resource;
-            if spent != 0.0 {
-                let new_current = (rb.current - spent).max(0.0);
-                let decrement_ops = vec![Operation::Update {
-                    doc_id: rb.combatant_id,
-                    changes: vec![FieldChange {
-                        remove: false,
-                        path: format!("/engine/resources/{}/current", rb.resource),
-                        // `None` = the entry was absent at gate time: the OCC
-                        // pre-image is Null and this write materializes it.
-                        old: match rb.stored {
-                            Some(s) => serde_json::json!(s),
-                            None => serde_json::Value::Null,
-                        },
-                        new: serde_json::json!(new_current),
-                    }],
-                }];
-                let tag = WriteTag {
-                    undo: Some(UndoKind::SpentFor {
-                        seq: moved.seq,
-                        spent: Spent {
-                            combatant: rb.combatant_id,
-                            amount: rb.current - new_current,
-                            round: rb.round,
-                            turn: rb.turn,
-                        },
-                    }),
-                    ..WriteTag::default()
-                };
-                if let Err(err) = self
-                    .commit_ops_locked(
-                        repo,
-                        ctx,
-                        decrement_ops,
-                        ts,
-                        WriteOrigin::CombatTransition,
-                        tag,
-                    )
-                    .await
-                {
-                    tracing::debug!(
-                        combatant = %rb.combatant_id, resource = %rb.resource, ?err,
-                        "movement-budget decrement commit failed after the position move already \
-                         committed; the move stands, the resource spend was not recorded"
-                    );
-                }
-            }
-        }
-
-        // Build the wire frame before registering it.
-        let frame = Arc::new(wire_move_stream(
-            request_id,
+        repo.check_rights(ctx, self.world_id, &[right]).await?;
+        Ok(PlannedMove {
             token,
-            ctx.user_id,
-            ts,
-            token_scene,
-            WireMoveInputs {
-                stop: outcome.stop,
-                duration_ms,
-                samples: &samples,
-                mover_vision,
-                mover_light,
-                cost: outcome.cost,
-                truncated: outcome.truncated,
-            },
-        ));
-
-        // --- Update the moving lock after a successful commit (still inside publish_guard) ---
-        // Serialized by publish_guard: the check above and this insert form one atomic
-        // check-and-set with no window for a concurrent execute_move to slip through.
-        // Uses server-owned `now` (captured at entry), never the caller-supplied `ts`
-        // (which is only used for the committed event timestamp and is not trusted for timing).
-        // Lazy expiry: prune expired entries before inserting so the map stays bounded in
-        // long sessions (tokens that moved once and never moved again do not leak permanently).
-        // Sub-ms floor: a non-zero-progress move whose duration rounds to 0 ms would let the
-        // next request pass immediately; ceil().max(1) guarantees end > now for any real move.
-        // Registered BEFORE the region triggers below fire: a teleport trigger ends this
-        // token's active stream (`apply_region_trigger_effects`), which removes this entry.
-        // In a dry run the token does not move, so nothing may hold back its next move.
-        if !dry_run() {
-            let mut moving = self.moving.lock().await;
-            moving.retain(|_, st| now < st.end_ms);
-            moving.insert(
-                token,
-                ActiveStream {
-                    mover: ctx.user_id,
-                    scene: token_scene,
-                    end_ms: now + (duration_ms.ceil() as i64).max(1),
-                    frame: frame.clone(),
-                },
-            );
-        }
-
-        // Region triggers, fired AFTER the position commit AND the combat decrement: a
-        // `ResourceDelta` trigger can write the very combatant/resource the decrement just
-        // wrote, so effects run last and read freshly committed state (the decrement's own
-        // pre-image was captured pre-commit and must not be raced by an effect write). A
-        // SEPARATE commit under `WriteOrigin::Trigger`, never batched with the
-        // client-origin position write — the same split discipline the position commit above
-        // states. The zero-progress early return above never reaches here, and it has no
-        // entered cells to report in any case — and its skipped membership update means a
-        // zero-progress move also does NOT heal a stale `SceneEcs::region_membership`
-        // entry (e.g. post-restart): healing defers to the first move with real progress.
-        self.fire_region_triggers(
-            repo,
-            ctx,
-            TriggerReport {
-                scene: token_scene,
-                token,
-                entered: outcome.entered_cells.clone(),
-                arrest_stop: outcome.arrested.then_some(outcome.stop),
-                occupancy: vec![stop_cell],
-                enter_only: None,
-                moved_by: Some(moved.seq),
-            },
-            ts,
-            true,
-        )
-        .await;
-        self.fire_attached_region_triggers(repo, ctx, token, ts, true)
-            .await;
-
-        Ok(MoveExecution {
-            #[cfg(test)]
             scene: token_scene,
-            #[cfg(test)]
+            changes,
             stop: outcome.stop,
-            #[cfg(test)]
             duration_ms,
-            frame,
+            samples,
+            mover_vision,
+            mover_light,
+            cost: outcome.cost,
+            truncated: outcome.truncated,
+            entered: outcome.entered_cells,
+            arrested: outcome.arrested,
+            stop_cell,
+            spend: resolved_budget,
         })
     }
 
