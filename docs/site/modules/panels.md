@@ -53,12 +53,12 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
 
 ## Escape
 
-Escape in a text field saves it and leaves the field; nothing is sent or submitted. The next press
-closes the window the field is in, as its close button does: a dialog, a floating or popped-out
-panel, a sheet, or the panel shown on a phone. A docked panel such as chat stays open. A module's
-field needs nothing for this; an edit that losing focus does not save adds the `escapeSave` action
-from `@shadowcat/ui-kit`, and a module's own dismissible surface registers with
-`escapeCoordinator`.
+Escape in a text field saves it and leaves the field. It sends no chat message and creates nothing
+from a half-filled form. The next press closes the window the field is in, as its close button does:
+a dialog, a floating or popped-out panel, a sheet, or the panel shown on a phone. A docked panel such
+as chat stays open. A module's field needs nothing for this; an edit that losing focus does not save
+adds the `escapeSave` action from `@shadowcat/ui-kit`, and a module's own dismissible surface
+registers with `escapeCoordinator`.
 
 ## Contracts & seams
 

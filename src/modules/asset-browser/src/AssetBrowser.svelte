@@ -345,12 +345,16 @@
 
   // Load on mount; reload when any asset notice lands (created/moved change
   // listings; deleted drops tiles; replaced re-renders thumbs at the bumped
-  // version the resolver already reflects).
+  // version the resolver already reflects). A deleted file also leaves the
+  // selection: the server refuses a bulk delete that names a missing file.
   $effect(() => {
     // Untracked: `reload` reads the filter, and only `onFilterChange` (debounced) and the folder
     // selection decide when a filter change refetches.
     untrack(() => void reload());
-    return onAssetChanged(() => void reload());
+    return onAssetChanged((notice) => {
+      if (notice.op === "deleted") selected = selected.filter((id) => id !== notice.uuid);
+      void reload();
+    });
   });
 
 </script>

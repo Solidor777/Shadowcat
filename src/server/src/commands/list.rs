@@ -785,14 +785,16 @@ route_list! {
         changes: true, dry_run: NotApplicable, routes: ["DELETE" "/api/assets/{uuid}"],
         about: "Deletes a stored file. What uses it, such as a scene or a token, then shows no \
                 picture or plays no sound. The file goes to the server's trash; change_undo \
-                brings it back while the trash holds it. A dry run does not apply, and a backup \
-                does not hold the file."
+                brings it back while the trash holds it. When the server's trash is turned off, \
+                the file is gone for good. A dry run does not apply, and a backup does not hold \
+                the file."
     }
     "asset_delete_many" (DeleteAssetsRequest) {
         changes: true, dry_run: NotApplicable, routes: ["POST" "/api/worlds/{world}/assets/delete"],
         about: "Deletes many stored files as one change, all of them or none, as asset_delete \
-                deletes one. change_undo brings them back while the server's trash holds them. A \
-                dry run does not apply, and a backup does not hold the files."
+                deletes one. change_undo brings them back while the server's trash holds them, and \
+                never when that trash is turned off. A dry run does not apply, and a backup does \
+                not hold the files."
     }
     "asset_folder_delete" (FolderDeleteInput) {
         changes: true, dry_run: Supported, routes: ["DELETE" "/api/asset-folders/{id}"],

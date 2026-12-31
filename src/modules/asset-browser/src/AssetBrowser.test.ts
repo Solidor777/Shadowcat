@@ -301,6 +301,28 @@ test("an asset notice refetches the listing", async () => {
   await waitFor(() => expect(q.mock.calls.length).toBeGreaterThan(before));
 });
 
+test("a deleted file leaves the selection, so deleting the rest names only files that exist", async () => {
+  stubPrefs({ favorites: [] });
+  const deleteAssets = vi.fn(async () => {});
+  let notice: ((m: unknown) => void) | undefined;
+  render(AssetBrowser, {
+    props: { mode: "manage" },
+    context: setAppContextForTest({
+      deleteAssets,
+      onAssetChanged: (cb) => {
+        notice = cb as (m: unknown) => void;
+        return () => {};
+      },
+    }),
+  });
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+  for (const tile of screen.getAllByTestId("asset-tile")) await fireEvent.click(tile, { ctrlKey: true });
+  notice?.({ uuid: "a1", op: "deleted", version: 1 });
+  await fireEvent.click(await screen.findByTestId("bulk-delete"));
+  await fireEvent.click(screen.getByTestId("bulk-delete-confirm"));
+  expect(deleteAssets).toHaveBeenCalledWith(["a2", "a3"], null);
+});
+
 test("favorites-only mode fetches just the favorites' ids, never the whole library", async () => {
   stubPrefs({ favorites: ["a2"] });
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
