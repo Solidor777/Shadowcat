@@ -561,12 +561,18 @@ async fn a_restore_brings_the_item_back_until_the_trash_is_emptied() {
     let file = tmp.path().join("a.bin");
     std::fs::write(&file, b"abc").unwrap();
     let trash = trash_in(tmp.path(), days(30));
-    let id = Trash::reserve();
+    let id: EntryId = "1737490000123-3fa85f64-5717-4562-b3fc-2c963f66afa6"
+        .parse()
+        .unwrap();
 
     // An id whose discard never ran leaves the file where it was: it counts as restored.
     assert!(trash.restore(&id, &file).await.unwrap());
 
     trash.discard_as(&id, &file).await.unwrap();
+    assert_eq!(
+        trash.list().unwrap()[0].manifest.trashed_at_ms,
+        1_737_490_000_123
+    );
     assert!(trash.restore(&id, &file).await.unwrap());
     assert_eq!(std::fs::read(&file).unwrap(), b"abc");
     assert!(trash.list().unwrap().is_empty(), "the entry is used up");

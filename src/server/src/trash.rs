@@ -315,6 +315,12 @@ impl EntryId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The time the id carries, in milliseconds; the largest one when its digits exceed a `u64`.
+    fn trashed_at_ms(&self) -> u64 {
+        let digits = self.0.split('-').next().unwrap_or_default();
+        digits.parse().unwrap_or(u64::MAX)
+    }
 }
 
 impl FromStr for EntryId {
@@ -696,7 +702,7 @@ impl Trash {
             return remove_path(path, kind);
         }
         std::fs::create_dir_all(&self.dir)?;
-        let trashed_at_ms = now_ms();
+        let trashed_at_ms = id.trashed_at_ms();
         let staging = self
             .dir
             .join(format!("{STAGING_PREFIX}{}", uuid::Uuid::new_v4()));
