@@ -52,8 +52,32 @@ impl Room {
     ///
     /// # Examples
     ///
-    /// ```text
-    /// let command = room.delete_assets(repo, ctx, store, delete, ts).await?;
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::auth::role::ServerRole;
+    /// use shadowcat::data::asset::removal::AssetStore;
+    /// use shadowcat::data::document::WorldRole;
+    /// use shadowcat::data::membership::PermissionContext;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::data::DataError;
+    /// use shadowcat::trash::{Trash, TrashRetention};
+    /// use shadowcat::ws::room::{AssetDelete, RoomRegistry};
+    /// use uuid::Uuid;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
+    /// let world = repo.create_world_owned("MOCK_WORLD", gm, 0).await?;
+    /// let room = RoomRegistry::new().get_or_create(&repo, world.id).await?.unwrap();
+    /// let ctx = PermissionContext { user_id: gm, world_role: WorldRole::Gm };
+    /// let dir = std::env::temp_dir();
+    /// let trash = Trash::new(dir.join("trash"), TrashRetention::default());
+    /// let store = AssetStore { root: &dir, trash: &trash };
+    /// let delete = AssetDelete { assets: Vec::new(), folder: Some(Uuid::new_v4()), change: None };
+    /// let refusal = room.delete_assets(&repo, &ctx, store, delete, 0).await.unwrap_err();
+    /// assert!(matches!(refusal, DataError::NotFound)); // there is no such folder
+    /// # Ok(())
+    /// # }
     /// ```
     pub async fn delete_assets(
         &self,
