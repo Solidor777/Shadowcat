@@ -190,15 +190,14 @@ describe("TableSheet header", () => {
     expect(drawTable).toHaveBeenCalledWith({ tableId: "t1", channel: "general", count: 1, audience });
   });
 
-  it("disables Draw and shows the no-channel notice when no channel-registry doc exists", async () => {
+  it("disables Draw and explains on a tap when no channel-registry doc exists", async () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc); // no channel-registry
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByTestId, getByText } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     const draw = getByTestId("table-draw") as HTMLButtonElement;
     expect(draw.getAttribute("aria-disabled")).toBe("true");
     expect(draw.hasAttribute("disabled")).toBe(false);
-    expect(getByText("sheetTable.noChannel")).toBeTruthy();
     await fireEvent.click(draw);
     expect(document.body.querySelector('[role="status"]')?.textContent).toBe("sheetTable.noChannel");
   });

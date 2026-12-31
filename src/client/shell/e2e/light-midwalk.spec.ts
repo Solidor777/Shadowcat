@@ -203,7 +203,7 @@ async function setupTorchScene(
   const playerPassword = "pw-player-e2e";
 
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -222,7 +222,7 @@ async function setupTorchScene(
   const player = await playerCtx.newPage();
   await login(player, playerName, playerPassword);
   await player.getByLabel("Invite code").fill(code);
-  await player.getByRole("button", { name: "Join with an invite code" }).click();
+  await player.getByRole("button", { name: "Join", exact: true }).click();
   await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
   // AppContext's member roster is a session-start snapshot, so the GM re-enters the world for
@@ -255,7 +255,7 @@ async function setupTorchScene(
   const actors = gm.locator(".actors");
   // Linked placements (the "independent copy" checkbox unchecked once, for both actors) so the
   // observer's ownership and the bearer's carried light both resolve through the actor.
-  await actors.getByLabel("New independent copy on each placement").uncheck();
+  await actors.getByLabel("Copy on placement").uncheck();
 
   await actors.getByLabel("Name", { exact: true }).fill("Watcher");
   await pickActorArt(gm);

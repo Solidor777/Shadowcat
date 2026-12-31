@@ -110,7 +110,6 @@
 
 {#if token && editable && (linked || actorless)}
   <div class="token-facing-vision">
-    <span>{t("actors.tokenFacingVision")}</span>
     {#if linked}
       <div>
         {t("actors.tokenFacingVision")}
@@ -129,6 +128,7 @@
         <FacingVisionControl target={token.id} value={rawOverride} toggleable={false} onCommit={setOverride} />
       {/if}
     {:else}
+      <span>{t("actors.tokenFacingVision")}</span>
       <FacingVisionControl target={token.id} value={rawOwn} onCommit={setOwn} />
     {/if}
   </div>

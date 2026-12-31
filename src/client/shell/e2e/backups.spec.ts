@@ -28,7 +28,7 @@ test("an admin backs up the server, renames an actor, restores, and sees the old
     const backupName = "Before rename";
 
     await login(page, ADMIN.username, ADMIN.password);
-    await page.getByLabel("New world name").fill("Server Backup World");
+    await page.getByLabel("Name", { exact: true }).fill("Server Backup World");
     await page.getByRole("button", { name: "Create world" }).click();
     await openPanel(page, "asset-browser:panel");
     await page.getByTestId("asset-upload-input").setInputFiles({ name: "hero.png", mimeType: "image/png", buffer: PNG_1X1 });

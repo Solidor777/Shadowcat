@@ -76,7 +76,7 @@ The list is live:
   Depends on `core-ui ^0.1.0`.
 - Reads `ctx.undo` for the buttons, the shortcuts and the history panel.
 - Reads `ctx.panels` (the panel bridge) for the launcher.
-- Reads `ctx.tours.busy()` so the "Invite your players" card waits while a tour offer
+- Reads `ctx.tours.busy()` so the "Invite players" card waits while a tour offer
   is showing or a tour is running, and shows once the tour is answered, skipped or
   finished.
 - Reads `ctx.members`, `ctx.presence` and `ctx.memberProfiles` for the player

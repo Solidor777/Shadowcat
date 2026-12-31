@@ -38,7 +38,7 @@ async function setupWorldWithToken(
   account: { username: string; password: string },
 ): Promise<{ host: Locator; center: { x: number; y: number } }> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Dice Drag World");
+  await page.getByLabel("Name", { exact: true }).fill("Dice Drag World");
   await page.getByRole("button", { name: "Create world" }).click();
   const host = page.locator(".stage-host");
   await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });

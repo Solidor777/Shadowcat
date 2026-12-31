@@ -316,7 +316,7 @@ describe("NoteSheet tree navigation", () => {
     expect(opened).toEqual([{ docId: "ca" }]);
   });
 
-  it("New child note creates a child and opens it, gated by canCreate", async () => {
+  it("Add child creates a child and opens it, gated by canCreate", async () => {
     const calls: unknown[] = [];
     const opened: unknown[] = [];
     const parent = buildNoteDoc("w1", "Parent", "", { id: "p1", owner: SELF });
@@ -339,7 +339,7 @@ describe("NoteSheet tree navigation", () => {
     expect(opened).toEqual([{ docId: created.doc.id }]);
   });
 
-  it("hides New child note when canCreate is false", () => {
+  it("hides Add child when canCreate is false", () => {
     const parent = buildNoteDoc("w1", "Parent", "", { id: "p1", owner: SELF });
     const documents = storeWith(parent, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true, canCreate: () => false });
@@ -505,17 +505,17 @@ describe("NoteSheet present to players", () => {
         [["u-a", "Ann"], ["u-b", "Bo"], ["u-c", "Cy"]],
         [["u-a", true], ["u-b", false]],
       );
-      expect(notices).toEqual(["Presented to 1 player who is online. Presenting a note lets every player view it."]);
+      expect(notices).toEqual(["Presented to 1 online player. All players can now view it."]);
     });
 
     it("uses the plural form for several players", async () => {
       const notices = await presentWith([["u-a", "Ann"], ["u-b", "Bo"]], [["u-a", true], ["u-b", true]]);
-      expect(notices).toEqual(["Presented to 2 players who are online. Presenting a note lets every player view it."]);
+      expect(notices).toEqual(["Presented to 2 online players. All players can now view it."]);
     });
 
     it("says 0 players when nobody else is online", async () => {
       const notices = await presentWith([["u-a", "Ann"]], [["u-a", false]]);
-      expect(notices).toEqual(["Presented to 0 players who are online. Presenting a note lets every player view it."]);
+      expect(notices).toEqual(["Presented to 0 online players. All players can now view it."]);
     });
   });
 

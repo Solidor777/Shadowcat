@@ -13,7 +13,7 @@ async function openSettings(page: Page): Promise<void> {
 test("the performance editor drives the stage's frame-cap/render-scale/idle-skip signals and the statusbar readout", async ({ page, account }) => {
   const worldName = `Performance World ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 

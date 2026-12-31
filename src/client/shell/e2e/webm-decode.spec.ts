@@ -34,7 +34,7 @@ test("each Opus derivative decodes to the uploaded sample count", async ({ page,
   test.setTimeout(120_000);
   const worldName = `Webm Decode World ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   const observed: Record<string, number> = {};

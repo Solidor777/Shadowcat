@@ -45,21 +45,21 @@ describe("TourOffer", () => {
     expect(settings.writes).toEqual([{ "g:example.intro": 1 }]);
   });
 
-  it("Turn off tours records the switch and the tour as done", async () => {
+  it("Disable tours records the switch and the tour as done", async () => {
     const { view, controller, settings } = await offered();
     await fireEvent.click(view.getByTestId("tour-offer-never"));
     expect(controller.offer).toBeNull();
     expect(settings.slice).toEqual({ disabled: true, "g:example.intro": 1 });
   });
 
-  it("Turn off tours is the quiet ghost button and the other two are not", async () => {
+  it("Disable tours is the quiet ghost button and the other two are not", async () => {
     const { view } = await offered();
     expect(view.getByTestId("tour-offer-never").classList.contains("btn-ghost")).toBe(true);
     expect(view.getByTestId("tour-offer-later").classList.contains("btn-ghost")).toBe(false);
     expect(view.getByTestId("tour-offer-start").classList.contains("btn-ghost")).toBe(false);
   });
 
-  it("labels the three buttons Take the tour, Not now and Turn off tours", async () => {
+  it("labels the three buttons Start tour, Not now and Disable tours", async () => {
     const { view } = await offered();
     expect(view.getByTestId("tour-offer-start").textContent?.trim()).toBe("onboarding.offer.start");
     expect(view.getByTestId("tour-offer-later").textContent?.trim()).toBe("onboarding.offer.later");

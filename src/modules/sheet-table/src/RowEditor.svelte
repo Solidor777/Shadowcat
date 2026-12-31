@@ -70,7 +70,7 @@
   /** Appends a fresh default `text` entry.
    * @example
    * ```
-   * // private function; not part of the public API — wired to "Add entry"
+   * // private function; not part of the public API — wired to "Add result"
    * addEntry();
    * ```
    */

@@ -115,7 +115,7 @@
    * @example
    * ```
    * declare const controls: { isPaused(): boolean };
-   * const label = controls.isPaused() ? "Unpause" : "Pause";
+   * const label = controls.isPaused() ? "Resume" : "Pause";
    * ```
    */
   export function isPaused(): boolean {

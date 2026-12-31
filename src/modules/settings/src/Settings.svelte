@@ -85,7 +85,8 @@
     builtinPages(role, serverRole).map((page) => ({
       id: page.id,
       label: t(`settings.category.${page.id}`),
-      description: t(`settings.category.${page.id}Description`),
+      // Where an agent key works is a security fact, so that line stays on the page itself.
+      [page.id === "agents" ? "description" : "tooltip"]: t(`settings.category.${page.id}Description`),
       group: "core",
       sections: page.sections.map((id) => ({ id, label: t(drawn[id]!.labelKey), render: drawn[id]!.render })),
     })),
@@ -189,7 +190,7 @@
    *   surface a failed request to this caller (see `logout()`'s own doc).
    * @example
    * ```
-   * // private function; not part of the public API — wired to the "Log out" button
+   * // private function; not part of the public API — wired to the "Sign out" button
    * await doLogout();
    * ```
    */

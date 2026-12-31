@@ -3,7 +3,7 @@ import TopBar from "./TopBar.svelte";
 import HistoryPanel from "./HistoryPanel.svelte";
 import SessionPauseBanner from "./SessionPauseBanner.svelte";
 
-/** Slice-key prefix for the per-world "Invite your players" prompt dismissal; one flat key per
+/** Slice-key prefix for the per-world "Invite players" prompt dismissal; one flat key per
  * world so two sessions dismissing in different worlds never overwrite each other. */
 const PROMPT_DISMISSED_PREFIX = "invitePromptDismissed:";
 

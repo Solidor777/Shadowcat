@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber, SvelteSet } from "svelte/reactivity";
   import { createWorldBackup, listBackupTypes } from "@shadowcat/core";
-  import { docTypeLabel, documentName, getAppContext, notifyBackedUp } from "@shadowcat/ui-kit";
+  import { docTypeLabel, documentName, getAppContext, longPressLabel, notifyBackedUp } from "@shadowcat/ui-kit";
   import { reportFailure, type ChecklistItem } from "./actions";
   import DocumentChecklist from "./DocumentChecklist.svelte";
 
@@ -77,7 +77,6 @@
     <h3>{t("backupBrowser.newTitle")}</h3>
   </header>
   <input type="text" bind:value={name} placeholder={t("backupBrowser.name")} aria-label={t("backupBrowser.name")} />
-  <p class="hint">{t("backupBrowser.inside")}</p>
   <div class="list">
     {#if error !== null}
       <p role="alert">{t("backupBrowser.failed", { message: error })}</p>
@@ -87,7 +86,13 @@
       <DocumentChecklist {items} {checked} fill />
     {/if}
   </div>
-  <button type="submit" class="btn-primary" disabled={busy || chosen.length === 0}>
+  <button
+    type="submit"
+    class="btn-primary"
+    disabled={busy || chosen.length === 0}
+    title={t("backupBrowser.inside")}
+    use:longPressLabel={{ label: t("backupBrowser.inside") }}
+  >
     {t("backupBrowser.backUpCount", { count: chosen.length })}
   </button>
 </form>

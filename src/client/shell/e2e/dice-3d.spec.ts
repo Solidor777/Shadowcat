@@ -21,7 +21,7 @@ test("a roll tumbles and settles to the server's result on both the GM and playe
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(gm.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -44,7 +44,7 @@ test("a roll tumbles and settles to the server's result on both the GM and playe
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     await gm.getByRole("button", { name: /leave world/i }).click();

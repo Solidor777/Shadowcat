@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, TagChips, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, TagChips, Select, longPressLabel } from "@shadowcat/ui-kit";
   import { queryAssets, type TokenVisual, type RenderVisual, type VisualTransform, type FaceVisual, type AnimatedSource, type Condition, type GeneratedCrop } from "@shadowcat/core";
   // The random-variant kind nests this same editor for its fallback visual (self-import).
   import VisualKindEditor from "./VisualKindEditor.svelte";
@@ -625,10 +625,10 @@
     />
   </div>
   {#if anim.sourceType === "frames"}
-    <p class="hint">{t("actors.animFramesHint")}</p>
     <button
       type="button"
       data-testid="visual-pick-frames"
+      title={t("actors.animFramesHint")} use:longPressLabel={{ label: t("actors.animFramesHint") }}
       onclick={() =>
         void ctx.pickAsset({ kind: "image", multiple: true }).then((ids) => {
           if (ids) anim.frames = ids;
@@ -655,13 +655,13 @@
     <summary>{t("actors.transformAdvanced")}</summary>
     <!-- value + onchange/oninput (not bind:value): same fireEvent.change test-sync reason as the animated source's numeric inputs above. -->
     <!-- step="any": the authored values are arbitrary fractions, and a step mismatch would make the host form refuse to submit. -->
-    <label>{t("actors.transformAnchorX")}
+    <label title={t("actors.transformAnchorXHint")} use:longPressLabel={{ label: t("actors.transformAnchorXHint") }}>{t("actors.transformAnchorX")}
       <input type="number" step="any" aria-label={t("actors.transformAnchorX")} value={s.anchorX} onchange={(e) => (s.anchorX = Number(e.currentTarget.value))} oninput={(e) => (s.anchorX = Number(e.currentTarget.value))} />
     </label>
-    <label>{t("actors.transformAnchorY")}
+    <label title={t("actors.transformAnchorYHint")} use:longPressLabel={{ label: t("actors.transformAnchorYHint") }}>{t("actors.transformAnchorY")}
       <input type="number" step="any" aria-label={t("actors.transformAnchorY")} value={s.anchorY} onchange={(e) => (s.anchorY = Number(e.currentTarget.value))} oninput={(e) => (s.anchorY = Number(e.currentTarget.value))} />
     </label>
-    <label>{t("actors.transformScale")}
+    <label title={t("actors.transformScaleHint")} use:longPressLabel={{ label: t("actors.transformScaleHint") }}>{t("actors.transformScale")}
       <input type="number" min="0.01" step="any" aria-label={t("actors.transformScale")} value={s.scale} onchange={(e) => (s.scale = Number(e.currentTarget.value))} oninput={(e) => (s.scale = Number(e.currentTarget.value))} />
     </label>
     <label>{t("actors.transformTint")}
@@ -682,7 +682,7 @@
         onchange={(next) => { if (next !== "") s.facing = Number(next); }}
       />
     </div>
-    <label>{t("actors.transformFacingDegrees")}
+    <label title={t("actors.transformFacingDegreesHint")} use:longPressLabel={{ label: t("actors.transformFacingDegreesHint") }}>{t("actors.transformFacingDegrees")}
       <input type="number" step="any" aria-label={t("actors.transformFacingDegrees")} value={s.facing} onchange={(e) => (s.facing = Number(e.currentTarget.value))} oninput={(e) => (s.facing = Number(e.currentTarget.value))} />
     </label>
   </details>
@@ -732,7 +732,7 @@
         <input type="color" aria-label={t("actors.genBorderColor")} value={gen.borderColor} onchange={(e) => (gen.borderColor = e.currentTarget.value)} oninput={(e) => (gen.borderColor = e.currentTarget.value)} />
       </label>
       <!-- value + onchange/oninput (not bind:value): same fireEvent.change test-sync reason as the animated source's numeric inputs above. -->
-      <label>{t("actors.genBorderWidth")}
+      <label title={t("actors.genBorderWidthHint")} use:longPressLabel={{ label: t("actors.genBorderWidthHint") }}>{t("actors.genBorderWidth")}
         <input type="number" min="0.01" step="0.01" aria-label={t("actors.genBorderWidth")} value={gen.borderWidth} onchange={(e) => (gen.borderWidth = Number(e.currentTarget.value))} oninput={(e) => (gen.borderWidth = Number(e.currentTarget.value))} />
       </label>
     {/if}
@@ -777,7 +777,7 @@
       {/if}
     </div>
     <fieldset class="fallback">
-      <legend>{t("actors.randomVariantFallback")}</legend>
+      <legend title={t("actors.randomVariantFallbackHint")} use:longPressLabel={{ label: t("actors.randomVariantFallbackHint") }}>{t("actors.randomVariantFallback")}</legend>
       <VisualKindEditor {conditionOptions} initial={rvFallbackInitial} allowRandomVariant={false} onBuild={(v) => (rvFallback = v)} />
     </fieldset>
   </div>
@@ -814,7 +814,6 @@
       />
     </div>
     <div class="face-map-editor">
-      <p class="hint">{t("actors.faceMapHint")}</p>
       {#each faceMapRows as r, i (i)}
         <div class="face-map-row">
           <Select
@@ -832,7 +831,7 @@
           <button type="button" onclick={() => (faceMapRows = faceMapRows.filter((_, j) => j !== i))}>{t("actors.faceRemove")}</button>
         </div>
       {/each}
-      <button type="button" onclick={() => (faceMapRows = [...faceMapRows, { conditionId: "", faceName: "" }])}>{t("actors.faceMapAdd")}</button>
+      <button type="button" title={t("actors.faceMapHint")} use:longPressLabel={{ label: t("actors.faceMapHint") }} onclick={() => (faceMapRows = [...faceMapRows, { conditionId: "", faceName: "" }])}>{t("actors.faceMapAdd")}</button>
     </div>
   </div>
 {/if}

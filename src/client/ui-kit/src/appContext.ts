@@ -540,7 +540,7 @@ export interface AppContext {
   activeModuleManifests: () => ModuleManifest[];
   /** Leave the current world and return to world-select. */
   leaveWorld: () => void;
-  /** Log out of the server session and return to the pre-world (login) view. */
+  /** Sign out of the server session and return to the pre-world (login) view. */
   logout: () => Promise<void>;
   /** Narrow per-world UI-state seam. The shell owns storage/persistence; this
    * seam only reads/writes the current world's slice. `getPanelLayout`/

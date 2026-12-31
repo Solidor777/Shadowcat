@@ -76,7 +76,7 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
   const worldName = `Bars World ${Date.now().toString(36)}`;
   const delivered = recordDeliveredBars(page);
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -92,7 +92,7 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
   await togglePanel(page, "actors:panel");
   const actors = page.locator(".actors");
   await actors.getByLabel("Name", { exact: true }).fill("Brute");
-  await actors.getByLabel("New independent copy on each placement").uncheck();
+  await actors.getByLabel("Copy on placement").uncheck();
   await actors.getByTestId("visual-pick").click();
   const dialog = page.getByTestId("asset-pick-dialog");
   await expect(dialog).toBeVisible();
@@ -102,13 +102,13 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
 
   // The create form's own bar editor: one bar, always shown, with the nameplate always shown.
   const form = actors.locator("form");
-  await pickDropdown(form.getByTestId("create-nameplate-mode"), { label: "To everyone, always" });
+  await pickDropdown(form.getByTestId("create-nameplate-mode"), { label: "Everyone" });
   await form.getByTestId("bar-add").click();
   await form.getByTestId("bar-current").fill("7");
   await form.getByTestId("bar-current").press("Tab");
   await form.getByTestId("bar-max").fill("10");
   await form.getByTestId("bar-max").press("Tab");
-  await pickDropdown(form.getByTestId("bar-mode"), { label: "To everyone, always" });
+  await pickDropdown(form.getByTestId("bar-mode"), { label: "Everyone" });
   await actors.getByRole("button", { name: "Create actor" }).click();
 
   const row = actors.getByRole("listitem");
@@ -126,10 +126,10 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
 
   // The inspector's actor editor reads the stored values back.
   const actorEditor = inspector.getByTestId("token-actor-editor");
-  await expect(actorEditor.getByTestId("actor-nameplate-mode")).toHaveText("To everyone, always");
+  await expect(actorEditor.getByTestId("actor-nameplate-mode")).toHaveText("Everyone");
   await expect(actorEditor.getByTestId("bar-current")).toHaveValue("7");
   await expect(actorEditor.getByTestId("bar-max")).toHaveValue("10");
-  await expect(actorEditor.getByTestId("bar-mode")).toHaveText("To everyone, always");
+  await expect(actorEditor.getByTestId("bar-mode")).toHaveText("Everyone");
 
   const source = inspector.getByTestId("token-bars-source");
   await expect(source).toHaveText("Inherit");

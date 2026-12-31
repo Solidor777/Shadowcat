@@ -48,7 +48,7 @@
 
   /** The delete dialog's two asset policies: keep the folder's assets (reparent) or purge them. */
   const DELETE_CHOICES: FolderDeleteChoice[] = [
-    { id: "reparent", labelKey: "assetBrowser.deleteReparent" },
+    { id: "reparent", labelKey: "assetBrowser.deleteReparent", tooltipKey: "assetBrowser.deleteReparentTip" },
     { id: "purge", labelKey: "assetBrowser.deletePurge", danger: true },
   ];
 

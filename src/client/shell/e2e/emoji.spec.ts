@@ -15,7 +15,7 @@ test("an emoji picked with an empty chat box sends a large emoji message and emo
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Emoji World");
+  await page.getByLabel("Name", { exact: true }).fill("Emoji World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");

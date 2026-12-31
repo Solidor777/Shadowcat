@@ -26,7 +26,7 @@
 
 <SettingsRow
   label={ctx.t("gameSettings.movementRestriction")}
-  description={ctx.t("gameSettings.movementRestrictionHint")}
+  tooltip={ctx.t("gameSettings.movementRestrictionHint")}
   changed={changed("scene.movementRestriction")}
   onreset={() => resetToSystem("scene.movementRestriction", wsys.scene?.movementRestriction)}
 >
@@ -66,7 +66,7 @@
 
 <SettingsRow
   label={ctx.t("gameSettings.movement.partialCellLeniency")}
-  description={ctx.t("gameSettings.movement.partialCellLeniencyHint")}
+  tooltip={ctx.t("gameSettings.movement.partialCellLeniencyHint")}
   changed={changed("scene.partialCellLeniency")}
   onreset={() => resetToSystem("scene.partialCellLeniency", wsys.scene?.partialCellLeniency)}
 >

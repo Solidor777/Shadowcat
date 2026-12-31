@@ -40,7 +40,7 @@ describe("ConditionsPanel", () => {
     const tokenSelection = new TokenSelection();
     tokenSelection.set(["tok1"]);
     render(ConditionsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, dispatchIntent, tokenSelection, canEdit: () => false }) });
-    await fireEvent.click(screen.getByTitle("Dead"));
+    await fireEvent.click(screen.getByRole("button", { name: "Dead" }));
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 
@@ -52,7 +52,7 @@ describe("ConditionsPanel", () => {
     const tokenSelection = new TokenSelection();
     tokenSelection.set(["tok1"]);
     render(ConditionsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, dispatchIntent, tokenSelection, canEdit: () => true }) });
-    await fireEvent.click(screen.getByTitle("Dead"));
+    await fireEvent.click(screen.getByRole("button", { name: "Dead" }));
     expect(dispatchIntent).toHaveBeenCalledTimes(1);
     const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
     expect(ops[0]).toMatchObject({ op: "update", doc_id: "act1", changes: [{ path: "/engine/conditions", new: ["dead"] }] });
@@ -86,7 +86,7 @@ describe("ConditionsPanel", () => {
 
     // The palette chip reads active (matches the editable subset's true state), not mixed —
     // the non-editable token, which lacks the condition, no longer governs the display.
-    const chip = screen.getByTitle("Dead");
+    const chip = screen.getByRole("button", { name: "Dead" });
     expect(chip.getAttribute("aria-pressed")).toBe("true");
 
     // Clicking correctly computes REMOVE for the editable target: `toggle` derives direction
@@ -122,7 +122,7 @@ describe("ConditionsPanel", () => {
 
     // Zero editable targets: matches isActive's existing "no targets → false" convention rather
     // than reflecting a token the user cannot affect as "active".
-    const chip = screen.getByTitle("Dead");
+    const chip = screen.getByRole("button", { name: "Dead" });
     expect(chip.getAttribute("aria-pressed")).toBe("false");
 
     await fireEvent.click(chip);

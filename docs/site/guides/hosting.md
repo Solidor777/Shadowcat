@@ -479,7 +479,7 @@ file is gone (expired, emptied or removed at once), an undo can no longer bring 
 back and says so.
 
 An administrator can see the trash under **Settings → Trash** (or through
-`GET /api/admin/trash`). It lists each item, with a **Delete permanently** button
+`GET /api/admin/trash`). It lists each item, with a **Delete forever** button
 per item (`DELETE /api/admin/trash/{entry_id}`) and an **Empty trash** button
 (`POST /api/admin/trash/empty`). Both ask for confirmation first. The **Empty trash**
 confirmation states how many items are listed. When the list has more pages than are

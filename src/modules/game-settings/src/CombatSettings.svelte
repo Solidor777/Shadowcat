@@ -176,11 +176,45 @@
     else leafSet("movementResource", value);
   }
 
+  /** The settings whose stored value is one of a fixed set of options. */
+  const CHOICE_PATHS: SettingPath[] = ["combat.interpretation", "combat.enforcement", "combat.turnControl", "combat.expiryNotice", "combat.effectLink"];
+
   const EFFECTIVE_PATHS: SettingPath[] = [
     "combat.movementResource", "combat.interpretation", "combat.enforcement", "combat.turnControl",
     "combat.effectCleanup", "combat.rewindRestore", "combat.forwardRestore", "combat.expiryNotice", "combat.effectLink",
     "combat.effectLifecycle.onCombatEnd", "combat.effectLifecycle.onTurnEnd", "combat.effectLifecycle.onAdvance",
   ];
+
+  /** The effective-rules name of a setting: the label of the control that sets it.
+   * @param path The `combat.*` setting.
+   * @returns The translated name.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * ruleName("combat.effectLifecycle.onTurnEnd"); // the "Turn end" label
+   * ```
+   */
+  function ruleName(path: SettingPath): string {
+    return ctx.t("gameSettings.combat." + path.slice(path.lastIndexOf(".") + 1));
+  }
+
+  /** The effective-rules value of a setting, worded as its control words it.
+   * @param path The `combat.*` setting.
+   * @param value The resolved value.
+   * @returns "None" for an unset value, "On"/"Off" for a switch, the option's text for a choice,
+   *   else the movement resource key or the lifecycle number or formula as authored.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * ruleValue("combat.enforcement", "hard"); // the "Stop" option text
+   * ```
+   */
+  function ruleValue(path: SettingPath, value: unknown): string {
+    if (value === null || value === undefined) return ctx.t("gameSettings.combat.none");
+    if (typeof value === "boolean") return ctx.t(value ? "gameSettings.combat.on" : "gameSettings.combat.off");
+    if (CHOICE_PATHS.includes(path)) return ctx.t("gameSettings." + path + "." + String(value));
+    return String(value);
+  }
 
   /** The effective-rules table's rows: one `resolveSettingProvenance` resolution per
    * `EFFECTIVE_PATHS` entry, re-derived whenever `ctx.documents` changes. `subscribe()` bridges
@@ -233,9 +267,9 @@
   [{ value: "__none", label: ctx.t("gameSettings.combat.none") }, ...registryKeys.map((key) => ({ value: key, label: key }))],
   onMovementResourceChange,
 )}
-{@render selectRow("interpretation", "gameSettings.combat.interpretation", INTERPRETATION.map((v) => ({ value: v, label: v })), (v) => leafSet("interpretation", v as CombatDefaults["interpretation"]))}
-{@render selectRow("enforcement", "gameSettings.combat.enforcement", ENFORCEMENT.map((v) => ({ value: v, label: v })), (v) => leafSet("enforcement", v as CombatDefaults["enforcement"]))}
-{@render selectRow("turnControl", "gameSettings.combat.turnControl", TURN_CONTROL.map((v) => ({ value: v, label: v })), (v) => leafSet("turnControl", v as CombatDefaults["turnControl"]))}
+{@render selectRow("interpretation", "gameSettings.combat.interpretation", INTERPRETATION.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.interpretation." + v) })), (v) => leafSet("interpretation", v as CombatDefaults["interpretation"]))}
+{@render selectRow("enforcement", "gameSettings.combat.enforcement", ENFORCEMENT.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.enforcement." + v) })), (v) => leafSet("enforcement", v as CombatDefaults["enforcement"]))}
+{@render selectRow("turnControl", "gameSettings.combat.turnControl", TURN_CONTROL.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.turnControl." + v) })), (v) => leafSet("turnControl", v as CombatDefaults["turnControl"]))}
 {#each [["effectCleanup", "gameSettings.combat.effectCleanup"], ["rewindRestore", "gameSettings.combat.rewindRestore"], ["forwardRestore", "gameSettings.combat.forwardRestore"]] as [key, labelKey] (key)}
   {@const k = key as "effectCleanup" | "rewindRestore" | "forwardRestore"}
   <SettingsRow label={ctx.t(labelKey)} changed={prov(("combat." + key) as SettingPath).source === "world"} onreset={() => leafRemove(k)}>
@@ -277,8 +311,8 @@
   <tbody>
     {#each effectiveRows as r (r.path)}
       <tr>
-        <td>{r.path}</td>
-        <td data-testid={"gameSettings:combat-effective-" + r.path}>{JSON.stringify(r.value)}</td>
+        <td>{ruleName(r.path)}</td>
+        <td data-testid={"gameSettings:combat-effective-" + r.path}>{ruleValue(r.path, r.value)}</td>
         <td>{r.source === "engine" ? "" : ctx.t("gameSettings.source." + r.source)}</td>
       </tr>
     {/each}

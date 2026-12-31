@@ -34,7 +34,7 @@ async function togglePanel(page: Page, id: string): Promise<void> {
 test("a GM nudges a bar leaf, raises elevation and toggles a condition from the quick-edit section", async ({ page, account }) => {
   const worldName = `Quick Edit World ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -51,7 +51,7 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   await togglePanel(page, "actors:panel");
   const actors = page.locator(".actors");
   await actors.getByLabel("Name", { exact: true }).fill("Brute");
-  await actors.getByLabel("New independent copy on each placement").uncheck();
+  await actors.getByLabel("Copy on placement").uncheck();
   await actors.getByTestId("visual-pick").click();
   const dialog = page.getByTestId("asset-pick-dialog");
   await expect(dialog).toBeVisible();
@@ -64,14 +64,14 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   await form.getByTestId("bar-current").press("Tab");
   await form.getByTestId("bar-max").fill("10");
   await form.getByTestId("bar-max").press("Tab");
-  await pickDropdown(form.getByTestId("bar-mode"), { label: "To everyone, always" });
+  await pickDropdown(form.getByTestId("bar-mode"), { label: "Everyone" });
   await actors.getByRole("button", { name: "Create actor" }).click();
 
   // The `hp` leaf, authored through the actor sheet's `SystemTreeEditor`.
   await actors.getByTestId("actor-open").click();
   const sheet = page.getByRole("dialog", { name: "Sheet", exact: true });
   await expect(sheet).toBeVisible();
-  await sheet.getByText("All data").click();
+  await sheet.getByText("Data", { exact: true }).click();
   await sheet.getByLabel("New field key").fill("hp");
   await sheet.getByLabel("New field value").fill("7");
   await sheet.getByRole("button", { name: "Add field" }).click();
@@ -110,6 +110,6 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   // The nudge reached the actor's stored leaf: the sheet reads 6 back.
   await actors.getByTestId("actor-open").click();
   const reopened = page.getByRole("dialog", { name: "Sheet", exact: true });
-  await reopened.getByText("All data").click();
+  await reopened.getByText("Data", { exact: true }).click();
   await expect(reopened.getByLabel("hp", { exact: true })).toHaveValue("6");
 });

@@ -94,7 +94,7 @@ async function enterFreshWorld(
 ): Promise<void> {
   await page.setViewportSize(viewport);
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
@@ -294,7 +294,7 @@ test("a player's first layout shows chat with no Options or Inspector tab, and t
     const player = await playerCtx.newPage();
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
     const chat = player.getByRole("tab", { name: "Chat", exact: true });
     await expect(chat).toBeVisible();

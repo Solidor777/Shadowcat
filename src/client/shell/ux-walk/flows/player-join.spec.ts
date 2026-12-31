@@ -29,7 +29,7 @@ test("player-join", async ({ openWalk, walkServer }) => {
   });
   await joiner.step(
     "join-world",
-    (io) => io.tap(page.getByRole("button", { name: "Join with an invite code" })),
+    (io) => io.tap(page.getByRole("button", { name: "Join", exact: true })),
     async () => {
       await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: STAGE_READY_TIMEOUT_MS });
     },

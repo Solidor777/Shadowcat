@@ -227,7 +227,7 @@ describe("CombatHeader visibility", () => {
     for (const b of buttons) expect(b.getAttribute("aria-label")).toBeTruthy();
   });
 
-  it("busy disables every intent control but not Tracker configuration", () => {
+  it("busy disables every intent control but not Settings", () => {
     const c = combat();
     const { container } = renderHeader({ combat: c, store: seeded(c), busy: true });
     for (const b of Array.from(container.querySelectorAll<HTMLButtonElement>("header button")) as HTMLButtonElement[]) {
@@ -296,7 +296,7 @@ describe("CombatHeader actions", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("Tracker configuration opens the game-settings panel on its combat section", async () => {
+  it("Settings opens the game-settings panel on its combat section", async () => {
     const c = combat();
     const settingsOpen = vi.fn();
     const panelsOpen = vi.fn();
@@ -370,7 +370,7 @@ describe("CombatHeader actions", () => {
 describe("CombatHeader rolls", () => {
   const registry = () => buildChannelRegistryDoc("w1", { general: { name: "General" } });
 
-  it("Roll all combatants rolls every combatant without an initiative, NPC or not", async () => {
+  it("Roll all rolls every combatant without an initiative, NPC or not", async () => {
     const c = combat();
     const rows = [actorRow("npc", null), actorRow("pc", "u1"), actorRow("done", null, 3)];
     const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry()), rows });
@@ -454,7 +454,7 @@ describe("CombatHeader on a short panel", () => {
     // translates through the real catalog, so each entry carries the English text of that key.
     const NAMES: Record<string, [string, string]> = {
       "reset-initiative": ["combatTracker.resetInitiative", "Reset initiative"],
-      settings: ["combatTracker.settings", "Tracker configuration"],
+      settings: ["combatTracker.settings", "Combat settings"],
       create: ["combatTracker.createEncounter", "Create encounter"],
       "roll-npcs": ["combatTracker.rollNpcs", "Roll NPCs"],
       sort: ["combatTracker.sort", "Sort"],
@@ -536,7 +536,7 @@ describe("CombatHeader on a short panel", () => {
     expect(utils.combatApi.calls.clearInitiative).toBeUndefined();
   });
 
-  it("disables every entry but Tracker configuration while busy", async () => {
+  it("disables every entry but Settings while busy", async () => {
     const c = combat();
     const utils = renderHeader({
       combat: c,

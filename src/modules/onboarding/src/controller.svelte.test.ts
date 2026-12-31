@@ -25,7 +25,7 @@ describe("TourController.evaluate", () => {
     expect(controller.offer).toBeNull();
   });
 
-  it("offers nothing after Turn off tours was chosen in an earlier session", async () => {
+  it("offers nothing after Disable tours was chosen in an earlier session", async () => {
     const settings = memorySettings({ disabled: true });
     const { controller } = makeController({ tours: [tour()], mounted: ["example.a"], settings });
     await controller.evaluate();
@@ -66,7 +66,7 @@ describe("TourController answers to the offer", () => {
     expect(nextSession.controller.offer).toBeNull();
   });
 
-  it("Turn off tours records the switch, marks every registered tour done, and closes the offer", async () => {
+  it("Disable tours records the switch, marks every registered tour done, and closes the offer", async () => {
     const tours = [tour(), tour({ id: "example.gm-only", audience: "gm" }), tour({ id: "example.world", scope: "world", version: 3 })];
     const { controller, settings } = makeController({
       tours,
@@ -91,7 +91,7 @@ describe("TourController answers to the offer", () => {
     expect(controller.howTo).toBe(false);
   });
 
-  it("Turn off tours opens no instructions card", async () => {
+  it("Disable tours opens no instructions card", async () => {
     const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
     await controller.evaluate();
     controller.disableForever();
@@ -267,7 +267,7 @@ describe("TourController.busy", () => {
     expect(controller.busy()).toBe(false);
   });
 
-  it("shows the instructions in place of the offer when Take the tour finds nothing to show", async () => {
+  it("shows the instructions in place of the offer when Start tour finds nothing to show", async () => {
     const mounted = ["example.a"];
     const { controller } = makeController({ tours: [tour()], mounted });
     await controller.evaluate();
@@ -328,7 +328,7 @@ describe("TourController.busy", () => {
     expect(ended.controller.busy()).toBe(false);
   });
 
-  it("is false right after Turn off tours", async () => {
+  it("is false right after Disable tours", async () => {
     const off = makeController({ tours: [tour()], mounted: ["example.a"] });
     await off.controller.evaluate();
     off.controller.disableForever();

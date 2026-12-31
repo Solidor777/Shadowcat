@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, createArrowGroup, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, backupMenuItems, deleteMenuItems, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, createArrowGroup, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, backupMenuItems, deleteMenuItems, type ContextMenuItem, type ContextMenuRequest, longPressLabel } from "@shadowcat/ui-kit";
   import { actorDisplayName, ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
   import ActorRow from "./ActorRow.svelte";
@@ -328,7 +328,7 @@
       </li>
     {/each}
   </ul>
-  <label class="keep">
+  <label class="keep" title={t("actors.keepAfterPlaceHint")} use:longPressLabel={{ label: t("actors.keepAfterPlaceHint") }}>
     <input
       type="checkbox"
       checked={ctx.actorSelection.keepAfterPlace}
@@ -339,9 +339,9 @@
   {#if ctx.canCreate(ACTOR_DOC_TYPE)}
   <form onsubmit={(e) => { e.preventDefault(); create(); }}>
     <input placeholder={t("actors.name")} aria-label={t("actors.name")} bind:value={name} />
-    <input placeholder={t("actors.displayName")} aria-label={t("actors.displayName")} bind:value={displayName} />
-    <label><input type="checkbox" bind:checked={instanceOnDrop} /> {t("actors.instanceOnDrop")}</label>
-    <label><input type="checkbox" bind:checked={hideName} /> {t("actors.hideName")}</label>
+    <input placeholder={t("actors.displayName")} aria-label={t("actors.displayName")} title={t("actors.displayNameHint")} use:longPressLabel={{ label: t("actors.displayNameHint") }} bind:value={displayName} />
+    <label title={t("actors.instanceOnDropHint")} use:longPressLabel={{ label: t("actors.instanceOnDropHint") }}><input type="checkbox" bind:checked={instanceOnDrop} /> {t("actors.instanceOnDrop")}</label>
+    <label title={t("actors.hideNameHint")} use:longPressLabel={{ label: t("actors.hideNameHint") }}><input type="checkbox" bind:checked={hideName} /> {t("actors.hideName")}</label>
     <div class="field">{t("actors.faction")}
       <Select
         label={t("actors.faction")}

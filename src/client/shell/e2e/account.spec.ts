@@ -13,7 +13,7 @@ test("changing the password ends the session; only the new password logs in afte
   const newPassword = "pw-new-e2e-changed";
 
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Password World ${suffix}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Password World ${suffix}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await page.getByTestId("topbar-settings").click();
   await createAccount(page, username, oldPassword);
@@ -22,7 +22,7 @@ test("changing the password ends the session; only the new password logs in afte
   try {
     const userPage = await userContext.newPage();
     await login(userPage, username, oldPassword);
-    await userPage.getByLabel("New world name").fill(`Own World ${suffix}`);
+    await userPage.getByLabel("Name", { exact: true }).fill(`Own World ${suffix}`);
     await userPage.getByRole("button", { name: "Create world" }).click();
     await userPage.getByTestId("topbar-settings").click();
 

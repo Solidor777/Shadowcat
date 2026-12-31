@@ -16,7 +16,7 @@ test("a message sent as a placed token shows a bubble over the token that later 
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Bubble World");
+  await page.getByLabel("Name", { exact: true }).fill("Bubble World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");

@@ -35,6 +35,8 @@ export interface FolderDeleteChoice {
   id: string;
   /** The button's i18n key. */
   labelKey: string;
+  /** The i18n key of the button's tooltip, for a choice whose label alone leaves out what happens. */
+  tooltipKey?: string;
   /** Whether the button renders in the danger color. */
   danger?: boolean;
 }

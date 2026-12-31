@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { httpsTargets } from "@shadowcat/core";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel } from "@shadowcat/ui-kit";
   import type { DuckSourcesController } from "./controller";
   import type { MicVadDenialReason } from "./micVad";
   import { readDuckingMirror, writeDuckingMirror, type DuckingPreferences } from "./duckingMirror";
@@ -214,7 +214,7 @@
       />
     </label>
     <label>
-      {t("ducking.osSource.watchList")}
+      <span title={t("ducking.osSource.watchListHint")} use:longPressLabel={{ label: t("ducking.osSource.watchListHint") }}>{t("ducking.osSource.watchList")}</span>
       <input
         type="text"
         value={watchListText}

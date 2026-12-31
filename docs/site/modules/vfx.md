@@ -35,19 +35,19 @@ Two formats, both already storable by the asset pipeline:
   `animations` map must define a `"default"` entry — the resolver never
   reads the sidecar's bytes, so `"default"` is the one fixed name.
 
-Every effect asset should carry the constant explicit tag `vfx` — the FX
+Every effect asset should carry the constant explicit tag `vfx` — the VFX
 tool's picker and the asset browser's "VFX" quick filter select on it. The
 tag is a browsing aid, never a gate: an untagged animated asset is still a
 valid emitter.
 
-## The FX scene tool (`SCENE_TOOL_CONTRACT`)
+## The VFX scene tool (`SCENE_TOOL_CONTRACT`)
 
 `SCENE_TOOL_CONTRACT` (`shadowcat.scene-tool`) is the multi-cardinality
 extension point the scene-tools rail renders contributed tools from. A
 contribution carries `SceneToolMeta { id, icon, labelKey, onSceneClick(x, y)
-}` — nothing more; a tool needing configuration holds it elsewhere (the FX
+}` — nothing more; a tool needing configuration holds it elsewhere (the VFX
 tool keeps its last-picked asset/scale/sound in the module-scoped
-`fxToolState`, edited from the FX panel; a user who never opens the panel
+`fxToolState`, edited from the VFX panel; a user who never opens the panel
 gets an inline asset-pick prompt on first click). `ToolController.active`
 stays the closed built-in `ToolId` union; contributed tools activate through
 the parallel `activeContributedId` field, mutually exclusive in both

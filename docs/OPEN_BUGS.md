@@ -85,7 +85,7 @@ inferred. Deferrals belong in `TODO.md`, not here.
 - [Low, READ in the code, not reproduced] `App.svelte` clears the notice list only when the route is `login`. When the session ends for
   another reason (an admin resets the password, the account is deleted) the sign-in screen can appear on the
   `worlds` route and the previous user's warning stays on it and on the world list the next user
-  signs into. "Log out" works; this is the other way out. Seen on a shared tablet only by reading.
+  signs into. "Sign out" works; this is the other way out. Seen on a shared tablet only by reading.
 
 ## Realtime — a join racing the release of an emptied room
 

@@ -14,5 +14,5 @@ test("a failed app-module fetch fails login at once and names the request", asyn
 // The guard must not fire on a healthy load: a full login round trip still completes.
 test("login still succeeds when every fetch succeeds", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await expect(page.getByLabel("New world name")).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
 });

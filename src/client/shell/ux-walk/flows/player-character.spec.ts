@@ -163,7 +163,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
     async (io) => {
       alreadyOnToken = await onToken();
       if (alreadyOnToken) session.note("find-own-token: the camera already stood on the token; the tap cannot be shown to move it");
-      await tapRowAction(io, row, "Actions", "Locate on scene");
+      await tapRowAction(io, row, "Actions", "Locate");
     },
     async () => {
       if (alreadyOnToken) return;

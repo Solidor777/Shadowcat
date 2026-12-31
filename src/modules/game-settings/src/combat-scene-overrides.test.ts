@@ -118,7 +118,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.enforcement" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reset gameSettings.combat.scene.interpretation" })).toBeNull();
     const cell = screen.getByTestId("gameSettings:combat-effective-combat.enforcement");
-    expect(cell.textContent).toBe('"hard"');
+    expect(cell.textContent).toBe("gameSettings.combat.enforcement.hard");
   });
 
   it("the reset arrow and the effective-rules summary react to a scene override written after mount", async () => {
@@ -128,7 +128,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
     expect(screen.queryByRole("button", { name: "Reset gameSettings.combat.scene.enforcement" })).toBeNull();
     const cell = screen.getByTestId("gameSettings:combat-effective-combat.enforcement");
-    expect(cell.textContent).not.toBe('"hard"');
+    expect(cell.textContent).not.toBe("gameSettings.combat.enforcement.hard");
 
     store.applyCommand({
       seq: 2, world_id: "w1", author: "a", ts: 1,
@@ -137,7 +137,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     await tick();
 
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.enforcement" })).toBeTruthy();
-    expect(cell.textContent).toBe('"hard"');
+    expect(cell.textContent).toBe("gameSettings.combat.enforcement.hard");
   });
 
   it("CombatSceneOverrides' resolved movement resource reacts to a WORLD-tier write with no scene override at all", async () => {

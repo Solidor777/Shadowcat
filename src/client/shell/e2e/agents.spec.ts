@@ -12,7 +12,7 @@ const PNG_1X1 = Buffer.from(
 test("a GM's key lets a program work in the world until it is revoked", async ({ page, account }) => {
   await login(page, account.username, account.password);
   const worldName = `Agent World ${Date.now().toString(36)}`;
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.getByTestId("launcher-trigger")).toBeVisible({ timeout: 30_000 });
 

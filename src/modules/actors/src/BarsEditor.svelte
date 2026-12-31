@@ -4,7 +4,7 @@
   // owns the list: every committed edit calls `onCommit` with the whole next list, so one write
   // carries every bar's change. A formula is checked with `coerceFormula` for an inline error
   // only; the server stays the authority on what a formula means.
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel } from "@shadowcat/ui-kit";
   import { coerceFormula } from "@shadowcat/formula";
   import { MAX_BARS, MAX_BAR_LABEL_CHARS, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import BarModeSelect from "./BarModeSelect.svelte";
@@ -110,11 +110,11 @@
         value={bar.label} onchange={(e) => commitLabel(i, e.currentTarget.value)}
       />
       <input
-        type="text" aria-label={t("actors.barCurrent")} data-testid="bar-current"
+        type="text" aria-label={t("actors.barCurrent")} title={t("actors.barFormulaHint")} use:longPressLabel={{ label: t("actors.barFormulaHint") }} data-testid="bar-current"
         value={String(bar.current)} onchange={(e) => commitFormula(i, "current", e.currentTarget.value)}
       />
       <input
-        type="text" aria-label={t("actors.barMax")} data-testid="bar-max"
+        type="text" aria-label={t("actors.barMax")} title={t("actors.barFormulaHint")} use:longPressLabel={{ label: t("actors.barFormulaHint") }} data-testid="bar-max"
         value={String(bar.max)} onchange={(e) => commitFormula(i, "max", e.currentTarget.value)}
       />
       <input

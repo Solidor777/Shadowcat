@@ -52,7 +52,7 @@ describe("TokenVisualControl", () => {
       context: setAppContextForTest({ documents: storeWith(actorDoc(), buildTokenDoc("w1", "scene1", tokenEngine(true), "tok1")), dispatchIntent: vi.fn(), canEdit: () => true, assets }),
       props: { tokenId: null },
     });
-    expect(screen.queryByText("actors.tokenVisualHint")).toBeNull();
+    expect(screen.queryByText("actors.tokenVisual")).toBeNull();
   });
 
   it("renders nothing for an instanced (unlinked) token — its overrides would be inert", () => {
@@ -60,7 +60,7 @@ describe("TokenVisualControl", () => {
       context: setAppContextForTest({ documents: storeWith(buildTokenDoc("w1", "scene1", tokenEngine(false), "tok1")), dispatchIntent: vi.fn(), canEdit: () => true, assets }),
       props: { tokenId: "tok1" },
     });
-    expect(screen.queryByText("actors.tokenVisualHint")).toBeNull();
+    expect(screen.queryByText("actors.tokenVisual")).toBeNull();
   });
 
   it("renders nothing when canEdit refuses", () => {
@@ -68,7 +68,7 @@ describe("TokenVisualControl", () => {
       context: setAppContextForTest({ documents: storeWith(actorDoc(), buildTokenDoc("w1", "scene1", tokenEngine(true), "tok1")), dispatchIntent: vi.fn(), canEdit: () => false, assets }),
       props: { tokenId: "tok1" },
     });
-    expect(screen.queryByText("actors.tokenVisualHint")).toBeNull();
+    expect(screen.queryByText("actors.tokenVisual")).toBeNull();
   });
 
   it("initializes the editor from the token's effective (actor-inherited) visual", () => {
@@ -76,7 +76,7 @@ describe("TokenVisualControl", () => {
       context: setAppContextForTest({ documents: storeWith(actorDoc(), buildTokenDoc("w1", "scene1", tokenEngine(true), "tok1")), dispatchIntent: vi.fn(), canEdit: () => true, assets }),
       props: { tokenId: "tok1" },
     });
-    expect(screen.getByText("actors.tokenVisualHint")).toBeTruthy();
+    expect(screen.getByText("actors.tokenVisual")).toBeTruthy();
     expect(selectedLabel(screen.getByLabelText(/^actors\.visualKind(: .*)?$/))).toBe("actors.visualKindImage");
     // No stored override yet → no clear affordance.
     expect(screen.queryByText("actors.clearVisualOverride")).toBeNull();

@@ -63,14 +63,14 @@ describe("TokenQuickEdit", () => {
   it("holds the elevation control, the condition palette and one row per delivered bar", () => {
     render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered, tempDelivered]), canEdit: () => true }), props: { tokenId: "tok1" } });
     expect(screen.getByTestId("token-elevation")).toBeTruthy();
-    expect(screen.getByTitle("Dead")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Dead" })).toBeTruthy();
     expect(screen.getAllByTestId("quick-bar-row")).toHaveLength(2);
   });
 
   it("toggling a palette chip writes the actor's conditions with the raw stored old", async () => {
     const dispatchIntent = vi.fn();
     render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([]), dispatchIntent, canEdit: () => true }), props: { tokenId: "tok1" } });
-    await fireEvent.click(screen.getByTitle("Dead"));
+    await fireEvent.click(screen.getByRole("button", { name: "Dead" }));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "act1", changes: [{ path: "/engine/conditions", old: [], new: ["dead"] }] },
     ]);

@@ -57,7 +57,7 @@ function silentWav(): Buffer {
  */
 async function openVerticalBrowser(page: Page, account: { username: string; password: string }, world: string): Promise<void> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(world);
+  await page.getByLabel("Name", { exact: true }).fill(world);
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await expect(page.getByTestId("asset-browser")).toBeVisible();

@@ -25,9 +25,9 @@ function stageHost(page: Page) {
 }
 
 // Two browser contexts (GM + invited player), the `combat-tracker.spec.ts` seating flow.
-// The player (never the GM) fires the FX tool's one-shot — any world member may fire one
+// The player (never the GM) fires the VFX tool's one-shot — any world member may fire one
 // per the server's `vfx_permitted` authz, so the player path is the coverage that matters.
-test("emitter playback and the FX scene tool are visible to both GM and player; a player's vfx toggle is local-only", async ({
+test("emitter playback and the VFX scene tool are visible to both GM and player; a player's vfx toggle is local-only", async ({
   page,
   browser,
   account,
@@ -40,7 +40,7 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -53,7 +53,7 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   expect(code.length).toBeGreaterThan(0);
 
   // Token art, then the animated effect — the effect asset additionally takes the
-  // explicit `vfx` tag, which the FX tool's asset picker filters on.
+  // explicit `vfx` tag, which the VFX tool's asset picker filters on.
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-asset-browser:panel").click();
   await gm.getByTestId("asset-upload-input").setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
@@ -102,21 +102,21 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     // The emitter plays for the invited player too (the broadcast document set plus a
     // metadata warm, never a second asset pipeline).
     await expect(stageHost(player)).toHaveAttribute("data-vfx-count", "1", { timeout: 15_000 });
 
-    // The PLAYER fires the FX tool's one-shot: pick the tagged effect once via the FX
+    // The PLAYER fires the VFX tool's one-shot: pick the tagged effect once via the VFX
     // panel, then click the stage. The one-shot broadcasts room-wide (both counts rise).
     await player.getByTestId("launcher-trigger").click();
     await player.getByTestId("launcher-item-vfx:panel").click();
     await player.getByTestId("fx-pick-effect").click();
     await expect(
       player.getByTestId("asset-pick-dialog").getByRole("button", { name: "anim.webp" }),
-      "the vfx-tagged effect asset is pickable in the FX dialog",
+      "the vfx-tagged effect asset is pickable in the VFX dialog",
     ).toBeVisible({ timeout: 5_000 });
     await player.getByTestId("asset-pick-dialog").getByRole("button", { name: "anim.webp" }).click();
     await player.getByTestId("pick-confirm").click();

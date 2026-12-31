@@ -17,7 +17,7 @@ remote change surfaces as a conflict rather than being silently overwritten.
 
 - `NoteSheet.svelte` — title and sort fields, the shared `PermissionsEditor` for sharing, a draft-base body editor
   over `SegmentList`, and a children list (sorted by `engine.sort` then
-  `created_at`) with a `ctx.canCreate`-gated "new child note" affordance.
+  `created_at`) with a `ctx.canCreate`-gated "Add child" affordance.
 
 ## Contracts & seams
 

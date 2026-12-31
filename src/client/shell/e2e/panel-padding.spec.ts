@@ -2,7 +2,7 @@ import { test, expect, login } from "./fixtures";
 
 test("every panel slot but the stage is padded by the panel host", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Padding World");
+  await page.getByLabel("Name", { exact: true }).fill("Padding World");
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,

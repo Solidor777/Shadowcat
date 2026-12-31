@@ -16,7 +16,7 @@ test("stage canvas mounts, renders, and tears down on leave", async ({
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Render World");
+  await page.getByLabel("Name", { exact: true }).fill("Render World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -46,7 +46,7 @@ test("stage canvas mounts, renders, and tears down on leave", async ({
 // (the default scene is 100 x 100 cells of 100 units) lands on the stage centre.
 test("the map fits the screen on load", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Fit World");
+  await page.getByLabel("Name", { exact: true }).fill("Fit World");
   await page.getByRole("button", { name: "Create world" }).click();
   const host = page.locator(".stage-host");
   await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
@@ -68,7 +68,7 @@ test("the map fits the screen on load", async ({ page, account }) => {
 // pictures to wait for ends with the spinner settled.
 test("the loading spinner settles once the map is revealed", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Reveal World");
+  await page.getByLabel("Name", { exact: true }).fill("Reveal World");
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await expect(page.locator(".stage-spinner")).toHaveAttribute("data-state", "done");
@@ -76,7 +76,7 @@ test("the loading spinner settles once the map is revealed", async ({ page, acco
 
 test("the GM starts with the select tool active", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Select Start World");
+  await page.getByLabel("Name", { exact: true }).fill("Select Start World");
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
@@ -89,7 +89,7 @@ test("place a token via the tool rail, then drag it", async ({
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Token World");
+  await page.getByLabel("Name", { exact: true }).fill("Token World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -135,7 +135,7 @@ test("author an animated (frame-list) actor token; it places without error", asy
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Animated Actor World");
+  await page.getByLabel("Name", { exact: true }).fill("Animated Actor World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -197,7 +197,7 @@ test("draw a freehand stroke via the tool rail; the drawing renders", async ({
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Draw World");
+  await page.getByLabel("Name", { exact: true }).fill("Draw World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -227,7 +227,7 @@ test("ping a location via the tool rail; the relayed ping renders", async ({
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Ping World");
+  await page.getByLabel("Name", { exact: true }).fill("Ping World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -248,7 +248,7 @@ test("draw a wall via the tool rail; the wall renders", async ({
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Wall World");
+  await page.getByLabel("Name", { exact: true }).fill("Wall World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -274,7 +274,7 @@ test("vertex snap mode lands a dragged wall's endpoints on grid vertices", async
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Vertex Snap World");
+  await page.getByLabel("Name", { exact: true }).fill("Vertex Snap World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -312,7 +312,7 @@ test("the vision SceneDerived channel reaches the mask slot (GM mode=all)", asyn
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Vision Spike World");
+  await page.getByLabel("Name", { exact: true }).fill("Vision Spike World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   // Entering a world subscribes to the "vision" channel; the server pushes the initial
@@ -336,7 +336,7 @@ test("GM vision dropdown: see-all / preview-fog drive the fog in real GL", async
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Fog View World");
+  await page.getByLabel("Name", { exact: true }).fill("Fog View World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -370,7 +370,7 @@ test("compact viewport (mobile width): the stage canvas stays visible, outside a
 }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Compact Stage World");
+  await page.getByLabel("Name", { exact: true }).fill("Compact Stage World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -398,7 +398,7 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
 }) => {
   await login(page, account.username, account.password);
   const worldName = `Background World ${Date.now().toString(36)}`;
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -452,7 +452,7 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
 // the map picture under the fixed grid and Enter writes one scene update.
 test("grid edit mode: five ArrowRight presses and Enter set the map offset x to 5", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Grid Edit World");
+  await page.getByLabel("Name", { exact: true }).fill("Grid Edit World");
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -475,7 +475,7 @@ test("grid edit mode: five ArrowRight presses and Enter set the map offset x to 
 // Escape cancels the mode right after "Edit grid" and restores the stored offset.
 test("grid edit mode: five ArrowRight presses and Escape leave the map offset x at 0", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Grid Cancel World");
+  await page.getByLabel("Name", { exact: true }).fill("Grid Cancel World");
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -509,7 +509,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
   const viewport = { width: 1280, height: 420 };
   await page.setViewportSize(viewport);
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Tall Rail World");
+  await page.getByLabel("Name", { exact: true }).fill("Tall Rail World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");

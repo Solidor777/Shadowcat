@@ -4,6 +4,7 @@
   // row, actor sheet, token-override control) decides what an empty list means around it
   // (no senses vs. inherit) and owns the dispatch, so the raw-`old` OCC pre-image read stays
   // at the call site that knows the document path.
+  import { longPressLabel } from "./longPressLabel";
   import { getAppContext } from "./appContext";
   import { saveOnLeave } from "./saveOnLeave";
   import Select from "./Select.svelte";
@@ -121,7 +122,7 @@
         step="1"
         data-testid="vision-range-{i}"
         aria-label={t("actors.visionRange")}
-        title={t("actors.visionRange")}
+        title={t("actors.visionRangeHint")} use:longPressLabel={{ label: t("actors.visionRangeHint") }}
         {disabled}
         use:saveOnLeave={{ target, value: String(assignment.range ?? ""), save: (doc, typed) => commitRange(doc, i, typed) }}
       />

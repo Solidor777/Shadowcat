@@ -82,7 +82,7 @@ for (const profile of ["ipad-landscape", "android-tablet"] as const) {
 test.describe("with a world listed", () => {
   test.beforeEach(async ({ page, account }) => {
     await login(page, account.username, account.password);
-    await page.getByLabel("New world name").fill(`Entry Polish ${Date.now().toString(36)}`);
+    await page.getByLabel("Name", { exact: true }).fill(`Entry Polish ${Date.now().toString(36)}`);
     await page.getByRole("button", { name: "Create world" }).click();
     await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
     // A reload re-enters the last world; the worlds route lists the worlds.

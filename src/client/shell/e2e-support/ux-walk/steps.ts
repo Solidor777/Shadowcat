@@ -52,7 +52,7 @@ export async function loginSteps(session: WalkSession, credentials: Credentials)
   await session.step(
     "log-in",
     (io) => io.tap(page.getByRole("button", { name: "Sign in" })),
-    page.getByLabel("New world name").or(stageHost(page)).first(),
+    page.getByLabel("Name", { exact: true }).or(stageHost(page)).first(),
   );
 }
 

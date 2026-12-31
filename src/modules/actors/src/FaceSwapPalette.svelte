@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel } from "@shadowcat/ui-kit";
   import { selectedFaceNamesFor, buildUpdate, type WireDocument } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -75,7 +75,7 @@
 </script>
 
 {#if selectedFaceToken && selectedFaceNames.length > 0}
-  <p class="hint">{t("actors.faceSwapHint")}</p>
+  <h4 class="section-title" title={t("actors.faceSwapHint")} use:longPressLabel={{ label: t("actors.faceSwapHint") }}>{t("actors.faceSwap")}</h4>
   <div class="face-palette">
     {#each selectedFaceNames as name (name)}
       <button type="button" aria-pressed={currentFace(selectedFaceToken) === name} onclick={() => swapFace(name)}>{name}</button>
@@ -84,11 +84,6 @@
 {/if}
 
 <style lang="scss">
-  .hint {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--font-size-label);
-  }
   .face-palette {
     display: flex;
     flex-wrap: wrap;

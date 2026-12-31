@@ -10,7 +10,7 @@ test.use({ viewport: PHONE });
 
 test("the GM's topbar fits a 360 px phone and keeps the settings entry on screen", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Phone Topbar World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Phone Topbar World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -33,7 +33,7 @@ test("the GM's topbar fits a 360 px phone and keeps the settings entry on screen
 test("the single Pause button does not wrap and the product name keeps one line on an iPad width", async ({ page, account }) => {
   await page.setViewportSize({ width: 834, height: 1194 });
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Tablet Topbar World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Tablet Topbar World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 

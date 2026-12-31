@@ -123,7 +123,7 @@ describe("vision-mode editor", () => {
   it("the floor dropdown options derive from the resolved gradation, not a hardcoded list", async () => {
     const gradation: LightGradationEngine = { bands: [{ name: "gloom", minIllumination: 0.2 }, { name: "noon", minIllumination: 0.9 }] };
     renderPanel(vi.fn(), [buildLightGradationDoc("w1", gradation, "lg1"), buildVisionModesDoc("w1", undefined, "vm1")]);
-    const select = screen.getByLabelText(/^Illumination floor for vision mode normal(: .*)?$/);
+    const select = screen.getByLabelText(/^Light floor for vision mode normal(: .*)?$/);
     // resolveGradation sorts brightest-first; the seeded "dim"/"dark" floors are absent from a
     // custom gradation, so "dim" (normal's stored floor) appears once as the raw-value fallback.
     expect((await readOptions(select)).values).toEqual(["noon", "gloom", "dim"]);
@@ -133,7 +133,7 @@ describe("vision-mode editor", () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1")]);
 
-    await pickOption(screen.getByLabelText(/^Illumination floor for vision mode darkvision(: .*)?$/), { value: "dim" });
+    await pickOption(screen.getByLabelText(/^Light floor for vision mode darkvision(: .*)?$/), { value: "dim" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/illuminationFloor", old: "dark", new: "dim" }] },
     ]);
@@ -231,7 +231,7 @@ describe("vision-mode editor", () => {
     dispatchIntent.mockClear();
     await fireEvent.change(screen.getByLabelText("Render hint parameters for vision mode normal"), { target: { value: "{nope" } });
     expect(dispatchIntent).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain("not valid JSON");
+    expect(screen.getByRole("alert").textContent).toContain("invalid JSON");
 
     await pickOption(screen.getByLabelText(/^Render hint for vision mode darkvision(: .*)?$/), { value: "custom" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([

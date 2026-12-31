@@ -3,6 +3,7 @@
   // condition on every selected token whose conditions the current user may edit. Mounted by
   // both the conditions panel and the token quick-edit section, so the displayed state and the
   // click's mutated set come from this one component.
+  import { longPressLabel } from "./longPressLabel";
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "./appContext";
   import { conditionTarget, buildUpdate, type Condition, type ConditionRegistryEngine, type ConditionTarget, type WireDocument, type WireOperation } from "@shadowcat/core";
@@ -92,10 +93,9 @@
 </script>
 
 {#if selectedTokens.length > 0}
-  <p class="hint">{t("conditions.toggleHint")}</p>
   <div class="palette">
     {#each conditionEntries as [id, c] (id)}
-      <button type="button" aria-pressed={isActive(id)} title={c.name} onclick={() => toggle(id)}>
+      <button type="button" aria-pressed={isActive(id)} title={t("conditions.toggleHint", { name: c.name })} use:longPressLabel={{ label: t("conditions.toggleHint", { name: c.name }) }} onclick={() => toggle(id)}>
         <span class="icon" aria-hidden="true">{c.icon}</span>
         <span class="name">{c.name}</span>
       </button>

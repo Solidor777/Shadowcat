@@ -141,7 +141,7 @@ test("redeeming an invite enters the world it seats the caller in", async () => 
   await fireEvent.input(screen.getByLabelText("Invite code"), {
     target: { value: "  code-abc  " },
   });
-  await fireEvent.click(screen.getByText("Join with an invite code"));
+  await fireEvent.click(screen.getByText("Join"));
 
   await waitFor(() => expect(accept).toHaveBeenCalledWith("code-abc"));
   await waitFor(() => expect(onEnter).toHaveBeenCalledWith("w9"));
@@ -158,7 +158,7 @@ test("an unusable invite reports one generic failure and enters nothing", async 
   await fireEvent.input(screen.getByLabelText("Invite code"), {
     target: { value: "no-such-code" },
   });
-  await fireEvent.click(screen.getByText("Join with an invite code"));
+  await fireEvent.click(screen.getByText("Join"));
 
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("That invite code is not usable."));
   expect(onEnter).not.toHaveBeenCalled();
@@ -201,7 +201,7 @@ test("World select's delete confirm button is the filled danger", async () => {
 test("the create and invite fields carry visible labels instead of placeholders", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([]);
   render(WorldSelect, { props: { onEnter: vi.fn() } });
-  for (const text of ["New world name", "Invite code"]) {
+  for (const text of ["Name", "Invite code"]) {
     const input = screen.getByLabelText(text) as HTMLInputElement;
     expect(input.labels).toHaveLength(1);
     expect(input.labels?.[0].textContent?.trim()).toBe(text);
@@ -227,7 +227,7 @@ test("Create world disables and reads Creating... while the request runs", async
   );
   const onEnter = vi.fn();
   render(WorldSelect, { props: { onEnter } });
-  await fireEvent.input(screen.getByLabelText("New world name"), { target: { value: "Gamma" } });
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Gamma" } });
   await fireEvent.click(screen.getByRole("button", { name: "Create world" }));
 
   const pending = await screen.findByRole("button", { name: "Creating..." });
@@ -247,7 +247,7 @@ test("Join disables and reads Joining... while the request runs, then names the 
   const onEnter = vi.fn();
   render(WorldSelect, { props: { onEnter } });
   await fireEvent.input(screen.getByLabelText("Invite code"), { target: { value: "code-abc" } });
-  await fireEvent.click(screen.getByText("Join with an invite code"));
+  await fireEvent.click(screen.getByText("Join"));
 
   const pending = await screen.findByRole("button", { name: "Joining..." });
   expect((pending as HTMLButtonElement).disabled).toBe(true);
@@ -261,9 +261,9 @@ test("a failed invite restores the Join button", async () => {
   vi.spyOn(api, "acceptInvite").mockResolvedValue(null);
   render(WorldSelect, { props: { onEnter: vi.fn() } });
   await fireEvent.input(screen.getByLabelText("Invite code"), { target: { value: "bad" } });
-  await fireEvent.click(screen.getByText("Join with an invite code"));
+  await fireEvent.click(screen.getByText("Join"));
   await screen.findByRole("alert");
-  expect(screen.getByRole("button", { name: "Join with an invite code" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();
 });
 
 test("entering a world shows a status line naming the world and role and disables the enter buttons", async () => {
@@ -305,24 +305,24 @@ test("the row menu button sits a full spacing step away from the enter button", 
  * @returns The names of the Create world and Join buttons as they appear in the DOM.
  * @example
  * ```
- * formButtonOrder(); // ["Join with an invite code", "Create world"]
+ * formButtonOrder(); // ["Join", "Create world"]
  * ```
  */
 function formButtonOrder(): string[] {
   return screen
     .getAllByRole("button")
     .map((b) => b.textContent?.trim() ?? "")
-    .filter((n) => n === "Create world" || n === "Join with an invite code");
+    .filter((n) => n === "Create world" || n === "Join");
 }
 
 test("with no worlds the invite form comes first and Create is the quiet button, each form under a heading", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([]);
   render(WorldSelect, { props: { onEnter: vi.fn() } });
-  await waitFor(() => expect(formButtonOrder()).toEqual(["Join with an invite code", "Create world"]));
+  await waitFor(() => expect(formButtonOrder()).toEqual(["Join", "Create world"]));
   expect(screen.getByRole("heading", { name: "New world" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Invitation" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Invite" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Create world" }).classList.contains("btn-primary")).toBe(false);
-  expect(screen.getByRole("button", { name: "Join with an invite code" }).classList.contains("btn-primary")).toBe(true);
+  expect(screen.getByRole("button", { name: "Join" }).classList.contains("btn-primary")).toBe(true);
 });
 
 test("with worlds the Create form stays first and primary, and each world row is a primary button", async () => {
@@ -330,7 +330,7 @@ test("with worlds the Create form stays first and primary, and each world row is
   render(WorldSelect, { props: { onEnter: vi.fn() } });
   const row = await screen.findByRole("button", { name: "Alpha (player)" });
   expect(row.classList.contains("btn-primary")).toBe(true);
-  expect(formButtonOrder()).toEqual(["Create world", "Join with an invite code"]);
+  expect(formButtonOrder()).toEqual(["Create world", "Join"]);
   expect(screen.getByRole("button", { name: "Create world" }).classList.contains("btn-primary")).toBe(true);
-  expect(screen.getByRole("button", { name: "Join with an invite code" }).classList.contains("btn-primary")).toBe(false);
+  expect(screen.getByRole("button", { name: "Join" }).classList.contains("btn-primary")).toBe(false);
 });

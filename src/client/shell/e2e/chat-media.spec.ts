@@ -13,7 +13,7 @@ test("the composer's image button is gated by the chat images setting, and a sen
   await login(page, account.username, account.password);
 
   await expect(page.getByText("Your worlds")).toBeVisible();
-  await page.getByLabel("New world name").fill("Chat Media World");
+  await page.getByLabel("Name", { exact: true }).fill("Chat Media World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   // Chat panel docks by default and is the visible tab; the "Insert an image" button is absent
@@ -68,7 +68,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await login(page, account.username, account.password);
     await expect(page.getByText("Your worlds")).toBeVisible();
-    await page.getByLabel("New world name").fill("Chat Tablet World");
+    await page.getByLabel("Name", { exact: true }).fill("Chat Tablet World");
     await page.getByRole("button", { name: "Create world" }).click();
     await openPanel(page, "chat:panel");
 

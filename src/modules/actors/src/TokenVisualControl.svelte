@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel } from "@shadowcat/ui-kit";
   import { resolveTokenActor, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type TokenVisual, type Condition, type ConditionRegistryEngine } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
 
@@ -123,7 +123,7 @@
 
 {#if linkedToken && editable && effectiveVisual}
   <div class="token-visual">
-    <p class="hint">{t("actors.tokenVisualHint")}</p>
+    <h4 class="section-title" title={t("actors.tokenVisualHint")} use:longPressLabel={{ label: t("actors.tokenVisualHint") }}>{t("actors.tokenVisual")}</h4>
     <!-- Remount per selected token: `VisualKindEditor`'s `initial` prop is read once at mount,
          so a selection change must construct a fresh editor to initialize from the new token's
          effective visual. -->
@@ -142,10 +142,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .hint {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--font-size-label);
   }
 </style>

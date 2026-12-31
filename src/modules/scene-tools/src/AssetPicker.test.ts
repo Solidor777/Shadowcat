@@ -52,3 +52,12 @@ test("the browse affordance opens pick mode and applies the choice", async () =>
   expect(pickAsset).toHaveBeenCalledWith({ kind: "image" });
   await waitFor(() => expect(controller.selectedAsset).toBe("picked-1"));
 });
+
+test("a failed asset listing names the reason", async () => {
+  vi.spyOn(api, "listAssets").mockRejectedValue(new Error("Request refused"));
+  render(AssetPicker, {
+    props: { controller: makeController() },
+    context: setAppContextForTest({ role: "gm", world: "w1", t: (k, p) => (p?.message === undefined ? k : `${k}:${p.message}`) }),
+  });
+  expect(await screen.findByText("assets.error:Request refused")).toBeTruthy();
+});

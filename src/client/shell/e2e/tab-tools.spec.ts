@@ -12,7 +12,7 @@ function actors(page: Page) {
 test("an agent gets a picture of the map as it is drawn", async ({ page, account }) => {
   const worldName = `Tab Picture ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   const stage = page.locator(".stage-host");
   await expect(stage).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
@@ -37,7 +37,7 @@ test("an agent gets a picture of the map as it is drawn", async ({ page, account
 test("an agent opens a panel in the tab in front", async ({ page, account }) => {
   const worldName = `Tab Tools ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   const agent = await agentFor(page, worldName);

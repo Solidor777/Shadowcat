@@ -158,7 +158,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   // --- GM session ---
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -179,7 +179,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
     await frameStage(player);
 
@@ -338,7 +338,7 @@ test("compound region authoring: stage an additive part and a hole part, then co
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Compound Region World");
+  await page.getByLabel("Name", { exact: true }).fill("Compound Region World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = stageHost(page);
@@ -379,7 +379,7 @@ const ST_TEXT = "You feel a chill.";
 
 test("region trigger: a ScrollingText overlay reaches the client on enter", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Scrolling Text World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Scrolling Text World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = stageHost(page);

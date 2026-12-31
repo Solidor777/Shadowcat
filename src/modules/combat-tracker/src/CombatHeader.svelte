@@ -173,7 +173,7 @@
    * Opens the game-settings panel on its combat section.
    * @example
    * ```
-   * // private function; not part of the public API — invoked from the Tracker configuration button
+   * // private function; not part of the public API — invoked from the Settings button
    * openConfiguration();
    * ```
    */

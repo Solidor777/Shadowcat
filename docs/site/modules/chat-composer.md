@@ -28,7 +28,7 @@ claiming the same singleton contract.
 The composer is two groups. The picker group holds Speak as, the roll picker, Link, Image (when the world allows inline images)
 and the layout button, in that order. The input group holds the emoji button, the input and Send, in that order; when
 the row is too narrow for all three, the input and Send wrap to a second line below the emoji button. Speak as lists the current user's username first, then the actors they may speak as. The roll picker offers
-Public (default), Blind and Self; it keeps its value across sends. On send, a message that starts with
+Everyone (default), Blind and Self; it keeps its value across sends. On send, a message that starts with
 `/roll` or `/r` and no audience command of its own gets `/blindroll` or `/selfroll` in place of that
 command; a typed `/blindroll`, `/selfroll` or other audience command wins over the picker.
 

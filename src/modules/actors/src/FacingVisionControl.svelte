@@ -6,7 +6,7 @@
   // The slider commits on release and the number fields when they are left, so one gesture is one
   // write. A commit names the document it was made for and the edit to apply to its stored value. The bounds match the server's `FacingVision::validate`: the arc is in
   // (0, 360] degrees and the awareness radius is >= 0.
-  import { getAppContext, saveOnLeave } from "@shadowcat/ui-kit";
+  import { getAppContext, saveOnLeave, longPressLabel } from "@shadowcat/ui-kit";
   import type { FacingVision } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -88,7 +88,7 @@
 
 <div class="facing-vision">
   {#if toggleable}
-    <label>
+    <label title={t("actors.facingVisionEnabledHint")} use:longPressLabel={{ label: t("actors.facingVisionEnabledHint") }}>
       <input
         type="checkbox"
         data-testid="facing-enabled"

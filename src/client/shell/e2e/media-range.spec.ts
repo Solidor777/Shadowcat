@@ -39,7 +39,7 @@ test("a long WAV seeks through Range and plays to the end with no failing asset 
   test.setTimeout(240_000);
   const worldName = `Media Range World ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 

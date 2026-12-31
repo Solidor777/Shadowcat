@@ -27,7 +27,7 @@ describe("FaceSwapPalette", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(facesActor()), dispatchIntent: vi.fn(), canEdit: () => true }),
       props: { tokenId: null },
     });
-    expect(screen.queryByText("actors.faceSwapHint")).toBeNull();
+    expect(screen.queryByText("actors.faceSwap")).toBeNull();
   });
 
   it("renders the face options for a token whose effective visual is 'faces'", () => {
@@ -37,7 +37,7 @@ describe("FaceSwapPalette", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor, token), dispatchIntent: vi.fn(), canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect(screen.getByText("actors.faceSwapHint")).toBeTruthy();
+    expect(screen.getByText("actors.faceSwap")).toBeTruthy();
     expect(screen.getByRole("button", { name: "normal" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "bloodied" })).toBeTruthy();
   });

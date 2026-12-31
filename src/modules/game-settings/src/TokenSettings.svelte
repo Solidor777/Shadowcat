@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel, Select, SettingsRow } from "@shadowcat/ui-kit";
   import type { SettingPath } from "@shadowcat/core";
   import { FACING_TURN_RULE, isChanged, type WorldDefaultsProps } from "./worldDefaults";
 
@@ -68,7 +68,9 @@
   />
 </SettingsRow>
 
-<p class="owner-hint">{ctx.t("gameSettings.ownerControlHint")}</p>
+<h4 class="group-title" title={ctx.t("gameSettings.ownerControlHint")} use:longPressLabel={{ label: ctx.t("gameSettings.ownerControlHint") }}>
+  {ctx.t("gameSettings.ownerControls")}
+</h4>
 {#each OWNER_CONTROLS as control (control.leaf)}
   <SettingsRow label={ctx.t(control.label)}>
     <input
@@ -81,10 +83,11 @@
 {/each}
 
 <style lang="scss">
-  .owner-hint {
-    margin: var(--space-2) 0 0;
+  .group-title {
+    margin: var(--gap-group) 0 0;
     color: var(--text-muted);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
   }
   input:where(:not([type="checkbox"], [type="radio"])) {
     @media (pointer: coarse) {

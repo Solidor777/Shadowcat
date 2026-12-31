@@ -334,7 +334,7 @@ describe("ActorsPanel — locate on scene", () => {
       { x: 10, y: 20, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: actorId, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false },
       id,
     );
-  const realT = (k: string): string => ({ "actors.locateOnScene": "Locate on scene" })[k as "actors.locateOnScene"] ?? k;
+  const realT = (k: string): string => ({ "actors.locateOnScene": "Locate" })[k as "actors.locateOnScene"] ?? k;
 
   /** Opens the first row's menu through its actions button and returns the item named `label`. */
   async function openRowMenuItem(label: string): Promise<HTMLElement> {
@@ -351,7 +351,7 @@ describe("ActorsPanel — locate on scene", () => {
     render(ActorsPanel, {
       context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, scene, viewedSceneId: "S1", t: realT }),
     });
-    const button = await openRowMenuItem("Locate on scene");
+    const button = await openRowMenuItem("Locate");
     expect(button.hasAttribute("disabled")).toBe(false);
     await fireEvent.click(button);
     expect(pans).toEqual(["t-here"]); // the token on the viewed scene, never the one on S2
@@ -381,7 +381,7 @@ describe("ActorsPanel — locate on scene", () => {
     render(ActorsPanel, {
       context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, scene, viewedSceneId: "S1", t: realT }),
     });
-    const button = await openRowMenuItem("Locate on scene");
+    const button = await openRowMenuItem("Locate");
     expect(button.hasAttribute("disabled")).toBe(true);
     await fireEvent.click(button);
     expect(pans).toEqual([]);
@@ -632,14 +632,14 @@ describe("ActorsPanel — row menu", () => {
     await fireEvent.keyDown(document, { key: "Escape" });
     await fireEvent.contextMenu(screen.getByTestId("actor-row"));
     expect(menuLabels()).toEqual(viaButton);
-    expect(viaButton).toEqual(["Locate on scene", "Hide name from players", "Back up", "Restore", "Delete"]);
+    expect(viaButton).toEqual(["Locate", "Hide name", "Back up", "Restore", "Delete"]);
   });
 
   it("the GM's Hide name item toggles the name's owner-or-GM override", async () => {
     const dispatchIntent = vi.fn();
     render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(owned(null)), dispatchIntent }) });
     await openMenu();
-    const item = screen.getByRole("menuitemcheckbox", { name: "Hide name from players" });
+    const item = screen.getByRole("menuitemcheckbox", { name: "Hide name" });
     expect(item.getAttribute("aria-checked")).toBe("false");
     await fireEvent.click(item);
     expect(dispatchIntent).toHaveBeenCalledTimes(1);
@@ -677,7 +677,7 @@ describe("ActorsPanel — row menu", () => {
     render(ActorsPanel, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", documents: storeWith(owned("u-other")) }) });
     await openMenu();
     expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
-    expect(screen.getAllByRole("menuitem").map((el) => el.textContent?.trim())).toEqual(["Locate on scene"]);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent?.trim())).toEqual(["Locate"]);
   });
 });
 

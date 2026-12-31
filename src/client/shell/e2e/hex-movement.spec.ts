@@ -173,7 +173,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
   // --- GM session: the worker's admin account, who is also the world's owner/GM. ---
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
@@ -217,7 +217,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
     await player
-      .getByRole("button", { name: "Join with an invite code" })
+      .getByRole("button", { name: "Join", exact: true })
       .click();
     await expect(stageHost(player)).toHaveAttribute(
       "data-render-ready",

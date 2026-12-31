@@ -62,6 +62,21 @@ describe("longPressLabel", () => {
     expect(bubble()).toBeUndefined();
   });
 
+  it("swallows the click that ends a hold and lets the next tap through", () => {
+    const pressed = vi.fn();
+    node.addEventListener("click", pressed);
+    longPressLabel(node, { label: "Reads the label only" });
+    fire("pointerdown", "touch");
+    vi.advanceTimersByTime(500);
+    fire("pointerup", "touch");
+    node.click();
+    expect(pressed).not.toHaveBeenCalled();
+    fire("pointerdown", "touch");
+    fire("pointerup", "touch");
+    node.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the updated label", () => {
     const action = longPressLabel(node, { label: "Pan" });
     action.update({ label: "Zoom" });

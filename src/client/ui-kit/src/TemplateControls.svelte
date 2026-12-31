@@ -3,6 +3,7 @@
   // from the templates seam; shows a source badge + pull/revert (stamped, authorized) and push
   // (has instances, authorized), and a "New copy" button that stamps a linked copy of a top-level
   // actor or item. The module sheet body never opts in.
+  import { longPressLabel } from "./longPressLabel";
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "./appContext";
 
@@ -79,12 +80,12 @@
         <span class="state">{sync === "template_changed" ? t("templates.badge.changed") : t("templates.badge.upToDate")}</span>
       </span>
       {#if canPull}
-        <button type="button" onclick={() => ctx.templates.pull(docId)}>{t("templates.action.pull")}</button>
-        <button type="button" onclick={() => ctx.templates.revert(docId)}>{t("templates.action.revert")}</button>
+        <button type="button" title={t("templates.action.pullHint")} use:longPressLabel={{ label: t("templates.action.pullHint") }} onclick={() => ctx.templates.pull(docId)}>{t("templates.action.pull")}</button>
+        <button type="button" title={t("templates.action.revertHint")} use:longPressLabel={{ label: t("templates.action.revertHint") }} onclick={() => ctx.templates.revert(docId)}>{t("templates.action.revert")}</button>
       {/if}
     {/if}
     {#if canPush}
-      <button type="button" onclick={() => ctx.templates.push(docId)}>{t("templates.action.push")}</button>
+      <button type="button" title={t("templates.action.pushHint")} use:longPressLabel={{ label: t("templates.action.pushHint") }} onclick={() => ctx.templates.push(docId)}>{t("templates.action.push")}</button>
     {/if}
     {#if canCopy}
       <button type="button" onclick={copy}>{t("templates.action.copy")}</button>

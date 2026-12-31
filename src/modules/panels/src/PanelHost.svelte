@@ -32,7 +32,7 @@
   const ctx = getAppContext();
   const t = ctx.t;
 
-  // The a11y live-region text (`panels.moved`), announced once per
+  // The a11y live-region text, announced once per
   // layout-changing op `dispatch` accepts — see `describeOp` below. `$state`
   // so re-announcing the SAME text still fires (Svelte skips a no-op
   // reassignment only when the VALUE is identical; two consecutive `dock`s
@@ -41,11 +41,13 @@
   // expected, not a bug this needs to work around).
   let announce = $state("");
 
-  /** Maps a layout-changing op to its `panels.moved` announcement, or `null`
+  /** The announcement key for each zone a panel can dock to. */
+  const DOCKED_KEY = { right: "panels.dockedRight", bottom: "panels.dockedBottom", left: "panels.dockedLeft" } as const;
+
+  /** Maps a layout-changing op to its announcement, or `null`
    * for an op that isn't worth narrating (tab-switch, resize, compact-view
-   * switch). Reuses the existing `panels.dockRight`/`dockBottom`/`dockLeft`/
-   * `float`/`minimize`/`restore`/`close` keys as the "where" phrase — the
-   * same words a sighted user already sees on the chip strip/menu.
+   * switch). Each destination has its own whole sentence,
+   * since a control label ("Minimize", "Close") does not read as a destination.
    * `"open"` narrates only when `applyOp`'s `"open"` case actually changed
    * placement (surfaced a minimized, closed, or popped-out panel via
    * `placeByPlacement`, per `prevLayout`'s recorded location) rather than
@@ -61,7 +63,7 @@
    * applied — the sole way to tell a real "open" placement change from a
    * focus bump, since `ctrl.layout` already reflects the post-op state by
    * the time this runs.
-   * @returns The `panels.moved` announcement text, or `null` for an op not
+   * @returns The announcement text, or `null` for an op not
    * worth narrating.
    * @example
    * ```
@@ -76,28 +78,28 @@
       const meta = ctrl.metaMap.get(id);
       return meta ? panelName(meta, t) : t("panels.unknownPanel", { id });
     };
-    let where: string;
+    let key: string;
     switch (op.op) {
       case "dock":
-        where = t(op.zone === "right" ? "panels.dockRight" : op.zone === "bottom" ? "panels.dockBottom" : "panels.dockLeft");
+        key = DOCKED_KEY[op.zone];
         break;
       case "float":
-        where = t("panels.float");
+        key = "panels.floated";
         break;
       case "minimize":
-        where = t("panels.minimize");
+        key = "panels.minimized";
         break;
       case "restore":
-        where = t("panels.restore");
+        key = "panels.restored";
         break;
       case "close":
-        where = t("panels.close");
+        key = "panels.closed";
         break;
       case "popOut":
-        where = t("panels.popOut");
+        key = "panels.poppedOut";
         break;
       case "popIn":
-        where = t("panels.restore");
+        key = "panels.restored";
         break;
       case "open": {
         const prevWhere = locate(prevLayout, op.id).where;
@@ -113,11 +115,11 @@
         // `DefaultPlacement.kind` onto exactly these three shapes.
         const loc = locate(ctrl.layout, op.id);
         if (loc.where === "docked") {
-          where = t(loc.zone === "right" ? "panels.dockRight" : loc.zone === "bottom" ? "panels.dockBottom" : "panels.dockLeft");
+          key = DOCKED_KEY[loc.zone];
         } else if (loc.where === "floating") {
-          where = t("panels.float");
+          key = "panels.floated";
         } else if (loc.where === "minimized") {
-          where = t("panels.minimize");
+          key = "panels.minimized";
         } else {
           return null;
         }
@@ -133,7 +135,7 @@
         // panel appears in the target window).
         return null;
     }
-    return t("panels.moved", { panel: label(op.id), where });
+    return t(key, { panel: label(op.id) });
   }
 
   // `AppContext.panels` is typed as `PanelsApi & PanelsChipsView`, which

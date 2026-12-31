@@ -12,7 +12,7 @@ may see and sends only that, so a player never receives a bar they may not see.
 ### Authoring
 
 A GM sets nameplates and bars on an actor row in the actors panel, under
-**Nameplate and attribute bars**. The create form has the same controls. Each bar has:
+**Nameplate and bars**. The create form has the same controls. Each bar has:
 
 - a label (non-empty, at most 64 characters);
 - a **current** formula and a **max** formula, evaluated over the actor's `system`
@@ -26,9 +26,9 @@ The Add button is disabled at 4 bars.
 | Mode label | Who is sent the bar |
 |---|---|
 | Never | nobody |
-| To owner and GM, on hover | the token's effective owner and the GM; shown on hover or selection (the default) |
-| To owner and GM, always | the token's effective owner and the GM; always shown |
-| To everyone, always | everyone who can read the token |
+| Owner and GM on hover | the token's effective owner and the GM; shown on hover or selection (the default) |
+| Owner and GM | the token's effective owner and the GM; always shown |
+| Everyone | everyone who can read the token |
 
 The nameplate has its own display mode, set the same way.
 
@@ -69,8 +69,8 @@ When exactly one token is selected, the actors panel shows a quick-edit block fo
 A step writes the actor value that the bar's current formula names, and only when
 that formula is a bare reference to one value. For a linked token the write goes to
 the actor; for an instanced token, to the token's embedded actor. A bar whose
-current value is computed is disabled ("This value is computed; edit its source
-instead."), and so is a bar you may not edit ("You cannot edit this value.").
+current value is computed is disabled ("Computed value; edit its
+source."), and so is a bar you may not edit ("You cannot edit this value.").
 If someone else changed the value first, the write is refused rather than
 overwriting it.
 

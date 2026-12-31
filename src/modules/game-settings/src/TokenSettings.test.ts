@@ -44,7 +44,8 @@ describe("TokenSettings", () => {
 
   it("states the owner control hint once above the four switches, not under each row", () => {
     renderCategory();
-    expect(screen.getAllByText("gameSettings.ownerControlHint")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "gameSettings.ownerControls" }).title).toBe("gameSettings.ownerControlHint");
+    expect(screen.getAllByTitle("gameSettings.ownerControlHint")).toHaveLength(1);
     expect(document.querySelector(".sc-settings-row-description")).toBeNull();
   });
 

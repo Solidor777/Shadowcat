@@ -3,6 +3,7 @@
   import { __APP_CONTEXT_KEY__, type AppContext } from "./appContext";
   import { createArrowGroup } from "./arrowGroup";
   import { confirmDialog } from "./confirmDialog";
+  import { longPressLabel } from "./longPressLabel";
   import Popover from "./Popover.svelte";
   import SavedNote from "./SavedNote.svelte";
   import SettingsSection from "./SettingsSection.svelte";
@@ -98,7 +99,6 @@
   const allCategory: SettingsCategory = $derived({
     id: ALL_ID,
     label: t("ui.settingsAll"),
-    description: t("ui.settingsAllDescription"),
     group: "",
     // Section ids are unique per category only, so the combined page prefixes the category id.
     sections: categories.flatMap((category) => category.sections.map((section) => ({ ...section, id: category.id + ":" + section.id }))),
@@ -378,6 +378,8 @@
               type="button"
               class="sc-settings-category"
               data-category={page.id}
+              title={page.tooltip}
+              use:longPressLabel={{ label: page.tooltip ?? page.label }}
               aria-current={page.id === active.id ? "page" : undefined}
               tabindex={page.id === stopId ? 0 : -1}
               onclick={() => openCategory(page.id)}>{page.label}</button

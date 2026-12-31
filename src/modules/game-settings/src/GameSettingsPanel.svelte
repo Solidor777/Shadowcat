@@ -304,7 +304,7 @@
     ): SettingsCategory => ({
       id,
       label: ctx.t("gameSettings.category." + id),
-      description: ctx.t("gameSettings.category." + id + "Description"),
+      tooltip: ctx.t("gameSettings.category." + id + "Description"),
       group: "core",
       sections: sections.filter((section) => section.present).map(({ id: sectionId, label, render }) => ({ id: sectionId, label, render })),
     });

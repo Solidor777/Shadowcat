@@ -39,7 +39,7 @@ async function reachStage(page: Page, worldName: string): Promise<void> {
  * @param worldName The new world's name.
  */
 async function createAndEnterWorld(page: Page, worldName: string): Promise<void> {
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 }
@@ -104,7 +104,7 @@ async function expectClearOfNotices(page: Page, testId: string): Promise<void> {
   }
 }
 
-test("setup creates the first admin, the Welcome screen follows, and the first world offers a tour that Turn off tours silences", async ({
+test("setup creates the first admin, the Welcome screen follows, and the first world offers a tour that Disable tours silences", async ({
   page,
 }) => {
   await page.goto("/");
@@ -134,7 +134,7 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
   const worldName = `Welcome World ${Date.now().toString(36)}`;
   await createAndEnterWorld(page, worldName);
 
-  // A first-time GM in a fresh world is offered a tour; "Turn off tours" closes it for good.
+  // A first-time GM in a fresh world is offered a tour; "Disable tours" closes it for good.
   const offer = page.getByTestId("tour-offer");
   await expect(offer).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("tour-offer-never").click();
@@ -320,7 +320,7 @@ test("replaying the actors tour while the actors panel is minimized opens the pa
   await page.getByTestId("tour-replay-actors.intro").click();
   await expect(page.getByTestId("tour-card")).toContainText("The actors panel");
   await expect(page.locator('[data-panel="actors:panel"]')).toBeVisible();
-  await expect(page.getByText("This tour has nothing to show on the current screen.")).toHaveCount(0);
+  await expect(page.getByText("Nothing to show on this screen.")).toHaveCount(0);
 });
 
 test("an invited player is offered a tour and replays the chat tour from settings", async ({ page, browser }) => {
@@ -345,7 +345,7 @@ test("an invited player is offered a tour and replays the chat tour from setting
     const player = await playerCtx.newPage();
     await login(player, playerName, MEMBER_PASSWORD);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     // A first-time player is offered a tour too.
@@ -386,7 +386,7 @@ test("the tour offer never overlaps a visible notice, on the wide and the narrow
     await expectClearOfNotices(page, "tour-offer");
     await page.setViewportSize(VIEWPORT);
 
-    // Turn off tours closes the offer and opens no second card.
+    // Disable tours closes the offer and opens no second card.
     await page.getByTestId("tour-offer-never").click();
     await expect(page.getByTestId("tour-offer")).toHaveCount(0);
     await expect(page.getByTestId("tour-hint")).toHaveCount(0);
@@ -397,7 +397,7 @@ for (const profile of COVER_PROFILES) {
   test.describe(`on the ${profile} profile`, () => {
     test.use(profileOptions(profile));
 
-    test("the tour offer and a notice cover no control of the page, and the invite card follows Turn off tours, on a scene with floors", async ({ page, browser }) => {
+    test("the tour offer and a notice cover no control of the page, and the invite card follows Disable tours, on a scene with floors", async ({ page, browser }) => {
       test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
       const baseURL = test.info().project.use.baseURL;
       const gmName = await mintAccount(browser, baseURL, "coverg", true);
@@ -413,7 +413,7 @@ for (const profile of COVER_PROFILES) {
         await page.getByRole("tab", { name: "Chat", exact: true }).first().click({ timeout: 10_000 });
         await expect(page.locator("#chat-composer-input")).toBeVisible({ timeout: 10_000 });
         expect(await coveredControls(page, CARDS), "the offer with a notice, on the chat tab").toEqual([]);
-        // Turn off tours closes the offer and opens no second card; the invite card follows.
+        // Disable tours closes the offer and opens no second card; the invite card follows.
         await page.getByTestId("tour-offer-never").click({ timeout: 10_000 });
         await expect(page.getByTestId("tour-hint")).toHaveCount(0);
         // The check closes the Levels editor's docked options panel before the invite shows, because with that panel
@@ -450,7 +450,7 @@ for (const profile of CLOSED_PANEL_PROFILES) {
       await openPanel(page, "settings:panel");
       await page.getByTestId("tour-replay-notes.intro").click();
       await expect(page.getByTestId("tour-card")).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByText("This tour has nothing to show on the current screen.")).toHaveCount(0);
+      await expect(page.getByText("Nothing to show on this screen.")).toHaveCount(0);
     });
   });
 }
@@ -465,7 +465,7 @@ for (const phone of PHONES) {
   test.describe(`on the ${phone.id} phone`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true });
 
-    test("the tour offer covers no control and the invite card follows Turn off tours, one first-run card at a time", async ({ page, browser }) => {
+    test("the tour offer covers no control and the invite card follows Disable tours, one first-run card at a time", async ({ page, browser }) => {
       test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
       const baseURL = test.info().project.use.baseURL;
       const gmName = await mintAccount(browser, baseURL, "phonegm", true);

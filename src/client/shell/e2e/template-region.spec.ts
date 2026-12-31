@@ -8,7 +8,7 @@ import { activateTool, clickScene, dragScene, sceneCenter } from "./stage-gestur
 // region document present in the optimistic store.
 test("a GM turns a drawn template into a region", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Template Region World");
+  await page.getByLabel("Name", { exact: true }).fill("Template Region World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -82,7 +82,7 @@ test("making a template a region commits one batch, and the region covers the te
 }) => {
   const worldName = `Template Region Batch ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");

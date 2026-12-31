@@ -41,7 +41,7 @@ describe("TokenInspectorSection", () => {
     render(TokenInspectorSection, { context: setAppContextForTest({ role: "gm", world: "w1", ...setup(), canEdit: () => true, canDelete: () => true }), props: { id: "tok1" } });
     expect(screen.getByTestId("token-quick-edit")).toBeTruthy();
     expect(screen.getByTestId("token-elevation")).toBeTruthy();
-    expect(screen.getByTitle("Dead")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Dead" })).toBeTruthy();
     expect(screen.getByLabelText("actors.tokenRotation")).toBeTruthy();
   });
 
@@ -108,7 +108,7 @@ describe("TokenInspectorSection", () => {
     );
     const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
     render(TokenInspectorSection, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor, token), dispatchIntent, canEdit: () => true }), props: { id: "tok1" } });
-    expect(screen.getByText("actors.faceSwapHint")).toBeTruthy();
+    expect(screen.getByText("actors.faceSwap")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "bloodied" }));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/face", old: null, new: "bloodied" }] },
@@ -117,7 +117,7 @@ describe("TokenInspectorSection", () => {
 
   it("shows no face palette for a plain image token", () => {
     render(TokenInspectorSection, { context: setAppContextForTest({ role: "gm", world: "w1", ...setup(), canEdit: () => true }), props: { id: "tok1" } });
-    expect(screen.queryByText("actors.faceSwapHint")).toBeNull();
+    expect(screen.queryByText("actors.faceSwap")).toBeNull();
   });
 
   describe("owner token controls the world switched off", () => {
@@ -142,7 +142,7 @@ describe("TokenInspectorSection", () => {
       render(TokenInspectorSection, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", ...withControls({ movement: false, disposition: false, effects: false }), canEdit: () => true }), props: { id: "tok1" } });
       expect(screen.queryByText("actors.tokenMovement")).toBeNull();
       expect(screen.queryByText("actors.tokenDisposition")).toBeNull();
-      expect(screen.queryByText("actors.tokenEmissionsHint")).toBeNull();
+      expect(screen.queryByText("actors.tokenEmissions")).toBeNull();
       expect(screen.getByText("actors.tokenVision")).toBeTruthy();
     });
 
@@ -151,7 +151,7 @@ describe("TokenInspectorSection", () => {
       expect(screen.getByText("actors.tokenVision")).toBeTruthy();
       expect(screen.getByText("actors.tokenMovement")).toBeTruthy();
       expect(screen.getByText("actors.tokenDisposition")).toBeTruthy();
-      expect(screen.getByText("actors.tokenEmissionsHint")).toBeTruthy();
+      expect(screen.getByText("actors.tokenEmissions")).toBeTruthy();
     });
   });
 });

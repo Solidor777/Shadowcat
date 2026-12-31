@@ -39,7 +39,7 @@ describe("AudioSettings", () => {
     const setAudio = renderCategory();
     const input = screen.getByRole("spinbutton", { name: "gameSettings.audio.lateSoundWait" }) as HTMLInputElement;
     expect(input.value).toBe("5");
-    expect(screen.getByText("gameSettings.audio.lateSoundWaitHint")).toBeTruthy();
+    expect(screen.getByTitle("gameSettings.audio.lateSoundWaitHint")).toBeTruthy();
     await fireEvent.input(input, { target: { value: "8" } });
     await fireEvent.blur(input);
     expect(setAudio).toHaveBeenCalledWith({ lateSoundWaitSecs: 8 });

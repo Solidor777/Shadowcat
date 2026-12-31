@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, changeField, EmissionEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, changeField, EmissionEditor, longPressLabel } from "@shadowcat/ui-kit";
   import { type WireDocument, type TokenEngine, type TokenOverrides } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -80,7 +80,7 @@
 
 {#if linkedToken && editable}
   <div class="token-emissions">
-    <p class="hint">{t("actors.tokenEmissionsHint")}</p>
+    <h4 class="section-title" title={t("actors.tokenEmissionsHint")} use:longPressLabel={{ label: t("actors.tokenEmissionsHint") }}>{t("actors.tokenEmissions")}</h4>
     <EmissionEditor
       target={linkedToken.id}
       aura={rawOverrides(linkedToken)?.aura ?? null}
@@ -98,10 +98,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .hint {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--font-size-label);
   }
 </style>

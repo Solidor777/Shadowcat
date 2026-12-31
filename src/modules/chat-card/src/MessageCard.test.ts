@@ -93,7 +93,7 @@ function fakeT(key: string, params?: Record<string, string | number>): string {
     "chat.roll.reroll": "chat.roll.reroll",
     "chat.roll.remove": "chat.roll.remove",
     "chat.roll.replace": "chat.roll.replace",
-    "chat.roll.replaceInput": "Replacement face value for die {index}",
+    "chat.roll.replaceInput": "Die {index} value",
     "chat.roll.recalculated": "chat.roll.recalculated",
   };
   let s = templates[key] ?? key;
@@ -729,7 +729,7 @@ describe("MessageCard — GM recalc menu", () => {
         chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() },
       }),
     });
-    const input = screen.getByLabelText("Replacement face value for die 1") as HTMLInputElement;
+    const input = screen.getByLabelText("Die 1 value") as HTMLInputElement;
     await fireEvent.input(input, { target: { value: "6" } });
     await fireEvent.click(screen.getByText("chat.roll.replace"));
     expect(recalc).toHaveBeenCalledWith("m1", "roll-1", [{ kind: "replace_die", id: 0, natural: 6 }]);

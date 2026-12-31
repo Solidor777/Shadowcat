@@ -17,6 +17,7 @@
   import Icon from "./Icon.svelte";
   import { ICONS } from "./icons";
   import { backupMenuItems } from "./backupMenu";
+  import { longPressLabel } from "./longPressLabel";
   import { createContextMenuTrigger } from "./contextMenu";
   import type { ContextMenuItem, ContextMenuRequest, ContextMenuTrigger } from "./contextMenu";
   import {
@@ -520,7 +521,7 @@
           bind:this={deleteDialogEl}
         >
           <p>{t(labels.deletePrompt, { name: f.name ?? "" })}</p>
-          {#each deleteChoices as choice (choice.id)}
+          {#snippet choiceButton(choice: FolderDeleteChoice)}
             <button
               type="button"
               class:danger={choice.danger}
@@ -529,6 +530,15 @@
             >
               {t(choice.labelKey)}
             </button>
+          {/snippet}
+          {#each deleteChoices as choice (choice.id)}
+            {#if choice.tooltipKey}
+              <span class="choice-tip" title={t(choice.tooltipKey)} use:longPressLabel={{ label: t(choice.tooltipKey) }}>
+                {@render choiceButton(choice)}
+              </span>
+            {:else}
+              {@render choiceButton(choice)}
+            {/if}
           {/each}
           <button type="button" onclick={() => (deleteDialogFor = null)}>
             {t(labels.cancel)}
@@ -618,6 +628,10 @@
       min-height: 2.75rem;
       text-align: left;
     }
+  }
+  // A grid stretches the wrapped button to the width of the unwrapped ones.
+  .choice-tip {
+    display: grid;
   }
   .delete-dialog .danger {
     color: var(--danger);

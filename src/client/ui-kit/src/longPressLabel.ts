@@ -14,8 +14,9 @@ export interface LongPressLabelParams {
 /**
  * Svelte action that shows an icon's name when a finger rests on it. A touch held still for
  * `DEFAULT_CONTEXT_MENU_LONG_PRESS_MS` shows `label` in a bubble above the node until the finger
- * lifts, then `LONG_PRESS_LINGER_MS` more; travel past `CONTEXT_MENU_SLOP_PX` cancels. Mouse and pen
- * never arm it, so a hover tooltip or the `title` serves them.
+ * lifts, then `LONG_PRESS_LINGER_MS` more; travel past `CONTEXT_MENU_SLOP_PX` cancels. The hold only
+ * reads the label: a click that the browser sends when the finger lifts does not reach the control.
+ * Mouse and pen never arm it, so a hover tooltip or the `title` serves them.
  * @param node - The element to label.
  * @param params - The label text.
  * @returns The action's `update` and `destroy` hooks.
@@ -96,10 +97,23 @@ export const longPressLabel = (node: HTMLElement, params: LongPressLabelParams):
     hideTimer = setTimeout(hide, LONG_PRESS_LINGER_MS);
   }
 
+  /**
+   * Stops the click that ends a hold. A new touch removes the bubble first, so a tap passes.
+   * @param e - The click event.
+   * @example
+   * node.addEventListener("click", onClick, true);
+   */
+  function onClick(e: MouseEvent): void {
+    if (bubble === null) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
   node.addEventListener("pointerdown", onDown);
   node.addEventListener("pointermove", onMove);
   node.addEventListener("pointerup", onUp);
   node.addEventListener("pointercancel", onUp);
+  node.addEventListener("click", onClick, true);
 
   return {
     update(next: LongPressLabelParams): void {
@@ -110,6 +124,7 @@ export const longPressLabel = (node: HTMLElement, params: LongPressLabelParams):
       node.removeEventListener("pointermove", onMove);
       node.removeEventListener("pointerup", onUp);
       node.removeEventListener("pointercancel", onUp);
+      node.removeEventListener("click", onClick, true);
       disarm();
       hide();
     },

@@ -757,7 +757,7 @@ export async function createWorld(
 ): Promise<LegWorld> {
   const name = `${label} ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 60_000 });
   const worlds = (await (await page.request.get("/api/worlds")).json()) as WorldListing[];

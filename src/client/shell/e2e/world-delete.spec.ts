@@ -7,7 +7,7 @@ test("world delete: type-the-name confirm removes the world server-side", async 
   // Unique name: the dev server persists across local runs (reuseExistingServer).
   const worldName = `Delete Me ${Date.now().toString(36)}`;
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.getByTestId("stage-canvas")).toBeVisible();
 
@@ -19,7 +19,7 @@ test("world delete: type-the-name confirm removes the world server-side", async 
   await row.getByRole("button", { name: "Actions", exact: true }).click({ timeout: 10_000 });
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click({ timeout: 10_000 });
   await row
-    .getByLabel("Type the world name to confirm deletion")
+    .getByLabel("Type the world name")
     .fill(worldName);
   await row.getByRole("button", { name: "Delete forever" }).click();
   await expect(
@@ -41,7 +41,7 @@ test("world select: a long unbroken world name stays inside the card at a phone 
   const worldName = `W${Date.now().toString(36)}`.padEnd(40, "x");
   await page.setViewportSize({ width: 375, height: 800 });
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.getByTestId("stage-canvas")).toBeVisible();
   await openPanel(page, "settings:panel");
@@ -62,7 +62,7 @@ test("world select: a long unbroken world name stays inside the card at a phone 
   // Arming Delete from the row menu shows the confirm row: its input and button stay inside the card.
   await row.getByRole("button", { name: "Actions", exact: true }).click({ timeout: 10_000 });
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click({ timeout: 10_000 });
-  const confirmInput = row.getByLabel("Type the world name to confirm deletion");
+  const confirmInput = row.getByLabel("Type the world name");
   await confirmInput.fill(worldName);
   const inputBox = await confirmInput.boundingBox();
   const confirmBox = await row.getByRole("button", { name: "Delete forever" }).boundingBox();

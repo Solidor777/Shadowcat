@@ -52,7 +52,7 @@ async function showWorldList(page: import("@playwright/test").Page): Promise<voi
  * ```
  */
 async function createWorld(page: import("@playwright/test").Page, name: string): Promise<void> {
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
 }
 
@@ -85,7 +85,7 @@ test("a world exported from the settings, deleted and imported again opens with 
   await expect(page.getByRole("button", { name: `Select ${actorName}` })).toBeVisible();
 
   await openServerSettings(page);
-  await expect(page.getByText(/holds everything in this world, including hidden notes/)).toBeVisible();
+  await expect(page.getByText(/Includes hidden notes and secrets/)).toBeVisible();
   const downloading = page.waitForEvent("download");
   await page.getByTestId("world-export").click();
   const download = await downloading;

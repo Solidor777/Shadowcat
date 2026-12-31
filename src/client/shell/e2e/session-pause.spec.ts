@@ -62,7 +62,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -81,7 +81,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     // The member roster is a session-start snapshot: re-enter so the player appears as an owner.
@@ -109,7 +109,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await togglePanel(gm, "actors:panel");
     const actors = gm.locator(".actors");
     await actors.getByLabel("Name", { exact: true }).fill("Mover");
-    await actors.getByLabel("New independent copy on each placement").uncheck();
+    await actors.getByLabel("Copy on placement").uncheck();
     await actors.getByTestId("visual-pick").click();
     const dialog = gm.getByTestId("asset-pick-dialog");
     await expect(dialog).toBeVisible();
@@ -242,7 +242,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await togglePanel(gm, "settings:panel");
@@ -257,7 +257,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     // Two floors on the scene, so the level buttons share the top of the stage with the banner.

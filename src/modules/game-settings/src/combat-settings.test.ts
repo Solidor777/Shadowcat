@@ -126,18 +126,43 @@ describe("CombatSettings (world chain editor)", () => {
   it("Effect timing explains itself on its name and writes the chosen link", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws()), dispatchIntent }) });
-    expect(screen.getByText("gameSettings.combat.effectLink").closest("[title]")?.getAttribute("title")).toBe("gameSettings.combat.effectLink.tooltip");
+    expect(screen.getByText("gameSettings.combat.effectLink", { selector: ".sc-settings-row-label" }).closest("[title]")?.getAttribute("title")).toBe("gameSettings.combat.effectLink.tooltip");
     await pickOption(screen.getByLabelText(/^gameSettings\.combat\.effectLink(: .*)?$/), { value: "initiative" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: null, new: { effectLink: "initiative" } }] },
     ]);
   });
 
+  it("the rule selects name their options instead of showing stored values", async () => {
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), buildSceneDoc("w1", {}, "s1")), dispatchIntent: vi.fn() }) });
+    for (const [leaf, values] of [["interpretation", ["per_cell", "spaces"]], ["enforcement", ["none", "warn", "hard"]], ["turnControl", ["owner_may_end", "gm_only"]]] as const) {
+      for (const sel of [
+        screen.getByLabelText(new RegExp(`^gameSettings\\.combat\\.${leaf}(: .*)?$`)),
+        screen.getByLabelText(new RegExp(`^gameSettings\\.combat\\.scene\\.${leaf}(: .*)?$`)),
+      ]) {
+        expect((await readOptions(sel)).labels.slice(1)).toEqual(values.map((v) => `gameSettings.combat.${leaf}.${v}`));
+      }
+    }
+  });
+
+  it("the effective-rules rows show each setting's name and a readable value", () => {
+    const scene = buildSceneDoc("w1", {}, "s1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ effectLifecycle: { onTurnEnd: "max(hp, 0)" } }), scene), dispatchIntent: vi.fn() }) });
+    const row = (path: string): string[] =>
+      Array.from(screen.getByTestId("gameSettings:combat-effective-" + path).parentElement!.querySelectorAll("td"), (td) => td.textContent ?? "").slice(0, 2);
+    expect(row("combat.enforcement")).toEqual(["gameSettings.combat.enforcement", "gameSettings.combat.enforcement.none"]);
+    expect(row("combat.effectCleanup")).toEqual(["gameSettings.combat.effectCleanup", "gameSettings.combat.on"]);
+    expect(row("combat.movementResource")).toEqual(["gameSettings.combat.movementResource", "gameSettings.combat.none"]);
+    expect(row("combat.effectLink")).toEqual(["gameSettings.combat.effectLink", "gameSettings.combat.effectLink.turn"]);
+    expect(row("combat.effectLifecycle.onTurnEnd")).toEqual(["gameSettings.combat.onTurnEnd", "max(hp, 0)"]);
+    expect(row("combat.effectLifecycle.onAdvance")).toEqual(["gameSettings.combat.onAdvance", "gameSettings.combat.none"]);
+  });
+
   it("the expiry-note reset arrow and effective-rules row follow the world layer", () => {
     const scene = buildSceneDoc("w1", {}, "s1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "gm_only" }), scene), dispatchIntent: vi.fn() }) });
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.expiryNotice" })).toBeTruthy();
-    expect(screen.getByTestId("gameSettings:combat-effective-combat.expiryNotice").textContent).toBe('"gm_only"');
+    expect(screen.getByTestId("gameSettings:combat-effective-combat.expiryNotice").textContent).toBe("gameSettings.combat.expiryNotice.gm_only");
   });
 
   it("the effective-rules source column is blank for an engine default and names any other source", () => {
@@ -167,7 +192,7 @@ describe("CombatSettings (world chain editor)", () => {
     const scene = buildSceneDoc("w1", { combat: { enforcement: "warn" } }, "s1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene), dispatchIntent: vi.fn() }) });
     const cell = screen.getByTestId("gameSettings:combat-effective-combat.enforcement");
-    expect(cell.textContent).toBe('"warn"');
+    expect(cell.textContent).toBe("gameSettings.combat.enforcement.warn");
   });
 
   it("the effective-rules summary updates through the shared store, reflecting a change made after mount", async () => {
@@ -178,7 +203,7 @@ describe("CombatSettings (world chain editor)", () => {
     const store = storeWith(ws(), scene);
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
     const cell = screen.getByTestId("gameSettings:combat-effective-combat.enforcement");
-    expect(cell.textContent).not.toBe('"hard"');
+    expect(cell.textContent).not.toBe("gameSettings.combat.enforcement.hard");
 
     store.applyCommand({
       seq: 2, world_id: "w1", author: "a", ts: 1,
@@ -186,7 +211,7 @@ describe("CombatSettings (world chain editor)", () => {
     });
     await tick();
 
-    expect(cell.textContent).toBe('"hard"');
+    expect(cell.textContent).toBe("gameSettings.combat.enforcement.hard");
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.enforcement" })).toBeTruthy();
   });
 });

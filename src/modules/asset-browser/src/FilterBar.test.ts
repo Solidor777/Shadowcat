@@ -165,7 +165,7 @@ test("the regex toggle is announced by name, not only by its hover title", () =>
   expect(toggle.getAttribute("aria-label")).toBe("assetBrowser.filterRegex");
 });
 
-test("offers Date modified, Name and Size", async () => {
+test("offers Modified, Name and Size", async () => {
   render(FilterBar, { props: { filter: BASE, onChange: vi.fn() }, context: setAppContextForTest() });
   await openFilters();
   const { values, labels } = await readOptions(screen.getByTestId("filter-sort"));

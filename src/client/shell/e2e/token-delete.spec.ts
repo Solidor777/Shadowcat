@@ -73,7 +73,7 @@ async function togglePanel(page: Page, id: string): Promise<void> {
  */
 async function placeToken(page: Page, account: { username: string; password: string }): Promise<Locator> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Delete World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Delete World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -89,7 +89,7 @@ async function placeToken(page: Page, account: { username: string; password: str
   await togglePanel(page, "actors:panel");
   const actors = page.locator(".actors");
   await actors.getByLabel("Name", { exact: true }).fill("Fallen");
-  await actors.getByLabel("New independent copy on each placement").uncheck();
+  await actors.getByLabel("Copy on placement").uncheck();
   await actors.getByTestId("visual-pick").click();
   const dialog = page.getByTestId("asset-pick-dialog");
   await expect(dialog).toBeVisible();

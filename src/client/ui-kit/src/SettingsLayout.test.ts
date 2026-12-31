@@ -75,6 +75,12 @@ describe("SettingsLayout", () => {
     expect(screen.getByLabelText("Theme")).toBeTruthy();
   });
 
+  it("puts a category's explanation on its button, and none on a category without one", () => {
+    const { container } = render(Harness);
+    expect(container.querySelector("[data-category='appearance']")!.getAttribute("title")).toBe("Theme choices");
+    expect(container.querySelector("[data-category='general']")!.hasAttribute("title")).toBe(false);
+  });
+
   it("filters the category list by a case-insensitive label substring", async () => {
     const { container } = render(Harness);
     await fireEvent.input(screen.getByRole("searchbox", { name: "Search categories" }), { target: { value: "LANG" } });

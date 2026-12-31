@@ -165,7 +165,7 @@ export function setRow(rows: TableRow[], index: number, row: TableRow): TableRow
 }
 
 /**
- * A fresh, empty entry of `kind`, for a row's "Add entry" affordance — every field present
+ * A fresh, empty entry of `kind`, for a row's "Add result" affordance — every field present
  * with a sane, ingress-valid default (an empty `asset_id`/`doc_id`/`table_id` is rejected
  * server-side once picked, which the sheet's own toast surfaces).
  * @param kind The entry kind to build a default payload for.

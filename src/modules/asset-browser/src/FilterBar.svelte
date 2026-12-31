@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { getAppContext, TagChips, Icon, ICONS, Popover, Select, type LayoutChoice } from "@shadowcat/ui-kit";
+  import { getAppContext, TagChips, Icon, ICONS, Popover, Select, longPressLabel, type LayoutChoice } from "@shadowcat/ui-kit";
   import { countActiveFilters, DEFAULT_SORT_DIRECTION, type FilterState } from "./filterState";
   import type { ViewMode } from "./favorites";
 
@@ -38,6 +38,8 @@
   let trigger = $state<HTMLButtonElement | null>(null);
   /** Whether the Filters popover is open. */
   let open = $state(false);
+  /** The search field's tooltip: what it searches, or in regex mode, that the text is a pattern over names. */
+  const searchTip = $derived(t(filter.queryIsRegex ? "assetBrowser.filterRegex" : "assetBrowser.filterQueryTip"));
   /** How many filter groups differ from their defaults, shown as the button's badge. */
   const activeCount = $derived(countActiveFilters(filter, lockedKind));
 
@@ -65,6 +67,9 @@
       data-testid="filter-query"
       type="search"
       placeholder={filter.queryIsRegex ? t("assetBrowser.filterRegex") : t("assetBrowser.filterQuery")}
+      aria-label={filter.queryIsRegex ? t("assetBrowser.filterRegex") : t("assetBrowser.filterQuery")}
+      title={searchTip}
+      use:longPressLabel={{ label: searchTip }}
       value={filter.query}
       oninput={(e) => onChange({ ...filter, query: e.currentTarget.value })}
     />

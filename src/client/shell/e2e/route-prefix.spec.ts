@@ -23,7 +23,7 @@ test("a server mounted under a route prefix serves the whole client through it",
   await page.getByRole("button", { name: "Sign in" }).click();
 
   // Unique name: the test server persists across local runs (reuseExistingServer).
-  await page.getByLabel("New world name").fill(`Prefix ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Prefix ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.getByTestId("stage-canvas")).toBeVisible();
 

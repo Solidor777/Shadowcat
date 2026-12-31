@@ -37,6 +37,16 @@ describe("VisualKindEditor", () => {
     );
   });
 
+  it("explains the frames pick on the button that opens the picker", async () => {
+    render(VisualKindEditor, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn(), assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
+      props: { conditionOptions: [], onBuild: vi.fn() },
+    });
+    await pickOption(screen.getByLabelText(/^actors\.visualKind(: .*)?$/), "actors.visualKindAnimated");
+    expect(screen.getByTestId("visual-pick-frames").title).toBe("actors.animFramesHint");
+    expect(screen.queryByText("actors.animFramesHint")).toBeNull();
+  });
+
   it("a cancelled pick (null) leaves the visual state untouched", async () => {
     const onBuild = vi.fn();
     const pickAsset = vi.fn().mockResolvedValue(null);

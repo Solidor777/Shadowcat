@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setup } from "../entryApi";
-  import { t, PasswordField, disabledReason } from "@shadowcat/ui-kit";
+  import { t, PasswordField, disabledReason, longPressLabel } from "@shadowcat/ui-kit";
 
   /** Shortest admin password the server accepts; the server stays the authority and this only drives the form's own messages.
    * Same value as the server's `MIN_ADMIN_PASSWORD_LEN`; change them together. */
@@ -123,7 +123,10 @@
       describedBy={confirmMessage ? confirmMessageId : undefined}
     />
     {#if confirmMessage}<p class="field-message" id={confirmMessageId}>{confirmMessage}</p>{/if}
-    <label>{t("setup.token")} <input bind:value={token} /></label>
+    <label>
+      <span title={t("setup.tokenHint")} use:longPressLabel={{ label: t("setup.tokenHint") }}>{t("setup.token")}</span>
+      <input bind:value={token} />
+    </label>
     {#if error}<p role="alert">{error}</p>{/if}
     <button
       type="submit"

@@ -6,7 +6,7 @@
   // write, mirroring the server's `rotation_lock_touched` gate — the lock binds the owner's own
   // rotation, so an owner must not be able to clear it.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel } from "@shadowcat/ui-kit";
   import { buildUpdate, type WireDocument, type TokenEngine } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -58,7 +58,7 @@
 
 {#if token && editable}
   <div class="token-rotation-lock">
-    <label>
+    <label title={t("actors.tokenRotationLockHint")} use:longPressLabel={{ label: t("actors.tokenRotationLockHint") }}>
       <input
         type="checkbox"
         data-testid="token-rotation-lock"

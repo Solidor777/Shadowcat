@@ -47,14 +47,17 @@ export interface SettingsCategorySection {
   contribution?: Contribution;
 }
 
-/** One page of the settings layout: a title, a one-line description and its sections. */
+/** One page of the settings layout: a title, its sections and an optional explanation. */
 export interface SettingsCategory {
   /** The category id, unique across the layout. */
   id: string;
   /** The translated category name, shown in the category list and as the page title. */
   label: string;
-  /** The translated one-line description shown under the page title; may be empty. */
-  description: string;
+  /** A translated line shown under the page title, for what a reader must see without asking. */
+  description?: string;
+  /** The translated explanation of the page, shown on hovering its button in the category list, or
+   * on holding it by touch. */
+  tooltip?: string;
   /** The id of the group heading the category is listed under. */
   group: string;
   /** The category's sections, in display order. */
@@ -72,7 +75,7 @@ export const SETTINGS_NARROW_WIDTH = 640;
  * @param query The text typed in the section search; an empty query matches everything.
  * @returns True when the category stays in the list.
  * @example
- * matchesSectionQuery({ id: "a", label: "Audio", description: "", group: "", sections: [] }, "aud");
+ * matchesSectionQuery({ id: "a", label: "Audio", group: "", sections: [] }, "aud");
  */
 export function matchesSectionQuery(category: SettingsCategory, query: string): boolean {
   const needle = query.trim().toLowerCase();
@@ -99,7 +102,7 @@ export interface SettingsSectionEntry {
  * @returns The built-in categories in their given order, each with its joined sections appended,
  *   then the module categories in first-seen order.
  * @example
- * const categories = groupSections([], [{ id: "general", label: "General", description: "", group: "core", sections: [] }], (id) => id);
+ * const categories = groupSections([], [{ id: "general", label: "General", group: "core", sections: [] }], (id) => id);
  */
 export function groupSections(
   sections: readonly SettingsSectionEntry[],
@@ -126,7 +129,7 @@ export function groupSections(
     const moduleId = module ?? "";
     let target = moduleCategories.find((category) => category.id === "module:" + moduleId);
     if (target === undefined) {
-      target = { id: "module:" + moduleId, label: moduleName(moduleId), description: "", group: "modules", sections: [] };
+      target = { id: "module:" + moduleId, label: moduleName(moduleId), group: "modules", sections: [] };
       moduleCategories.push(target);
     }
     target.sections.push(entry);

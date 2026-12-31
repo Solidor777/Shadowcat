@@ -72,9 +72,9 @@ describe("MovementSettings", () => {
     expect(set.mock.calls).toEqual([["ws1", "/engine/animation/speedCellsPerSec", undefined, 12]]);
   });
 
-  it("explains that walls still block under the restriction row", () => {
+  it("explains in the restriction row's tooltip that walls still block", () => {
     renderCategory();
-    expect(screen.getByText("gameSettings.movementRestrictionHint")).toBeTruthy();
+    expect(screen.getByTitle("gameSettings.movementRestrictionHint")).toBeTruthy();
   });
 
   it("draws no source line and no reset arrow while every value is its default", () => {

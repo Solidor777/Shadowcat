@@ -21,7 +21,7 @@ test("a blind roll shows the roller only a 'rolled blind' card and the GM the fu
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(gm.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -41,7 +41,7 @@ test("a blind roll shows the roller only a 'rolled blind' card and the GM the fu
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     await gm.getByRole("button", { name: /leave world/i }).click();
@@ -57,8 +57,8 @@ test("a blind roll shows the roller only a 'rolled blind' card and the GM the fu
     const playerStates = await latchAttributeValues(dice3dOverlay(player), "data-dice3d-state");
     const playerBefore = (await playerStates.transitions()).length;
 
-    // The player picks Blind in the composer's roll picker (Public until then), types a roll and sends.
-    await expect(player.getByTestId("roll-mode")).toHaveText("Public");
+    // The player picks Blind in the composer's roll picker (Everyone until then), types a roll and sends.
+    await expect(player.getByTestId("roll-mode")).toHaveText("Everyone");
     await pickDropdown(player.getByTestId("roll-mode"), { label: "Blind" });
     await expect(player.getByTestId("roll-mode")).toHaveText("Blind");
     await player.locator("#chat-composer-input").fill("/r 1d20");

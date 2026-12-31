@@ -22,7 +22,7 @@ shown in the inspector.
 - `ActorSheetSection.svelte` — the actors module's section of the actor sheet; `ActorOptionsEditor.svelte` holds the editors and their writes, shared with `TokenActorEditor.svelte` (the inspector's copy for a linked token's actor).
 - `ActorRow.svelte` — one list row; the portrait selects the actor for
   placement, the name opens the sheet, and the "…" button, right-click and long
-  press open the same menu (Locate on scene, Hide name for a GM, Default for a
+  press open the same menu (Locate, Hide name for a GM, Default for a
   player who owns the actor, Delete where `ctx.canDelete` allows it). Exports `ActorSummary`.
   Deleting an actor also deletes the tokens linked to it, on every scene; a token that carries its
   own copy of the actor stays. The question before the delete says how many tokens go, and one undo

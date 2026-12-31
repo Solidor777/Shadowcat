@@ -17,7 +17,7 @@ async function enterFreshWorld(
   account: { username: string; password: string },
 ): Promise<void> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 }
@@ -52,7 +52,7 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     // Re-enter as the GM so the freshly seated player is visible to the rest of the scenario

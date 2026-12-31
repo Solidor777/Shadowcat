@@ -46,7 +46,7 @@
     if (section?.matched) return false;
     const query = filter?.query.trim().toLowerCase() ?? "";
     if (query === "") return false;
-    return !label.toLowerCase().includes(query) && !(description ?? "").toLowerCase().includes(query);
+    return ![label, description, tooltip].some((text) => text?.toLowerCase().includes(query));
   });
 </script>
 

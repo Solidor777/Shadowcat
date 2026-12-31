@@ -3,7 +3,7 @@ import { pickInviteRole } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 import { latchTextSeen } from "./transient-latch";
 
-// Present note, two sessions: the GM presses "Present to players" on a PRIVATE note. The sheet
+// Present note, two sessions: the GM presses "Present" on a PRIVATE note. The sheet
 // first shares it (the server never presents an unshared note), then the presentation signal makes
 // the player's client open the note's sheet panel on its own and raise the "presenting" toast. The
 // toast is transient, so its latch is installed before the press.
@@ -25,7 +25,7 @@ test("a GM presenting a private note shares it and opens it on the player's scre
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -44,7 +44,7 @@ test("a GM presenting a private note shares it and opens it on the player's scre
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     // The GM creates a private note with a body and opens its sheet.
@@ -62,7 +62,7 @@ test("a GM presenting a private note shares it and opens it on the player's scre
     // Before presenting, the player has no sheet open and sees no note.
     await expect(player.getByRole("dialog", { name: "Sheet", exact: true })).toHaveCount(0);
 
-    const presenting = await latchTextSeen(player, `The GM is presenting: ${noteName}`);
+    const presenting = await latchTextSeen(player, `GM presenting: ${noteName}`);
     await gmSheet.getByTestId("note-present").click();
 
     // The sheet shared the note, and the player's sheet opened by itself with the body visible.

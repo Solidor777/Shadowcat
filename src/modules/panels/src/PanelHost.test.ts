@@ -410,7 +410,7 @@ test("compact staging: a panel registered after another panel was adopted stays 
   expect([...active.children].map((el) => el.getAttribute("data-panel"))).toEqual(["chat:panel"]);
 });
 
-test("live region: minimizing a panel announces panels.moved with its label and 'Minimize'", async () => {
+test("live region: minimizing a panel announces that the panel was minimized", async () => {
   const registry = new ContributionRegistry();
   registry.contribute({
     id: "chat:panel",
@@ -434,7 +434,27 @@ test("live region: minimizing a panel announces panels.moved with its label and 
   engine.emitOp({ op: "minimize", id: "chat:panel" });
   await Promise.resolve();
 
-  expect(liveRegion.textContent).toBe("Chat moved to Minimize");
+  expect(liveRegion.textContent).toBe("Chat minimized");
+});
+
+test("live region: closing a panel announces that it was closed", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "chat:panel",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const engine = new FakeEngine();
+  const context = setAppContextForTest({ contributions: registry, role: "gm", t: (k, p) => i18n.t(k, p) });
+  const { container } = render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  engine.emitOp({ op: "close", id: "chat:panel" });
+  await Promise.resolve();
+
+  expect(container.querySelector('[role="status"]')!.textContent).toBe("Chat closed");
 });
 
 test("live region: a panel with a live title is announced by that title", async () => {
@@ -454,7 +474,7 @@ test("live region: a panel with a live title is announced by that title", async 
   engine.emitOp({ op: "minimize", id: "sheet:a" });
   await Promise.resolve();
 
-  expect(container.querySelector('[role="status"]')!.textContent).toBe("Mock Goblin moved to Minimize");
+  expect(container.querySelector('[role="status"]')!.textContent).toBe("Mock Goblin minimized");
 });
 
 test("live region: a pure focus/resize op (activeTab) does not announce", async () => {
@@ -517,7 +537,7 @@ test("live region: opening a panel that starts minimized announces its docked de
   engine.emitOp({ op: "open", id: "chat:panel", placement: { kind: "docked", zone: "right" } });
   await Promise.resolve();
 
-  expect(liveRegion.textContent).toBe("Chat moved to Dock right");
+  expect(liveRegion.textContent).toBe("Chat docked right");
 });
 
 test("live region: opening a panel that starts closed (never placed) announces its docked destination", async () => {
@@ -549,7 +569,7 @@ test("live region: opening a panel that starts closed (never placed) announces i
   engine.emitOp({ op: "open", id: "chat:panel", placement: { kind: "docked", zone: "right" } });
   await Promise.resolve();
 
-  expect(liveRegion.textContent).toBe("Chat moved to Dock right");
+  expect(liveRegion.textContent).toBe("Chat docked right");
 });
 
 test("live region: opening a panel that starts popped-out announces its docked destination", async () => {
@@ -591,12 +611,12 @@ test("live region: opening a panel that starts popped-out announces its docked d
   // The "popOut" op itself narrates too (an existing, unchanged case in
   // `describeOp`'s switch) — confirms the panel is actually popped-out
   // before the "open" assertion below, rather than assuming it silently.
-  expect(liveRegion.textContent).toBe("Chat moved to Pop out");
+  expect(liveRegion.textContent).toBe("Chat popped out");
 
   engine.emitOp({ op: "open", id: "chat:panel", placement: { kind: "docked", zone: "right" } });
   await Promise.resolve();
 
-  expect(liveRegion.textContent).toBe("Chat moved to Dock right");
+  expect(liveRegion.textContent).toBe("Chat docked right");
 });
 
 test("live region: opening an already-docked panel that becomes the active tab does not announce (focus bump)", async () => {

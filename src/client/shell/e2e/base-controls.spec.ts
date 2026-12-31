@@ -161,7 +161,7 @@ async function probeElement(page: Page, html: string, pseudo?: string): Promise<
  */
 async function enterFreshWorld(page: Page, name: string, account: WorkerAccount): Promise<void> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 }

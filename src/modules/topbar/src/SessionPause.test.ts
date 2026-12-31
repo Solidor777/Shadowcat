@@ -111,7 +111,7 @@ test("the pause prompt's field label is one word", () => {
   expect(label.split(/\s+/)).toHaveLength(1);
 });
 
-test("a paused session shows the one toggle as Unpause and pressed, and the top bar has no audio switch", () => {
+test("a paused session shows the one toggle as Resume and pressed, and the top bar has no audio switch", () => {
   render(TopBar, { context: setAppContextForTest({ role: "gm", documents: storeWith({ paused: true, message: "Break", pauseAudio: true }) }) });
   const toggle = screen.getByTestId("topbar-pause-toggle");
   expect(toggle.getAttribute("aria-pressed")).toBe("true");

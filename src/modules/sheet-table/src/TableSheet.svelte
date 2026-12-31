@@ -135,8 +135,8 @@
   </div>
 
   {#if doc && engine}
-    <label>{t("sheetTable.title")}
-      <input data-testid="table-name" aria-label={t("sheetTable.title")} value={name ?? ""} disabled={readOnly}
+    <label>{t("sheetTable.name")}
+      <input data-testid="table-name" aria-label={t("sheetTable.name")} value={name ?? ""} disabled={readOnly}
         onchange={(e) => setName((e.currentTarget as HTMLInputElement).value)} /></label>
 
     <div class="draw-controls">
@@ -159,7 +159,6 @@
           testid="table-audience"
         /></label>
       <button type="button" data-testid="table-draw" use:disabledReason={{ disabled: channel === null, reason: t("sheetTable.noChannel") }} onclick={draw}>{t("sheetTable.draw")}</button>
-      {#if channel === null}<span class="no-channel">{t("sheetTable.noChannel")}</span>{/if}
     </div>
 
     <label>{t("sheetTable.description")}
@@ -214,6 +213,5 @@
   .sheet :global(.row > label),
   .sheet :global(.entry > label) { display: flex; flex-direction: column; gap: var(--gap-group); }
   .draw-controls { display: flex; align-items: center; gap: var(--gap-group); }
-  .no-channel { opacity: 0.7; font-style: italic; }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

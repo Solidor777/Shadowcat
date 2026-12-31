@@ -14,7 +14,7 @@ test("upload an image, see the thumbnail, replace it, then delete it", async ({
   await login(page, account.username, account.password);
 
   await expect(page.getByText("Your worlds")).toBeVisible();
-  await page.getByLabel("New world name").fill("Asset World");
+  await page.getByLabel("Name", { exact: true }).fill("Asset World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   // In-world: the browser panel starts launcher-closed; open it from the
@@ -48,7 +48,7 @@ test("upload an image, see the thumbnail, replace it, then delete it", async ({
 
 test("the upload result row sits above the grid, beside the upload control", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Upload Row World");
+  await page.getByLabel("Name", { exact: true }).fill("Upload Row World");
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await page
@@ -66,7 +66,7 @@ test("the upload result row sits above the grid, beside the upload control", asy
 
 test("a damaged or unknown file is refused, and the upload row says why", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Refused World");
+  await page.getByLabel("Name", { exact: true }).fill("Refused World");
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles([
@@ -88,7 +88,7 @@ test("a multi-chunk upload lands, takes a tag, and is found by the tag filter", 
 }) => {
   await login(page, account.username, account.password);
   await expect(page.getByText("Your worlds")).toBeVisible();
-  await page.getByLabel("New world name").fill("Chunk World");
+  await page.getByLabel("Name", { exact: true }).fill("Chunk World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   await page.getByTestId("launcher-trigger").click();
@@ -130,7 +130,7 @@ test("a folder moves under another via the accessible move control", async ({
 }) => {
   await login(page, account.username, account.password);
   await expect(page.getByText("Your worlds")).toBeVisible();
-  await page.getByLabel("New world name").fill("Folder World");
+  await page.getByLabel("Name", { exact: true }).fill("Folder World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   await page.getByTestId("launcher-trigger").click();
@@ -188,7 +188,7 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
   await login(page, account.username, account.password);
   await expect(page.getByText("Your worlds")).toBeVisible();
   const listingWorld = `Scroll Listing World ${Date.now().toString(36)}`;
-  await page.getByLabel("New world name").fill(listingWorld);
+  await page.getByLabel("Name", { exact: true }).fill(listingWorld);
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await expect(page.getByTestId("asset-browser")).toBeVisible();
@@ -250,9 +250,9 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
   }
 });
 
-test("sorting by Date modified lists the newest asset first and the direction button reverses it", async ({ page, account }) => {
+test("sorting by Modified lists the newest asset first and the direction button reverses it", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Sort Direction World");
+  await page.getByLabel("Name", { exact: true }).fill("Sort Direction World");
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   const upload = page.getByTestId("asset-upload-input");

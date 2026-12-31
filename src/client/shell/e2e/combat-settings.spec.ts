@@ -150,7 +150,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -171,7 +171,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
     await frameStage(player);
 
@@ -203,7 +203,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     const actorsPanel = gm.locator(".actors");
     // Linked placement (the "independent copy" toggle off) so the token resolves `speed`
     // through the actor it links to, not an embedded copy.
-    await actorsPanel.getByLabel("New independent copy on each placement").uncheck();
+    await actorsPanel.getByLabel("Copy on placement").uncheck();
     await actorsPanel.getByPlaceholder("Name", { exact: true }).fill("PlayerChar");
     await actorsPanel.getByTestId("visual-pick").click();
     const pickDialog = gm.getByTestId("asset-pick-dialog");
@@ -217,7 +217,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // `exact`: the floating panel wrapping the sheet is itself a dialog named "Sheet — …".
     const sheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
     await expect(sheet).toBeVisible();
-    await sheet.getByText("All data").click();
+    await sheet.getByText("Data", { exact: true }).click();
     await sheet.getByLabel("New field key").fill("speed");
     await sheet.getByLabel("New field value").fill("2");
     await sheet.getByRole("button", { name: "Add field" }).click();
@@ -261,22 +261,22 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await pickDropdown(worldTier.getByLabel(/^Budget(: .*)?$/), "spaces");
     await pickDropdown(worldTier.getByLabel(/^Enforcement(: .*)?$/), "hard");
     await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
-    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
+    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText("Stop");
 
     // --- Scene tier: enforcement = warn overrides the world's hard on the selected scene.
     await pickDropdown(sceneTier.getByLabel(/^Enforcement(: .*)?$/), "warn");
-    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
+    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText("Warn");
     await expect(sceneTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
 
     // Reset the scene override — falls back to the world's hard.
     await sceneTier.getByRole("button", { name: "Reset Enforcement", exact: true }).click();
-    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
+    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText("Stop");
 
     // World reset — falls all the way back to the engine default (none) — then re-arm hard for
     // the gate proof below.
     await worldTier.getByRole("button", { name: "Reset Enforcement", exact: true }).click();
     await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toHaveCount(0);
-    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"none"');
+    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText("None");
     await pickDropdown(worldTier.getByLabel(/^Enforcement(: .*)?$/), "hard");
     await closeGameSettings(gm);
 
@@ -339,7 +339,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
       gm.getByRole("group").filter({ hasText: "Combat rules Movement" }).getByLabel(/^Enforcement(: .*)?$/),
       "warn",
     );
-    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
+    await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText("Warn");
     await closeGameSettings(gm);
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-combat-tracker:panel").click();

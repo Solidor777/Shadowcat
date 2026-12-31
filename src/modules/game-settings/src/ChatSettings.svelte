@@ -44,7 +44,7 @@
 {#each TOGGLES as [key, labelKey, hintKey] (key)}
   <SettingsRow
     label={ctx.t(labelKey)}
-    description={hintKey ? ctx.t(hintKey) : undefined}
+    tooltip={hintKey ? ctx.t(hintKey) : undefined}
     changed={chatsys[key] != null}
     onreset={() => set(chatDoc.id, "/engine/" + key, chatsys[key] ?? null, null)}
   >

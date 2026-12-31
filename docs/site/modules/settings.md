@@ -10,12 +10,14 @@ page head over the scrolling page. A narrower window has no side column: a pinne
 button naming the open category and section opens a popover with the same search and
 list. "All settings" is the default category. One search filters the category list
 and sections; a second filters the settings of the open category (across everything
-in "All settings"). Each category page has a title,
-a one-line description and collapsible sections of label and control rows.
+in "All settings"). Each category page has a title
+and collapsible sections of label and control rows. A category's one-line explanation is the
+tooltip of its button in the list (hover, or hold by touch); Agents shows its line under the
+page title instead.
 Installed-module enablement lives in the separate GM-only Modules panel.
 
 The built-in categories, listed under the "Core" heading: General (language,
-role, leave world, log out), Appearance (theme and custom themes), Performance,
+role, leave world, sign out), Appearance (theme and custom themes), Performance,
 Account (profile, password), Shortcuts (keybindings), Invites (GM only), Agents (GM only),
 Backups (GM, or server admin) and
 Server (accounts, trash, world transfer, port forwarding; server admin only). A
@@ -136,7 +138,7 @@ server's port to the whole internet. See [Automatic port forwarding](/guides/hos
   `SettingsSectionMeta.description` (optional) is an i18n key of a one-line
   description shown under the section heading. `registerSetting` takes the same
   three optional fields. A row drawn with `SettingsRow` inside the layout hides
-  while the settings search matches neither its label nor its description. A
+  while the settings search matches none of its label, description and tooltip. A
   section whose heading or description matches the search stays visible with all
   of its content, so a section made of one component (no `SettingsRow`) is found
   by its heading; any other section is hidden once all its rows are hidden.

@@ -24,7 +24,7 @@ test("pan-to-owned returns the camera centre to the owned token after a camera d
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Pan World");
+  await page.getByLabel("Name", { exact: true }).fill("Pan World");
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");

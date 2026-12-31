@@ -35,27 +35,22 @@
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
 
   /**
-   * The helper line under an inherit row: the row's own hint, then, while the scene does not override
-   * the setting, which layer (engine default, system default or world setting) supplies the value.
-   * @param hintKey The row's optional hint i18n key.
+   * The line under an inherit row: while the scene does not override the setting, which layer
+   * (engine default, system default or world setting) supplies the value.
    * @param setting The setting whose inherited layer is named.
    * @param current The scene's own value for the setting, `null` or absent when it inherits.
-   * @returns The joined helper text, or `undefined` when there is nothing to say.
+   * @returns The text, or `undefined` when the scene overrides the setting.
    * @example
    * ```
    * // private function; not part of the public API
-   * describe(undefined, "scene.fog", null); // "gameSettings.inheritedFrom" translated, naming the engine default
+   * describe("scene.fog", null); // "gameSettings.inheritedFrom" translated, naming the engine default
    * ```
    */
-  function describe(hintKey: string | undefined, setting: SettingPath, current: unknown): string | undefined {
-    const parts: string[] = [];
-    if (hintKey) parts.push(ctx.t(hintKey));
-    if (current == null) {
-      subscribe();
-      const { source } = resolveSettingProvenance(ctx.documents, scene, setting);
-      parts.push(ctx.t("gameSettings.inheritedFrom", { source: ctx.t("gameSettings.source." + source) }));
-    }
-    return parts.length > 0 ? parts.join(" ") : undefined;
+  function describe(setting: SettingPath, current: unknown): string | undefined {
+    if (current != null) return undefined;
+    subscribe();
+    const { source } = resolveSettingProvenance(ctx.documents, scene, setting);
+    return ctx.t("gameSettings.inheritedFrom", { source: ctx.t("gameSettings.source." + source) });
   }
 
   /**
@@ -374,7 +369,7 @@
 <!-- One inherit row: an empty value means "not overridden"; its reset arrow writes null so the field
      falls back to the world default (resolveSceneSettings reads each field with ??). -->
 {#snippet inheritRow(labelKey: string, path: string, setting: SettingPath, current: unknown, options: SelectOption[], shown: string, parse: (picked: string) => unknown, hintKey?: string)}
-  <SettingsRow label={ctx.t(labelKey)} description={describe(hintKey, setting, current)} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
+  <SettingsRow label={ctx.t(labelKey)} description={describe(setting, current)} tooltip={hintKey ? ctx.t(hintKey) : undefined} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
     <Select label={ctx.t(labelKey)} {options} value={shown} onchange={(picked) => setScene(path, current ?? null, picked === "" ? null : parse(picked))} />
   </SettingsRow>
 {/snippet}
@@ -419,7 +414,7 @@
      built-in default (cloned: DEFAULT_WORLD_SETTINGS is deep-frozen); inherit writes null. -->
 <SettingsRow
   label={ctx.t("gameSettings.scene.environment")}
-  description={describe(undefined, "scene.environment", env)}
+  description={describe("scene.environment", env)}
   changed={env != null}
   onreset={() => setScene("/engine/lighting/environment", env === null ? null : { ...env }, null)}
 >

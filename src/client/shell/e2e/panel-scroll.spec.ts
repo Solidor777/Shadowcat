@@ -30,7 +30,7 @@ const TABLET_VIEWPORT = { width: 1024, height: 640 };
 async function enterFreshWorld(page: Page, name: string, account: WorkerAccount): Promise<void> {
   await page.setViewportSize(LAPTOP_VIEWPORT);
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
@@ -137,7 +137,7 @@ async function openOverflowingSheet(page: Page): Promise<{ sheet: Locator; body:
   await expect(sheet).toBeVisible();
   const body = page.locator(".sheet-body").filter({ has: sheet });
   // Grow the content so the sheet must overflow regardless of the default sheet size.
-  await sheet.getByText("All data").click();
+  await sheet.getByText("Data", { exact: true }).click();
   for (let i = 0; i < 12; i++) {
     await sheet.getByLabel("New field key").fill(`mock_field_${i}`);
     await sheet.getByLabel("New field value").fill("1");

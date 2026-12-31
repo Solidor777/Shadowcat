@@ -81,7 +81,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   collectPageErrors(page);
 
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Lan World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Lan World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await assertLanShape(page);
@@ -185,7 +185,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   // reverts the checkbox, so the toggle is clicked, not `check()`ed.
   await page.getByTestId("audio-unlock").click();
   await page.getByRole("group", { name: "Microphone" }).getByLabel("Enable", { exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "secure connection" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("alert").filter({ hasText: "Microphone access needs HTTPS or localhost" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("group", { name: "Microphone" }).getByLabel("Enable", { exact: true })).not.toBeChecked();
 
   // Pop-out (`dockview` window key) opens a popup window carrying the same stripped APIs.
@@ -216,7 +216,7 @@ test("a player session without secure-context APIs joins by invite, chats and sh
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await gm.getByTestId("launcher-trigger").click();
@@ -256,7 +256,7 @@ test("a player session without secure-context APIs joins by invite, chats and sh
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
     await assertLanShape(player);
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox, saveOnLeave, escapeSave } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox, saveOnLeave, escapeSave, longPressLabel } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, parseNoteBody, parseNotePageKind, buildNoteDoc, appendNoteSortKey, NOTE_DOC_TYPE, type WireDocument } from "@shadowcat/core";
   import { collectHeadings, findAnchor, type TocEntry } from "./note-toc";
 
@@ -238,7 +238,7 @@
    * @param value The new default visibility (`"none"` or `"observer"`).
    * @example
    * ```
-   * // private function; not part of the public API — used by "Present to players"
+   * // private function; not part of the public API — used by "Present"
    * setVisibility("observer");
    * ```
    */
@@ -279,7 +279,7 @@
    * as a warning with the server's reason.
    * @example
    * ```
-   * // private function; not part of the public API — wired to the "Present to players" button
+   * // private function; not part of the public API — wired to the "Present" button
    * void present();
    * ```
    */
@@ -313,7 +313,7 @@
   /** Creates a new child note under this one and opens it.
    * @example
    * ```
-   * // private function; not part of the public API — wired to the "New child note" button
+   * // private function; not part of the public API — wired to the "Add child" button
    * newChild();
    * ```
    */
@@ -331,14 +331,15 @@
   </div>
 
   {#if doc}
-    <label>{t("sheetNote.title")}
-      <input data-testid="note-title" aria-label={t("sheetNote.title")} value={name ?? ""}
+    <label>{t("sheetNote.name")}
+      <input data-testid="note-title" aria-label={t("sheetNote.name")} value={name ?? ""}
         onchange={(e) => setName((e.currentTarget as HTMLInputElement).value)} /></label>
 
     <PermissionsEditor {docId} />
 
     {#if ctx.role === "gm"}
-      <button type="button" data-testid="note-present" onclick={() => void present()}>{t("sheetNote.present")}</button>
+      <button type="button" data-testid="note-present" title={t("sheetNote.presentTip")}
+        use:longPressLabel={{ label: t("sheetNote.presentTip") }} onclick={() => void present()}>{t("sheetNote.present")}</button>
     {/if}
 
     {#if mediaAssetId !== null && mediaUrl !== null}

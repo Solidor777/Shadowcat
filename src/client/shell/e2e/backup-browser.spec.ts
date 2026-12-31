@@ -18,7 +18,7 @@ test("a GM finds a saved actor in the backup browser and restores it; a player h
   const backupName = `Before rename ${suffix}`;
 
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles({ name: "hero.png", mimeType: "image/png", buffer: PNG_1X1 });
@@ -68,7 +68,7 @@ test("a GM finds a saved actor in the backup browser and restores it; a player h
     const player = await playerContext.newPage();
     await login(player, playerName, "pw-player-e2e");
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await player.getByTestId("launcher-trigger").click();
     await expect(player.getByTestId("launcher-item-actors:panel")).toBeVisible();
     await expect(player.getByTestId("launcher-item-backup-browser:panel")).toHaveCount(0);
@@ -79,7 +79,7 @@ test("a GM finds a saved actor in the backup browser and restores it; a player h
 
 test("an actor's menu backs it up and opens the browser on its one version", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Backup Menu World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Backup Menu World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles({ name: "hero.png", mimeType: "image/png", buffer: PNG_1X1 });
@@ -109,7 +109,7 @@ test("an actor's menu backs it up and opens the browser on its one version", asy
 
 test("a GM picks an actor and a note for one backup and finds both in it", async ({ page, account }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(`Backup Pick World ${Date.now().toString(36)}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Backup Pick World ${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles({ name: "hero.png", mimeType: "image/png", buffer: PNG_1X1 });

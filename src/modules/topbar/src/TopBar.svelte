@@ -12,7 +12,7 @@
   interface Props {
     /** The topbar module's keybinding registrar, for undo and redo and the GM pause controls. */
     registerKeybinding?: (bindingId: string, opts: KeybindingOptions) => KeybindingRegistration;
-    /** Per-world, per-account memory of the "Invite your players" prompt's dismissal. Absent: no prompt. */
+    /** Per-world, per-account memory of the "Invite players" prompt's dismissal. Absent: no prompt. */
     invitePrompt?: {
       /** Whether the server allows first-run guidance (the `onboarding_enabled` switch).
        * @returns Resolves `false` only when the server turned first-run guidance off. */

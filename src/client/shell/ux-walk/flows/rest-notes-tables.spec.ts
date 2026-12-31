@@ -136,7 +136,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
     { dependsOn: ["create-table"] },
   );
   const entryText = lootSheet.getByTestId("entry-text");
-  // A new row holds no result entry; the entry's text field exists only after "Add entry".
+  // A new row holds no result entry; the entry's text field exists only after "Add result".
   await session.step(
     "add-row-entry",
     (io) => io.tap(lootSheet.getByTestId("row-add-entry")),

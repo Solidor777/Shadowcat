@@ -220,9 +220,9 @@
   [{ value: "__none", label: ctx.t("gameSettings.combat.none") }, ...registryKeys.map((key) => ({ value: key, label: key }))],
   onMovementResourceChange,
 )}
-{@render selectRow("interpretation", "gameSettings.combat.scene.interpretation", INTERPRETATION.map((v) => ({ value: v, label: v })), (v) => leafSet("interpretation", v as CombatDefaults["interpretation"]))}
-{@render selectRow("enforcement", "gameSettings.combat.scene.enforcement", ENFORCEMENT.map((v) => ({ value: v, label: v })), (v) => leafSet("enforcement", v as CombatDefaults["enforcement"]))}
-{@render selectRow("turnControl", "gameSettings.combat.scene.turnControl", TURN_CONTROL.map((v) => ({ value: v, label: v })), (v) => leafSet("turnControl", v as CombatDefaults["turnControl"]))}
+{@render selectRow("interpretation", "gameSettings.combat.scene.interpretation", INTERPRETATION.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.interpretation." + v) })), (v) => leafSet("interpretation", v as CombatDefaults["interpretation"]))}
+{@render selectRow("enforcement", "gameSettings.combat.scene.enforcement", ENFORCEMENT.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.enforcement." + v) })), (v) => leafSet("enforcement", v as CombatDefaults["enforcement"]))}
+{@render selectRow("turnControl", "gameSettings.combat.scene.turnControl", TURN_CONTROL.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.turnControl." + v) })), (v) => leafSet("turnControl", v as CombatDefaults["turnControl"]))}
 {#each [["effectCleanup", "gameSettings.combat.scene.effectCleanup"], ["rewindRestore", "gameSettings.combat.scene.rewindRestore"], ["forwardRestore", "gameSettings.combat.scene.forwardRestore"]] as [key, labelKey] (key)}
   {@const k = key as "effectCleanup" | "rewindRestore" | "forwardRestore"}
   <SettingsRow label={ctx.t(labelKey)} changed={ssys?.combat?.[k] != null} onreset={() => leafRemove(k)}>

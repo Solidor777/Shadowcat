@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, viewAsCandidates, type StageVision, backupMenuItems, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds, ContextMenu, createContextMenuTrigger, viewAsCandidates, type StageVision, backupMenuItems, deleteMenuItems, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest, longPressLabel } from "@shadowcat/ui-kit";
   import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
@@ -836,7 +836,7 @@
     {#if role === "gm"}
       <div class="stage-controls" role="group" aria-labelledby={viewCaptionId} bind:this={controlsEl}>
         <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
-        <label class="ghost-toggle">
+        <label class="ghost-toggle" title={t("levels.ghostOtherLevelsHint")} use:longPressLabel={{ label: t("levels.ghostOtherLevelsHint") }}>
           <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ctx.stageView.otherLevels} />
           {t("levels.ghostOtherLevels")}
         </label>

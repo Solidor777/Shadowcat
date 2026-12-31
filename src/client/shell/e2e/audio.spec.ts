@@ -25,7 +25,7 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
 
   const gm = page;
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(gm.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -42,7 +42,7 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
   try {
     await login(player, playerName, playerPassword);
     await player.getByLabel("Invite code").fill(code);
-    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     await gm.getByRole("button", { name: /leave world/i }).click();
@@ -130,7 +130,7 @@ test("audio: a soundboard starts every sound at once with Play all and a single 
   const worldName = `Audio Modes ${Date.now().toString(36)}`;
 
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(worldName);
+  await page.getByLabel("Name", { exact: true }).fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 

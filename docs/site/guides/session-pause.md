@@ -5,11 +5,11 @@ players while everything else keeps working.
 
 ## Pausing and resuming
 
-The GM has one toggle button in the top bar: **Pause** while the game runs and **Unpause** while it is paused.
+The GM has one toggle button in the top bar: **Pause** while the game runs and **Resume** while it is paused.
 Pausing opens a prompt for an optional note (at most 280 characters); cancelling leaves the session
 running. The **Pause audio** setting, in World settings under Audio, makes a pause stop the playing
 tracks too; it is off by default. The default
-key is Alt+P and can be rebound ("Pause or resume the game").
+key is Alt+P and can be rebound ("Toggle pause").
 
 Everyone, the GM included, sees a banner across the top of the stage: "Game paused by the GM",
 with the note on its own line below it. The note wraps instead of being cut off. A faint

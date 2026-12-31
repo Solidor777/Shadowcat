@@ -22,7 +22,7 @@ const PNG_1X1 = Buffer.from(
  */
 async function enterFreshWorld(page: Page, name: string, account: WorkerAccount): Promise<void> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 }
@@ -58,7 +58,7 @@ test.describe("the Panels menu on a landscape tablet", () => {
 test.describe("the combat tracker on an Android tablet", () => {
   test.use(profileOptions("android-tablet"));
 
-  test("the combat tracker body fades its bottom edge when Add selected tokens is below the fold", async ({ page, account }) => {
+  test("the combat tracker body fades its bottom edge when Add selected is below the fold", async ({ page, account }) => {
     await enterFreshWorld(page, "Combat Fade World", account);
     await page.getByTestId("launcher-trigger").click();
     await page.getByTestId("launcher-item-combat-tracker:panel").click();

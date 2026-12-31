@@ -11,7 +11,8 @@
   const { world, assets, t, pickAsset } = getAppContext();
 
   let items = $state<Asset[]>([]);
-  let failed = $state(false);
+  /** Why the listing failed, or `null` while it has not. */
+  let failure = $state<string | null>(null);
 
   // Load the world's image assets (token art) once the picker is shown.
   $effect(() => {
@@ -23,8 +24,8 @@
         // self-heals a uuid whose cache-bust state went stale from a missed AssetChanged frame.
         assets.reconcile(a);
       })
-      .catch(() => {
-        if (alive) failed = true;
+      .catch((error: unknown) => {
+        if (alive) failure = error instanceof Error ? error.message : String(error);
       });
     return () => {
       alive = false;
@@ -43,8 +44,8 @@
         if (id) controller.selectedAsset = id;
       })}
   >{t("tools.browseAssets")}</button>
-  {#if failed}
-    <p class="error">{t("assets.error", { message: "" })}</p>
+  {#if failure !== null}
+    <p class="error">{t("assets.error", { message: failure })}</p>
   {:else if items.length === 0}
     <p class="empty">{t("assets.empty")}</p>
   {:else}

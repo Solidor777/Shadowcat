@@ -118,7 +118,7 @@ async function setupWorld(
   const worldName = `Undo World ${Date.now().toString(36)}`;
 
   await login(gm, account.username, account.password);
-  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByLabel("Name", { exact: true }).fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
@@ -132,7 +132,7 @@ async function setupWorld(
   const other = await context.newPage();
   await login(other, otherName, password);
   await other.getByLabel("Invite code").fill(code);
-  await other.getByRole("button", { name: "Join with an invite code" }).click();
+  await other.getByRole("button", { name: "Join", exact: true }).click();
   await expect(stageHost(other)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
   // The member roster is a session-start snapshot: re-enter so the second person is in it. This
@@ -164,7 +164,7 @@ async function placeActor(gm: Page, name: string, owner: string | null, points: 
   await togglePanel(gm, "actors:panel");
   const actors = gm.locator(".actors");
   await actors.getByLabel("Name", { exact: true }).fill(name);
-  await actors.getByLabel("New independent copy on each placement").uncheck();
+  await actors.getByLabel("Copy on placement").uncheck();
   await actors.getByTestId("visual-pick").click();
   const dialog = gm.getByTestId("asset-pick-dialog");
   await dialog.getByTestId("asset-tile").first().click();

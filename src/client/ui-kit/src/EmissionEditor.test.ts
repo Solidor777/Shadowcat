@@ -4,6 +4,7 @@ import { setAppContextForTest } from "./__fixtures__/appContextTest";
 import { readOptions } from "./__fixtures__/selectFixture";
 import type { AuraEmission, SoundEmission, VfxEmission } from "@shadowcat/core";
 import EmissionEditor from "./EmissionEditor.svelte";
+import { en } from "./locales/en";
 
 // Suppress listAssets fetch: the component's $effect calls listAssets, which hits /api/... in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {
@@ -54,6 +55,16 @@ describe("EmissionEditor", () => {
     await rerender({ target: "t1", aura, sound: null, vfx: null, onAura, onSound: vi.fn(), onVfx: vi.fn() });
     await fireEvent.click(screen.getByLabelText("actors.aura"));
     expect(written(onAura, aura)).toBeNull();
+  });
+
+  it("labels the sound radius field with a text the catalog has", () => {
+    const sound: SoundEmission = { asset: "", radius: 5, volume: 0.8, loop: true, enabled: true };
+    render(EmissionEditor, {
+      context: setAppContextForTest({}),
+      props: { target: "t1", aura: null, sound, vfx: null, onAura: vi.fn(), onSound: vi.fn(), onVfx: vi.fn() },
+    });
+    const label = screen.getByLabelText("actors.soundRadius").closest("label")!;
+    expect(Object.keys(en)).toContain(label.textContent!.trim());
   });
 
   it("toggles sound on with a default payload and off to null", async () => {

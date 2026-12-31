@@ -53,6 +53,7 @@
       id: "appearance",
       label: "Appearance",
       description: "Looks",
+      tooltip: "Theme choices",
       group: "core",
       sections: [{ id: "theme", label: "Theme section", render: themeBody }],
     },

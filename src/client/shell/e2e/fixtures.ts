@@ -512,7 +512,7 @@ export const test = base.extend<
       const context = await newE2EContext(browser);
       const page = await context.newPage();
       await login(page, "ops", "pw-boot-admin-1");
-      await page.getByLabel("New world name").fill(`Worker Setup ${suffix}`);
+      await page.getByLabel("Name", { exact: true }).fill(`Worker Setup ${suffix}`);
       await page.getByRole("button", { name: "Create world" }).click();
       await page.getByTestId("launcher-trigger").click();
       await page.getByTestId("launcher-item-settings:panel").click();

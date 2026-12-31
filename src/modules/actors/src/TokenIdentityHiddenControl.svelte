@@ -5,7 +5,7 @@
   // faction border and disposition cannot be derived. GM-only to write, mirroring the server's
   // `identity_hidden_touched` gate — it changes what every OTHER viewer perceives.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, longPressLabel } from "@shadowcat/ui-kit";
   import { buildUpdate, type WireDocument, type TokenEngine } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -55,7 +55,7 @@
 
 {#if token && editable}
   <div class="token-identity-hidden">
-    <label>
+    <label title={t("actors.tokenIdentityHiddenHint")} use:longPressLabel={{ label: t("actors.tokenIdentityHiddenHint") }}>
       <input
         type="checkbox"
         data-testid="token-identity-hidden"

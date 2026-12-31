@@ -13,7 +13,7 @@ import { profileOptions } from "./cover-support";
  */
 async function enterFreshWorld(page: Page, name: string, account: { username: string; password: string }): Promise<void> {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 }
@@ -27,7 +27,7 @@ for (const profile of ["android-tablet", "ipad-portrait"] as const) {
       await openPanel(page, "settings:panel");
       await page.getByTestId("tour-replay-scene-browser.intro").click();
       await expect(page.getByTestId("tour-card")).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByText("This tour has nothing to show on the current screen.")).toHaveCount(0);
+      await expect(page.getByText("Nothing to show on this screen.")).toHaveCount(0);
     });
   });
 }

@@ -65,10 +65,10 @@ describe("chat settings editor", () => {
   it.each([
     "gameSettings.chat.blindVisibleToPlayersHint",
     "gameSettings.chat.blindVisibleToActorOwnerHint",
-  ])("shows the explanation %s under its shortened label", (hintKey) => {
+  ])("shows the explanation %s as a tooltip on its shortened label", (hintKey) => {
     const chat = buildChatSettingsDoc("w1", chatEngine(), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat) }) });
-    expect(screen.getByText(hintKey)).toBeTruthy();
+    expect(screen.getByTitle(hintKey)).toBeTruthy();
   });
 
   it.each([

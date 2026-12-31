@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, TextBox, disabledReason, effectiveTokenFor, escapeCoordinator, escapeWithin, ESCAPE_PRIORITY, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, TextBox, disabledReason, effectiveTokenFor, escapeCoordinator, escapeWithin, ESCAPE_PRIORITY, type LayoutChoice, type SelectOption, longPressLabel } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -669,7 +669,7 @@
 <div class="composer" class:horizontal class:vertical={!horizontal} class:compact bind:this={root}>
   <div class="composer-pickers" use:scrollFade>
     <Select id="chat-composer-speak-as" testid="speak-as" label={t("chat.composer.speakAs")} options={speakAsOptions} value={ctx.speakAs.actorId} onchange={(next) => (ctx.speakAs.actorId = next)} />
-    <span class="picker" data-tour="chat-composer.roll-mode">
+    <span class="picker" data-tour="chat-composer.roll-mode" title={t("chat.composer.rollModeHint")} use:longPressLabel={{ label: t("chat.composer.rollModeHint") }}>
       <Select id="chat-composer-roll-mode" testid="roll-mode" label={t("chat.composer.rollMode")} options={ROLL_MODE_OPTIONS} value={rollMode} onchange={(next) => (rollMode = next as RollMode)} />
     </span>
     <button type="button" data-testid="doc-link-trigger" data-tour="chat-composer.doc-link" title={t("chat.composer.insertDocLink")} onclick={() => (docPickerOpen = !docPickerOpen)}>{t("chat.composer.docLinkButton")}</button>

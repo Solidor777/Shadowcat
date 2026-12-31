@@ -199,7 +199,7 @@
           onchange={(next) => patchSound(target, { asset: next })}
         />
       </div>
-      <label>{t("actors.emissionRadius")}
+      <label>{t("actors.soundRadius")}
         <input type="number" min="0" step="0.5" aria-label={t("actors.soundRadius")} {disabled} use:saveOnLeave={{ target, value: String(sound.radius), save: (doc, typed) => patchSound(doc, { radius: Number(typed) }) }} />
       </label>
       <label>{t("actors.emissionVolume")}
