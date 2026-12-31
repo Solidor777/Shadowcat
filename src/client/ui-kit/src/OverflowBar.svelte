@@ -29,11 +29,15 @@
   let {
     items,
     label,
+    reserve = false,
   }: {
     /** The actions, in display order; the last ones move into the More menu first. */
     items: OverflowBarItem[];
     /** Translated accessible name of the toolbar. */
     label: string;
+    /** Makes the bar ask its row for the width of every icon, also while some of them are in the More menu. Without it a
+     * collapsed bar asks only for the buttons it shows, and a sibling as wide as the free space keeps it collapsed. */
+    reserve?: boolean;
   } = $props();
 
   let rootEl = $state<HTMLDivElement | null>(null);
@@ -139,7 +143,7 @@
     {/each}
   </OverflowMenu>
   <!-- Hidden rows the widths are read from: every item with its label, every item as an icon, and the More button. -->
-  <div class="sc-overflow-measure" aria-hidden="true" inert>
+  <div class="sc-overflow-measure" class:reserve aria-hidden="true" inert>
     <div data-measure="full" bind:this={fullRow}>
       {#each items as item (item.id)}
         <button type="button" class="sc-overflow-item btn-ghost" tabindex="-1"><Icon svg={item.icon} /><span>{item.label}</span></button>
@@ -189,6 +193,13 @@
       display: flex;
       gap: var(--space-1);
       width: max-content;
+    }
+    /* In flow at no height, the icon row gives the bar its natural width. */
+    &.reserve {
+      position: static;
+      > [data-measure="full"] {
+        position: absolute;
+      }
     }
   }
   /* Touch-target floor: every control keeps the coarse-pointer hit size. */

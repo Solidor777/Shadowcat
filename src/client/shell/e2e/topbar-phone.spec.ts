@@ -30,6 +30,19 @@ test("the GM's topbar fits a 360 px phone and keeps the settings entry on screen
   await settings.click();
 });
 
+test("a long world name gives way to the topbar's buttons on an iPad width", async ({ page, account }) => {
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await login(page, account.username, account.password);
+  await page.getByLabel("Name", { exact: true }).fill(`A World Whose Name Is Longer Than The Topbar Of A Tablet ${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await expect(page.getByTestId("topbar-title")).toContainText("A World Whose Name");
+  for (const id of ["topbar-pause-toggle", "topbar-invite", "topbar-undo", "topbar-redo", "topbar-settings"]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+});
+
 test("the single Pause button does not wrap and the product name keeps one line on an iPad width", async ({ page, account }) => {
   await page.setViewportSize({ width: 834, height: 1194 });
   await login(page, account.username, account.password);

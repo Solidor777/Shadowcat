@@ -206,7 +206,7 @@
     <PauseControls bind:this={pauseControls} {registerKeybinding} />
   {/if}
 
-  <OverflowBar items={barItems} label={t("topbar.actions")} />
+  <OverflowBar items={barItems} label={t("topbar.actions")} reserve={!compact} />
 
   <div class="presence-slot">
     <Presence />
