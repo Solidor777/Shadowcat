@@ -45,10 +45,30 @@ pub(super) struct WriteParts<'a> {
     pub(super) assets: Option<AssetWrite<'a>>,
 }
 
+/// Whether at least one of the assets that `parts` takes away still exists. The caller holds
+/// `publish_guard`, which every delete of an asset goes through, so the answer holds until its
+/// write.
+///
+/// # Examples
+///
+/// ```text
+/// let there = any_there(repo, &parts).await?;
+/// ```
+async fn any_there(repo: &dyn Repository, parts: &WriteParts<'_>) -> Result<bool, DataError> {
+    for id in parts.assets.iter().flat_map(|assets| &assets.remove) {
+        if repo.get_asset(*id).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 impl Room {
     /// Deletes assets, and a folder with them when one is named, as one change. The files go to
     /// the trash. When the trash keeps nothing, a delete of files alone keeps no undo record:
-    /// there would be nothing to bring back. The caller holds the read side of the write barrier.
+    /// there would be nothing to bring back. Files that are already gone are skipped; when all of
+    /// them are, the delete is refused as `NotFound` and nothing is written. The caller holds the
+    /// read side of the write barrier.
     ///
     /// # Examples
     ///
@@ -114,6 +134,9 @@ impl Room {
             assets: Some(assets),
         };
         let _guard = self.publish_guard.lock().await;
+        if delete.folder.is_none() && !any_there(repo, &parts).await? {
+            return Err(DataError::NotFound);
+        }
         self.commit_asset_ops_locked(repo, ctx, parts, ts, WriteOrigin::Client, tag)
             .await
     }

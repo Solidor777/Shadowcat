@@ -211,6 +211,27 @@ async fn a_delete_of_files_is_undone_and_done_again() {
 }
 
 #[tokio::test]
+async fn a_delete_of_files_already_gone_is_refused_and_writes_nothing() {
+    let h = files(TrashRetention::default()).await;
+    h.asset(1, None).await;
+    let gone = h.delete(&[1], None).await;
+
+    let again = AssetDelete {
+        assets: vec![test_uuid(1)],
+        folder: None,
+        change: Some(Uuid::new_v4()),
+    };
+    let store = h.store(h.dir.path());
+    let refusal = h.room.delete_assets(&h.repo, &h.gm, store, again, 3).await;
+    assert!(matches!(refusal, Err(DataError::NotFound)));
+    let seq = h
+        .room
+        .current_seq
+        .load(std::sync::atomic::Ordering::Acquire);
+    assert_eq!(seq, gone.seq, "nothing was written or sent");
+}
+
+#[tokio::test]
 async fn a_folder_returns_with_its_subfolder_and_their_files() {
     let h = files(TrashRetention::default()).await;
     h.folder(10, None).await;

@@ -486,14 +486,10 @@ async fn timed_delete_broadcast_reflects_the_truly_removed_version_despite_a_rac
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn timed_concurrent_deletes_never_double_broadcast_or_error() {
     use common::drain_until_type;
-    // Two real concurrent HTTP DELETEs against the same asset: the repository's atomic
-    // `DELETE ... RETURNING` guarantees only one actually removes the row, and the handler's
-    // `None` branch (for whichever request loses that race after already passing its own
-    // pre-delete existence check) must return 204 without erroring or broadcasting again — the
-    // other possible ordering (the loser's own existence check runs after the row is already
-    // gone) is the pre-existing 404 path `delete_is_idempotent_second_is_404` covers sequentially.
-    // Either ordering is a safe outcome; what this test pins is that concurrency never panics,
-    // never 500s, and never produces a second `asset_changed` notice.
+    // Two real concurrent HTTP DELETEs against the same asset: the room writes one at a time, so
+    // only one removes the row. The other finds it gone, in the handler's own check or in
+    // `Room::delete_assets`, and answers 404. Concurrency never panics, never answers 500, and
+    // nothing at all is sent for the delete that found nothing.
     let h = spawn().await;
     let asset: serde_json::Value = h
         .upload("m.png", "image/png", PNG_1X1.to_vec())
@@ -508,11 +504,9 @@ async fn timed_concurrent_deletes_never_double_broadcast_or_error() {
 
     let url = format!("http://{}/api/assets/{}", h.addr, id);
     let (r1, r2) = tokio::join!(h.client.delete(&url).send(), h.client.delete(&url).send());
-    let s1 = r1.unwrap().status().as_u16();
-    let s2 = r2.unwrap().status().as_u16();
-    assert!(matches!(s1, 204 | 404), "unexpected status: {s1}");
-    assert!(matches!(s2, 204 | 404), "unexpected status: {s2}");
-    assert!(s1 == 204 || s2 == 204, "at least one delete must succeed");
+    let mut statuses = [r1, r2].map(|answer| answer.unwrap().status().as_u16());
+    statuses.sort_unstable();
+    assert_eq!(statuses, [204, 404], "one delete succeeds");
 
     assert!(h
         .repo
@@ -523,12 +517,9 @@ async fn timed_concurrent_deletes_never_double_broadcast_or_error() {
 
     let frame = drain_until_type(&mut ws, "asset_changed").await;
     assert_eq!(frame["op"], "deleted");
-    // No second notice arrives within a short window.
+    // Nothing more arrives within a short window.
     let second = tokio::time::timeout(std::time::Duration::from_millis(300), ws.next()).await;
-    assert!(
-        second.is_err(),
-        "a second asset_changed notice was broadcast"
-    );
+    assert!(second.is_err(), "the second delete sent {second:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
