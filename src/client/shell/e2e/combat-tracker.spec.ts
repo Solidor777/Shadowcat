@@ -260,7 +260,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     expect(menuRowTestId).toBeTruthy();
     const menuRow = gm.getByTestId(menuRowTestId!);
     await menuRow.getByRole("button", { name: "Combatant actions" }).click();
-    await expect(gm.getByTestId("context-menu").getByRole("menuitem")).toHaveCount(6);
+    await expect(gm.getByTestId("context-menu").getByRole("menuitem")).toHaveCount(7);
     await gm.getByTestId("context-menu-item-clear").click();
     await expect(menuRow.getByTestId(menuRowTestId!.replace("combat-tracker:row-", "combat-tracker:roll-"))).toBeVisible({ timeout: 15_000 });
     await menuRow.getByRole("button", { name: "Combatant actions" }).click();

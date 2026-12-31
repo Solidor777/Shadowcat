@@ -58,18 +58,19 @@ test.describe("the Panels menu on a landscape tablet", () => {
 test.describe("the combat tracker on an Android tablet", () => {
   test.use(profileOptions("android-tablet"));
 
-  test("the combat tracker body fades its bottom edge when Add selected is below the fold", async ({ page, account }) => {
+  test("the combat tracker body fades its bottom edge when the open event form reaches below the fold", async ({ page, account }) => {
     await enterFreshWorld(page, "Combat Fade World", account);
     await page.getByTestId("launcher-trigger").click();
     await page.getByTestId("launcher-item-combat-tracker:panel").click();
     await page.getByTestId("combat-tracker:create").click();
-    const addSelected = page.getByTestId("combat-tracker:add-selected");
-    await expect(addSelected).toBeAttached();
-    const body = page.locator(".body").filter({ has: addSelected });
+    await page.getByRole("button", { name: "Add event" }).click();
+    const addEvent = page.getByTestId("combat-tracker:add-event");
+    await expect(addEvent).toBeAttached();
+    const body = page.locator(".body").filter({ has: addEvent });
     await expect(body).toHaveAttribute("data-fade-bottom", "true");
     await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
     const viewport = page.viewportSize();
-    const box = await addSelected.boundingBox();
+    const box = await addEvent.boundingBox();
     const bodyBox = await body.boundingBox();
     if (!viewport || !box || !bodyBox) throw new Error("the viewport, button or body has no box");
     expect(box.y + box.height, "the button's bottom edge is inside the viewport").toBeLessThanOrEqual(viewport.height);

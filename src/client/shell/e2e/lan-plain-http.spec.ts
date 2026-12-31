@@ -185,7 +185,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   // reverts the checkbox, so the toggle is clicked, not `check()`ed.
   await page.getByTestId("audio-unlock").click();
   await page.getByRole("group", { name: "Microphone" }).getByLabel("Enable", { exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Microphone access needs HTTPS or localhost" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("alert").filter({ hasText: "To use the microphone, open this server at https://" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("group", { name: "Microphone" }).getByLabel("Enable", { exact: true })).not.toBeChecked();
 
   // Pop-out (`dockview` window key) opens a popup window carrying the same stripped APIs.
